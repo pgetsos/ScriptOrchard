@@ -1,0 +1,37 @@
+name: Update Docker Hub description
+on: workflow_dispatch
+permissions: {}
+jobs:
+  description:
+    if: github.ref == 'refs/heads/master' && github.repository == 'pgetsos/ScriptOrchard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish the Script Orchard overview
+        env:
+          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          def hub(path, data, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              req = urllib.request.Request("https://hub.docker.com/v2/" + path,
+                  data=json.dumps(data).encode(), headers=headers,
+                  method="PATCH" if token else "POST")
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          token = hub("auth/token", {"identifier": os.environ["HUB_USER"],
+              "secret": os.environ["HUB_TOKEN"]})["access_token"]
+          url = "https://github.com/pgetsos/ScriptOrchard"
+          summary = "Self-hosted writing studio for novels, screenplays and interactive stories."
+          overview = ("# Script Orchard\n\n" + summary +
+              " Plan scenes, build a story bible, revise with collaborators and test branching dialogue in your browser. AI is optional.\n\n"
+              "[Installation and Docker Compose](" + url + "#install-with-docker) · [Source and screenshots on GitHub](" + url + ")")
+          hub("repositories/pgetsos/script-orchard/",
+              {"description": summary, "full_description": overview}, token)
+          PY

@@ -1,6 +1,7 @@
 **
 !.dockerignore
 !.gitattributes
+!.github/workflows/dockerhub-description.yml
 !.github/workflows/release.yml
 !.gitignore
 !CONTRIBUTING.md
