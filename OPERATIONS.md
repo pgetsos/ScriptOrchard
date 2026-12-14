@@ -75,8 +75,6 @@ For a Linux host using a direct reverse tunnel instead of the relay, run `sh sta
 
 Configure one Pipeline from SCM job for `*/staging`. Use the repository's `Jenkinsfile` and run the job once to start five-minute polling. Jenkins builds and smoke-tests the Docker image before deploying it. To deploy a change from `master`, merge it into `staging` and push that branch.
 
-Restrict writes to `staging` to trusted maintainers. Use a dedicated, trusted Docker host. Never give deployment credentials or a Docker socket to untrusted pull request builds.
-
 The deployment stage targets a managed container named `script-orchard-staging`. On first deployment, set `SCRIPT_ORCHARD_ROOT` to a prepared absolute host directory containing `runtime.env`, `data/writer.sqlite` and `backups/`. The runtime file contains the workspace password. Ensure UID 1000 can read it and write the two storage directories. For a new installation, use Compose first or supply an initialized SQLite database. Set `SCRIPT_ORCHARD_LAN_IP` only if a separate IPv4 bind is needed. The default is loopback on port 3017. Existing managed deployments retain their volume path and LAN bind. Set the address to `off` to clear the LAN bind. The deployment script restarts the previous container on failed health checks.
 
 ## Serving source
