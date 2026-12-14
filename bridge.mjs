@@ -1,0 +1,290 @@
+import pkg from "./package.json" with { type: "json" };
+import { createQueue } from "./server/jobs.ts";
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { connectLaptop } from "./laptop.mjs";
+import { godotDirectory, syncGame } from "./sync-game.mjs";
+import { recall, output } from "./server/memory.ts";
+import express from "express";
+import { providers, generate, options } from "./providers.mjs";
+import { models, completeLocal } from "./server/ai.ts";
+import { Readable } from "node:stream";
+const app = express(),
+  port = Number(process.env.BRIDGE_PORT || 3019);
+const sessionName = process.env.WRITER_APP_ID
+  ? "nw_session_" + process.env.WRITER_APP_ID
+  : "nw_session";
+const base =
+  process.env.WRITER_APP_URL ||
+  "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
+if (port === 3019 && process.env.NOVELWRITER_SSH_HOST) connectLaptop(base);
+const host = "127.0.0.1:" + port;
+const queueFolder = process.env.DATA_DIR || "private";
+mkdirSync(queueFolder, { recursive: true });
+const worker = createQueue(
+  new DatabaseSync(join(queueFolder, "assistant.sqlite")),
+  async (model, messages, signal) => {
+    if (options.includes(model))
+      return generate(
+        model,
+        messages
+          .map((m) => m.role.toUpperCase() + "\n" + m.content)
+          .join("\n\n"),
+        signal,
+      );
+    if (!(await models()).includes(model)) throw Error();
+    const r = await completeLocal(model, messages, [], signal);
+    if (!r.content) throw Error();
+    return r.content;
+  },
+);
+export function canRestart() {
+  return !worker.busy && activeRequests === 0;
+}
+let activeRequests = 0;
+app.use((req, res, next) => {
+  if (
+    req.path.startsWith("/api/") &&
+    (req.method !== "GET" || req.path === "/api/jobs")
+  ) {
+    activeRequests++;
+    res.once("close", () => {
+      activeRequests--;
+    });
+  }
+  next();
+});
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set({
+    "Content-Security-Policy":
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(),geolocation=(),payment=(),usb=()",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  });
+  if (
+    req.get("host") !== host ||
+    (req.get("origin") && req.get("origin") !== "http://" + host) ||
+    req.get("sec-fetch-site") === "cross-site" ||
+    (req.method !== "GET" && req.get("X-Writer") !== "1")
+  )
+    return res.sendStatus(403);
+  next();
+});
+app.use(express.static(fileURLToPath(new URL("./dist", import.meta.url))));
+app.get("/health", (_req, res) => res.send("OK"));
+app.use(
+  "/api",
+  express.raw({ type: () => true, limit: "64mb" }),
+  async (req, res) => {
+    const ctl = new AbortController();
+    res.on("close", () => ctl.abort());
+    const headers = Object.fromEntries(
+      ["x-writer", "x-project", "x-word", "content-type"]
+        .filter((k) => req.get(k))
+        .map((k) => [k, req.get(k)]),
+    );
+    const session = req
+      .get("cookie")
+      ?.split(";")
+      .map((x) => x.trim())
+      .find((x) => x.startsWith(sessionName + "="))
+      ?.slice(sessionName.length + 1);
+    if (session && /^[a-f0-9]{64}$/.test(session))
+      headers.cookie = "nw_session=" + session;
+    if (process.env.WRITER_APP_TOKEN)
+      headers.authorization = "Bearer " + process.env.WRITER_APP_TOKEN;
+    const upstream = (path, method = "GET", body) =>
+      fetch(base + "/api" + path, {
+        method,
+        headers,
+        body,
+        redirect: "error",
+        signal: ctl.signal,
+      });
+    const forward = (r) => {
+      const cookie = r.headers.get("set-cookie");
+      if (cookie?.startsWith("nw_session="))
+        res.set(
+          "set-cookie",
+          cookie.replace(/^nw_session=/, sessionName + "="),
+        );
+      for (const k of ["content-type", "content-disposition"])
+        if (r.headers.has(k)) res.set(k, r.headers.get(k));
+      res.status(r.status);
+      if (r.body)
+        Readable.fromWeb(r.body)
+          .on("error", () => res.end())
+          .pipe(res);
+      else res.end();
+    };
+    try {
+      if (req.path === "/jobs") {
+        if (req.get("X-Writer") !== "1") return res.sendStatus(403);
+        const r = await upstream("/workspace");
+        if (!r.ok) return forward(r);
+        const w = await r.json();
+        if (w?.user?.role !== "owner") return res.sendStatus(403);
+        const data =
+          req.method === "POST" ? JSON.parse(req.body.toString()) : {};
+        if (data.rev && data.rev !== w.rev)
+          return res
+            .status(409)
+            .json({ error: "Manuscript changed. Refresh and retry." });
+        try {
+          return res.json(
+            worker.perform(req.get("X-Project") || "main", data, w.project),
+          );
+        } catch {
+          return res
+            .status(422)
+            .json({ error: "Invalid job. Check scene and model." });
+        }
+      }
+      if (req.path === "/godot-status" && req.method === "GET") {
+        if (req.get("X-Writer") !== "1") return res.sendStatus(403);
+        const r = await upstream("/workspace");
+        if (!r.ok) return forward(r);
+        if ((await r.json())?.user?.role !== "owner")
+          return res.sendStatus(403);
+        return res.json({
+          bridge: true,
+          configured: await godotDirectory().then(
+            () => true,
+            () => false,
+          ),
+        });
+      }
+      if (req.path === "/sync-game" && req.method === "POST") {
+        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        const r = await upstream("/workspace");
+        if (!r.ok) return forward(r);
+        const w = await r.json();
+        if (w?.user?.role !== "owner") return res.sendStatus(403);
+        if (
+          w.rev !== JSON.parse(req.body.toString()).rev ||
+          !w.project.game?.lines.length
+        )
+          return res
+            .status(409)
+            .json({ error: "Save at least one dialogue and retry." });
+        try {
+          return res.json(await syncGame(w.project, w.rev));
+        } catch {
+          return res.status(400).json({
+            error: "Check the Godot directory and write permissions.",
+          });
+        }
+      }
+      if (req.path === "/models" || req.path === "/providers") {
+        if (req.get("X-Writer") !== "1") return res.sendStatus(403);
+        const auth = await upstream("/workspace");
+        if (!auth.ok) return forward(auth);
+        const account = (await auth.json())?.user;
+        if (!account) return res.sendStatus(401);
+        if (account.role !== "owner") return forward(await upstream(req.url));
+        const [local, status] = await Promise.all([
+          models().catch(() => []),
+          providers(req.path === "/providers"),
+        ]);
+        return res.json(
+          req.path === "/models"
+            ? [...local, ...status.models]
+            : {
+                ...status,
+                local,
+                address: base,
+                version: pkg.version,
+                serverVersion: process.env.WRITER_SERVER_VERSION || "",
+              },
+        );
+      }
+      if (req.path === "/recall" && req.method === "POST") {
+        const r = await upstream("/passages", "POST", req.body);
+        if (!r.ok) return forward(r);
+        return res.json(
+          await recall(
+            await r.json(),
+            String(JSON.parse(req.body.toString()).query || ""),
+            ctl.signal,
+          ),
+        );
+      }
+      if (req.path === "/chat" && req.method === "POST") {
+        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        const auth = await upstream("/workspace");
+        if (!auth.ok) return forward(auth);
+        if ((await auth.json())?.user?.role !== "owner")
+          return forward(await upstream("/chat", "POST", req.body));
+        const r = await upstream("/prompt", "POST", req.body);
+        if (!r.ok) return forward(r);
+        const { prompt, messages, sources } = await r.json();
+        const { model, stream } = JSON.parse(req.body.toString());
+        const writer = output(res, !!stream);
+        const finish = writer.finish,
+          started = Date.now();
+        writer.finish = (data) => {
+          worker.log(
+            req.get("X-Project") || "main",
+            model,
+            Date.now() - started,
+            data.content?.length || 0,
+            !!data.content,
+          );
+          finish(data);
+        };
+        if (options.includes(model)) {
+          try {
+            return writer.finish({
+              content: await generate(model, prompt, ctl.signal, writer.delta),
+              sources,
+            });
+          } catch (e) {
+            if (res.headersSent)
+              return writer.finish({
+                error: "Subscription stream interrupted.",
+              });
+            return res.status(502).json({
+              error: /^(Sign in|Provider unavailable|Your plan)/.test(e.message)
+                ? e.message
+                : "Subscription request failed or timed out.",
+            });
+          }
+        }
+        if (!(await models()).includes(model))
+          return res.status(400).json({ error: "Select a local model." });
+        const result = await completeLocal(
+          model,
+          messages,
+          sources,
+          ctl.signal,
+          writer.delta,
+        );
+        return writer.finish(result);
+      }
+      return forward(
+        await upstream(
+          req.url,
+          req.method,
+          req.method === "GET" ? undefined : req.body,
+        ),
+      );
+    } catch {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res
+        .status(502)
+        .json({ error: "Check the writer connection and laptop services." });
+    }
+  },
+);
+export const listener = app.listen(port, "127.0.0.1", () =>
+  console.log("Script Orchard Bridge ready at http://" + host),
+);

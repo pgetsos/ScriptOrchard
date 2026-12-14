@@ -1,0 +1,13 @@
+{
+  "githubCli": false,
+  "appUrl": "",
+  "tokenFile": "",
+  "claudePath": "",
+  "codexPath": "",
+  "ssh": "",
+  "port": 3017,
+  "bridgePort": 3019,
+  "ollamaPort": 11434,
+  "godot": "",
+  "openBrowser": true
+}

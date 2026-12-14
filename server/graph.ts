@@ -1,0 +1,90 @@
+import type { Choice, Game } from "./model.ts";
+export function impossible(rules: Choice["conditions"]) {
+  for (const key of new Set(rules.map((r) => r.variable))) {
+    const match = rules.filter((r) => r.variable === key);
+    let low = -Infinity,
+      high = Infinity;
+    for (const { op, value } of match) {
+      if (["=", ">", ">="].includes(op)) low = Math.max(low, value);
+      if (["=", "<", "<="].includes(op)) high = Math.min(high, value);
+    }
+    if (
+      low > high ||
+      (low === high &&
+        match.some((r) => r.value === low && ["!=", ">", "<"].includes(r.op)))
+    )
+      return true;
+  }
+  return false;
+}
+export function analyze(g: Game, first = g.lines[0]?.id) {
+  const nodes = new Map(g.lines.map((l) => [l.id, l])),
+    quests = new Map(g.quests.map((q) => [q.id, q]));
+  const edges = new Map<string, string[]>(),
+    issues: string[] = [];
+  const label = (id: string) => {
+    const l = nodes.get(id)!;
+    return (l.speaker || "Line") + " · " + (l.text || id).slice(0, 55);
+  };
+  for (const q of g.quests)
+    if (impossible(q.conditions)) issues.push("Impossible quest · " + q.title);
+  for (const line of g.lines) {
+    const next: string[] = [];
+    for (const c of line.choices) {
+      const q = quests.get(c.quest);
+      if (impossible([...c.conditions, ...(q?.conditions || [])])) {
+        issues.push(
+          "Impossible conditions · " +
+            label(line.id) +
+            " → " +
+            (c.text || "Continue"),
+        );
+        continue;
+      }
+      if (c.quest && !q) continue;
+      if (c.target && nodes.has(c.target)) next.push(c.target);
+    }
+    edges.set(line.id, next);
+  }
+  const depth = new Map<string, number>(),
+    queue: string[] = [];
+  if (first && nodes.has(first)) {
+    depth.set(first, 0);
+    queue.push(first);
+  }
+  for (let i = 0; i < queue.length; i++)
+    for (const target of edges.get(queue[i])!) {
+      if (depth.has(target)) continue;
+      depth.set(target, depth.get(queue[i])! + 1);
+      queue.push(target);
+    }
+  const seen = new Set<string>(),
+    active = new Set<string>();
+  for (const id of nodes.keys()) {
+    if (!depth.has(id)) issues.push("Unreachable from start · " + label(id));
+    const stack = [{ id, exit: false }];
+    while (stack.length) {
+      const frame = stack.pop()!;
+      if (frame.exit) {
+        active.delete(frame.id);
+        continue;
+      }
+      if (active.has(frame.id)) {
+        issues.push("Loop returns to " + label(frame.id));
+        continue;
+      }
+      if (seen.has(frame.id)) continue;
+      seen.add(frame.id);
+      active.add(frame.id);
+      stack.push(
+        { ...frame, exit: true },
+        ...edges.get(frame.id)!.map((id) => ({ id, exit: false })),
+      );
+    }
+  }
+  return { depth, issues: [...new Set(issues)] };
+}
+export const gameContext = (g?: Game) =>
+  JSON.stringify(g, (key, v) =>
+    key === "audio" || key === "position" ? undefined : v,
+  );

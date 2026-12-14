@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { zipSync } from "fflate";
+import {
+  newer,
+  compatibility,
+  latest,
+  verified,
+  archiveName,
+  switchWorker,
+  extract,
+  slot,
+  day,
+} from "./updates.mjs";
+
+test("stable release order, compatibility and update schedule", () => {
+  assert.ok(newer("0.10.0", "0.9.9"));
+  for (const v of ["0.9.8", "0.9.9", "0.10.0-rc.2", "12", "1.1.1/../../"])
+    assert.ok(!newer(v, "0.9.9"));
+  assert.equal(day, 24 * 60 * 60 * 1000);
+  assert.equal(compatibility("0.7.1", "0.7.1"), "");
+  assert.match(compatibility("0.7.1", ""), /unknown/);
+  assert.match(compatibility("0.7.1", "0.7.2"), /differs/);
+});
+test("reject incomplete, tampered, prerelease and wrong-platform assets", async () => {
+  const data = Buffer.from("fake release");
+  const sha = (b) => createHash("sha256").update(b).digest("hex");
+  const name = archiveName("0.8.0", "windows");
+  const sums = Buffer.from(sha(data) + "  " + name + "\n");
+  const asset = (id, name, b) => ({
+    id,
+    name,
+    state: "uploaded",
+    size: b.length,
+    digest: "sha256:" + sha(b),
+  });
+  const assets = [asset(1, name, data), asset(2, "SHA256SUMS", sums)];
+  const manifest = { tag_name: "v0.8.0", assets };
+  const read = async (n) =>
+    n === 1 ? data : n === 2 ? sums : Buffer.from(JSON.stringify(manifest));
+  const release = await latest(read, "windows");
+  assert.deepEqual(await verified(read, release), data);
+  await assert.rejects(latest(read, "linux"), /Incomplete/);
+  data[0]++;
+  await assert.rejects(verified(read, release), /digest/);
+  release.archive.digest = null;
+  await assert.rejects(verified(read, release), /checksum/);
+  manifest.prerelease = true;
+  await assert.rejects(latest(read, "windows"), /stable/);
+  manifest.prerelease = false;
+  assets.push(assets[0]);
+  await assert.rejects(latest(read, "windows"), /Incomplete/);
+});
+test("invalid slot and escaping or incomplete zip fail before execution", async () => {
+  const root = mkdtempSync(join(tmpdir(), "update-"));
+  try {
+    assert.throws(() => slot(root, "../bad"), /slot/);
+    const base = archiveName("0.8.0", "windows").slice(0, -4) + "/";
+    for (const path of [
+      "../out",
+      "foo\\bar",
+      "C:/other",
+      "a/b:bad",
+      "NUL",
+      "app/one",
+    ]) {
+      await assert.rejects(
+        extract(
+          root,
+          "0.8.0",
+          zipSync({ [base + path]: Buffer.of(1) }),
+          "windows",
+        ),
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test("a failed start or marker write restores the previous worker, a busy bridge stays live", async () => {
+  for (const failure of ["stage", "stop", "start", "commit", ""]) {
+    const calls = [];
+    const actions = Object.fromEntries(
+      ["stage", "stop", "start", "commit", "restore"].map((step) => [
+        step,
+        async () => {
+          calls.push(step);
+          if (step === failure) throw Error(step);
+          return "dir";
+        },
+      ]),
+    );
+    if (failure) await assert.rejects(switchWorker(actions));
+    else await switchWorker(actions);
+    assert.deepEqual(
+      calls,
+      {
+        stage: ["stage"],
+        stop: ["stage", "stop"],
+        start: ["stage", "stop", "start", "restore"],
+        commit: ["stage", "stop", "start", "commit", "restore"],
+        "": ["stage", "stop", "start", "commit"],
+      }[failure],
+    );
+  }
+});
