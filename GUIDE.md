@@ -2,6 +2,14 @@
 
 [Installation](README.md) · [Server and bridge setup](OPERATIONS.md)
 
+## Mention a Codex entry
+
+In the manuscript, type **@** at the start of a line or after a space. Type part of a name or alias, then click or tap a result. With the keyboard, use **↑** and **↓** to move, **Enter** or **Tab** to insert, and **Escape** to keep typing literal text.
+
+For example, give Mira Vale the alias *Scout* in Codex. Type `@sco` and choose **Mira Vale**. The editor inserts her name as a link. The @ and the search text disappear. Click the name in the manuscript to open her entry. Locations, objects and other Codex categories work the same way. You can also insert links in the split editor and Co-write.
+
+For automatic highlighting of names you type normally, enable **Settings → Highlight Codex references in scenes**. Explicit links made with @ work with that setting off.
+
 ## Write a conversation
 
 Open **Game → Dialogue** (on a phone, start in **More → Game**). Use **New dialogue** once per conversation.

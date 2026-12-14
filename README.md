@@ -22,7 +22,7 @@ I am fully open for comments, issues, critique or improvements. Also open to you
 - **Write on a phone.** Capture ideas and characters, read the manuscript with your preferred text size and theme, and optionally keep an encrypted offline draft.
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
-The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. Open **References** in the sidebar to check a detail while you write.
+The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. [Type @ in the manuscript](GUIDE.md#mention-a-codex-entry) to find a name or alias and insert a clickable reference.
 
 ![Codex entries for Mara Vale, North Quay and the red thread, grouped by category with searchable references](docs/codex.png)
 
@@ -45,7 +45,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.8.1
+    image: pgetsos/script-orchard:0.8.2
     restart: unless-stopped
     env_file: .env
     ports:
@@ -74,7 +74,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.8.1
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.8.2
 ```
 
 ### Sign in

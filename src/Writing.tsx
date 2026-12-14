@@ -1,3 +1,4 @@
+import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
@@ -152,7 +153,11 @@ function references(terms: () => Entry[], open: (id: string) => void) {
               );
               const marks: Decoration[] = [];
               state.doc.descendants((node, pos) => {
-                if (!node.isText) return;
+                if (
+                  !node.isText ||
+                  node.marks.some((mark) => mark.type.name === "codexLink")
+                )
+                  return;
                 for (const m of node.text!.matchAll(re)) {
                   const entry = names.get(m[0].toLowerCase());
                   if (entry)
@@ -286,6 +291,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     () => localStorage.setItem(summaryKey, String(summary)),
     [summary, summaryKey],
   );
+  const entries = useRef(s.p.entries);
+  entries.current = s.p.entries;
   const terms = useRef<Entry[]>([]);
   terms.current = s.links
     ? s.p.entries
@@ -314,6 +321,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       StarterKit.configure({ link: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight,
+      CodexLink,
       Superscript,
       Subscript,
       Typography,
@@ -321,7 +329,9 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       annotations(() => notes.current),
       references(
         () => terms.current,
-        (id) => open("Codex entry", id),
+        (id) => {
+          if (entries.current.some((e) => e.id === id)) open("Codex entry", id);
+        },
       ),
     ],
     content: safeBody(scene),
@@ -352,7 +362,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     const node = editor.view.dom;
     const updateHint = () =>
       node.classList.toggle("is-blank", editor.isEmpty && editor.isEditable);
-    node.dataset.placeholder = "Start writing this scene…";
+    node.dataset.placeholder =
+      "Start writing, or type @ to link a Codex entry…";
     updateHint();
     editor.on("update", updateHint);
     return () => {
@@ -850,6 +861,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           )}
           <div className="prose" style={{ fontSize: s.size }}>
             <EditorContent editor={editor} />
+            <CodexPicker editor={editor} entries={s.p.entries} />
           </div>
         </article>
       </div>

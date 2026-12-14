@@ -1,3 +1,4 @@
+import { CodexLink, CodexPicker } from "./Mentions";
 import { useEffect, useRef, useState } from "react";
 import { api, book, type Studio } from "./store";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -34,6 +35,7 @@ export function Shared({ s }: { s: Studio }) {
       StarterKit.configure({ undoRedo: false, link: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight,
+      CodexLink,
       Superscript,
       Subscript,
       Collaboration.configure({ document: doc }),
@@ -194,6 +196,7 @@ export function Shared({ s }: { s: Studio }) {
         </button>
       </div>
       <EditorContent editor={editor} className="prose shared" />
+      <CodexPicker editor={editor} entries={s.p.entries} />
     </div>
   );
 }

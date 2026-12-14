@@ -88,6 +88,7 @@
 !src/Game.tsx
 !src/GameTools.tsx
 !src/Library.tsx
+!src/Mentions.tsx
 !src/Mobile.tsx
 !src/Planning.tsx
 !src/Reading.tsx

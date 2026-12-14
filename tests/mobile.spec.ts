@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+test.use({ hasTouch: true });
 test("selection stays fixed and mobile writing works", async ({
   page,
   browserName,
@@ -103,6 +104,62 @@ test("selection stays fixed and mobile writing works", async ({
     await b("Write").click();
     await expect(editor).toContainText("One quiet morning");
     await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+    await b("Codex").click();
+    for (const [name, category, aliases] of [
+      ["Mira Vale", "Characters", "Scout, Captain"],
+      ["Moon Cove", "Locations", "Harbour"],
+    ]) {
+      await b("New entry").click();
+      await page.getByLabel("Name", { exact: true }).fill(name);
+      await page.locator("input[name=category]").fill(category);
+      await page.locator("input[name=aliases]").fill(aliases);
+      await b("Save").click();
+    }
+    await b("Write").click();
+    const picker = page.getByRole("listbox", { name: "Codex suggestions" });
+    await editor.click();
+    await editor.press("End");
+    await page.keyboard.insertText(" a@mir");
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.insertText(" @");
+    await expect(picker).toBeVisible();
+    await editor.press("Escape");
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.insertText(" ");
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.type("@m");
+    await expect(picker.getByRole("option")).toHaveCount(2);
+    await snap("mentions");
+    await editor.press("ArrowDown");
+    await editor.press("Enter");
+    await expect(editor.locator("[data-codex]")).toHaveText("Moon Cove");
+    await editor.press("Control+z");
+    await expect(editor).toContainText("@m");
+    await editor.press("Control+y");
+    await expect(editor.locator("[data-codex]")).toHaveText("Moon Cove");
+    await page.keyboard.insertText(" and @sCo");
+    await expect(picker).toContainText("Scout");
+    await picker.getByRole("option").tap();
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.insertText(" arrived.");
+    await expect(editor).toHaveText(
+      "One quiet morning a@mir @ Moon Cove and Mira Vale arrived.",
+    );
+    await expect(editor.locator("[data-codex]")).toHaveText([
+      "Moon Cove",
+      "Mira Vale",
+    ]);
+    await expect(b("Saved")).toBeVisible();
+    await page.reload();
+    await expect(editor.locator("[data-codex]")).toHaveText([
+      "Moon Cove",
+      "Mira Vale",
+    ]);
+    await editor.locator("[data-codex]").last().click();
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+      "Mira Vale",
+    );
+    await b("Save").click();
     if (browserName === "chromium") {
       await page.evaluate(async () => {
         await navigator.serviceWorker.ready;

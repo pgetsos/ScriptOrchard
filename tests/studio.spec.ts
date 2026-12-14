@@ -141,7 +141,16 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await shot("board");
     await btn("Manuscript").click();
     await title("Split editor").click();
-    await input("Second scene text").fill("Two sisters arrive.");
+    const splitScene = input("Second scene text");
+    await splitScene.fill("Two sisters arrive.");
+    await splitScene.press("End");
+    await page.keyboard.type(" @mir");
+    await expect(
+      page.getByRole("listbox", { name: "Codex suggestions" }),
+    ).toContainText("Mira");
+    await splitScene.press("Tab");
+    await expect(splitScene.locator("[data-codex]")).toHaveText("Mira");
+    await splitScene.fill("Two sisters arrive.");
     await expect(btn("Saved")).toBeVisible();
     await title("Split editor").click();
     await btn("Review").click();
@@ -202,9 +211,9 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await expect(btn("Saved")).toBeVisible();
     await page.reload();
     await btn("Game").click();
-    await expect(page.getByRole("textbox", { name: "Spoken line" })).toHaveValue(
-      "Welcome",
-    );
+    await expect(
+      page.getByRole("textbox", { name: "Spoken line" }),
+    ).toHaveValue("Welcome");
     await btn("Projects").click();
     await page.getByPlaceholder("New project title").fill("Sequel");
     await page.getByLabel(/Join this universe/).check();
