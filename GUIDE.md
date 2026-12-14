@@ -99,7 +99,7 @@ Your question appears immediately. The status shows the provider and elapsed tim
 
 Choose **Expand chat** in the Assistant header to use the whole window. **Return to sidebar** or **Escape** brings the editor back. Switching layouts keeps the conversation, draft and any running reply. The browser remembers which layout you last used. Unsent drafts stay in the current session only.
 
-Replies display Markdown headings, lists, emphasis, links, tables, quotations and code. Use **Copy reply** for the original Markdown or **Save as snippet** to keep it in your project.
+Replies display Markdown headings, lists, emphasis, links, tables, quotations and code. Choose **Copy reply** and paste normally into the manuscript or Co-write to keep the formatting. To reuse a passage, select it in the reply and copy normally. **Copy reply** sends the original Markdown to plain-text tools. Choose **Save as snippet** to keep the reply in your project.
 
 ### Manual prompts
 

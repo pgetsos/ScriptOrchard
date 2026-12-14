@@ -380,6 +380,150 @@ test("Assistant shows pending questions and formatted replies across layouts", a
     await expect(b("Expand chat")).toBeVisible();
     await expect(box).toHaveValue("Could she say less?");
     await expect(reply.locator("h2")).toBeVisible();
+    // Firefox ignores clipboardData passed to a synthetic ClipboardEvent.
+    await page.evaluate(() => {
+      window.ClipboardEvent = class extends ClipboardEvent {
+        constructor(name: string, init?: ClipboardEventInit) {
+          super(name, init);
+          if (init?.clipboardData)
+            Object.defineProperty(this, "clipboardData", {
+              value: init.clipboardData,
+            });
+        }
+      };
+    });
+    // Exercise both clipboard paths without changing the computer's clipboard.
+    const editor = page.getByRole("textbox", {
+      name: "Scene text",
+      exact: true,
+    });
+    // Selecting just a few characters should retain their enclosing mark.
+    const html = await reply.locator("strong").evaluate((el) => {
+      const range = document.createRange();
+      range.setStart(el.firstChild!, 4);
+      range.setEnd(el.firstChild!, 10);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      const data = new DataTransfer();
+      el.dispatchEvent(
+        new ClipboardEvent("copy", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+      return data.getData("text/html");
+    });
+    expect(html).toContain("<strong>change</strong>");
+    await editor.fill("One word.");
+    await editor.focus();
+    const line = editor.locator("p").filter({ hasText: "One word." });
+    await line.evaluate(async (p) => {
+      const range = document.createRange();
+      range.setStart(p.firstChild!, 4);
+      range.setEnd(p.firstChild!, 8);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      "word",
+    );
+    const paragraphs = await editor.locator("p").count();
+    await editor.evaluate((el, html) => {
+      const data = new DataTransfer();
+      data.setData("text/html", html);
+      data.setData("text/plain", "change");
+      el.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+    }, html);
+    await expect(editor.locator("strong")).toHaveText("change");
+    await expect(editor.locator("p")).toHaveCount(paragraphs);
+    await expect(editor.locator("p").filter({ hasText: "One" })).toHaveText(
+      "One change.",
+    );
+    for (const modern of [true, false]) {
+      await page.evaluate((modern) => {
+        const clipboard = new DataTransfer();
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: modern
+            ? {
+                async write([item]: ClipboardItem[]) {
+                  for (const mime of item.types)
+                    clipboard.setData(
+                      mime,
+                      await (await item.getType(mime)).text(),
+                    );
+                },
+              }
+            : undefined,
+        });
+        const original = document.execCommand.bind(document);
+        document.execCommand = (command, ...args) => {
+          if (command !== "copy") return original(command, ...args);
+          return !document.dispatchEvent(
+            new ClipboardEvent("copy", {
+              cancelable: true,
+              clipboardData: clipboard,
+            }),
+          );
+        };
+        document.addEventListener(
+          "test-paste",
+          (e) =>
+            e.target?.dispatchEvent(
+              new ClipboardEvent("paste", {
+                bubbles: true,
+                cancelable: true,
+                clipboardData: clipboard,
+              }),
+            ),
+          { once: true },
+        );
+      }, modern);
+      await b("Copy reply").click();
+      await expect(page.locator(".chat-notice")).toHaveText(
+        "Reply copied with formatting",
+      );
+      await editor.fill(modern ? "Before.After." : "");
+      await editor.focus();
+      if (modern) {
+        await editor.evaluate(async (el) => {
+          window
+            .getSelection()!
+            .collapse(el.querySelector("p")!.firstChild!, 7);
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        expect(
+          await editor.evaluate(() => window.getSelection()?.anchorOffset),
+        ).toBe(7);
+      }
+      await editor.dispatchEvent("test-paste", { bubbles: true });
+      await expect(editor.locator("h2")).toHaveText("A quieter ending");
+      if (modern) {
+        await expect(editor.locator(":scope > p").first()).toHaveText(
+          "Before.",
+        );
+        await expect(editor.locator(":scope > p").last()).toHaveText("After.");
+      }
+      await expect(editor.locator("strong")).toHaveText("one change");
+      await expect(editor.locator("em")).toHaveText("Mira");
+      await expect(editor.locator("li")).toHaveCount(2);
+      await expect(editor.locator("blockquote")).toContainText(
+        "Let him wonder.",
+      );
+      await expect(editor.locator("table td")).toHaveCount(2);
+      await expect(editor.locator("pre code")).toContainText("MIRA:");
+      await expect(editor.locator("a")).toHaveAttribute("href", /example.org/);
+      await expect(editor.locator("img,script")).toHaveCount(0);
+    }
+    await shot("chat-paste");
     await b("New chat").click();
     await expect(box).toHaveValue("");
     await expect(box).toBeFocused();

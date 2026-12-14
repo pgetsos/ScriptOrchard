@@ -1980,3 +1980,23 @@ dialog.chat-window {
     padding: 5px 0;
   }
 }
+
+/* Rich text transferred from Assistant uses the manuscript's own typography. */
+:is(.tiptap,.reader) table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-block: 0.8em;
+}
+:is(.tiptap,.reader) :is(td,th) {
+  border: 1px solid var(--edge);
+  padding: .35em .6em;
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.tiptap,.reader) th, .tiptap .selectedCell {
+  background: var(--active);
+}
+:is(.tiptap,.reader) :is(th,td) > :last-child {margin-bottom:0}
+:is(.tiptap,.reader) a[href] {color:var(--accent); text-decoration:underline}

@@ -35,59 +35,138 @@ const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 renderer.html = ({ text }) => escapeText(text);
 renderer.image = ({ text }) => escapeText(text);
-const Reply = memo(function Reply({ text }: { text: string }) {
-  const html = useMemo(() => {
-    const fragment = DOMPurify.sanitize(
-      marked.parse(text, { async: false, breaks: true, renderer }),
-      {
-        RETURN_DOM_FRAGMENT: true,
-        ALLOWED_TAGS: [
-          "p",
-          "br",
-          "strong",
-          "em",
-          "del",
-          "hr",
-          "h1",
-          "h2",
-          "h3",
-          "h4",
-          "h5",
-          "h6",
-          "ul",
-          "ol",
-          "li",
-          "pre",
-          "code",
-          "blockquote",
-          "table",
-          "thead",
-          "tbody",
-          "tr",
-          "th",
-          "td",
-          "a",
-        ],
-        ALLOWED_ATTR: ["href", "start"],
-        ALLOW_DATA_ATTR: false,
-        ALLOW_ARIA_ATTR: false,
-      },
-    );
-    if (!fragment) return escapeText(text);
-    for (const a of fragment.querySelectorAll("a")) {
-      if (!/^https?:\/\//i.test(a.getAttribute("href") || ""))
-        a.removeAttribute("href");
-      else {
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-      }
+// ProseMirror treats ordinary web HTML as an open slice and may merge the
+// first heading or list into the paragraph at the caret. Close whole blocks,
+// while allowing a single prose paragraph to fit into the current sentence.
+function clipboardHTML(root: HTMLElement) {
+  const first = root.firstElementChild;
+  if (
+    first &&
+    (root.childElementCount > 1 ||
+      first.matches("h1,h2,h3,h4,h5,h6,ul,ol,pre,blockquote,table,hr"))
+  ) {
+    first.setAttribute("data-pm-slice", "0 0 []");
+  }
+  return root.innerHTML;
+}
+
+function copySelection(event: React.ClipboardEvent<HTMLDivElement>) {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
+  const range = selection.getRangeAt(0);
+  const body = event.currentTarget;
+  if (!body.contains(range.commonAncestorContainer)) return;
+
+  // A range inside a single styled run omits its surrounding markup.
+  const root = document.createElement("div");
+  let fragment: Node = range.cloneContents();
+  let parent = range.commonAncestorContainer;
+  if (parent.nodeType === Node.TEXT_NODE) parent = parent.parentNode!;
+  while (parent !== body) {
+    const wrapper = parent.cloneNode(false);
+    wrapper.appendChild(fragment);
+    fragment = wrapper;
+    parent = parent.parentNode!;
+  }
+  root.appendChild(fragment);
+  event.clipboardData.setData("text/html", clipboardHTML(root));
+  event.clipboardData.setData("text/plain", selection.toString());
+  event.preventDefault();
+}
+
+function replyHTML(text: string, clipboard = false) {
+  const fragment = DOMPurify.sanitize(
+    marked.parse(text, { async: false, breaks: true, renderer }),
+    {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: [
+        "p",
+        "br",
+        "strong",
+        "em",
+        "del",
+        "hr",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "ul",
+        "ol",
+        "li",
+        "pre",
+        "code",
+        "blockquote",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "th",
+        "td",
+        "a",
+      ],
+      ALLOWED_ATTR: ["href", "start"],
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
+    },
+  );
+  if (!fragment) return escapeText(text);
+  for (const a of fragment.querySelectorAll("a")) {
+    if (!/^https?:\/\//i.test(a.getAttribute("href") || ""))
+      a.removeAttribute("href");
+    else {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
     }
-    const root = document.createElement("div");
-    root.append(fragment);
-    return root.innerHTML;
-  }, [text]);
+  }
+  const root = document.createElement("div");
+  root.append(fragment);
+  return clipboard ? clipboardHTML(root) : root.innerHTML;
+}
+
+// Serve rich text to the editor and Markdown to plain-text destinations.
+async function copyReply(text: string) {
+  const html = replyHTML(text, true);
+  if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return;
+    } catch {
+      // Some browsers expose the API but disallow rich clipboard writes.
+    }
+  }
+  // HTTP workspaces can still copy using the browser's synchronous copy event.
+  let copied = false;
+  function onCopy(event: ClipboardEvent) {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/html", html);
+    event.clipboardData.setData("text/plain", text);
+    copied = true;
+  }
+  document.addEventListener("copy", onCopy, true);
+  try {
+    if (!document.execCommand("copy") || !copied)
+      throw Error("Copy unavailable");
+  } finally {
+    document.removeEventListener("copy", onCopy, true);
+  }
+}
+
+const Reply = memo(function Reply({ text }: { text: string }) {
+  const html = useMemo(() => replyHTML(text), [text]);
   return (
-    <div className="reply-body" dangerouslySetInnerHTML={{ __html: html }} />
+    <div
+      className="reply-body"
+      onCopy={copySelection}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   );
 });
 
@@ -453,8 +532,8 @@ export function Assistant({ s }: { s: Studio }) {
                   aria-label="Copy reply"
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(m.content);
-                      notify("Reply copied");
+                      await copyReply(m.content);
+                      notify("Reply copied with formatting");
                     } catch {
                       notify(
                         "Select the reply and copy it using your browser.",

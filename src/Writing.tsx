@@ -1,3 +1,4 @@
+import { TableKit } from "@tiptap/extension-table";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
 import TextAlign from "@tiptap/extension-text-align";
@@ -39,6 +40,13 @@ import {
 import { outline, type Entry } from "../server/model";
 import { id, type Scene } from "../server/model";
 import { book, api, writer, type Studio } from "./store";
+
+export const manuscriptLinks = {
+  openOnClick: false,
+  autolink: false,
+  linkOnPaste: false,
+  isAllowedUri: (url: string) => /^https?:\/\//i.test(url),
+};
 
 export function safeBody(scene: Scene) {
   return DOMPurify.sanitize(
@@ -318,7 +326,10 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       s.cursor.current = { from, to, scene: scene.id };
     },
     extensions: [
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({
+        link: manuscriptLinks,
+      }),
+      TableKit,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight,
       CodexLink,

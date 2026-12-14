@@ -1,3 +1,4 @@
+import { TableKit } from "@tiptap/extension-table";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { useEffect, useRef, useState } from "react";
 import { api, book, type Studio } from "./store";
@@ -9,7 +10,7 @@ import Highlight from "@tiptap/extension-highlight";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import * as Y from "yjs";
-import { safeBody } from "./Writing";
+import { safeBody, manuscriptLinks } from "./Writing";
 import { outline, id } from "../server/model";
 const encode = (a: Uint8Array) => {
   let b = "";
@@ -32,7 +33,11 @@ export function Shared({ s }: { s: Studio }) {
     // Create the view after React commits the lazy-loaded screen.
     immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false }),
+      StarterKit.configure({
+        undoRedo: false,
+        link: manuscriptLinks,
+      }),
+      TableKit,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight,
       CodexLink,
