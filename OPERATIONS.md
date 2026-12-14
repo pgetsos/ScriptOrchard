@@ -18,8 +18,6 @@ The browser stores preferences locally. Encrypted offline writing is opt-in. Sig
 
 ## Docker release image
 
-When upgrading to 0.7.2, keep your existing Docker volume or Compose project name. The new quick start uses a different volume name. Reuse the current mount to open your existing work. For a Godot project, reinstall the add-on and re-export the story before switching paths.
-
 For a first installation from Docker Hub, follow the [Docker quick start](README.md#install-with-docker). The image includes the server and its source archive. Data lives on a separate volume.
 
 To build from source with Docker Compose on a Unix-like host, run `sh start.sh` from the repository root. Alternatively, run `npm run setup` followed by `docker compose up -d --build writer`. Open [the Compose workspace](http://127.0.0.1:3017) and use the password in `.env`. Stop with `docker compose down`. Keep the named volume and the same Compose project name when updating.
@@ -33,7 +31,7 @@ docker load -i ScriptOrchard-0.7.2-docker-linux-amd64.tar.gz
 docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.7.2
 ```
 
-Open [the workspace](http://127.0.0.1:3017). If you are updating, back up the existing database and use the exact same storage mount as before. Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
+Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
 
 ## Optional AI
 
@@ -63,24 +61,7 @@ For ChatGPT, install Codex separately and sign in with your ChatGPT account. The
 
 See the [bridge setup guide](packaging/BRIDGE.md) for a trusted HTTPS origin, SSH, the optional bridge-only access token and provider diagnostics. Keep `WRITER_BRIDGE_TOKEN` unset for normal web access. Setting it requires every API request to present the same token, including sign-in requests. Use only on a dedicated bridge-only server.
 
-
-[Windows and Linux packages](packaging/BRIDGE.md) include their own runtime. Their settings live beside the extracted launcher. Work queues and paired relay files live in a per-server data directory shown at startup. The optional tray below runs from a Windows checkout.
-
-### Windows tray
-
-Build the app on your computer, then run one of the following from the checkout.
-
-```powershell
-# Local Node server
-.\ScriptOrchard-DesktopBridge.ps1 -WriterPort 3000
-
-# Or a remote server reachable through a trusted SSH host
-.\ScriptOrchard-DesktopBridge.ps1 -Staging user@server -WriterPort 3017
-```
-
-Open [the bridge](http://127.0.0.1:3019) on that machine. The remote option forwards the server to local port 3018. Configure SSH keys and verify the host before connecting. The tray supports `-AutoStart`, `-RemoveAutoStart` and `-OllamaPort`. The bridge does not start the server or install models.
-
-For subscription tools, sign in with the appropriate CLI on your computer. The Windows tray provides sign-in actions. The owner can check the available models from Assistant. Access depends on provider terms, login state and usage limits. Keep the loopback bridge private, use only a trusted server and review any provider settings for paid overages.
+The Windows and Linux packages include their own runtime. Settings live beside the extracted launcher. Run the launcher with `--check` to find the data directory for your server. See [tray and updates](packaging/BRIDGE.md#tray-and-updates) for automatic updates.
 
 ### Optional desktop relay
 
@@ -97,14 +78,6 @@ Configure one Pipeline from SCM job for `*/staging`. Use the repository's `Jenki
 Restrict writes to `staging` to trusted maintainers. Use a dedicated, trusted Docker host. Never give deployment credentials or a Docker socket to untrusted pull request builds.
 
 The deployment stage targets a managed container named `script-orchard-staging`. On first deployment, set `SCRIPT_ORCHARD_ROOT` to a prepared absolute host directory containing `runtime.env`, `data/writer.sqlite` and `backups/`. The runtime file contains the workspace password. Ensure UID 1000 can read it and write the two storage directories. For a new installation, use Compose first or supply an initialized SQLite database. Set `SCRIPT_ORCHARD_LAN_IP` only if a separate IPv4 bind is needed. The default is loopback on port 3017. Existing managed deployments retain their volume path and LAN bind. Set the address to `off` to clear the LAN bind. The deployment script restarts the previous container on failed health checks.
-
-## Optional bridge updates
-
-For the portable Windows and Linux launchers, see [tray and updates](packaging/BRIDGE.md#tray-and-updates). Public release checks need no GitHub login. The following settings apply only to the separate legacy Windows tray run from a source checkout.
-
-Check `git remote get-url origin` and verify the repository and all contributors are trusted to run code on your computer. Pin the verified URL in the local checkout with `git config --local script-orchard.trustedRemote YOUR_VERIFIED_URL`. Avoid URLs with embedded credentials.
-
-The Windows tray offers **Automatic updates from deployed master** for the staging connection. Enable it only if you trust every contributor with execution on your desktop. Every 15 minutes it checks that the SSH-forwarded deployment and GitHub `master` point to the same commit. Changes unique to `staging` do not update this bridge. It builds and tests a fast-forward release in `private/releases` before restarting the worker. Disabling updates returns to this checkout. See `private/update-error.log` if a check fails. The tray launcher itself is updated with the checkout.
 
 ## Serving source
 

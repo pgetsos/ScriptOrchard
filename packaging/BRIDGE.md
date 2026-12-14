@@ -2,8 +2,6 @@
 
 The portable bridge connects a Script Orchard server to AI tools and a Godot project on your computer. It includes the Node.js runtime and web editor. Start the server separately. Your workspace stays on that server.
 
-If you use version 0.7.1 or earlier, download the renamed Desktop Bridge manually once. Extract it into a new directory and copy your bridge.json settings. Check any token file paths before connecting.
-
 ## Quick start
 
 1. Download the archive for your system and compare its SHA-256 digest with the release's `SHA256SUMS`. On Windows use `Get-FileHash` in PowerShell. On Linux use `sha256sum`.
@@ -16,14 +14,13 @@ If you use version 0.7.1 or earlier, download the renamed Desktop Bridge manuall
 
 Right-click the icon for the installed version, server connection, ChatGPT and Claude status, and update controls. Choose **Refresh connections** after signing in. The tray rechecks once per minute. **Edit bridge settings** opens your local JSON file. Save it and choose **Restart bridge**. Changes to the server address can require a new workspace login.
 
-On Windows the tray uses .NET Framework 4.8. The original `ScriptOrchard-DesktopBridge.cmd` still supports command-line flags. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
+On Windows the tray uses .NET Framework 4.8. Use `ScriptOrchard-DesktopBridge.cmd` for command-line options. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
 
 - The desktop and managed console check the packaged GitHub repository for its latest stable release at startup and every 24 hours. **Check for updates** also works on demand. Public releases need no GitHub account. For private repositories, sign into GitHub CLI and set `"githubCli": true` in your settings. This permits fallback to the CLI when anonymous access is refused. No workspace data is sent to GitHub.
 - **Update now** downloads the matching x64 archive. **Install updates automatically** is off by default. When enabled it installs only if the workspace reports that exact version. Unknown or different server versions produce a warning. Finish pending requests and save your work before updating. Manual updates can still be selected if the server is a different version.
 - Downloads are compared with the release SHA256SUMS and any GitHub asset digest. These checks trust the GitHub publisher. The packages are unsigned. The candidate runs in a separate folder. If it cannot start, connect or pass its initial health check, the manager restores the previous worker. A failed automatic installation needs a manual retry for that release.
 - Keep the original folder, including its hidden `.updates` directory. The top-level `bridge.json`, token file, CLI logins and server-specific job data stay in place. Reopen the editor after updating. Quit and reopen the same launcher to use updated tray controls.
 - For a headless installation, run the command-line launcher with `--console` and your usual flags. Enter `check`, `update`, `auto` (toggle automatic installs), `refresh`, `restart` or `quit`. Use `--check-updates` for one release check without running the bridge. Passing connection flags alone starts the basic foreground worker without the manager.
-- **Upgrading from 0.7.0** requires a one-time manual installation. Stop the old bridge, extract the new archive and copy your own `bridge.json` into the new folder. Preserve external token files, adjusting relative paths if needed. Keep the same server address or SSH alias and port to reuse local job data.
 
 ## Choose a server
 
