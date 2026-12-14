@@ -19,7 +19,7 @@ const sessionName = process.env.WRITER_APP_ID
 const base =
   process.env.WRITER_APP_URL ||
   "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
-if (port === 3019 && process.env.SCRIPT_ORCHARD_SSH_HOST) connectDesktop(base);
+const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST && connectDesktop(base);
 const host = "127.0.0.1:" + port;
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
@@ -41,7 +41,7 @@ const worker = createQueue(
   },
 );
 export function canRestart() {
-  return !worker.busy && activeRequests === 0;
+  return !worker.busy && !relayBusy?.() && activeRequests === 0;
 }
 let activeRequests = 0;
 app.use((req, res, next) => {

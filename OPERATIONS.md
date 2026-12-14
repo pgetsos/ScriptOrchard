@@ -31,8 +31,8 @@ For offline installation, download the Docker tarball and `SHA256SUMS` from the 
 Run these commands from the download directory. Replace the example version with the one you downloaded.
 
 ```sh
-docker load -i ScriptOrchard-0.8.0-docker-linux-amd64.tar.gz
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.8.0
+docker load -i ScriptOrchard-0.8.1-docker-linux-amd64.tar.gz
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.8.1
 ```
 
 Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
@@ -69,7 +69,14 @@ The per-user Windows installer and the portable Windows and Linux packages inclu
 
 ### Optional desktop relay
 
-For the owner to reach local inference through a remote workspace, enable `DESKTOP_COMPUTE=1` on that server. Transfer its generated `compute.key` from the data directory to `private/compute.key` on your computer over a trusted connection. Restart the bridge using the SSH option. The relay handles Ollama generation and semantic search. Subscription tools remain on the loopback bridge. Never commit the pairing file.
+### Pair a computer for remote AI
+
+Enable `DESKTOP_COMPUTE=1` on a trusted server and restart it. Use the SSH connection in Desktop Bridge. Run the launcher with `--check` to find its server-specific data directory. Copy the server's generated `compute.key` over SSH into that directory's private subfolder. Choose the destination filename according to what you want to enable.
+
+- **subscriptions.key** enables ChatGPT and Claude for the workspace owner on the website, including mobile browsers. The bridge uses the signed-in CLIs on the computer. Sign-in credentials stay there. Prompts and answers pass through the server and selected provider and count toward your plan. Only pair a server you trust to submit requests against your subscriptions.
+- **compute.key** enables local Ollama generation, semantic search and the SSH backup helper. Use both filenames to enable both modes.
+
+Restart the bridge and refresh models in Assistant. Keep the computer awake with the SSH bridge running. Use HTTPS for remote access. The bridge accepts no incoming network connections. To disconnect, delete the relevant local pairing file and restart the bridge. To revoke a lost key, stop the server, rotate the server key and pair again. Keep pairing files private.
 
 The paired bridge copies the latest daily backup over SSH and verifies SQLite integrity. Its source is the tray SSH destination and the default remote directory is `script-orchard/backups` relative to the remote home. Set `SCRIPT_ORCHARD_BACKUP_PATH` to change it. Copies are retained under `private/staging-backups`.
 

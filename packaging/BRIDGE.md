@@ -48,7 +48,11 @@ If the installer has already created `bridge.json`, edit that file. Otherwise co
 
 With SSH, use a trusted host with OpenSSH, a verified host key and a working key-based login. Use a host alias for custom SSH ports. The bridge forwards the remote server to loopback port 3018. If SSH disconnects, restart the bridge. Only connect to servers you trust. Leave the bridge on loopback. Do not expose it through a proxy or a public port.
 
-Use `--check` to verify the server without starting a browser. Use `--help` for the available options. If port 3019 is in use, stop the existing bridge or choose `--bridge-port 3020`. Use the default 3019 for the optional paired Ollama relay.
+Use `--check` to verify the server without starting a browser. Use `--help` for the available options. If port 3019 is in use, stop the existing bridge or choose `--bridge-port 3020`. The paired relay works with any browser port in SSH mode.
+
+## Use subscriptions from another device
+
+Use SSH mode with a trusted server running Script Orchard 0.8.1 or later. Follow [Pair a computer for remote AI](../OPERATIONS.md#pair-a-computer-for-remote-ai) to install the server's pairing key as **private/subscriptions.key** in the server-specific data directory. Restart the bridge. Sign in as owner on the website and refresh models in Assistant. The computer must be awake and the bridge connected. Do not expose the bridge port.
 
 ## Remote HTTPS and authentication
 

@@ -555,7 +555,7 @@ app.post(["/api/recall", "/api/passages"], async (req, res) => {
   if (req.path === "/api/passages") return res.json(corpus);
   const ctl = new AbortController();
   res.on("close", () => ctl.abort());
-  if (relay.online() && res.locals.user.role === "owner") {
+  if (relay.local() && res.locals.user.role === "owner") {
     const result = await relay.run(
       { kind: "search", corpus, query: String(req.body.query || "") },
       ctl.signal,
@@ -567,11 +567,16 @@ app.post(["/api/recall", "/api/passages"], async (req, res) => {
 app.get("/api/godot-status", (_req, res) =>
   res.json({ bridge: false, configured: false }),
 );
-app.get("/api/providers", (_req, res) => res.json({ bridge: false }));
+app.get("/api/providers", (_req, res) => {
+  const info = res.locals.user.role === "owner" && relay.providers();
+  res.json(info ? { ...info, serverVersion: pkg.version } : { bridge: false });
+});
 app.get("/api/models", async (_req, res) => {
   try {
     if (relay.online() && res.locals.user.role === "owner")
-      return res.json(relay.models());
+      return res.json([
+        ...new Set([...relay.models(), ...(await models().catch(() => []))]),
+      ]);
     res.json(await models());
   } catch {
     // A standalone installation can run without an inference service.
@@ -617,6 +622,11 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
         ),
       );
     }
+    if (/^(ChatGPT|Claude) /.test(validated.data.model))
+      return writer.finish({
+        error:
+          "Subscription unavailable. Check owner access and the paired Desktop Bridge.",
+      });
     writer.finish(
       await answer(project, validated.data, ctl.signal, writer.delta),
     );

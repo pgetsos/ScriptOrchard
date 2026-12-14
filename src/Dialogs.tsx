@@ -84,7 +84,9 @@ function Connections() {
           The tray shows provider status and checks GitHub Releases daily.
           Choose Update now or enable automatic installation. Use{" "}
           <code>--check</code> with the command-line launcher for diagnostics.
-          Keep the bridge on your own computer. Provider usage limits apply.
+          To use subscriptions from a phone, pair your SSH bridge using the
+          remote AI instructions in OPERATIONS.md. Keep the computer awake and
+          sign in as owner. Provider usage limits apply.
         </small>
       </details>
       <details>

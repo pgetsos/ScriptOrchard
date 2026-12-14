@@ -12,6 +12,15 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
   const jobs = new Map<string, Job>();
   let seen = 0,
     names: string[] = [];
+  let local = false,
+    subscriptions:
+      | {
+          chatgpt: boolean;
+          anthropic: boolean;
+          models: string[];
+          version: string;
+        }
+      | undefined;
   const path = join(dir, "compute.key");
   if (enabled && !existsSync(path))
     writeFileSync(path, randomBytes(32).toString("hex"), {
@@ -37,7 +46,27 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
       (req, res) => {
         if (req.params.op === "pull") {
           seen = Date.now();
-          names = req.body.models || [];
+          local = req.body.local !== false;
+          const strings = (list: unknown): string[] =>
+            Array.isArray(list)
+              ? list
+                  .filter((v) => typeof v === "string" && v.length < 256)
+                  .slice(0, 256)
+              : [];
+          names = local ? strings(req.body.models) : [];
+          const sub = req.body.subscriptions;
+          subscriptions = sub
+            ? {
+                chatgpt: sub.chatgpt === true,
+                anthropic: sub.anthropic === true,
+                models: strings(sub.models).filter((v) =>
+                  /^(ChatGPT|Claude) /.test(v),
+                ),
+                version: typeof sub.version === "string" ? sub.version : "",
+              }
+            : undefined;
+          if (req.body.active && !jobs.has(req.body.active))
+            return res.json({ cancel: req.body.active });
           if (req.body.busy) return res.json(null);
           for (const [id, job] of jobs)
             if (!job.started) {
@@ -84,5 +113,15 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
       });
     });
   }
-  return { online, models: () => (online() ? names : []), run };
+  return {
+    online,
+    local: () => online() && local,
+    providers: () =>
+      online() && subscriptions
+        ? { ...subscriptions, bridge: true, remote: true, local: names }
+        : null,
+    models: () =>
+      online() ? [...names, ...(subscriptions?.models ?? [])] : [],
+    run,
+  };
 }

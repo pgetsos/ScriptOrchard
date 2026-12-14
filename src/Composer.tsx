@@ -72,7 +72,10 @@ export function ProviderInfo() {
     );
   return (
     <small>
-      Bridge {info.version} connected · {info.address || "local workspace"}
+      Bridge {info.version} connected ·{" "}
+      {info.remote
+        ? "Paired computer via SSH"
+        : info.address || "local workspace"}
       {info.version && info.serverVersion !== info.version && (
         <span role="status">
           <br />
@@ -85,7 +88,7 @@ export function ProviderInfo() {
       <br />
       ChatGPT (Codex) ·{" "}
       {info.codexStatus ??
-        (info.chatgpt ? "connected" : "sign in on this computer")}{" "}
+        (info.chatgpt ? "connected" : "sign in on the bridge computer")}{" "}
       {info.limits?.map((w: any, i: number) => (
         <span key={i}>
           {" "}
@@ -96,7 +99,7 @@ export function ProviderInfo() {
       <br />
       Claude Code ·{" "}
       {info.claudeStatus ??
-        (info.anthropic ? "connected" : "sign in on this computer")}
+        (info.anthropic ? "connected" : "sign in on the bridge computer")}
       <br />
       Ollama · {info.local.join(", ") || "offline"}
       <br />

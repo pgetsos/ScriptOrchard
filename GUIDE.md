@@ -52,7 +52,7 @@ Use **References** in the sidebar for a quick Codex or snippet lookup beside the
 
 ## AI and subscriptions
 
-Open [the Desktop Bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the desktop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
+Open [the Desktop Bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. To use the same subscriptions on a phone or another computer, [pair your SSH bridge](OPERATIONS.md#pair-a-computer-for-remote-ai) and sign in to the website as owner. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the desktop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
 
 Choose a specialist or a custom profile, preview the current prompt and queue reviews, chapter revisions, summaries, Codex facts or translations. The playtester offers three player perspectives. Use **Game → Routes** for deterministic reachability checks. Generated changes require review. Enable automatic extraction only if you want to send edited scenes and completed chapters to the selected model after a pause. This preference is per browser, account and book. Automatic scheduling needs the page open. Once submitted, jobs keep running after the tab closes. The queue resumes interrupted work on restart, which can repeat a provider request.
 
