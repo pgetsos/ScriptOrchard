@@ -1,3 +1,4 @@
+import { Install } from "./Mobile";
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
 import { Controls } from "./Controls";
@@ -55,19 +56,24 @@ function Connections() {
         <summary>Use a Codex or Claude subscription</summary>
         <ol>
           <li>
-            Download Desktop Bridge {version} from the Releases page. Run the Windows installer or extract the portable archive for Windows or Linux.
+            Download Desktop Bridge {version} from the Releases page. Run the
+            Windows installer or extract the portable archive for Windows or
+            Linux.
           </li>
           <li>
             Install Codex or Claude Code and sign in to the provider you want to
             use.
           </li>
           <li>
-            Open Script Orchard Desktop Bridge from Start, run <code>ScriptOrchard.exe</code> on portable Windows or{" "}
-            <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a remote server,
-            edit <code>bridge.json</code> (copy the example if needed){" "}
-            and set <code>appUrl</code> to your HTTPS address or configure{" "}
-            <code>ssh</code> and <code>port</code>. Use <code>tokenFile</code>{" "}
-            only if the server requires a bridge token. Remote HTTP requires explicit <code>allowInsecureHttp</code> consent and exposes passwords and writing in transit.
+            Open Script Orchard Desktop Bridge from Start, run{" "}
+            <code>ScriptOrchard.exe</code> on portable Windows or{" "}
+            <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a
+            remote server, edit <code>bridge.json</code> (copy the example if
+            needed) and set <code>appUrl</code> to your HTTPS address or
+            configure <code>ssh</code> and <code>port</code>. Use{" "}
+            <code>tokenFile</code> only if the server requires a bridge token.
+            Remote HTTP requires explicit <code>allowInsecureHttp</code> consent
+            and exposes passwords and writing in transit.
           </li>
           <li>
             Choose Open workspace from the tray and sign in as owner. In
@@ -103,6 +109,12 @@ export function Dialogs({ s }: { s: Studio }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { modal, show, p, update, row, go } = s;
   const close = () => show("");
+  const [readingSize, font] = useState(
+    () => Number(localStorage.getItem("reading-size")) || s.size,
+  );
+  const [paper, tone] = useState(
+    () => localStorage.getItem("reading-tone") || "Theme",
+  );
   const [scope, setScope] = useState("all");
   const reading =
     modal === "Full manuscript"
@@ -174,6 +186,38 @@ export function Dialogs({ s }: { s: Studio }) {
       </div>
       {modal === "Full manuscript" && (
         <div className="flow reader-scope">
+          <button
+            aria-label="Smaller reading text"
+            disabled={readingSize <= 15}
+            onClick={() => {
+              font(readingSize - 1);
+              localStorage.setItem("reading-size", String(readingSize - 1));
+            }}
+          >
+            A−
+          </button>
+          <button
+            aria-label="Larger reading text"
+            disabled={readingSize >= 34}
+            onClick={() => {
+              font(readingSize + 1);
+              localStorage.setItem("reading-size", String(readingSize + 1));
+            }}
+          >
+            A+
+          </button>
+          <select
+            aria-label="Reading background"
+            value={paper}
+            onChange={(e) => {
+              tone(e.target.value);
+              localStorage.setItem("reading-tone", e.target.value);
+            }}
+          >
+            {["Theme", "Paper", "Night"].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
           <select
             aria-label="Reading scope"
             value={scope}
@@ -226,7 +270,12 @@ export function Dialogs({ s }: { s: Studio }) {
           ))}
         </div>
       ) : modal === "Full manuscript" ? (
-        <div className="reader" style={{ fontSize: s.size }}>
+        <div
+          className="reader"
+          key={scope}
+          data-tone={paper}
+          style={{ fontSize: readingSize }}
+        >
           {reading.map((r) => (
             <section key={r.scene.id}>
               {!r.si && (
@@ -258,6 +307,7 @@ export function Dialogs({ s }: { s: Studio }) {
         </div>
       ) : modal === "Settings" ? (
         <div className="stack">
+          <Install />
           <label>
             Text size · {s.size}px
             <input
@@ -488,7 +538,8 @@ function Transfer({ s }: { s: Studio }) {
             <Upload /> Import project
           </h3>
           <label>
-            Word DOCX, Script Orchard JSON, NovelCrafter Markdown ZIP or Fountain
+            Word DOCX, Script Orchard JSON, NovelCrafter Markdown ZIP or
+            Fountain
             <input
               type="file"
               accept=".zip,.json,.docx,.fountain"

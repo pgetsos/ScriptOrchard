@@ -2,7 +2,25 @@
 
 [Installation](README.md) · [Server and bridge setup](OPERATIONS.md)
 
+## Write a conversation
+
+Open **Game → Dialogue** (on a phone, start in **More → Game**). Use **New dialogue** once per conversation.
+
+1. In **Speaker**, start typing a name or alias from Codex Characters, or enter a new name. Pick Nell and put “Did you bring the key?” in **Spoken line**.
+2. Select **Add next line**. Enter Ivo as the speaker and “Which one?” as the line.
+3. Select **Add next line** again. The editor suggests Nell for the return turn. Keep or change the speaker and enter “The one from the harbour.”
+4. Choose **Play from start**, then **Continue** to step through the exchange.
+
+Each line links to the next automatically. To let the player choose an answer, use **Add choice**, enter a **Player response** and create a reply for it. Repeat for each alternative.
+
+## On a phone
+
+Open the workspace over HTTPS and sign in. Use **More** for installation instructions and **Read manuscript** for a larger reading view. Set the text size and theme there. **Capture** saves ideas and dialogue fragments to Snippets or a character to Codex. On Android browsers that support sharing to installed apps, share text to Script Orchard, review it and save.
+
 ## Plan and write
+
+On Board, use **Show more** to read long summaries. Edit a summary explicitly, then choose **Done**. Expanded summaries and resized text areas are remembered in this browser.
+
 
 Open **Board** to search across scenes, summaries, labels, threads, cast and aliases. Combine a search with a status filter and switch between Chapters, Outline and Corkboard. Choose an outline row to edit it. Returning to Board keeps your filters until you clear them or reload the workspace.
 

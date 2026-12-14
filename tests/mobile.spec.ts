@@ -1,0 +1,169 @@
+import { test, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("selection stays fixed and mobile writing works", async ({
+  page,
+  browserName,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-mobile-")),
+    password = crypto.randomUUID();
+  const server = spawn(process.execPath, ["server/main.ts"], {
+    env: {
+      ...process.env,
+      PORT: "31943",
+      HOST: "127.0.0.1",
+      DATA_DIR: dir,
+      WRITER_PASSWORD: password,
+      SEED_PATH: "",
+      SECURE_COOKIE: "false",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await once(server.stdout, "data");
+    const url = "http://127.0.0.1:31943/";
+    await page.goto(url);
+    await expect(page).toHaveURL(url);
+    await expect(page).toHaveTitle("Script Orchard");
+    await page.getByLabel("Workspace password").fill(password);
+    await b("Sign in").click();
+    const editor = page.getByRole("textbox", { name: "Scene text" });
+    await editor.fill("One quiet morning");
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      await editor.click();
+      await editor.press("End");
+      const y = () => editor.evaluate((e) => e.getBoundingClientRect().top);
+      if (width > 1000 && process.env.QA_SHOTS)
+        await page.screenshot({ path: join(process.env.QA_SHOTS, "wide.png") });
+      const top = await y();
+      await editor.press("Shift+ArrowLeft");
+      await expect(b("Edit selection")).toBeVisible();
+      expect(await y()).toBeCloseTo(top, 0);
+      await editor.press("ArrowRight");
+    }
+    const snap = async (name: string) => {
+      if (process.env.QA_SHOTS)
+        await page.screenshot({
+          path: join(process.env.QA_SHOTS, name + ".png"),
+        });
+    };
+    await expect(b("Board")).toBeVisible();
+    await snap("phone");
+    await expect(page.locator(".thumb-nav")).toBeVisible();
+    expect(
+      (await page.locator(".thumb-nav").boundingBox())!.height,
+    ).toBeLessThan(95);
+    await b("Board").click();
+    await b("Add summary").click();
+    const summary = page.getByPlaceholder("Scene summary");
+    await summary.fill("A letter is delivered on the last ferry. ".repeat(9));
+    await summary.evaluate((el) => (el.style.height = "213px"));
+    await b("Done").click();
+    await expect(summary).toHaveCount(0);
+    await b("Show more").click();
+    await page.getByText("Scene details", { exact: true }).click();
+    await expect(b("Saved")).toBeVisible();
+    await page.reload();
+    await b("Board").click();
+    await expect(b("Show less")).toBeVisible();
+    await expect(page.locator("details[data-remember]")).toHaveAttribute(
+      "open",
+      "",
+    );
+    await snap("board");
+    await b("Edit summary").click();
+    await expect(summary).toHaveCSS("height", "213px");
+    await b("Done").click();
+    await b("Show less").click();
+    await b("Capture").click();
+    await page
+      .getByPlaceholder("Write it down…")
+      .fill("The tide hides the key");
+    await b("Save to Snippets").click();
+    await expect(b("Saved")).toBeVisible();
+    await b("More").click();
+    await snap("more");
+    await expect(b("Install Script Orchard")).toBeVisible();
+    await b("Read manuscript").click();
+    await page.getByLabel("Reading background").selectOption("Paper");
+    await b("Larger reading text").click();
+    await snap("read");
+    await page.getByTitle("Close", { exact: true }).click();
+    await b("Write").click();
+    await expect(editor).toContainText("One quiet morning");
+    await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+    if (browserName === "chromium") {
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
+      await page.reload();
+      await expect(editor).toBeVisible();
+      await page.evaluate(() => {
+        const form = document.createElement("form");
+        form.action = "/share";
+        form.method = "post";
+        form.enctype = "multipart/form-data";
+        const text = document.createElement("input");
+        text.name = "text";
+        text.value = "A shared idea & an ending";
+        form.append(text);
+        document.body.append(form);
+        form.submit();
+      });
+      await expect(page.getByPlaceholder("Write it down…")).toHaveValue(
+        "A shared idea & an ending",
+      );
+      await expect(page).toHaveURL(url);
+      await b("Character").click();
+      await page.getByLabel("Character name").fill("Nell");
+      await b("Save to Codex").click();
+      await b("Codex").click();
+      await expect(page.getByText("Nell", { exact: true })).toBeVisible();
+      await b("More").click();
+      await b("Game").click();
+      await b("New dialogue").click();
+      const speaker = page.getByLabel("Speaker", { exact: true }),
+        line = page.getByLabel("Spoken line", { exact: true });
+      await speaker.fill("Ne");
+      await page.getByRole("option", { name: "Nell", exact: true }).click();
+      await expect(speaker).toHaveValue("Nell");
+      await line.fill("Did you bring the key?");
+      await b("Add next line").click();
+      await speaker.fill("Ivo");
+      await line.fill("Which one?");
+      await b("Add next line").click();
+      await expect(speaker).toHaveValue("Nell");
+      await line.fill("The one from the harbour.");
+      await snap("turns");
+      await b("Play from start").click();
+      await expect(
+        page.getByText("Did you bring the key?", { exact: true }).first(),
+      ).toBeVisible();
+      await b("Continue").click();
+      await expect(
+        page.getByText("Which one?", { exact: true }).first(),
+      ).toBeVisible();
+      await b("Continue").click();
+      await expect(
+        page.getByText("The one from the harbour.", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(page.getByText("End of dialogue").first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    server.kill();
+    await once(server, "exit");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

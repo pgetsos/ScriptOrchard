@@ -190,7 +190,14 @@ function references(terms: () => Entry[], open: (id: string) => void) {
 export function Writing({ s }: { s: Studio }) {
   const other = s.rows.find((r) => r.scene.id === s.split && r !== s.row);
   return (
-    <div className={"papers " + (other ? "split" : "")}>
+    <div
+      className={"papers " + (other ? "split" : "")}
+      style={
+        {
+          "--portion": localStorage.getItem("split-size:" + book) || "50%",
+        } as React.CSSProperties
+      }
+    >
       <SceneEditor key={s.row.scene.id} s={s} />
       {other && (
         <div
@@ -207,6 +214,10 @@ export function Writing({ s }: { s: Studio }) {
                 innerWidth > 850
                   ? (ev.clientX - box.left) / box.width
                   : (ev.clientY - box.top) / box.height;
+              localStorage.setItem(
+                "split-size:" + book,
+                Math.max(28, Math.min(72, n * 100)) + "%",
+              );
               root.style.setProperty(
                 "--portion",
                 Math.max(28, Math.min(72, n * 100)) + "%",
@@ -236,7 +247,13 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     ? rows.findIndex((r) => r.scene.id === s.split)
     : s.index;
   const { scene, si, chapter, n } = rows[index];
-  const [tools, showTools] = useState(false);
+  const [tools, showTools] = useState(
+    () => localStorage.getItem("writing-tools") === "true",
+  );
+  useEffect(
+    () => localStorage.setItem("writing-tools", String(tools)),
+    [tools],
+  );
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -261,7 +278,14 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const notes = useRef(scene.comments);
   notes.current = scene.comments;
   const last = useRef(scene.body);
-  const [summary, expand] = useState(false);
+  const summaryKey = "summary:" + book + ":" + scene.id;
+  const [summary, expand] = useState(
+    () => localStorage.getItem(summaryKey) === "true",
+  );
+  useEffect(
+    () => localStorage.setItem(summaryKey, String(summary)),
+    [summary, summaryKey],
+  );
   const terms = useRef<Entry[]>([]);
   terms.current = s.links
     ? s.p.entries
@@ -398,7 +422,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   useEffect(() => {
     if (!editor || !typewriter || !focus) return;
     function align() {
-      if (!editor || editor.isDestroyed) return;
+      if (!editor || editor.isDestroyed || !editor.state.selection.empty)
+        return;
       const box = editor.view.dom.closest(".canvas");
       if (!box) return;
       const caret = editor.view.coordsAtPos(editor.state.selection.head);
@@ -688,7 +713,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       )}
       {!second && s.user.role !== "viewer" && <Proof s={s} editor={editor} />}
       {original.trim() && (
-        <div className="selection-bar">
+        <div className="selection-bar" onMouseDown={(e) => e.preventDefault()}>
           <button onClick={() => compose()}>
             <Sparkles />
             Edit selection
@@ -786,6 +811,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
                 Summarize scene
               </button>
               <textarea
+                data-size-key={"summary:" + scene.id}
                 value={scene.summary}
                 rows={4}
                 onChange={(e) =>

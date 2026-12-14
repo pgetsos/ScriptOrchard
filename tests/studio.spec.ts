@@ -131,6 +131,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await expect(page.locator(".result").first()).toContainText("Mira");
     await btn("Board").click();
     await title("New scene").first().click();
+    await btn("Add summary").last().click();
     await page.getByPlaceholder("Scene summary").last().fill("A festival.");
     await page.getByText("Scene details").last().click();
     await page
@@ -160,10 +161,10 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Dialogue").click();
     await btn("New dialogue").click();
     await input("Speaker").fill("Mira");
-    await input("NPC line").fill("Welcome");
+    await input("Spoken line").fill("Welcome");
     await btn("New dialogue").click();
     await input("Speaker").fill("Rowan");
-    await input("NPC line").fill("Come in");
+    await input("Spoken line").fill("Come in");
     await btn("Mira · Welcome").click();
     await btn("Add choice").click();
     await input("Player response").fill("Thank you");
@@ -201,7 +202,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await expect(btn("Saved")).toBeVisible();
     await page.reload();
     await btn("Game").click();
-    await expect(page.getByRole("textbox", { name: "NPC line" })).toHaveValue(
+    await expect(page.getByRole("textbox", { name: "Spoken line" })).toHaveValue(
       "Welcome",
     );
     await btn("Projects").click();

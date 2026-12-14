@@ -60,7 +60,9 @@ export type Snapshot = {
 };
 export function useDocument(initial: Snapshot) {
   const [p, setP] = useState(initial.project);
-  const [status, setStatus] = useState("Saved");
+  const [status, setStatus] = useState(
+    initial.base ? "Saved offline" : "Saved",
+  );
   const [error, setError] = useState("");
   const [peers, setPeers] = useState<string[]>([]),
     [conflict, setConflict] = useState<Snapshot>();
@@ -154,7 +156,13 @@ export function useDocument(initial: Snapshot) {
           isUnlocked() &&
           (e instanceof TypeError || e.status === 502 || e.status === 503)
         ) {
-          await cache();
+          try {
+            await cache();
+          } catch (storageError) {
+            setStatus("Unsaved");
+            setError("Local storage failed. Download a copy before closing.");
+            throw storageError;
+          }
           setStatus("Saved offline");
           setError("Waiting to sync");
           throw e;

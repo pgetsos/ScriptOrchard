@@ -27,6 +27,8 @@ The **Codex** keeps the people, places and clues from *The Lantern Tide* in one 
 
 [Download the latest release](https://github.com/pgetsos/ScriptOrchard/releases/latest)
 
+On a phone, open your workspace over HTTPS and choose **More** for installation help, quick access to reading mode and other tools. See the [writing guide](GUIDE.md) for mobile capture and a sample conversation.
+
 ## Install with Docker
 
 **Docker Hub** · [hub.docker.com/r/pgetsos/script-orchard](https://hub.docker.com/r/pgetsos/script-orchard) · [Available versions](https://hub.docker.com/r/pgetsos/script-orchard/tags)
@@ -42,7 +44,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.7.3
+    image: pgetsos/script-orchard:0.8.0
     restart: unless-stopped
     env_file: .env
     ports:
@@ -71,7 +73,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.7.3
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.8.0
 ```
 
 ### Sign in

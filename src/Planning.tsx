@@ -1,3 +1,4 @@
+import { Summary } from "./Summary";
 import { Analysis } from "./Reading";
 import { Cork } from "./Cork";
 import { Insights, Character } from "./World";
@@ -439,9 +440,6 @@ export function Board({ s }: { s: Studio }) {
               <button onClick={() => s.go(r.scene.id)}>
                 <span>
                   <strong>{label(r)}</strong>
-                  <small>
-                    {r.scene.summary || r.scene.beats || "No summary yet"}
-                  </small>
                 </span>
                 <small>
                   {status} · {words.toLocaleString()}{" "}
@@ -449,6 +447,10 @@ export function Board({ s }: { s: Studio }) {
                 </small>
                 <ArrowRight />
               </button>
+              <Summary
+                sceneId={r.scene.id}
+                text={r.scene.summary || r.scene.beats || ""}
+              />
             </section>
           ))}
         </div>
@@ -530,11 +532,14 @@ export function Board({ s }: { s: Studio }) {
                           <option key={x}>{x}</option>
                         ))}
                       </select>
-                      <textarea
-                        placeholder="Scene summary"
-                        rows={3}
-                        value={x.summary}
-                        onChange={(e) => edit({ summary: e.target.value })}
+                      <Summary
+                        sceneId={x.id}
+                        text={x.summary}
+                        onChange={
+                          s.user.role === "viewer"
+                            ? undefined
+                            : (value) => edit({ summary: value })
+                        }
                       />
                       <small>
                         {words.toLocaleString()} words
@@ -543,7 +548,7 @@ export function Board({ s }: { s: Studio }) {
                           .map((v) => " · " + v)
                           .join("")}
                       </small>
-                      <details>
+                      <details data-remember={"details:" + x.id}>
                         <summary>Scene details</summary>
                         {(
                           [

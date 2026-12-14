@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { type Chat, type Project } from "../server/model";
-import type { Studio } from "./store";
+import { book, type Studio } from "./store";
 
 export function move(p: Project, from: string, to: string) {
   for (const siblings of [
@@ -56,7 +56,11 @@ function TreeRow({
   expanded?: boolean;
   active?: boolean;
 }) {
-  const [fold, collapse] = useState<boolean | undefined>();
+  const treeKey = "outline:" + book + ":" + item.id;
+  const [fold, collapse] = useState<boolean | undefined>(() => {
+    const state = localStorage.getItem(treeKey);
+    return state === null ? undefined : state === "true";
+  });
   useEffect(() => {
     if (item.id === s.row.act.id || item.id === s.row.chapter.id)
       collapse(false);
@@ -80,7 +84,12 @@ function TreeRow({
           title={title}
           aria-current={active ? "location" : undefined}
           aria-expanded={children ? visible : undefined}
-          onClick={() => (children ? collapse(!!visible) : s.go(item.id))}
+          onClick={() =>
+            children
+              ? (localStorage.setItem(treeKey, String(!!visible)),
+                collapse(!!visible))
+              : s.go(item.id)
+          }
         >
           <Icon />
           <span>{title}</span>

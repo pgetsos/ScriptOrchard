@@ -1,3 +1,4 @@
+import { Summary } from "./Summary";
 import { useEffect, useRef, useState } from "react";
 import { outline } from "../server/model";
 import type { Studio } from "./store";
@@ -65,11 +66,14 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
             <button onClick={() => s.go(scene.id)}>
               {scene.title || "Untitled scene"}
             </button>
-            <p>
-              {scene.summary ||
+            <Summary
+              sceneId={scene.id}
+              text={
+                scene.summary ||
                 scene.beats ||
-                scene.body.replace(/<[^>]+>/g, " ").slice(0, 136)}
-            </p>
+                scene.body.replace(/<[^>]+>/g, " ").slice(0, 136)
+              }
+            />
           </section>
         ))}
       </div>

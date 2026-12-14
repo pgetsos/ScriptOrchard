@@ -259,6 +259,135 @@ function Simulation({ g, first, s }: { s: Studio; g: Game; first: string }) {
     </div>
   );
 }
+function Speaker({
+  s,
+  current,
+  patch,
+}: {
+  s: Studio;
+  current: Line;
+  patch: (fields: Partial<Line>) => void;
+}) {
+  const [show, set] = useState(false),
+    [query, search] = useState(""),
+    [index, select] = useState(0);
+  const options = s.p.entries
+    .filter(
+      (e) =>
+        /^characters?$/i.test(e.category.trim()) &&
+        e.title.trim() &&
+        [e.title, ...e.aliases].some((t) =>
+          t.toLowerCase().includes(query.trim().toLowerCase()),
+        ),
+    )
+    .sort((a, b) => a.title.localeCompare(b.title));
+  function choose(i: number) {
+    if (options[i]) patch({ speaker: options[i].title });
+    set(false);
+  }
+  return (
+    <div
+      className="speaker-field"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) set(false);
+      }}
+    >
+      <label htmlFor="line-speaker">Speaker</label>
+      <div>
+        <input
+          id="line-speaker"
+          role="combobox"
+          aria-controls={show ? "cast-options" : undefined}
+          aria-expanded={show}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            show && options[index] ? "cast-" + index : undefined
+          }
+          autoComplete="off"
+          placeholder="Choose or type a name"
+          value={current.speaker}
+          onFocus={() => {
+            search("");
+            select(0);
+            set(true);
+          }}
+          onClick={() => set(true)}
+          onChange={(e) => {
+            select(0);
+            search(e.target.value);
+            patch({ speaker: e.target.value });
+            set(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              set(false);
+              e.stopPropagation();
+            }
+            if (e.key === "Enter" && show && options[index]) {
+              e.preventDefault();
+              choose(index);
+            }
+            if (["ArrowDown", "ArrowUp"].includes(e.key) && options.length) {
+              e.preventDefault();
+              const n = show
+                ? (index + (e.key === "ArrowDown" ? 1 : -1) + options.length) %
+                  options.length
+                : 0;
+              set(true);
+              select(n);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById("cast-" + n)
+                  ?.scrollIntoView({ block: "nearest" }),
+              );
+            }
+          }}
+        />
+        <button
+          aria-label="Choose from Codex characters"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            search("");
+            select(0);
+            set(!show);
+          }}
+        >
+          ▾
+        </button>
+      </div>
+      {show && (
+        <div
+          className="cast-picker"
+          id="cast-options"
+          role="listbox"
+          aria-label="Codex characters"
+        >
+          {options.map((entry, i) => (
+            <button
+              type="button"
+              role="option"
+              key={entry.id}
+              id={"cast-" + i}
+              aria-selected={index === i}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(i)}
+            >
+              {entry.portrait && (
+                <img alt="" className="thumb" src={entry.portrait} />
+              )}
+              {entry.title}
+            </button>
+          ))}
+          {!options.length && (
+            <small>
+              No matching characters. You can type any speaker name.
+            </small>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 export function GameStudio({ s }: { s: Studio }) {
   const g = s.p.game || freshGame();
   const [page, go] = useState("Dialogue"),
@@ -296,6 +425,52 @@ export function GameStudio({ s }: { s: Studio }) {
   function open(l: Line) {
     select(l.id);
     go("Dialogue");
+  }
+  const parents = new Map<string, Line[]>();
+  for (const l of g.lines)
+    for (const c of l.choices)
+      if (c.target) {
+        const from = parents.get(c.target) || [];
+        if (!from.includes(l)) from.push(l);
+        parents.set(c.target, from);
+      }
+  const previous = parents.get(current?.id) || [];
+  let startLine = current;
+  const seen = new Set<string>();
+  while (
+    startLine &&
+    parents.get(startLine.id)?.length === 1 &&
+    !seen.has(startLine.id)
+  ) {
+    seen.add(startLine.id);
+    startLine = parents.get(startLine.id)![0];
+  }
+  function follow(branch?: Choice) {
+    const next = line(current.scene);
+    if (previous.length === 1 && previous[0].speaker !== current.speaker)
+      next.speaker = previous[0].speaker;
+    edit((game) => {
+      const at = game.lines.findIndex((x) => x.id === current.id);
+      if (at < 0) return;
+      const from = game.lines[at];
+      if (branch) {
+        const edge = from.choices.find((x) => x.id === branch.id);
+        if (!edge || edge.target) return;
+        edge.target = next.id;
+      } else {
+        if (from.choices.length) return;
+        from.choices.push({ ...choice(), text: "Continue", target: next.id });
+      }
+      game.lines.splice(at + 1, 0, next);
+    });
+    open(next);
+    filter("");
+    category("");
+    requestAnimationFrame(() =>
+      document
+        .getElementById(next.speaker ? "line-text" : "line-speaker")
+        ?.focus(),
+    );
   }
   function add() {
     const x = line(s.row.scene.id);
@@ -378,7 +553,11 @@ export function GameStudio({ s }: { s: Studio }) {
       {page === "Dialogue" && (
         <div className="dialogues">
           <div className="stack">
-            <button className="primary" onClick={add}>
+            <button
+              className="primary"
+              title="Start a separate conversation"
+              onClick={add}
+            >
               <Plus />
               New dialogue
             </button>
@@ -418,21 +597,28 @@ export function GameStudio({ s }: { s: Studio }) {
           </div>
           {current ? (
             <section className="stack">
-              <small>{current.id}</small>
+              <div className="turn-trail">
+                {previous.map((l) => (
+                  <button key={l.id} onClick={() => open(l)}>
+                    ← {display(l)}
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    select(startLine.id);
+                    go("Play");
+                  }}
+                >
+                  Play from start
+                </button>
+              </div>
               <div className="twins">
-                <label>
-                  Speaker
-                  <input
-                    list="speakers"
-                    value={current.speaker}
-                    onChange={(e) => patch({ speaker: e.target.value })}
-                  />
-                </label>
-                <datalist id="speakers">
-                  {s.p.entries.map((e) => (
-                    <option key={e.id} value={e.title} />
-                  ))}
-                </datalist>
+                <Speaker
+                  key={current.id}
+                  s={s}
+                  current={current}
+                  patch={patch}
+                />
                 <label>
                   Interaction
                   <select
@@ -460,16 +646,44 @@ export function GameStudio({ s }: { s: Studio }) {
                 </select>
               </label>
               <label>
-                NPC line
+                Spoken line
                 <textarea
+                  key={current.id}
+                  id="line-text"
+                  data-size-key={"line:" + current.id}
                   rows={3}
                   value={current.text}
                   onChange={(e) => patch({ text: e.target.value })}
                 />
               </label>
-              <Sequence g={g} line={current} patch={patch} />
-              <Director key={"d" + current.id} line={current} patch={patch} />
-              <Voice key={current.id} line={current} patch={patch} />
+              <div className="turn-actions">
+                {!current.choices.length ? (
+                  <>
+                    <button className="primary" onClick={() => follow()}>
+                      <Plus />
+                      Add next line
+                    </button>
+                    <small>
+                      Continue the conversation with another speaker. For a
+                      player decision, add a choice instead.
+                    </small>
+                  </>
+                ) : (
+                  current.choices.map((c) => {
+                    const to = g.lines.find((l) => l.id === c.target);
+                    return to ? (
+                      <button key={c.id} onClick={() => open(to)}>
+                        {c.text || "Continue"} → {display(to)}
+                      </button>
+                    ) : (
+                      <button key={c.id} onClick={() => follow(c)}>
+                        Create reply for {c.text || "this choice"}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
               <div className="flow">
                 <h3>Player choices</h3>
                 <button
@@ -556,6 +770,9 @@ export function GameStudio({ s }: { s: Studio }) {
                   </div>
                 );
               })}
+              <Sequence g={g} line={current} patch={patch} />
+              <Director key={"d" + current.id} line={current} patch={patch} />
+              <Voice key={current.id} line={current} patch={patch} />
               <button
                 onClick={() => {
                   if (
@@ -573,14 +790,16 @@ export function GameStudio({ s }: { s: Studio }) {
               >
                 Delete line
               </button>
+              <small>Line ID · {current.id}</small>
             </section>
           ) : (
             <section>
               <h2>Start a conversation</h2>
               <p>
-                Create a line for an NPC, add player choices and connect them to
-                the next line. Each choice can change a relationship or complete
-                a quest.
+                Choose New dialogue, pick a character and write the opening
+                line. Use Add next line for each reply. After two speakers, the
+                editor suggests whose turn comes next. Use Play from start to
+                try the exchange.
               </p>
             </section>
           )}
@@ -975,9 +1194,9 @@ export function GameStudio({ s }: { s: Studio }) {
               <div>
                 <h3>Editor plugin</h3>
                 <p>
-                  Extract the add-on at your project root and enable Script Orchard
-                  in Plugins. In Project → Tools, choose Import Script Orchard
-                  story and select your JSON.
+                  Extract the add-on at your project root and enable Script
+                  Orchard in Plugins. In Project → Tools, choose Import Script
+                  Orchard story and select your JSON.
                 </p>
                 <button
                   onClick={() => {
@@ -988,7 +1207,8 @@ export function GameStudio({ s }: { s: Studio }) {
                       "addons/script_orchard/plugin.gd": strToU8(plugin),
                       "addons/script_orchard/plugin.cfg": strToU8(config),
                       "addons/script_orchard/adapter.gd": strToU8(adapter),
-                      "addons/script_orchard/script_orchard.gd": strToU8(runtime),
+                      "addons/script_orchard/script_orchard.gd":
+                        strToU8(runtime),
                     });
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(

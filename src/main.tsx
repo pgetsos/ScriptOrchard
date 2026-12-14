@@ -1,3 +1,4 @@
+import { Mobile, useTextSizes, incoming } from "./Mobile";
 import { Workshop } from "./Workshop";
 import { Tabs } from "./Workspace";
 import { Composer } from "./Composer";
@@ -12,7 +13,10 @@ import {
   type ReactNode,
 } from "react";
 import {
-  BookOpen, LibraryBig, MessagesSquare, GitFork,
+  BookOpen,
+  LibraryBig,
+  MessagesSquare,
+  GitFork,
   Eye,
   EyeOff,
   Check,
@@ -107,13 +111,44 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
   return (
     <div className="login" role="main" aria-label="Sign in">
       <section className="story-intro" aria-label="Explore Script Orchard">
-        <h2>From the first scene<br />to the <em>final draft.</em></h2>
-        <p>A private writing studio for novels, screenplays and interactive stories.</p>
+        <h2>
+          From the first scene
+          <br />
+          to the <em>final draft.</em>
+        </h2>
+        <p>
+          A private writing studio for novels, screenplays and interactive
+          stories.
+        </p>
         <ul>
-          <li><BookOpen /><div><strong>Plan and write</strong>Arrange scene cards, then draft chapters side by side.</div></li>
-          <li><LibraryBig /><div><strong>Build your story bible</strong>Follow characters, maps and timelines across a series.</div></li>
-          <li><MessagesSquare /><div><strong>Revise together</strong>Compare drafts, discuss passages and review changes.</div></li>
-          <li><GitFork /><div><strong>Explore different endings</strong>Play through dialogue choices and test their consequences.</div></li>
+          <li>
+            <BookOpen />
+            <div>
+              <strong>Plan and write</strong>Arrange scene cards, then draft
+              chapters side by side.
+            </div>
+          </li>
+          <li>
+            <LibraryBig />
+            <div>
+              <strong>Build your story bible</strong>Follow characters, maps and
+              timelines across a series.
+            </div>
+          </li>
+          <li>
+            <MessagesSquare />
+            <div>
+              <strong>Revise together</strong>Compare drafts, discuss passages
+              and review changes.
+            </div>
+          </li>
+          <li>
+            <GitFork />
+            <div>
+              <strong>Explore different endings</strong>Play through dialogue
+              choices and test their consequences.
+            </div>
+          </li>
         </ul>
       </section>
       <form
@@ -200,6 +235,7 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
 }
 function Workspace({ initial }: { initial: Snapshot }) {
   const s = useStudio(initial);
+  useTextSizes(s);
   useEffect(() => {
     // Pre-cache offline screens only for writers who have opened a workspace.
     if ("serviceWorker" in navigator && import.meta.env.PROD)
@@ -291,6 +327,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
               className="sync"
               onClick={() => s.save().catch(() => {})}
               title="Save now"
+              data-sync={s.status}
               aria-label={s.status}
               aria-live="polite"
             >
@@ -327,15 +364,32 @@ function Workspace({ initial }: { initial: Snapshot }) {
           </div>
         )}
         {s.error && (
-          <div className="warning" role="alert">
-            {s.error}
+          <div
+            className="warning"
+            role="alert"
+            data-waiting={s.error === "Waiting to sync"}
+          >
+            {s.conflict
+              ? "Your draft and the server changed in the same place. Compare them before choosing which version to keep."
+              : s.error === "Waiting to sync"
+                ? "Encrypted on this device. Waiting to sync."
+                : s.error}
             <button onClick={() => download(p)}>Download unsaved copy</button>
             {s.conflict ? (
               <>
                 <Suspense fallback={<Loading />}>
                   <Compare before={s.conflict.project} after={s.p} />
                 </Suspense>
-                <button onClick={() => s.resolve(false)}>Use latest</button>
+                <button
+                  onClick={() => {
+                    if (
+                      confirm("Discard your draft and load the server version?")
+                    )
+                      s.resolve(false);
+                  }}
+                >
+                  Use latest
+                </button>
                 <button
                   onClick={() => {
                     if (
@@ -407,6 +461,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
           </main>
           {!focus && <Assistant s={s} />}
         </div>
+        <Mobile s={s} compact={compact} />
         {s.task && <Composer s={s} task={s.task} />}
         {s.modal && (
           <Suspense fallback={<Loading />}>
@@ -431,7 +486,11 @@ function App() {
       .then((data) => {
         if (data && "redirectBook" in data) {
           location.replace(
-            "/?book=" + encodeURIComponent(String(data.redirectBook)),
+            "/?book=" +
+              encodeURIComponent(String(data.redirectBook)) +
+              (incoming === null
+                ? ""
+                : "#capture=" + encodeURIComponent(incoming)),
           );
           return;
         }

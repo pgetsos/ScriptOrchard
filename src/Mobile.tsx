@@ -1,0 +1,425 @@
+import { useState, useEffect, useRef } from "react";
+import {
+  BookOpen,
+  PanelsTopLeft,
+  Plus,
+  LibraryBig,
+  Menu,
+  X,
+  Download,
+  Check,
+  CloudOff,
+} from "lucide-react";
+import { book, today, type Studio } from "./store";
+import { id } from "../server/model";
+import { isUnlocked } from "./offline";
+
+type Prompt = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: string }>;
+};
+let install: Prompt | undefined;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  install = event as Prompt;
+  window.dispatchEvent(new Event("install-ready"));
+});
+const launch = new URLSearchParams(location.hash.slice(1));
+export const incoming = launch.has("capture") ? launch.get("capture") : null;
+if (incoming !== null)
+  history.replaceState(null, "", location.pathname + location.search);
+
+export function Install() {
+  const [ready, set] = useState(!!install);
+  const [installed, done] = useState(
+    matchMedia("(display-mode: standalone)").matches,
+  );
+  const [help, toggle] = useState(false);
+  useEffect(() => {
+    const available = () => set(true),
+      finish = () => {
+        install = undefined;
+        done(true);
+      };
+    window.addEventListener("install-ready", available);
+    window.addEventListener("appinstalled", finish);
+    return () => {
+      window.removeEventListener("install-ready", available);
+      window.removeEventListener("appinstalled", finish);
+    };
+  }, []);
+  if (installed) return <small>Running as an installed app</small>;
+  return (
+    <div className="install-guide">
+      <button
+        type="button"
+        onClick={async () => {
+          if (install) {
+            const choice = install;
+            install = undefined;
+            set(false);
+            await choice.prompt();
+            if ((await choice.userChoice).outcome === "accepted") done(true);
+            else toggle(true);
+          } else toggle(!help);
+        }}
+      >
+        <Download /> Install Script Orchard
+      </button>
+      {(!window.isSecureContext || help) && (
+        <p>
+          {!window.isSecureContext
+            ? "Use HTTPS or localhost to install and enable offline writing."
+            : "On Android, open the browser menu and choose Install app or Add to Home screen. On iPhone or iPad, use Safari → Share → Add to Home Screen."}
+        </p>
+      )}
+      {ready && <small>Open directly from your home screen.</small>}
+      <small>
+        To work without a connection, enable Offline writing separately for this
+        project.
+      </small>
+    </div>
+  );
+}
+function Capture({
+  s,
+  close,
+  initial,
+}: {
+  s: Studio;
+  close: () => void;
+  initial: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [body, change] = useState(initial),
+    [title, name] = useState("");
+  const [kind, pick] = useState("Idea");
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  function cancel() {
+    if (!body.trim() || confirm("Discard this note?")) close();
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="capture-note"
+      aria-label="Quick capture"
+      onCancel={(e) => {
+        e.preventDefault();
+        cancel();
+      }}
+    >
+      <div className="bar">
+        <h2>Quick capture</h2>
+        <button aria-label="Close capture" onClick={cancel}>
+          <X />
+        </button>
+      </div>
+      <small>
+        Save to {s.p.title} · {kind === "Character" ? "Codex" : "Snippets"}
+      </small>
+      <div className="flow">
+        {["Idea", "Character", "Dialogue"].map((k) => (
+          <button key={k} aria-pressed={kind === k} onClick={() => pick(k)}>
+            {k}
+          </button>
+        ))}
+      </div>
+      <label>
+        {kind === "Character" ? "Character name" : "Title (optional)"}
+        <input value={title} onChange={(e) => name(e.target.value)} />
+      </label>
+      <label>
+        {kind === "Character" ? "Description" : "Note"}
+        <textarea
+          autoFocus
+          value={body}
+          rows={6}
+          placeholder="Write it down…"
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      {s.user.role === "viewer" ? (
+        <p>This project is read only.</p>
+      ) : (
+        <button
+          className="primary"
+          disabled={!body.trim() || (kind === "Character" && !title.trim())}
+          onClick={() => {
+            const label =
+              title.trim() || body.trim().split("\n")[0].slice(0, 55);
+            s.update((p) => {
+              if (kind === "Character")
+                p.entries.push({
+                  id: id(),
+                  title: label,
+                  body,
+                  category: "Characters",
+                  tags: [],
+                  aliases: [],
+                  always: false,
+                  manual: false,
+                });
+              else
+                p.snippets.unshift({
+                  id: id(),
+                  title: (kind === "Dialogue" ? "Dialogue · " : "") + label,
+                  body,
+                  date: today(),
+                  pinned: false,
+                });
+            });
+            close();
+            void s.save().catch(() => {});
+          }}
+        >
+          Save to {kind === "Character" ? "Codex" : "Snippets"}
+        </button>
+      )}
+    </dialog>
+  );
+}
+
+export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
+  const [capture, show] = useState<string | null>(incoming);
+  const [more, menu] = useState(false);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const net = () => setOffline(!navigator.onLine);
+    const viewport = window.visualViewport;
+    let full = innerHeight,
+      width = innerWidth;
+    function resize() {
+      const shell = document.querySelector<HTMLElement>(".shell");
+      if (!shell) return;
+      const typing = !!document.activeElement?.closest(".ProseMirror");
+      if (!typing || width !== innerWidth)
+        full = Math.max(innerHeight, viewport?.height || 0);
+      width = innerWidth;
+      shell.classList.toggle(
+        "writing-now",
+        typing &&
+          innerWidth <= 940 &&
+          full - (viewport?.height ?? innerHeight) > 100,
+      );
+      if (viewport && viewport.scale === 1 && innerWidth <= 940) {
+        shell.style.height = viewport.height + "px";
+        if (typing)
+          requestAnimationFrame(() => {
+            const selection = getSelection();
+            if (!selection?.isCollapsed || !selection.rangeCount) return;
+            const canvas = document.activeElement?.closest(".canvas");
+            if (!canvas) return;
+            const rect = selection.getRangeAt(0).getBoundingClientRect(),
+              box = canvas.getBoundingClientRect();
+            if (rect.height && rect.bottom > box.bottom - 18)
+              canvas.scrollTop += rect.bottom - box.bottom + 28;
+          });
+      } else shell.style.removeProperty("height");
+    }
+    function later() {
+      requestAnimationFrame(resize);
+    }
+    resize();
+    window.addEventListener("offline", net);
+    window.addEventListener("online", net);
+    viewport?.addEventListener("resize", resize);
+    document.addEventListener("focusin", later);
+    document.addEventListener("focusout", later);
+    return () => {
+      window.removeEventListener("offline", net);
+      window.removeEventListener("online", net);
+      viewport?.removeEventListener("resize", resize);
+      document.removeEventListener("focusin", later);
+      document.removeEventListener("focusout", later);
+    };
+  }, []);
+  useEffect(() => {
+    if (more) ref.current?.showModal();
+  }, [more]);
+  const hide = () => menu(false);
+  const go = (where: string) => {
+    hide();
+    s.jump(where);
+  };
+  const action = (where: string) => {
+    hide();
+    s.open(where);
+  };
+  const pending = s.status === "Saved offline";
+  return (
+    <>
+      {offline && !pending && !s.error && (
+        <div className="net-state">
+          <CloudOff size={16} />{" "}
+          {isUnlocked()
+            ? "Offline · encrypted drafts enabled"
+            : "Offline · changes are not backed up"}
+        </div>
+      )}
+      {capture !== null && (
+        <Capture initial={capture} s={s} close={() => show(null)} />
+      )}
+      {compact && !s.focus && !s.side && !s.ai && (
+        <nav className="thumb-nav" aria-label="Quick navigation">
+          <button
+            aria-pressed={s.page === "Manuscript"}
+            onClick={() => go("Manuscript")}
+          >
+            <BookOpen />
+            Write
+          </button>
+          <button aria-pressed={s.page === "Board"} onClick={() => go("Board")}>
+            <PanelsTopLeft />
+            Board
+          </button>
+          {s.user.role !== "viewer" && (
+            <button className="quick-add" onClick={() => show("")}>
+              <Plus />
+              Capture
+            </button>
+          )}
+          <button aria-pressed={s.page === "Codex"} onClick={() => go("Codex")}>
+            <LibraryBig />
+            Codex
+          </button>
+          <button onClick={() => menu(true)}>
+            <Menu />
+            More
+          </button>
+        </nav>
+      )}
+      {more && (
+        <dialog
+          className="mobile-menu"
+          aria-label="Workspace menu"
+          ref={ref}
+          onCancel={hide}
+        >
+          <div className="bar">
+            <strong>{s.p.title}</strong>
+            <button onClick={hide} aria-label="Close menu">
+              <X />
+            </button>
+          </div>
+          <small>
+            {s.status === "Saved" ? <Check size={16} /> : null} {s.status}
+          </small>
+          <div className="mobile-grid">
+            <button onClick={() => action("Full manuscript")}>
+              Read manuscript
+            </button>
+            <button
+              onClick={() => {
+                go("Manuscript");
+                s.setFocus(true);
+              }}
+            >
+              Focus mode
+            </button>
+            {["Snippets", "World", "Review", "Game", "Workshop", "Chats"].map(
+              (k) => (
+                <button key={k} onClick={() => go(k)}>
+                  {k}
+                </button>
+              ),
+            )}
+            <button onClick={() => action("Projects")}>Projects</button>
+            <button onClick={() => action("Settings")}>Settings</button>
+          </div>
+          <Install />
+        </dialog>
+      )}
+    </>
+  );
+}
+
+export function useTextSizes(s: Studio) {
+  useEffect(() => {
+    const root = document.querySelector(".shell");
+    if (!root) return;
+    const key = (e: HTMLTextAreaElement) => {
+      const field =
+        e.dataset.sizeKey ||
+        e.name ||
+        e.placeholder ||
+        e.getAttribute("aria-label") ||
+        "field";
+      const ordinal = e.dataset.sizeKey
+        ? 0
+        : Array.from(root!.querySelectorAll("textarea"))
+            .filter(
+              (t) =>
+                (t.name ||
+                  t.placeholder ||
+                  t.getAttribute("aria-label") ||
+                  "field") === field,
+            )
+            .indexOf(e);
+      return [
+        "text-height",
+        book,
+        s.modal || s.page,
+        e.dataset.sizeKey ? "" : s.modal ? s.target : s.row.scene.id,
+        field,
+        ordinal,
+      ].join(":");
+    };
+    const restore = (e: HTMLTextAreaElement) => {
+      const k = key(e);
+      if (!k) return;
+      const size = Number(localStorage.getItem(k));
+      if (size >= 36 && size <= 5000) e.style.height = size + "px";
+    };
+    const remember = (e: HTMLElement) => {
+      if (e instanceof HTMLTextAreaElement) restore(e);
+      if (e instanceof HTMLDetailsElement && e.dataset.remember)
+        e.open =
+          localStorage.getItem(book + ":" + e.dataset.remember) === "true";
+    };
+    root
+      .querySelectorAll<HTMLElement>("textarea,details[data-remember]")
+      .forEach(remember);
+    const observer = new MutationObserver((records) => {
+      for (const m of records) {
+        if (
+          m.attributeName === "open" &&
+          m.target instanceof HTMLDetailsElement &&
+          m.target.dataset.remember
+        ) {
+          localStorage.setItem(
+            book + ":" + m.target.dataset.remember,
+            String(m.target.open),
+          );
+        } else if (
+          m.type === "attributes" &&
+          m.target instanceof HTMLTextAreaElement
+        ) {
+          const e = m.target,
+            k = key(e);
+          if (k && e.style.height.endsWith("px"))
+            localStorage.setItem(k, String(parseFloat(e.style.height)));
+        } else
+          m.addedNodes.forEach((n) => {
+            if (n instanceof HTMLElement) {
+              remember(n);
+              n.querySelectorAll<HTMLElement>(
+                "textarea,details[data-remember]",
+              ).forEach(remember);
+            }
+          });
+      }
+    });
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "open"],
+    });
+    return () => observer.disconnect();
+  }, [s.page, s.row.scene.id, s.modal, s.target]);
+}

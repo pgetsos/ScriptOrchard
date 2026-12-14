@@ -205,7 +205,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Game").click();
     await btn("New dialogue").click();
     await input("Speaker").fill("Vi");
-    await input("NPC line").fill("Look up");
+    await input("Spoken line").fill("Look up");
     await page.getByText(/Voice acting ·/).click();
     await input("Emotion").fill("Curious");
     await page.getByLabel("Recording status").selectOption("Scheduled");

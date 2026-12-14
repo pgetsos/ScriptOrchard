@@ -16,6 +16,10 @@ Set `BACKUP_DIR` for daily snapshots. The server checks for a new UTC date at st
 
 The browser stores preferences locally. Encrypted offline writing is opt-in. Sign out after use and remove offline copies separately when using a shared device.
 
+## Mobile installation
+
+Use HTTPS for phones. A plain HTTP LAN address does not enable service workers. Serve the manifest, icons and worker at the site root. The installed app handles incoming text shares through a service worker POST to `/share`. Avoid logging request bodies. Installing the app does not by itself enable offline editing.
+
 ## Docker release image
 
 For a first installation from Docker Hub, follow the [Docker quick start](README.md#install-with-docker). The image includes the server and its source archive. Data lives on a separate volume.
@@ -27,8 +31,8 @@ For offline installation, download the Docker tarball and `SHA256SUMS` from the 
 Run these commands from the download directory. Replace the example version with the one you downloaded.
 
 ```sh
-docker load -i ScriptOrchard-0.7.3-docker-linux-amd64.tar.gz
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.7.3
+docker load -i ScriptOrchard-0.8.0-docker-linux-amd64.tar.gz
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.8.0
 ```
 
 Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
