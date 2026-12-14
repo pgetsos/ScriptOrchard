@@ -1,0 +1,26 @@
+# Linux Docker Engine only. The reverse SSH tunnel listens on host loopback.
+services:
+  writer:
+    build: .
+    image: novelwriter:master
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HOST: 127.0.0.1
+      PORT: ${WRITER_PORT:-3017}
+      WRITER_PASSWORD: ${WRITER_PASSWORD:?Set WRITER_PASSWORD in .env}
+      SECURE_COOKIE: ${SECURE_COOKIE:-false}
+      REQUIRE_SEED: ${REQUIRE_SEED:-false}
+      OLLAMA_URL: http://127.0.0.1:11435
+      OLLAMA_CONTEXT: ${OLLAMA_CONTEXT:-16384}
+    volumes:
+      - manuscripts:/data
+      - ./import:/import:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))"]
+volumes:
+  manuscripts:

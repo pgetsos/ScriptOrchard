@@ -1,0 +1,266 @@
+import { z } from "zod";
+const text = z.string();
+const record = z.object({ id: text.min(1), title: text });
+const note = z.object({
+  id: text,
+  quote: text,
+  body: text,
+  author: text,
+  from: z.number(),
+  resolved: z.boolean(),
+});
+const condition = z.object({
+  variable: text,
+  op: z.enum(["=", "!=", ">=", "<=", ">", "<"]),
+  value: z.number(),
+});
+const effect = z.object({
+  variable: text,
+  op: z.enum(["set", "add"]),
+  value: z.number(),
+});
+const coords = z.object({
+  x: z.number().min(0).max(100000),
+  y: z.number().min(0).max(100000),
+});
+const choice = z.object({
+  id: text,
+  text,
+  target: text,
+  consequence: text,
+  conditions: z.array(condition),
+  effects: z.array(effect),
+  quest: text,
+  translations: z.record(text, text),
+  translatedFrom: z.record(text, text).optional(),
+});
+export const gameSchema = z
+  .object({
+    schedule: z
+      .array(
+        z.object({
+          id: text,
+          npc: text,
+          place: text,
+          from: z.number(),
+          until: z.number(),
+          line: text,
+        }),
+      )
+      .optional(),
+    variables: z.array(
+      record.extend({ kind: text, initial: z.number(), character: text }),
+    ),
+    quests: z.array(
+      record.extend({
+        position: coords.optional(),
+        steps: z
+          .array(
+            record.extend({
+              optional: z.boolean(),
+              conditions: z.array(condition),
+            }),
+          )
+          .optional(),
+        failure: z.array(condition).optional(),
+        objectives: text,
+        requirements: text,
+        rewards: text,
+        dependencies: z.array(text),
+        conditions: z.array(condition),
+        effects: z.array(effect),
+      }),
+    ),
+    lines: z.array(
+      z.object({
+        id: text,
+        position: coords.optional(),
+        entry: text.optional(),
+        trigger: text.optional(),
+        requirements: z.array(condition).optional(),
+        sequence: z
+          .array(
+            z.object({
+              id: text,
+              at: z.number().nonnegative(),
+              kind: text,
+              value: text,
+            }),
+          )
+          .optional(),
+        cue: text.optional(),
+        animation: text.optional(),
+        emotion: text.optional(),
+        direction: text.optional(),
+        recording: text.optional(),
+        audio: text
+          .max(2900000)
+          .regex(
+            /^data:audio\/(wav|x-wav|mpeg|ogg|webm|mp4);base64,[A-Za-z0-9+/=]+$/,
+          )
+          .optional(),
+        speaker: text,
+        scene: text,
+        kind: text,
+        text,
+        choices: z.array(choice),
+        translations: z.record(text, text),
+        translatedFrom: z.record(text, text).optional(),
+      }),
+    ),
+  })
+  .refine((g) => {
+    const ids = [
+      ...g.variables,
+      ...g.quests,
+      ...g.lines.flatMap((l) => [l, ...l.choices]),
+    ].map((r) => r.id);
+    return ids.every(Boolean) && ids.length === new Set(ids).size;
+  }, "Duplicate or empty game ID");
+const scene = record.extend({
+  tension: z.number().optional(),
+  emotion: z.number().optional(),
+  tracking: z
+    .object({ author: text, date: text, body: text, html: z.boolean() })
+    .optional(),
+  drafts: z.array(record.extend({ body: text, html: z.boolean() })).optional(),
+  pin: coords.optional(),
+  body: text,
+  summary: text,
+  status: text.optional(),
+  labels: text.optional(),
+  cast: z.array(text).optional(),
+  location: text.optional(),
+  threads: text.optional(),
+  beats: text.optional(),
+  comments: z.array(note).optional(),
+  html: z.boolean().default(false),
+});
+const chapter = record.extend({
+  recap: text.optional(),
+  scenes: z.array(scene).min(1),
+});
+const act = record.extend({ chapters: z.array(chapter).min(1) });
+const entry = record.extend({
+  category: text,
+  tags: z.array(text),
+  aliases: z.array(text),
+  body: text,
+  always: z.boolean(),
+  manual: z.boolean(),
+  shared: z.boolean().optional(),
+  voice: text.optional(),
+  parent: text.optional(),
+  knowledge: z
+    .array(z.object({ id: text, scene: text, body: text }))
+    .optional(),
+  imageId: z.string().uuid().optional(),
+  portrait: text
+    .max(450000)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .optional(),
+  fields: z.array(z.object({ id: text, name: text, value: text })).optional(),
+  relations: z
+    .array(z.object({ id: text, other: text, description: text }))
+    .optional(),
+  progression: z
+    .array(z.object({ id: text, scene: text, body: text }))
+    .optional(),
+});
+const snippet = record.extend({ body: text, pinned: z.boolean(), date: text });
+const message = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: text,
+  model: text.optional(),
+});
+const chat = record.extend({
+  messages: z.array(message),
+  date: text,
+  pinned: z.boolean(),
+});
+export const schema = z
+  .object({
+    version: z.literal(1),
+    title: text,
+    author: text,
+    maps: z
+      .array(
+        record.extend({
+          image: text,
+          pins: z.array(
+            z.object({ id: text, place: text, x: z.number(), y: z.number() }),
+          ),
+        }),
+      )
+      .optional(),
+    connections: z
+      .array(
+        z.object({
+          id: text,
+          source: text,
+          target: text,
+          kind: text,
+          note: text,
+        }),
+      )
+      .optional(),
+    promises: z.array(record.extend({ setup: text, payoff: text })).optional(),
+    acts: z.array(act).min(1),
+    entries: z.array(entry),
+    snippets: z.array(snippet),
+    chats: z.array(chat),
+    assistants: z.array(record.extend({ body: text })).optional(),
+    glossary: text.optional(),
+    prompts: z
+      .array(record.extend({ body: text, history: z.array(text).optional() }))
+      .optional(),
+    game: gameSchema.optional(),
+    events: z
+      .array(
+        record.extend({
+          track: text.optional(),
+          when: text,
+          scene: text,
+          body: text,
+        }),
+      )
+      .optional(),
+    templates: z
+      .array(record.extend({ category: text, fields: text, body: text }))
+      .optional(),
+    structures: z.array(record.extend({ kind: text, body: text })).optional(),
+    trash: z
+      .array(
+        z.object({
+          id: text,
+          kind: text,
+          parent: text,
+          index: z.number().int().nonnegative(),
+          item: z.union([scene, chapter, act, entry, snippet, chat]),
+        }),
+      )
+      .optional(),
+    goal: z.number().nonnegative().optional(),
+  })
+  .refine((p) => {
+    const rows = [
+      ...p.entries,
+      ...p.chats,
+      ...p.snippets,
+      ...p.acts,
+      ...p.acts.flatMap((a) => a.chapters.flatMap((c) => [c, ...c.scenes])),
+    ];
+    return new Set(rows.map((r) => r.id)).size === rows.length;
+  }, "Duplicate identifiers");
+export type Project = z.infer<typeof schema>;
+export type Act = Project["acts"][number];
+export type Chapter = Act["chapters"][number];
+export type Scene = Chapter["scenes"][number];
+export type Entry = Project["entries"][number];
+export type Snippet = Project["snippets"][number];
+export type Chat = Project["chats"][number];
+export type Message = Chat["messages"][number];
+
+export type Game = z.infer<typeof gameSchema>;
+export type Line = Game["lines"][number];
+export type Choice = Line["choices"][number];

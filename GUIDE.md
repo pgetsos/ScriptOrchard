@@ -1,0 +1,80 @@
+# Writing and game design
+
+[Installation](README.md) · [Server and bridge setup](OPERATIONS.md)
+
+## Plan and write
+
+Open **Board** to search across scenes, summaries, labels, threads, cast and aliases. Combine a search with a status filter and switch between Chapters, Outline and Corkboard. Choose an outline row to edit it. Returning to Board keeps your filters until you clear them or reload the workspace.
+
+Use **References** in the sidebar for a quick Codex or snippet lookup beside the current scene. Choose **Outline** to return to the scene list. On phones, **Format** expands the writing toolbar. Select the word count below the editor to read a chapter, act or the entire manuscript with estimated reading time. Select a scene title to continue editing it.
+
+## Write and review
+
+- **Manuscript → Co-write** opens a shared rich-text draft for the selected scene. Other editors open the same scene and click Co-write. Changes synchronize through Yjs and are saved separately on the server. Wait for In sync before closing. Publish draft saves the previous manuscript text in Drafts. If a separate edit arrives during publication, reopen the draft to reconcile it. This mode requires a live connection.
+- Drag the dotted handle on the sidebar or assistant to either side. Drag the inside edge to resize. Reorder scene tabs by dragging and Shift-click a tab to open a second document. Drag the divider to resize both editors. **Proofread** checks English spelling and common grammar patterns on the workspace server. It skips Codex names and checks the first 60,000 characters per scene. Click a finding to select the phrase.
+- **Drafts → Track changes** supports individual word edits or a whole-scene decision. Formatting-only changes use whole-scene review. **Projects → Compare branches** compares an accessible project and lets you copy changed scenes to alternate drafts. **Export** also imports and exports Fountain screenplays. Sections become acts and chapters. Scene headings, summaries and dialogue are retained as text. Use JSON and server snapshots for full-fidelity backups.
+- **World → Maps** lets you upload PNG, WebP or JPEG maps and pin Codex locations. Original images up to 64 MiB are stored separately from project revisions. Portraits include a portable thumbnail. Original portrait files are project-specific. Map images and originals travel with server backups and new branches. Exported JSON contains image references. **Family** and **Politics** connect relatives and factions. **Arcs & pacing** plots tension and mood by scene, records turning points and tracks setups without a payoff.
+
+- **Projects** creates a blank project or a sequel in the current universe. Link an entry in **Codex → Portrait, relationships and timeline**. Only marked entries synchronize between related projects. Unsharing or deleting one removes its shared copy in the other projects. Character progression and learned facts stay local. Imports and restores preserve the existing universe’s shared records. Only the owner can create projects and manage accounts.
+- **Board** supports dragging scenes within and between chapters. Dropping on a card inserts before it. Dropping on the column appends. Moving the only scene leaves a blank scene behind. Open Scene details to assign cast, location, labels, beats and plot threads.
+- **Review** shows scene and project counts, search and replace, missing references, conflicting fields and a script-level AI consistency check. History highlights manuscript and note changes. Use Word DOCX for exchanging prose. Title, Subtitle and Heading 1 through 3 identify the project, author, act, chapter and scene. Word conversion supports basic emphasis and text. Use JSON for lossless project backups. The Word importer skips images and complex layout.
+- **Manuscript** supports a second editable scene, quoted comments, prompt presets and scene summaries. Comments anchor to matching text, and stay in the comments list after the text changes. Turn on automatic summaries per open scene for a local Ollama draft after an editing pause. The writer reviews the result. Add future reveals as Codex turning points and keep the base description spoiler-free. Selecting a full manuscript, chat history or explicit reference may include later story details.
+- **Game** stores NPC lines, player choices, conditions, consequences and translations under stable IDs. State variables hold numbers, including character scores and flags. Quest prerequisites and rewards have descriptive text. Configure rules for executable requirements and rewards. Completing a quest requires all selected dependencies and conditions. Dialogue choices apply their effects first, followed by quest effects. The simulator starts at the selected line and keeps playthrough state separate from the script. Flowchart shows links and loops.
+- **Game → Export** writes versioned JSON with lines, choices, variables and quests. Empty targets end the conversation. Translation keys are language codes. CSV flattens lines and choices with parent IDs, one column per language and JSON rule arrays. Formula-like cells are prefixed with an apostrophe for spreadsheets. Use JSON for exact source strings. **Suggest branches** sends the current game graph along with the configured scene context and only accepts known references.
+
+### Other tools
+
+- **Manuscript → More** offers continuation at the cursor, typewriter focus, alignment, highlights, superscripts and subscripts. Use History to compare revisions and restore the active scene independently. Export can also generate a reading copy in PDF or EPUB. Use JSON to preserve all editor data.
+- **World** links dated events to scenes, displays relationships, groups locations and factions under parent entries, tracks plot threads and defines Codex templates. Add voice, knowledge and relationships in the expanded Codex details. Learned facts enter prompts starting at the selected scene.
+- **Review** tracks net daily word changes in UTC. Search by meaning with the Ollama model `all-minilm`, or use the keyword fallback. Automatic plot checks run on local Ollama while Review is open and read the manuscript section by section with a rolling summary of earlier evidence. Check suggestions against the full script.
+- **Writing assistant** supports a saved primary model and an optional fallback for each task. The fallback can receive the same prompt and selected writing. Replies stream as providers deliver them. The Codex CLI can deliver a full message at once. In revision tasks open **Review individual changes** to apply only selected edits. Use `{{project}}`, `{{chapter}}`, `{{scene}}`, `{{summary}}` and `{{selection}}` in saved prompts. Separate up to five steps with a line containing only `---`. Use `{{previous}}` for the preceding answer.
+- **Game → Flowchart** lets you drag nodes by their grip or use the arrow keys. Select a response, then select its destination or end it. The quest dependency graph uses the same controls. Checks flag disconnected nodes, loops and incompatible numeric ranges. These checks do not prove every state is reachable. Play keeps visited IDs and up to 200 recent distinct completed paths in this browser.
+- **Voice acting** stores direction, emotion, status and a short audio attachment per line. Each take is limited to 2 MiB. The total request limit is 32 MiB including encoded audio. Game JSON includes audio. AI branch suggestions omit audio. In Localization choose a language code, generate a draft and review it before accepting.
+- **Settings → Offline writing** stores an encrypted draft for the current project on this origin and browser. Enable while online on HTTPS or loopback. Keep the separate passphrase safe. Wait for **Saved offline** before closing. Reopen with **Open an offline copy** when disconnected, or **Resume saved copy** in Settings after logging in. Reconnect under the same username to sync. Review any overlapping edits before choosing a version. Clearing browser data removes local drafts. The offline copy persists after sign-out until explicitly removed.
+
+## AI and subscriptions
+
+Open [the laptop bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the laptop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
+
+Choose a specialist or a custom profile, preview the current prompt and queue reviews, chapter revisions, summaries, Codex facts or translations. The playtester offers three player perspectives. Use **Game → Routes** for deterministic reachability checks. Generated changes require review. Enable automatic extraction only if you want to send edited scenes and completed chapters to the selected model after a pause. This preference is per browser, account and book. Automatic scheduling needs the page open. Once submitted, jobs keep running after the tab closes. The queue resumes interrupted work on restart, which can repeat a provider request.
+
+The bridge stores prompts and results in `private/assistant.sqlite`. A standalone server uses a separate queue in its own database. Use **Clear queue** to delete saved prompts and results. The usage panel counts runs, successful completions, elapsed time and output characters for this worker. It cannot read remaining subscription quotas.
+
+Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Generated chat replies are stored in the workspace. Check **Connections and usage** for model discovery, available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
+
+### Manual prompts
+
+Choose **Assistant → Context** and select the scope and references. Write your instruction and click **Use Codex or Claude manually**. Read the prepared prompt before copying it into another tool. Paste the result back to save it to the conversation. You can do this with no connected model.
+
+## Godot projects
+
+Download **Game → Export → Download add-on (.zip)** and extract it in the project root, or run `node install-godot.mjs ../your-game`. Enable Script Orchard in Godot project plugins. Choose **Project → Tools → Import Script Orchard story** and select a Game JSON file. Repeat to update. Include `novelwriter_generated/game.json` in the export preset. The laptop bridge also supports direct sync. Keep the generated folder out of Git if it contains unpublished material.
+
+```gdscript
+var player = preload("res://addons/novelwriter/player.gd").new()
+if player.prepare("meeting", saved_story_state):
+    player.finished.connect(save_story_state)
+    player.cue.connect(play_cutscene_cue)
+    add_child(player)
+else:
+    player.free()
+```
+
+Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `novelwriter.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
+
+### Connect a project for direct sync
+
+1. Open a Godot project once so it contains `project.godot`.
+2. On the machine running the bridge, put the path to this directory on a single line in `private/godot-path.txt`. A path relative to the checkout works. Alternatively set `NOVELWRITER_GODOT_DIR` before starting the bridge.
+3. Sign in as owner through the bridge. Create a dialogue and open **Game → Export → Sync to Godot**. Confirm that you want to replace the generated files. No game folder is selected by default.
+
+The bridge writes `game.json`, `novelwriter.gd` and `NOVELWRITER-LICENSE.txt` under `novelwriter_generated/` inside the configured project. Treat all three as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
+
+### First playable branch
+
+1. In **Game → Dialogue**, write an opening line and give it the entry name `intro` under **Direction and entry point**.
+2. Add a second line. Return to the first, choose **Add choice** and set its destination to the second line.
+3. Select **Play** to try the response. In **Routes**, run the simulator to inspect endings and trapped states.
+4. Choose **Export → Game JSON** to download the data. Use the plugin for editor imports or the standalone runtime for your own UI.
+
+- **Story map** groups dialogue by chapter and scene. Select a line to focus its incoming and outgoing links. **Routes** explores distinct game states from named starts, falling back to the first line. It reports trapped states and example paths to endings. The search stops at 8,000 states or 100,000 transitions and labels incomplete searches. A positive inventory or knowledge flag affects a response when you add a condition for it.

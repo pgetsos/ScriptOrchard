@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from "react";
+import { api, book, type Studio } from "./store";
+import { EditorContent, useEditor } from "@tiptap/react";
+import Collaboration from "@tiptap/extension-collaboration";
+import StarterKit from "@tiptap/starter-kit";
+import TextAlign from "@tiptap/extension-text-align";
+import Highlight from "@tiptap/extension-highlight";
+import Superscript from "@tiptap/extension-superscript";
+import Subscript from "@tiptap/extension-subscript";
+import * as Y from "yjs";
+import { safeBody } from "./Writing";
+import { outline, id } from "../server/model";
+const encode = (a: Uint8Array) => {
+  let b = "";
+  for (let i = 0; i < a.length; i += 16000)
+    b += String.fromCharCode(...a.subarray(i, i + 16000));
+  return btoa(b);
+};
+const decode = (a: string) => Uint8Array.from(atob(a), (c) => c.charCodeAt(0));
+export function Shared({ s }: { s: Studio }) {
+  const [doc] = useState(() => new Y.Doc()),
+    [status, set] = useState("Joining…"),
+    [ready, allow] = useState(false),
+    [busy, wait] = useState(true),
+    [author, who] = useState("");
+  const scene = s.row.scene,
+    path = "room/" + encodeURIComponent(scene.id),
+    version = useRef(""),
+    base = useRef("");
+  const editor = useEditor({
+    // Create the view after React commits the lazy-loaded screen.
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({ undoRedo: false, link: false }),
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+      Highlight,
+      Superscript,
+      Subscript,
+      Collaboration.configure({ document: doc }),
+    ],
+    editable: false,
+    editorProps: {
+      attributes: { "aria-label": "Shared scene", role: "textbox" },
+    },
+  });
+  useEffect(() => {
+    if (!editor) return;
+    const ed = editor;
+    let stop = false,
+      online = false,
+      chain = Promise.resolve(),
+      pending = 0;
+    const events = new EventSource(
+      "/api/changes?book=" + encodeURIComponent(book),
+    );
+    function freeze(message: string) {
+      online = false;
+      ed.setEditable(false);
+      allow(false);
+      set(message);
+    }
+    function receive(data: any) {
+      if (!online || data.scene !== scene.id) return;
+      if (data.closed || String(data.base) !== base.current)
+        return freeze("Draft closed or replaced. Reopen to start again.");
+      Y.applyUpdate(doc, decode(data.update), "server");
+      version.current = data.version;
+      who(data.actor);
+    }
+    events.addEventListener("room", (e) => receive(JSON.parse(e.data)));
+    async function sync() {
+      const item = await api(path);
+      if (stop) return;
+      if (!item || item.base !== base.current)
+        return freeze("Draft has closed.");
+      Y.applyUpdate(doc, decode(item.state), "server");
+      version.current = item.version;
+    }
+    events.onopen = () => {
+      if (online) void sync().catch(() => set("Reconnecting…"));
+    };
+    function publish(data: Uint8Array, origin: unknown) {
+      if (origin === "server" || !online) return;
+      pending++;
+      wait(true);
+      set("Syncing…");
+      chain = chain
+        .then(async () => {
+          const reply = await api(path, "POST", {
+            base: base.current,
+            update: encode(data),
+          });
+          version.current = reply.version;
+          if (--pending === 0 && !stop && online) {
+            wait(false);
+            set("In sync");
+          }
+        })
+        .catch(() => {
+          if (!stop) freeze("Sync failed. Copy your text before closing.");
+        });
+    }
+    async function join() {
+      const rev = await s.save();
+      const item = await api(path);
+      if (stop) return;
+      if (item) {
+        base.current = item.base;
+        Y.applyUpdate(doc, decode(item.state), "server");
+      } else {
+        ed.commands.setContent(safeBody(scene));
+        doc.getMap("meta").set("original", scene.body);
+        base.current = String(rev);
+        await api(path, "POST", {
+          base: rev,
+          init: true,
+          update: encode(Y.encodeStateAsUpdate(doc)),
+        });
+      }
+      if (stop) return;
+      online = true;
+      doc.on("update", publish);
+      await sync();
+      if (!stop && online) {
+        ed.setEditable(true);
+        allow(true);
+        wait(false);
+        set("In sync");
+      }
+    }
+    join().catch((e) => {
+      if (!stop) freeze(e.message);
+    });
+    return () => {
+      stop = true;
+      online = false;
+      doc.off("update", publish);
+      events.close();
+    };
+  }, [editor]);
+  async function apply() {
+    if (!ready || busy || !editor) return;
+    if (
+      scene.body !== doc.getMap("meta").get("original") &&
+      !confirm(
+        "The manuscript changed separately. Save its current text in Drafts and replace with this version?",
+      )
+    )
+      return;
+    const stamp = version.current,
+      html = editor.getHTML();
+    wait(true);
+    try {
+      s.update((p) => {
+        const dest = outline(p).find((r) => r.scene.id === scene.id)!.scene;
+        (dest.drafts ??= []).push({
+          id: id(),
+          title: "Before co-writing",
+          body: dest.body,
+          html: dest.html,
+        });
+        dest.html = true;
+        dest.body = html;
+      });
+      await s.save("Snapshot");
+      await api(path, "POST", { base: base.current, finish: stamp });
+      s.show("");
+    } catch (e: any) {
+      set(e.message);
+      wait(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <strong>
+        {scene.title} · {status}
+      </strong>
+      <small>
+        Editors opening Co-write on this scene share a live draft. Publish to
+        change the manuscript. {author && "Last edit by " + author}
+      </small>
+      <div className="flow">
+        {(["bold", "italic", "underline"] as const).map((mark) => (
+          <button
+            disabled={!ready}
+            key={mark}
+            onClick={() => editor?.chain().focus().toggleMark(mark).run()}
+          >
+            {mark}
+          </button>
+        ))}
+        <button disabled={!ready || busy} className="primary" onClick={apply}>
+          Publish draft
+        </button>
+      </div>
+      <EditorContent editor={editor} className="prose shared" />
+    </div>
+  );
+}

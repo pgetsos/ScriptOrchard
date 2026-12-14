@@ -1,0 +1,190 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blank, id, newScene, outline, type Entry } from "../server/model.ts";
+import { schema } from "../server/schema.ts";
+import { reconcile } from "../server/merge.ts";
+import { context } from "../server/ai.ts";
+import { openStore } from "../server/storage.ts";
+import { word, fromWord } from "../server/word.ts";
+import {
+  choice,
+  line,
+  advance,
+  start,
+  available,
+  continuity,
+  freshGame,
+  parseBranches,
+  dialogueCsv,
+} from "../server/game.ts";
+const character = (): Entry => ({
+  id: id(),
+  title: "Mira",
+  category: "Characters",
+  always: false,
+  manual: false,
+  tags: [],
+  aliases: [],
+  body: "Keeper of the gate",
+  shared: true,
+});
+test("linked universes share only published data and preserve separate progression and history", () => {
+  const db = openStore(":memory:");
+  try {
+    const e = character(),
+      p = blank();
+    e.progression = [
+      { id: id(), scene: outline(p)[0].scene.id, body: "Betrays Rowan" },
+    ];
+    p.entries.push(e, { ...character(), shared: false });
+    db.save(1, p, "Snapshot");
+    const second = db.create("Two", "main"),
+      third = db.create("Three");
+    const read = db.load(undefined, second)!;
+    assert.equal(read.project.entries.length, 1);
+    assert.equal(read.project.entries[0].progression, undefined);
+    assert.equal(db.load(1, second), undefined);
+    read.project.entries[0].title = "Mira II";
+    db.save(read.rev, read.project, "Autosave", second);
+    assert.equal(db.load()!.project.entries[0].title, "Mira II");
+    assert.deepEqual(db.load()!.project.entries[0].progression, e.progression);
+    assert.equal(db.load(undefined, third)!.project.entries.length, 0);
+    assert.equal(db.history().length, 3);
+  } finally {
+    db.close();
+  }
+});
+test("progression, cast, previous summary and future-scene exclusion", () => {
+  const p = blank(),
+    a = outline(p)[0].scene,
+    b = newScene(),
+    e = character();
+  a.body = "Mira speaks";
+  a.summary = "Lost the key";
+  b.body = "Future scene";
+  b.cast = [e.id];
+  p.acts[0].chapters[0].scenes.push(b);
+  e.progression = [{ id: id(), scene: b.id, body: "Betrays Rowan" }];
+  p.entries = [e];
+  const q = {
+    scene: a.id,
+    rev: 1,
+    chat: "",
+    prompt: "Help",
+    model: "m",
+    scope: "Outline + scene" as const,
+    extra: [],
+    auto: true,
+    previous: true,
+    future: false,
+  };
+  assert.doesNotMatch(JSON.stringify(context(p, q)), /Betrays|Future/);
+  const then = context(p, { ...q, scene: b.id, scope: "Scene" });
+  assert.match(JSON.stringify(then), /Betrays/);
+  assert.match(JSON.stringify(then), /Lost the key/);
+  assert.doesNotMatch(
+    JSON.stringify(context(p, { ...q, characters: false })),
+    /Keeper/,
+  );
+});
+test("concurrent edits merge disjoint changes and flag overlapping text", () => {
+  const p = blank();
+  const s = outline(p)[0].scene;
+  s.body = "<p>Alpha and Zulu</p>";
+  s.html = true;
+  const a = structuredClone(p),
+    b = structuredClone(p);
+  outline(a)[0].scene.body = "<p>Beta and Zulu</p>";
+  outline(b)[0].scene.body = "<p>Alpha and Tango</p>";
+  b.author = "Writer";
+  const next = reconcile(p, a, b);
+  assert.equal(outline(next)[0].scene.body, "<p>Beta and Tango</p>");
+  assert.equal(next.author, "Writer");
+  outline(b)[0].scene.body = "<p>Gamma and Zulu</p>";
+  assert.throws(() => reconcile(p, a, b), /Overlapping/);
+});
+test("Word title, chapter structure and script text round trip", async () => {
+  const p = blank();
+  p.title = "One";
+  p.author = "Writer";
+  p.acts[0].title = "Arrival";
+  const r = outline(p)[0];
+  r.chapter.title = "The gate";
+  r.scene.title = "Dawn";
+  r.scene.body = "Hello **friend**";
+  r.chapter.scenes.push({ ...newScene(), body: "Γεια" });
+  const result = await fromWord(await word(p));
+  assert.equal(result.title, p.title);
+  assert.equal(result.author, p.author);
+  assert.equal(result.acts[0].title, "Arrival");
+  assert.equal(outline(result).length, 2);
+  assert.equal(outline(result)[0].scene.body, r.scene.body);
+  assert.equal(outline(result)[1].scene.body, "Γεια");
+});
+test("branches, quest prerequisites, relationship rewards, localization, validation and exports", () => {
+  const p = blank(),
+    g = (p.game = freshGame());
+  const a = line(""),
+    b = line(""),
+    c = choice(),
+    d = choice();
+  g.lines.push(a, b);
+  a.choices.push(c);
+  b.choices.push(d);
+  a.text = '=1,"two"';
+  a.translations.el = "Καλημέρα";
+  g.variables.push({
+    id: "friend",
+    kind: "Friendship",
+    character: "",
+    title: "Trust",
+    initial: 0,
+  });
+  c.effects.push({ variable: "friend", op: "add", value: 2 });
+  c.target = b.id;
+  const q = {
+    title: "Arrival",
+    id: "arrive",
+    objectives: "",
+    requirements: "",
+    rewards: "Badge",
+    conditions: [],
+    effects: [],
+    dependencies: [],
+  };
+  g.quests.push(q, {
+    ...q,
+    id: "stay",
+    dependencies: [q.id],
+    effects: [{ op: "add", variable: "friend", value: 5 }],
+  });
+  c.quest = q.id;
+  d.quest = "stay";
+  d.conditions.push({ variable: "friend", op: ">=", value: 2 });
+  assert(!available(g, start(g), d));
+  const first = advance(g, start(g), c);
+  assert(available(g, first, d));
+  const last = advance(g, first, d);
+  assert.equal(last.values.friend, 7);
+  assert.equal(last.at, "");
+  assert.deepEqual(last.done, ["arrive", "stay"]);
+  assert.match(dialogueCsv(g), /Καλημέρα/);
+  assert.match(dialogueCsv(g), /'=1,""two""/);
+  assert.deepEqual(schema.parse(p).game, g);
+  assert.deepEqual(continuity(p), []);
+  assert.throws(() =>
+    parseBranches(
+      '[{"text":"Hello","consequence":"Wait","variable":"missing"}]',
+      g,
+    ),
+  );
+  assert.equal(
+    parseBranches(
+      '[{"text":"Hi","consequence":"Wave","variable":"friend","delta":3}]',
+      g,
+    )[0].effects[0].value,
+    3,
+  );
+  g.quests[0].dependencies = ["stay"];
+  assert.match(continuity(p).join(), /Circular/);
+});
