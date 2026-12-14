@@ -22,6 +22,8 @@
 !compose.yaml
 !connect-desktop.ps1
 !desktop.mjs
+!docs/codex.png
+!docs/manuscript.png
 !index.html
 !install-godot.mjs
 !integrations/claude/package-lock.json

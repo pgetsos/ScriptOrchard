@@ -2,6 +2,10 @@
 
 Script Orchard is a self-hosted writing studio for novelists, screenwriters and narrative designers. Plan a series, write a chapter or play through a branching conversation in your browser. Work alone or invite a small team. AI is optional.
 
+[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Writing guide](GUIDE.md)
+
+![Manuscript editor showing the opening scene of The Lantern Tide beside its chapter outline](docs/manuscript.png)
+
 ## What you can do
 
 - **Plan a book.** Arrange scene cards into chapters and acts. Follow plot threads, track pacing and see where a setup still needs a payoff.
@@ -11,7 +15,11 @@ Script Orchard is a self-hosted writing studio for novelists, screenwriters and 
 - **Write interactive fiction.** Connect dialogue choices to conditions and consequences. Test paths in the simulator, then export JSON, CSV or a Godot 4 add-on.
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
-[Explore the writing tools](GUIDE.md) · [Download the latest release](https://github.com/pgetsos/ScriptOrchard/releases/latest)
+The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. Open **References** in the sidebar to check a detail while you write.
+
+![Codex entries for Mara Vale, North Quay and the red thread, grouped by category with searchable references](docs/codex.png)
+
+[Download the latest release](https://github.com/pgetsos/ScriptOrchard/releases/latest)
 
 ## Install with Docker
 
