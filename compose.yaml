@@ -1,0 +1,44 @@
+services:
+  writer:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${WRITER_PORT:-3017}:3000"
+    environment:
+      WRITER_PASSWORD: ${WRITER_PASSWORD:?Create .env using npm run setup}
+      SECURE_COOKIE: ${SECURE_COOKIE:-false}
+      REQUIRE_SEED: ${REQUIRE_SEED:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_CONTEXT: ${OLLAMA_CONTEXT:-16384}
+    volumes:
+      - manuscripts:/data
+      - ./import:/import:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+  pull:
+    profiles: ["download"]
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "${OLLAMA_MODEL:-all-minilm}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "on-failure:3"
+volumes:
+  manuscripts:
+  models:

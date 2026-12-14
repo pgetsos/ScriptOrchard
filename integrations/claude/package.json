@@ -1,0 +1,10 @@
+{
+  "name": "novelwriter-claude-bridge",
+  "private": true,
+  "scripts": {
+    "login": "claude auth login"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.346"
+  }
+}

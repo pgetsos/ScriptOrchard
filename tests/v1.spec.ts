@@ -1,0 +1,139 @@
+import { test, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { totp } from "../server/factors";
+test("two live editors merge, publish and restore, MFA, audit and maps", async ({
+  page,
+  browser,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "novelwriter-one-")),
+    url = "http://127.0.0.1:31907/",
+    password = crypto.randomUUID();
+  const proc = spawn(process.execPath, ["server/main.ts"], {
+    env: {
+      ...process.env,
+      PORT: "31907",
+      DATA_DIR: dir,
+      BACKUP_DIR: join(dir, "copies"),
+      WRITER_PASSWORD: password,
+      SEED_PATH: "",
+      HOST: "127.0.0.1",
+      SECURE_COOKIE: "false",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const other = await browser.newPage();
+  const errors: string[] = [];
+  for (const p of [page, other])
+    p.on("pageerror", (e) => errors.push(e.message));
+  const headers = { "X-Writer": "1" };
+  const post = (path: string, data: object) =>
+    page.request.post(url + "api/" + path, { headers, data });
+  const project = async () =>
+    await (await page.request.get(url + "api/project")).json();
+  try {
+    await once(proc.stdout, "data");
+    expect((await post("login", { password })).ok()).toBeTruthy();
+    expect(
+      (
+        await post("accounts", { name: "editor", password, role: "editor" })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await other.request.post(url + "api/login", {
+          headers,
+          data: { password, name: "editor" },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    await page.goto(url);
+    await page.getByLabel("Scene text", { exact: true }).fill("Seed");
+    await page.getByTitle("Co-write this scene").click();
+    const a = page.getByLabel("Shared scene"),
+      b = other.getByLabel("Shared scene");
+    await expect(a).toBeEditable();
+    await other.goto(url);
+    await other.getByTitle("Co-write this scene").click();
+    await expect(b).toBeEditable();
+    await expect(b).toContainText("Seed");
+    await Promise.all([a.press("End"), b.press("Home")]);
+    await Promise.all([
+      a.pressSequentially(" East"),
+      b.pressSequentially("West "),
+    ]);
+    for (const el of [a, b]) await expect(el).toContainText("West Seed East");
+    await page.getByText("Publish draft").click();
+    await expect(page.getByLabel("Scene text", { exact: true })).toContainText(
+      "West Seed East",
+    );
+    await expect(other.getByText(/Draft closed/)).toBeVisible();
+    await other.close();
+    const copy = await post("copies", { password });
+    expect(copy.ok()).toBeTruthy();
+    const name = (await copy.json()).find((n: string) => n.includes("manual"));
+    const snap = await project();
+    snap.project.title = "Changed";
+    expect(
+      (
+        await page.request.put(url + "api/project", { headers, data: snap })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await post("copies", { name, password, rev: (await project()).rev })
+      ).ok(),
+    ).toBeTruthy();
+    expect((await project()).project.title).toBe("Untitled project");
+    await page.reload();
+    await page.getByRole("button", { name: "World", exact: true }).click();
+    await page.getByRole("button", { name: "Maps", exact: true }).click();
+    await page.getByLabel(/Import map image/).setInputFiles({
+      name: "town.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    await expect(page.getByLabel("Map title")).toHaveValue("town.png");
+    await page.getByRole("button", { name: "Arcs & pacing" }).click();
+    await page.getByText("Add setup").click();
+    await expect(page.getByText("Unresolved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Control+s");
+    expect((await page.request.get(url + "api/audit")).ok()).toBeTruthy();
+    const key = (
+      await (await post("factor", { action: "setup", password })).json()
+    ).key;
+    const bits = [...key]
+      .map((c) =>
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+          .indexOf(c)
+          .toString(2)
+          .padStart(5, "0"),
+      )
+      .join("");
+    const secret = Buffer.from(bits.match(/.{8}/g)!.map((x) => parseInt(x, 2)));
+    const code = totp(secret, Math.floor(Date.now() / 30000));
+    const result = await (
+      await post("factor", { action: "confirm", code, password })
+    ).json();
+    expect(result.enabled).toBe(true);
+    expect((await post("login", { password, code })).status()).toBe(403);
+    expect(
+      (await post("login", { password, code: result.codes[0] })).status(),
+    ).toBe(200);
+    expect(
+      (await post("login", { password, code: result.codes[0] })).status(),
+    ).toBe(403);
+    expect(errors).toEqual([]);
+  } finally {
+    if (!other.isClosed()) await other.close();
+    proc.kill();
+    await once(proc, "exit");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

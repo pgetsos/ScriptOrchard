@@ -1,0 +1,447 @@
+import { Handle } from "./Workspace";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Wand2,
+  Columns3,
+  Gamepad2,
+  ChartColumn,
+  FolderOpen,
+  File,
+  BookOpen,
+  CodeXml,
+  MessageCircle,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Ellipsis,
+  Search,
+  Pin,
+  Globe,
+  Files,
+  X,
+} from "lucide-react";
+import { type Chat, type Project } from "../server/model";
+import type { Studio } from "./store";
+
+export function move(p: Project, from: string, to: string) {
+  for (const siblings of [
+    p.acts,
+    ...p.acts.map((a) => a.chapters),
+    ...p.acts.flatMap((a) => a.chapters.map((c) => c.scenes)),
+  ]) {
+    const list: { id: string }[] = siblings;
+    const i = list.findIndex((e) => e.id === from),
+      j = list.findIndex((e) => e.id === to);
+    if (i >= 0 && j >= 0) {
+      list.splice(j, 0, ...list.splice(i, 1));
+      return;
+    }
+  }
+}
+function TreeRow({
+  s,
+  item,
+  title,
+  children,
+  kind,
+  expanded,
+  active,
+}: {
+  s: Studio;
+  item: { id: string };
+  title: string;
+  kind: string;
+  children?: ReactNode;
+  expanded?: boolean;
+  active?: boolean;
+}) {
+  const [fold, collapse] = useState<boolean | undefined>();
+  useEffect(() => {
+    if (item.id === s.row.act.id || item.id === s.row.chapter.id)
+      collapse(false);
+  }, [s.row.scene.id]);
+  const visible = fold === undefined ? expanded : !fold;
+  const Icon = kind === "Scene" ? File : visible ? ChevronDown : ChevronRight;
+  return (
+    <div className={"tree " + kind}>
+      <div
+        className={"branch " + (active ? "active" : "")}
+        draggable
+        onDragStart={(e) => e.dataTransfer.setData("text/plain", item.id)}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const from = e.dataTransfer.getData("text/plain");
+          if (from) s.update((p) => move(p, from, item.id));
+        }}
+      >
+        <button
+          title={title}
+          aria-current={active ? "location" : undefined}
+          aria-expanded={children ? visible : undefined}
+          onClick={() => (children ? collapse(!!visible) : s.go(item.id))}
+        >
+          <Icon />
+          <span>{title}</span>
+        </button>
+        <button title={"Edit " + title} onClick={() => s.open(kind, item.id)}>
+          <Ellipsis />
+        </button>
+      </div>
+      {children && visible && <div className="indent">{children}</div>}
+    </div>
+  );
+}
+function Lookup({ s }: { s: Studio }) {
+  const [term, search] = useState("");
+  const q = term.trim().toLowerCase();
+  const records = [
+    ...s.p.entries.map((e) => ({
+      id: e.id,
+      title: e.title,
+      body: e.body,
+      kind: "Codex entry",
+      group: e.category,
+      extra: [...e.aliases, ...e.tags],
+    })),
+    ...s.p.snippets.map((e) => ({
+      id: e.id,
+      title: e.title,
+      body: e.body,
+      kind: "Snippet",
+      group: "Snippets",
+      extra: [],
+    })),
+  ].filter((x) =>
+    [x.title, x.body, x.group, ...x.extra].join(" ").toLowerCase().includes(q),
+  );
+  return (
+    <div className="lookup">
+      <input
+        type="search"
+        aria-label="Search references"
+        placeholder="Search Codex and snippets"
+        value={term}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="scroll outline">
+        {!records.length && (
+          <p>
+            {q
+              ? "No matching references."
+              : "Keep characters, locations and notes beside your draft."}
+          </p>
+        )}
+        {Array.from(new Set(records.map((x) => x.group)))
+          .sort()
+          .map((group) => {
+            const items = records.filter((x) => x.group === group);
+            return (
+              <details key={group} open>
+                <summary>
+                  {group} · {items.length}
+                </summary>
+                {items.map((x) => (
+                  <button
+                    key={x.kind + x.id}
+                    onClick={() => s.open(x.kind, x.id)}
+                  >
+                    <strong>{x.title || "Untitled"}</strong>
+                    <small>{x.body}</small>
+                  </button>
+                ))}
+              </details>
+            );
+          })}
+        <button className="accent" onClick={() => s.open("Codex entry")}>
+          <Plus /> New entry
+        </button>
+        <button className="accent" onClick={() => s.open("Snippet")}>
+          <Plus /> New snippet
+        </button>
+      </div>
+    </div>
+  );
+}
+export function Sidebar({ s }: { s: Studio }) {
+  const { p, open, row } = s;
+  const [lookup, setLookup] = useState(false);
+  let n = 0;
+  return (
+    <aside
+      className="sidebar"
+      id="navigation"
+      aria-label="Workspace navigation"
+    >
+      <Handle />
+      <nav aria-label="Sections">
+        {[
+          { title: "Manuscript", Icon: File },
+          { title: "Codex", Icon: BookOpen },
+          { title: "Snippets", Icon: CodeXml },
+          { title: "Chats", Icon: MessageCircle },
+          { title: "Board", Icon: Columns3 },
+          { title: "World", Icon: Globe },
+          { title: "Game", Icon: Gamepad2 },
+          { title: "Workshop", Icon: Wand2 },
+          { title: "Review", Icon: ChartColumn },
+        ].map(({ title, Icon }) => (
+          <button
+            key={title}
+            aria-current={title === s.page ? "page" : undefined}
+            className={title === s.page ? "active" : ""}
+            onClick={() => s.jump(title)}
+          >
+            <Icon />
+            {title}
+          </button>
+        ))}
+        <button onClick={() => s.open("Projects")}>
+          <FolderOpen />
+          Projects
+        </button>
+      </nav>
+      <div className="outline-title">
+        <button aria-pressed={!lookup} onClick={() => setLookup(false)}>
+          Outline
+        </button>
+        <button aria-pressed={lookup} onClick={() => setLookup(true)}>
+          References
+        </button>
+        <button title="Add to outline" onClick={() => open("Add to outline")}>
+          <Plus />
+        </button>
+      </div>
+      {lookup ? (
+        <Lookup s={s} />
+      ) : (
+        <div className="scroll outline">
+          {p.acts.map((a, i) => (
+            <TreeRow
+              key={a.id}
+              s={s}
+              item={a}
+              title={"Act " + (i + 1) + (a.title ? " — " + a.title : "")}
+              kind="Act"
+              expanded
+            >
+              {a.chapters.map((c) => (
+                <TreeRow
+                  key={c.id}
+                  s={s}
+                  item={c}
+                  title={"Chapter " + ++n + (c.title ? ": " + c.title : "")}
+                  kind="Chapter"
+                  expanded={row.chapter === c || n === 1}
+                >
+                  {c.scenes.map((sc, j) => (
+                    <TreeRow
+                      key={sc.id}
+                      s={s}
+                      item={sc}
+                      title={sc.title || "Scene " + (j + 1)}
+                      kind="Scene"
+                      active={s.page === "Manuscript" && row.scene === sc}
+                    />
+                  ))}
+                </TreeRow>
+              ))}
+            </TreeRow>
+          ))}
+        </div>
+      )}
+      <div className="settings">
+        <button onClick={() => open("Settings")}>
+          <Settings />
+          Settings
+        </button>
+        <a href="/api/source" download title="Download application source code">
+          Source code
+        </a>
+      </div>
+    </aside>
+  );
+}
+export const chatTitle = (c: Chat) =>
+  c.title || c.messages[0]?.content.slice(0, 74) || "Empty thread";
+const byPin = (a: { pinned: boolean }, b: { pinned: boolean }) =>
+  Number(b.pinned) - Number(a.pinned);
+export function Library({ s }: { s: Studio }) {
+  return <Collection key={s.page} s={s} />;
+}
+function Collection({ s }: { s: Studio }) {
+  const { page, p, open } = s;
+  const [search, query] = useState(""),
+    [category, filter] = useState("");
+  const match = (...v: string[]) =>
+    v.join(" ").toLowerCase().includes(search.trim().toLowerCase());
+  const entries = p.entries
+    .filter(
+      (e) =>
+        (!category || category === e.category) &&
+        match(e.title, e.category, e.body, ...e.tags, ...e.aliases),
+    )
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const groups = [...new Set(p.entries.map((e) => e.category))].sort();
+  const snippets = p.snippets.filter((e) => match(e.title, e.body)).sort(byPin);
+  const chats = p.chats
+    .filter((e) => match(chatTitle(e), ...e.messages.map((m) => m.content)))
+    .sort(byPin);
+  const isCodex = page === "Codex",
+    isSnip = page === "Snippets";
+  const selected = p.snippets.find((e) => e.id === s.note);
+  return (
+    <div className="scroll library">
+      <div className="filters">
+        <label>
+          <Search />
+          <input
+            type="search"
+            aria-label={"Search " + page.toLowerCase()}
+            placeholder={"Search " + page.toLowerCase()}
+            value={search}
+            onChange={(e) => query(e.target.value)}
+          />
+        </label>
+        {isCodex && (
+          <select
+            aria-label="Filter by category"
+            value={category}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="">All categories</option>
+            {groups.map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        )}
+        <button
+          className="primary"
+          onClick={() =>
+            isCodex
+              ? open("Codex entry")
+              : isSnip
+                ? open("Snippet")
+                : s.assistant("")
+          }
+        >
+          <Plus />
+          {isCodex ? "New entry" : isSnip ? "New snippet" : "New chat"}
+        </button>
+      </div>
+      {isCodex ? (
+        groups.map((g) => {
+          const items = entries.filter((e) => e.category === g);
+          return items.length ? (
+            <section key={g}>
+              <h2>
+                {g} <small>{items.length}</small>
+              </h2>
+              {items.map((e) => (
+                <button
+                  className="result"
+                  key={e.id}
+                  onClick={() => open("Codex entry", e.id)}
+                >
+                  <strong>
+                    {e.portrait && (
+                      <img src={e.portrait} className="thumb" alt="" />
+                    )}
+                    {e.title} {e.always && <Globe size={15} />}
+                  </strong>
+                  <small>{e.tags.join(" · ")}</small>
+                  <span>{e.body}</span>
+                </button>
+              ))}
+            </section>
+          ) : null;
+        })
+      ) : isSnip ? (
+        <div className="pairs">
+          <section>
+            {snippets.map((e) => (
+              <div key={e.id} className="snippet">
+                <button
+                  className="result"
+                  onClick={() => open("Snippet", e.id)}
+                >
+                  <strong>
+                    {e.pinned && <Pin />}
+                    {e.title || "Untitled snippet"}
+                  </strong>
+                  <small>{e.date}</small>
+                  <span>{e.body}</span>
+                </button>
+                <button title="Compare snippet" onClick={() => s.setNote(e.id)}>
+                  <Files />
+                </button>
+              </div>
+            ))}
+          </section>
+          {selected && (
+            <section className="compare">
+              <button title="Close comparison" onClick={() => s.setNote("")}>
+                <X />
+              </button>
+              <h2>{selected.title}</h2>
+              <p>{selected.body}</p>
+            </section>
+          )}
+        </div>
+      ) : (
+        chats.map((c) => (
+          <div className="snippet" key={c.id}>
+            <button className="result" onClick={() => s.assistant(c.id)}>
+              <strong>
+                {c.pinned && <Pin />}
+                {chatTitle(c)}
+              </strong>
+              <small>
+                {c.date} · {c.messages.length} messages
+              </small>
+              <span>{c.messages.at(-1)?.content}</span>
+            </button>
+            <button title="Edit chat" onClick={() => open("Chat", c.id)}>
+              <Ellipsis />
+            </button>
+          </div>
+        ))
+      )}
+      {!(isCodex ? entries : isSnip ? snippets : chats).length &&
+        (search.trim() || category ? (
+          <div className="library-empty" role="status">
+            <Search />
+            <h2>No matches</h2>
+            <p>Try a different search{isCodex ? " or category" : ""}.</p>
+            <button
+              onClick={() => {
+                query("");
+                filter("");
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : (
+          <div className="library-empty">
+            {isCodex ? <BookOpen /> : isSnip ? <CodeXml /> : <MessageCircle />}
+            <h2>
+              {isCodex
+                ? "Start your story bible"
+                : isSnip
+                  ? "Keep an idea for later"
+                  : "Start a conversation"}
+            </h2>
+            <p>
+              {isCodex
+                ? "Add a character, location or piece of lore. Mention a name in a scene to link it to the entry."
+                : isSnip
+                  ? "Save alternate dialogue, scene ideas or a passage you cut. You can compare a snippet with your draft while you write."
+                  : "Open a new chat to explore a scene or check your story for inconsistencies. Conversations you save will appear here."}
+            </p>
+          </div>
+        ))}
+    </div>
+  );
+}
