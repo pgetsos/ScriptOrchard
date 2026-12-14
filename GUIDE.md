@@ -91,6 +91,16 @@ Choose a specialist or a custom profile, preview the current prompt and queue re
 
 Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Generated chat replies are stored in the workspace. At the bridge address, check **Connections and usage** for available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
 
+### Chat in Assistant
+
+Choose **New chat** for a fresh conversation, or use the conversation list to return to a saved thread. Selecting a starter puts the prompt in the message field for you to edit. Press **Enter** to send or **Shift+Enter** for a line break.
+
+Your question appears immediately. The status shows the provider and elapsed time. Some models send partial text as they write. Codex may deliver the entire answer at once. **Stop** cancels the request and restores your prompt for editing. A failed request also keeps the prompt available. Completed exchanges are saved to Chats.
+
+Choose **Expand chat** in the Assistant header to use the whole window. **Return to sidebar** or **Escape** brings the editor back. Switching layouts keeps the conversation, draft and any running reply. The browser remembers which layout you last used. Unsent drafts stay in the current session only.
+
+Replies display Markdown headings, lists, emphasis, links, tables, quotations and code. Use **Copy reply** for the original Markdown or **Save as snippet** to keep it in your project.
+
 ### Manual prompts
 
 Choose **Assistant → Context** and select the scope and references. Write your instruction and click **Use Codex or Claude manually**. Read the prepared prompt before copying it into another tool. Paste the result back to save it to the conversation. You can do this with no connected model.

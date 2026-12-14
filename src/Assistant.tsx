@@ -1,9 +1,22 @@
 import { Handle } from "./Workspace";
 import { streamText } from "./generation";
 import { ProviderInfo, cloud } from "./Composer";
-import { useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import DOMPurify from "dompurify";
+import { marked, Renderer } from "marked";
 import {
   Sparkles,
+  Maximize2,
+  Minimize2,
+  LoaderCircle,
+  Copy,
   X,
   Plus,
   RefreshCw,
@@ -16,6 +29,99 @@ import { id, type Message } from "../server/model";
 import { api, today, type Studio } from "./store";
 import { chatTitle } from "./Library";
 
+const renderer = new Renderer();
+// Do not let generated HTML load remote resources or alter the workspace.
+const escapeText = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+renderer.html = ({ text }) => escapeText(text);
+renderer.image = ({ text }) => escapeText(text);
+const Reply = memo(function Reply({ text }: { text: string }) {
+  const html = useMemo(() => {
+    const fragment = DOMPurify.sanitize(
+      marked.parse(text, { async: false, breaks: true, renderer }),
+      {
+        RETURN_DOM_FRAGMENT: true,
+        ALLOWED_TAGS: [
+          "p",
+          "br",
+          "strong",
+          "em",
+          "del",
+          "hr",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "ul",
+          "ol",
+          "li",
+          "pre",
+          "code",
+          "blockquote",
+          "table",
+          "thead",
+          "tbody",
+          "tr",
+          "th",
+          "td",
+          "a",
+        ],
+        ALLOWED_ATTR: ["href", "start"],
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+      },
+    );
+    if (!fragment) return escapeText(text);
+    for (const a of fragment.querySelectorAll("a")) {
+      if (!/^https?:\/\//i.test(a.getAttribute("href") || ""))
+        a.removeAttribute("href");
+      else {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+    }
+    const root = document.createElement("div");
+    root.append(fragment);
+    return root.innerHTML;
+  }, [text]);
+  return (
+    <div className="reply-body" dangerouslySetInnerHTML={{ __html: html }} />
+  );
+});
+
+function Activity({
+  started,
+  label,
+  delayed,
+}: {
+  started: number;
+  label: string;
+  delayed: boolean;
+}) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - started) / 1000));
+  return (
+    <div className="chat-activity">
+      <div>
+        <LoaderCircle aria-hidden="true" />
+        <span role="status">{label}</span>
+        <time aria-label={seconds + " seconds elapsed"}>
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        </time>
+      </div>
+      {delayed && seconds >= 8 && (
+        <small>Codex may return the entire reply at once.</small>
+      )}
+    </div>
+  );
+}
+
 export function Assistant({ s }: { s: Studio }) {
   const { p, chat, setChat, ai, row } = s;
   const [models, setModels] = useState<string[]>([]),
@@ -25,10 +131,49 @@ export function Assistant({ s }: { s: Studio }) {
   const [scope, setScope] = useState("Scene"),
     [auto, enable] = useState(true),
     [extra, choose] = useState<string[]>([]);
-  const [text, type] = useState(""),
-    [offline, explain] = useState(""),
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const text = Object.hasOwn(drafts, chat) ? drafts[chat] : "";
+  const type = (value: string) =>
+    setDrafts((old) => ({ ...old, [chat]: value }));
+  const [offline, explain] = useState(""),
     [status, notify] = useState("");
-  const [pending, wait] = useState(false);
+  const [request, setRequest] = useState<{
+    started: number;
+    mode: "chat" | "manual" | "queue";
+    model: string;
+    thread: string;
+    prompt: string;
+  } | null>(null);
+  const pending = !!request;
+  const sending = request?.mode === "chat" && request.thread === chat;
+  const [wide, setWide] = useState(
+    () => localStorage.getItem("assistant-wide") === "true",
+  );
+  const windowRef = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  const [contextOpen, setContextOpen] = useState(false);
+  const activeChat = useRef(chat);
+  activeChat.current = chat;
+  function expand(value: boolean) {
+    setWide(value);
+    localStorage.setItem("assistant-wide", String(value));
+  }
+  function switchChat(key: string, fresh = false) {
+    setChat(key);
+    if (fresh && !chat) type("");
+    notify("");
+    input.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (!ai) return;
+    const dialog = windowRef.current;
+    if (wide) dialog?.showModal();
+    if (!pending && window.innerWidth > 940)
+      input.current?.focus({ preventScroll: true });
+    return () => dialog?.close();
+  }, [ai, wide]);
+
   const ctl = useRef<AbortController | null>(null),
     list = useRef<HTMLDivElement>(null);
   const current = p.chats.find((c) => c.id === chat);
@@ -59,7 +204,7 @@ export function Assistant({ s }: { s: Studio }) {
           pinned: false,
         });
     });
-    setChat(key);
+    if (activeChat.current === chat) setChat(key);
     type("");
   }
   async function refresh() {
@@ -82,27 +227,57 @@ export function Assistant({ s }: { s: Studio }) {
   useEffect(() => {
     if (ai) void refresh();
   }, [ai]);
-  useEffect(() => {
-    if (list.current)
-      list.current.scrollTop =
-        current?.messages.length || pending ? list.current.scrollHeight : 0;
-  }, [ai, chat, current?.messages.length, pending]);
+  useLayoutEffect(() => {
+    follow.current = true;
+  }, [ai, chat, wide]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || !follow.current) return;
+    // Keep a long answer readable from the start, even for one-shot providers.
+    const last = el.querySelector<HTMLElement>(".thread-answer:last-of-type");
+    if (last && last.offsetHeight > el.clientHeight) {
+      el.scrollTop = last.offsetTop;
+    } else el.scrollTop = el.scrollHeight;
+  }, [ai, chat, wide, current?.messages.length, stream, pending, status]);
+  useLayoutEffect(() => {
+    if (
+      !pending &&
+      ai &&
+      window.innerWidth > 940 &&
+      document.activeElement === document.body
+    )
+      input.current?.focus({ preventScroll: true });
+  }, [pending]);
   useEffect(() => () => ctl.current?.abort(), []);
   useEffect(() => {
     ctl.current?.abort();
-    type("");
+    setDrafts({});
     notify("");
     choose([]);
   }, [s.epoch]);
   async function send(manual = false) {
-    if (!text.trim() || pending || (!manual && !models.includes(model))) return;
-    wait(true);
+    if (
+      !text.trim() ||
+      ctl.current ||
+      pending ||
+      (!manual && !models.includes(model))
+    )
+      return;
+    follow.current = true;
+    setRequest({
+      started: Date.now(),
+      mode: manual ? "manual" : suggest ? "queue" : "chat",
+      thread: chat,
+      prompt: text,
+      model,
+    });
     setStream("");
     notify("");
     const control = new AbortController();
     ctl.current = control;
     try {
       const rev = await s.save();
+      control.signal.throwIfAborted();
       const data = {
         rev,
         model,
@@ -158,110 +333,185 @@ export function Assistant({ s }: { s: Studio }) {
         return;
       }
       const result = await streamText(data, control.signal, setStream);
+      control.signal.throwIfAborted();
+      if (!result.content?.trim())
+        throw Error("The provider returned an empty reply. Try again.");
       record(result.content, model);
       notify(
         (result.truncated ? "Reply hit the output limit. " : "") +
-          (result.sources.length
+          (result.sources?.length
             ? "Included " + result.sources.join(", ")
             : ""),
       );
     } catch (e: any) {
       notify(control.signal.aborted ? "Stopped" : e.message);
     } finally {
-      wait(false);
+      ctl.current = null;
+      setRequest(null);
+      setStream("");
     }
   }
   if (!ai) return null;
-  return (
-    <aside className="assistant" aria-label="Assistant panel">
-      <Handle chat />
-      <div className="bar">
-        <Sparkles />
-        Assistant
+  const panel = (
+    <aside
+      className={"assistant" + (wide ? " expanded-chat" : "")}
+      aria-label="Assistant panel"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          if (preview) return;
+          e.preventDefault();
+          if (wide) expand(false);
+          else s.toggleAI(false);
+        }
+      }}
+    >
+      {!wide && <Handle chat />}
+      <div className="bar chat-bar">
+        <Sparkles aria-hidden="true" />
+        <strong>Assistant</strong>
         <div className="grow" />
         <button
           title="New conversation"
           disabled={pending}
-          onClick={() => {
-            setChat("");
-            type("");
-            notify("");
-          }}
+          onClick={() => switchChat("", true)}
         >
           <Plus />
+          New chat
+        </button>
+        <button
+          title={wide ? "Return to sidebar" : "Expand chat"}
+          aria-label={wide ? "Return to sidebar" : "Expand chat"}
+          onClick={() => expand(!wide)}
+        >
+          {wide ? <Minimize2 /> : <Maximize2 />}
         </button>
         <button title="Close assistant" onClick={() => s.toggleAI(false)}>
           <X />
         </button>
       </div>
-      <select
-        aria-label="Conversation"
-        value={chat}
-        disabled={pending}
-        onChange={(e) => {
-          setChat(e.target.value);
-          notify("");
+      {p.chats.length > 0 && (
+        <select
+          aria-label="Conversation"
+          value={chat}
+          disabled={pending}
+          onChange={(e) => switchChat(e.target.value)}
+        >
+          <option value="">
+            {sending ? request.prompt.slice(0, 66) : "New conversation"}
+          </option>
+          {p.chats.map((c) => (
+            <option key={c.id} value={c.id}>
+              {chatTitle(c)}
+            </option>
+          ))}
+        </select>
+      )}
+      <div
+        className="scroll conversation"
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follow.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
       >
-        <option value="">New conversation</option>
-        {p.chats.map((c) => (
-          <option key={c.id} value={c.id}>
-            {chatTitle(c)}
-          </option>
-        ))}
-      </select>
-      <div className="scroll conversation" ref={list}>
-        {!current?.messages.length && (
+        {!current?.messages.length && !sending && (
           <div className="starters">
-            <h2>Writing prompts</h2>
+            <h2>Start a conversation</h2>
+            <small>Ask about your writing or try a prompt.</small>
             {[
               "Critique the pacing and humor in this scene.",
               "Suggest three dialogue alternatives in character.",
               "Check for continuity issues with the Codex.",
             ].map((x) => (
-              <button key={x} onClick={() => type(x)}>
+              <button
+                key={x}
+                disabled={pending}
+                onClick={() => {
+                  type(x);
+                  input.current?.focus();
+                }}
+              >
                 {x}
               </button>
             ))}
           </div>
         )}
-        {current?.messages.map((m, i) => (
-          <div key={i} className="message">
-            <strong>
-              {m.role === "user" ? "You" : m.model || "Assistant"}
-            </strong>
-            {m.role === "assistant" && (
-              <button
-                title="Save as snippet"
-                onClick={() => {
-                  const key = id();
-                  s.update((copy) =>
-                    copy.snippets.unshift({
-                      id: key,
-                      title: chatTitle(current) + " · " + (i + 1),
-                      date: today(),
-                      body: m.content,
-                      pinned: false,
-                    }),
-                  );
-                  notify("Saved to Snippets");
-                }}
-              >
-                <CopyPlus />
-              </button>
-            )}
-            <p>{m.content}</p>
-          </div>
-        ))}
-        {pending && stream && <p className="preserve">{stream}</p>}
-        {pending && (
-          <p role="status">
-            {cloud(model) ? "Waiting for " + model + "…" : "Writing locally…"}
-          </p>
+        {current?.messages.map((m, i) =>
+          m.role === "user" ? (
+            <div key={i} className="message thread-question">
+              <strong>You</strong>
+              <p>{m.content}</p>
+            </div>
+          ) : (
+            <div key={i} className="message thread-answer">
+              <div className="reply-heading">
+                <strong>{m.model || "Assistant"}</strong>
+                <button
+                  title="Copy reply"
+                  aria-label="Copy reply"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(m.content);
+                      notify("Reply copied");
+                    } catch {
+                      notify(
+                        "Select the reply and copy it using your browser.",
+                      );
+                    }
+                  }}
+                >
+                  <Copy />
+                </button>
+                <button
+                  title="Save as snippet"
+                  aria-label="Save as snippet"
+                  onClick={() => {
+                    s.update((copy) =>
+                      copy.snippets.unshift({
+                        id: id(),
+                        title: chatTitle(current) + " · " + (i + 1),
+                        date: today(),
+                        body: m.content,
+                        pinned: false,
+                      }),
+                    );
+                    notify("Saved to Snippets");
+                  }}
+                >
+                  <CopyPlus />
+                </button>
+              </div>
+              <Reply text={m.content} />
+            </div>
+          ),
         )}
-        {status && <small role="status">{status}</small>}
+        {sending && (
+          <div className="message thread-question">
+            <strong>You</strong>
+            <p>{request.prompt}</p>
+          </div>
+        )}
+        {sending && stream && (
+          <div className="message thread-answer">
+            <div className="reply-heading">
+              <strong>{request.model}</strong>
+            </div>
+            <Reply text={stream} />
+          </div>
+        )}
+        {status && (
+          <small className="chat-notice" role="status">
+            {status}
+          </small>
+        )}
       </div>
-      <details className="context">
+      <details
+        className="context"
+        open={contextOpen}
+        onToggle={(e) => setContextOpen(e.currentTarget.open)}
+      >
         <summary>
           Context · {scope} {extra.length ? " + " + extra.length : ""}
         </summary>
@@ -358,7 +608,7 @@ export function Assistant({ s }: { s: Studio }) {
             <option key={m}>{m}</option>
           ))}
         </select>
-        <button title="Refresh models" onClick={refresh}>
+        <button title="Refresh models" disabled={pending} onClick={refresh}>
           <RefreshCw />
         </button>
       </div>
@@ -377,45 +627,73 @@ export function Assistant({ s }: { s: Studio }) {
             )}
         </div>
       )}
-      <div className="prompt">
-        <textarea
-          aria-label="Message"
-          placeholder="Ask about your script…"
-          rows={3}
-          value={text}
-          disabled={pending}
-          onChange={(e) => type(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              if (models.length) void send();
-              else void send(true);
+      {request ? (
+        <div className="reply-progress">
+          <Activity
+            started={request.started}
+            label={
+              request.mode === "manual"
+                ? "Preparing prompt…"
+                : request.mode === "queue"
+                  ? "Queueing revisions…"
+                  : stream
+                    ? request.model + " is replying…"
+                    : "Waiting for " + request.model + "…"
             }
-          }}
-        />
-        {pending ? (
-          <button title="Stop" onClick={() => ctl.current?.abort()}>
-            <Square />
-          </button>
-        ) : (
+            delayed={
+              !stream &&
+              request.mode === "chat" &&
+              request.model.startsWith("ChatGPT")
+            }
+          />
+          {request.mode !== "queue" && (
+            <button title="Stop" onClick={() => ctl.current?.abort()}>
+              <Square /> Stop
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {" "}
+          <div className="prompt">
+            <textarea
+              ref={input}
+              aria-label="Message"
+              placeholder="Ask about your writing…"
+              rows={3}
+              value={text}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  if (models.length) void send();
+                  else void send(true);
+                }
+              }}
+            />
+            <button
+              className="primary"
+              title="Send"
+              disabled={!text.trim() || !models.length}
+              onClick={() => send()}
+            >
+              <Send />
+            </button>
+          </div>
           <button
-            className="primary"
-            title="Send"
-            disabled={!text.trim() || !models.length}
-            onClick={() => send()}
+            className="manual-prompt"
+            disabled={!text.trim()}
+            onClick={() => send(true)}
           >
-            <Send />
+            <ClipboardCopy />
+            Use Codex or Claude manually
           </button>
-        )}
-      </div>
-      <button disabled={pending || !text.trim()} onClick={() => send(true)}>
-        <ClipboardCopy />
-        Use Codex or Claude manually
-      </button>
+        </>
+      )}
       {preview && (
         <dialog
           ref={previewDialog}
@@ -488,5 +766,20 @@ export function Assistant({ s }: { s: Studio }) {
         </dialog>
       )}
     </aside>
+  );
+  return wide ? (
+    <dialog
+      ref={windowRef}
+      className="chat-window"
+      aria-label="Full window chat"
+      onCancel={(e) => {
+        e.preventDefault();
+        expand(false);
+      }}
+    >
+      {panel}
+    </dialog>
+  ) : (
+    panel
   );
 }

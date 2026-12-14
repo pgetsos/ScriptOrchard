@@ -1690,3 +1690,293 @@ dialog .reader {
 .codex-picker [role="option"] > small {max-width: 40%;text-align: right}
 .codex-picker [aria-selected="true"] {background: var(--active);color:var(--accent)}
 .codex-picker [role="option"]:hover {box-shadow: inset 0 0 0 1px var(--accent)}
+
+/* Keep the conversation and the message field in the same column at any width. */
+.assistant .chat-bar {
+  margin: 0;
+  gap: 4px;
+  font-size: 16px;
+}
+.assistant .chat-bar button {
+  min-height: 36px;
+  gap: 4px;
+  padding: 6px;
+  font-size: 14px;
+}
+.assistant .chat-bar button[title="New conversation"] {
+  color: var(--accent);
+}
+.assistant .chat-bar svg,
+.assistant .reply-heading svg {
+  width: 17px;
+  height: 17px;
+}
+.assistant .conversation {
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+}
+.assistant .starters {
+  gap: 8px;
+  padding: 14px 0;
+}
+.assistant .starters small {
+  margin-bottom: 5px;
+}
+.assistant .starters button {
+  border: 1px solid var(--edge);
+  line-height: 1.4;
+}
+.assistant .starters button:hover {
+  background: var(--active);
+}
+.assistant .message {
+  border: 0;
+  margin: 10px 0;
+  padding: 4px 1px;
+}
+.assistant .thread-question {
+  width: fit-content;
+  max-width: 90%;
+  margin-left: auto;
+  padding: 10px 14px;
+  border-radius: 15px 15px 3px 15px;
+  background: var(--active);
+}
+.assistant .thread-question strong {
+  font-size: 13px;
+}
+.assistant .thread-question p {
+  padding: 2px 0 0;
+}
+.reply-heading,
+.chat-activity > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reply-heading {
+  margin-bottom: 7px;
+}
+.reply-heading strong {
+  flex: 1;
+}
+.assistant .reply-heading button {
+  color: var(--dim);
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px;
+}
+.reply-body {
+  line-height: 1.65;
+  user-select: text;
+}
+.reply-body :is(h1, h2, h3, h4, h5, h6) {
+  font:
+    650 1.08em/1.35 "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  margin: 1.15em 0 0.45em;
+  letter-spacing: normal;
+}
+.reply-body :is(h1, h2) {
+  font-size: 1.23em;
+}
+.message .reply-body p {
+  white-space: normal;
+  padding: 0;
+  margin: 0.7em 0;
+}
+.message .reply-body strong {
+  color: inherit;
+}
+.reply-body :is(ul, ol) {
+  padding-inline-start: 1.6em;
+  margin: 0.6em 0;
+}
+.reply-body li {
+  margin: 0.28em 0;
+}
+.reply-body li::marker {
+  color: var(--accent);
+}
+.reply-body blockquote {
+  margin: 0.7em 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--accent);
+}
+.reply-body a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.reply-body pre,
+.reply-body :not(pre) > code {
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.reply-body code {
+  font-size: 0.92em;
+}
+.reply-body :not(pre) > code {
+  padding: 0.1em 0.3em;
+}
+.reply-body pre {
+  padding: 12px;
+  overflow: auto;
+  max-width: 100%;
+  line-height: 1.45;
+}
+.reply-body table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.reply-body :is(th, td) {
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+  text-align: left;
+  min-width: 6em;
+}
+.reply-body th {
+  background: var(--active);
+}
+.reply-body > :first-child {
+  margin-top: 0;
+}
+.reply-body > :last-child {
+  margin-bottom: 0;
+}
+.chat-notice {
+  display: block;
+  padding-block: 6px;
+}
+.chat-activity {
+  padding: 9px 12px;
+  background: var(--active);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--accent);
+}
+.chat-activity time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.chat-activity svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.chat-activity small {
+  display: block;
+  margin-top: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity svg {
+    animation: chat-spin 1.2s linear infinite;
+  }
+}
+@keyframes chat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.assistant .conversation {position:relative}
+.reply-progress {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  flex:none;
+  background:var(--active);
+  border-radius:10px;
+  padding-right:6px;
+}
+.reply-progress .chat-activity {flex:1}
+.reply-progress button {gap:5px; background:var(--card);color:var(--ink);font-size:14px}
+.reply-progress button svg {width:15px;height:15px}
+.reply-progress button:hover:not(:disabled) {background:var(--rail)}
+.assistant .manual-prompt {
+  font-size: 13px;
+  padding: 4px;
+  color: var(--dim);
+}
+dialog.chat-window {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--base);
+  border: 0;
+  border-radius: 0;
+}
+.chat-window .assistant.expanded-chat {
+  position: static;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border: 0;
+  box-shadow: none;
+  padding: max(12px, env(safe-area-inset-top))
+    max(16px, calc((100% - 800px) / 2)) max(12px, env(safe-area-inset-bottom));
+}
+.expanded-chat .conversation {
+  font-size: 16px;
+  padding-inline: 5px 12px;
+}
+.expanded-chat .chat-bar {
+  font-size: 18px;
+}
+.expanded-chat .reply-body {
+  line-height: 1.7;
+}
+.expanded-chat .starters {
+  max-width: 560px;
+  margin: auto;
+  padding-top: min(6vh, 60px);
+}
+.expanded-chat .starters h2 {
+  font-size: 23px;
+}
+@media (max-width: 940px) {
+  .workspace > .assistant {
+    z-index: 12;
+    top: 0;
+    height: 100%;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .assistant .reply-heading button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 360px) {
+  .assistant .chat-bar > svg {
+    display: none;
+  }
+}
+@media (max-height: 600px) {
+  .assistant .chat-bar,
+  .assistant .model,
+  .assistant .context,
+  .assistant .prompt,
+  .assistant > select,
+  .assistant .chat-activity {
+    flex-shrink: 0;
+  }
+  .assistant .conversation {
+    min-height: 90px;
+  }
+  .assistant .prompt textarea {
+    min-height: 52px;
+    height: 52px;
+  }
+  .assistant .context:not([open]) {
+    padding: 5px 0;
+  }
+}

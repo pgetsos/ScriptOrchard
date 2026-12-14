@@ -225,3 +225,199 @@ test("private workspace with autosave, backup, restore, library and optional loc
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Assistant shows pending questions and formatted replies across layouts", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-chat-")),
+    password = randomUUID();
+  const server = spawn(process.execPath, ["server/main.ts"], {
+    env: {
+      ...process.env,
+      PORT: "31946",
+      SEED_PATH: "",
+      HOST: "127.0.0.1",
+      DATA_DIR: dir,
+      WRITER_PASSWORD: password,
+      SECURE_COOKIE: "false",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  const title = (name: string) => page.getByTitle(name, { exact: true });
+  const shot = async (name: string) => {
+    if (process.env.QA_SHOTS)
+      await page.screenshot({
+        path: join(process.env.QA_SHOTS, name + ".png"),
+      });
+  };
+  const model = "ChatGPT · Codex";
+  const answer = [
+    "## A quieter ending",
+    "Try **one change** before the scene ends.",
+    "- Let *Mira* hesitate.",
+    "- Leave the key on the table.",
+    "",
+    "> Let him wonder.",
+    "",
+    "| Character | Knows |",
+    "| --- | --- |",
+    "| Mira | The truth |",
+    "",
+    "```text",
+    "MIRA: What key?",
+    "```",
+    "",
+    "[Read more](https://example.org)",
+    "![tracker](https://example.org/bad.png)",
+    "<img src=x onerror=alert(1)>",
+  ].join("\n");
+  try {
+    await once(server.stdout, "data");
+    // Intercept before the service worker so every browser uses the same
+    // synthetic provider. Keep a request open until Stop aborts it.
+    await page.addInitScript(
+      ({ model, answer }) => {
+        const real = window.fetch.bind(window);
+        window.fetch = async (input, init) => {
+          if (input === "/api/models") return Response.json([model]);
+          if (input !== "/api/chat") return real(input, init);
+          const prompt = JSON.parse(String(init?.body)).prompt;
+          if (prompt === "Try again")
+            return Response.json(
+              { error: "Provider offline" },
+              { status: 502 },
+            );
+          if (prompt === "Wait for a response")
+            return new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener(
+                "abort",
+                () => reject(new DOMException("Stopped", "AbortError")),
+                { once: true },
+              );
+            });
+          if (prompt !== "Stream this")
+            return new Response(
+              JSON.stringify({ result: { content: answer, sources: [] } }) +
+                "\n",
+            );
+          const first = "**Partial**",
+            encode = (part: object) =>
+              new TextEncoder().encode(JSON.stringify(part) + "\n");
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(encode({ delta: first }));
+                window.addEventListener(
+                  "finish-chat",
+                  () => {
+                    controller.enqueue(
+                      encode({
+                        result: { content: first + " and done", sources: [] },
+                      }),
+                    );
+                    controller.close();
+                  },
+                  { once: true },
+                );
+              },
+            }),
+          );
+        };
+      },
+      { model, answer },
+    );
+    await page.goto("http://127.0.0.1:31946/");
+    await page.getByLabel("Workspace password").fill(password);
+    await b("Sign in").click();
+    await b("Assistant").click();
+    const box = page.getByRole("textbox", { name: "Message", exact: true });
+    await expect(page.getByLabel("Assistant model")).toHaveValue(model);
+    await box.fill("Wait for a response");
+    await box.press("Enter");
+    await expect(page.locator(".thread-question")).toContainText(
+      "Wait for a response",
+    );
+    await expect(page.locator(".chat-activity")).toContainText(
+      "Waiting for ChatGPT",
+    );
+    await expect(page.locator(".chat-activity time")).not.toHaveText("0:00");
+    await expect(page.locator(".starters")).toHaveCount(0);
+    await shot("chat-wait");
+    await b("Expand chat").click();
+    await expect(
+      page.getByRole("dialog", { name: "Full window chat" }),
+    ).toBeVisible();
+    await expect(page.locator(".thread-question")).toBeVisible();
+    await b("Stop").click();
+    await expect(box).toHaveValue("Wait for a response");
+    await expect(page.locator(".chat-notice")).toContainText("Stopped");
+    await box.fill("Try again");
+    await title("Send").click();
+    await expect(page.locator(".chat-notice")).toContainText(
+      "Provider offline",
+    );
+    await expect(box).toHaveValue("Try again");
+    await box.fill("How can I end this chapter?");
+    await title("Send").click();
+    const reply = page.locator(".reply-body").last();
+    await expect(reply.locator("h2")).toHaveText("A quieter ending");
+    await expect(reply.locator("strong")).toHaveText("one change");
+    await expect(reply.locator("li")).toHaveCount(2);
+    await expect(reply.locator("table td")).toHaveCount(2);
+    await expect(reply.locator("pre code")).toContainText("MIRA:");
+    await expect(reply.locator("img,script")).toHaveCount(0);
+    await expect(reply.locator("a")).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    await expect(page.locator(".thread-question")).toHaveCount(1);
+    await box.fill("Could she say less?");
+    await shot("chat-wide");
+    await page.keyboard.press("Escape");
+    await expect(b("Expand chat")).toBeVisible();
+    await expect(box).toHaveValue("Could she say less?");
+    await expect(reply.locator("h2")).toBeVisible();
+    await b("New chat").click();
+    await expect(box).toHaveValue("");
+    await expect(box).toBeFocused();
+    await page
+      .getByLabel("Conversation", { exact: true })
+      .selectOption({ index: 1 });
+    await expect(box).toHaveValue("Could she say less?");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await b("Expand chat").click();
+    await expect(reply.locator("h2")).toBeInViewport();
+    await shot("chat-phone");
+    await box.fill("Stream this");
+    await title("Send").click();
+    await expect(reply.locator("strong")).toHaveText("Partial");
+    await expect(page.locator(".chat-activity")).toContainText("is replying");
+    await b("Return to sidebar").click();
+    await expect(reply.locator("strong")).toHaveText("Partial");
+    await b("Expand chat").click();
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-chat")));
+    await expect(reply).toContainText("Partial and done");
+    await expect(page.locator(".chat-activity")).toHaveCount(0);
+    await expect(b("Return to sidebar")).toBeInViewport();
+    await expect(box).toBeInViewport();
+    await b("Return to sidebar").click();
+    await title("Close assistant").click();
+    await expect(b("Saved")).toBeVisible();
+    await page.reload();
+    await b("Assistant").click();
+    await page
+      .getByLabel("Conversation", { exact: true })
+      .selectOption({ index: 1 });
+    await expect(page.locator(".reply-body").first().locator("h2")).toHaveText(
+      "A quieter ending",
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    server.kill();
+    await once(server, "exit");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
