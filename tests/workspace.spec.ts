@@ -380,6 +380,48 @@ test("Assistant shows pending questions and formatted replies across layouts", a
     await expect(b("Expand chat")).toBeVisible();
     await expect(box).toHaveValue("Could she say less?");
     await expect(reply.locator("h2")).toBeVisible();
+    const editor = page.getByRole("textbox", {
+      name: "Scene text",
+      exact: true,
+    });
+    // The manuscript owns the selection even when the Assistant has focus.
+    await editor.fill("Before.After.");
+    const selectText = async (start: number, end = start) => {
+      await editor.focus();
+      await editor.evaluate(
+        async (el, [start, end]) => {
+          const text = el.querySelector("p")!.firstChild!;
+          window.getSelection()!.setBaseAndExtent(text, start, text, end);
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        },
+        [start, end],
+      );
+    };
+    await selectText(7);
+    await box.focus();
+    await b("Insert at cursor").click();
+    await expect(editor.locator("h2")).toHaveText("A quieter ending");
+    await expect(editor.locator(":scope > p").first()).toHaveText("Before.");
+    await expect(editor.locator(":scope > p").last()).toHaveText("After.");
+    await expect(editor.locator("table td")).toHaveCount(2);
+    await expect(editor.locator("li")).toHaveCount(2);
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Control+z");
+    await expect(editor).toHaveText("Before.After.");
+    await selectText(0, 7);
+    await expect(b("Replace selection")).toBeVisible();
+    await box.focus();
+    await b("Expand chat").click();
+    await b("Replace selection").click();
+    await expect(editor).toBeFocused();
+    await expect(editor).not.toContainText("Before.");
+    await expect(editor.locator(":scope > p").last()).toHaveText("After.");
+    await expect(editor.locator("strong")).toHaveText("one change");
+    await page.keyboard.press("Control+z");
+    await expect(editor).toHaveText("Before.After.");
+    await b("Assistant").click();
+    await b("Return to sidebar").click();
+    await expect(box).toHaveValue("Could she say less?");
     // Firefox ignores clipboardData passed to a synthetic ClipboardEvent.
     await page.evaluate(() => {
       window.ClipboardEvent = class extends ClipboardEvent {
@@ -393,10 +435,6 @@ test("Assistant shows pending questions and formatted replies across layouts", a
       };
     });
     // Exercise both clipboard paths without changing the computer's clipboard.
-    const editor = page.getByRole("textbox", {
-      name: "Scene text",
-      exact: true,
-    });
     // Selecting just a few characters should retain their enclosing mark.
     const html = await reply.locator("strong").evaluate((el) => {
       const range = document.createRange();
@@ -415,8 +453,10 @@ test("Assistant shows pending questions and formatted replies across layouts", a
       return data.getData("text/html");
     });
     expect(html).toContain("<strong>change</strong>");
-    await editor.fill("One word.");
     await editor.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("One word.");
+    await expect(editor).toHaveText("One word.");
     const line = editor.locator("p").filter({ hasText: "One word." });
     await line.evaluate(async (p) => {
       const range = document.createRange();

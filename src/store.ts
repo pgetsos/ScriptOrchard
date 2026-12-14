@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/core";
 import { cacheDraft, isUnlocked } from "./offline";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { id, outline, type Project } from "../server/model.ts";
@@ -355,6 +356,11 @@ export function useStudio(initial: Snapshot) {
   const [modal, show] = useState("");
   const [target, setTarget] = useState("");
   const [side, toggleSide] = useState(innerWidth > 940);
+  const [replyTarget, setReplyTarget] = useState<{
+    editor: Editor;
+    scene: string;
+    replace: boolean;
+  } | null>(null);
   const [ai, toggleAI] = useState(false);
   const [focus, setFocus] = useState(false);
   const [chat, setChat] = useState("");
@@ -430,6 +436,8 @@ export function useStudio(initial: Snapshot) {
     toggleSide,
     ai,
     toggleAI,
+    replyTarget,
+    setReplyTarget,
     chat,
     setChat,
     assistant,

@@ -1,3 +1,4 @@
+import { closeHistory } from "@tiptap/pm/history";
 import { Handle } from "./Workspace";
 import { streamText } from "./generation";
 import { ProviderInfo, cloud } from "./Composer";
@@ -13,6 +14,8 @@ import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
 import {
   Sparkles,
+  Replace,
+  TextCursorInput,
   Maximize2,
   Minimize2,
   LoaderCircle,
@@ -431,6 +434,52 @@ export function Assistant({ s }: { s: Studio }) {
     }
   }
   if (!ai) return null;
+  const target = s.page === "Manuscript" ? s.replyTarget : null;
+  const destination = target && s.rows.find((r) => r.scene.id === target.scene);
+  const action = !destination
+    ? "Choose insertion point"
+    : target.replace
+      ? "Replace selection"
+      : "Insert at cursor";
+  function applyReply(text: string) {
+    if (!target || !destination) {
+      s.jump("Manuscript");
+      if (wide || innerWidth <= 940) s.toggleAI(false);
+      notify(
+        "Place the cursor in the manuscript or select text, then choose the reply again.",
+      );
+      return;
+    }
+    const { editor, replace } = target;
+    if (
+      editor.isDestroyed ||
+      !editor.isEditable ||
+      !editor.view.dom.isConnected ||
+      ![s.row.scene.id, s.split].includes(target.scene) ||
+      editor.state.selection.empty === replace
+    ) {
+      notify(
+        "The editor selection changed. Choose a position in the manuscript and try again.",
+      );
+      return;
+    }
+    const view = editor.view;
+    // Use the same rich-text parser as paste, without reading the system clipboard.
+    view.dispatch(closeHistory(view.state.tr));
+    if (!view.pasteHTML(replyHTML(text, true))) {
+      notify(
+        "Could not insert this reply here. Choose a position in the manuscript.",
+      );
+      return;
+    }
+    view.dispatch(closeHistory(view.state.tr));
+    notify(replace ? "Selection replaced" : "Reply inserted");
+    if (wide || innerWidth <= 940) s.toggleAI(false);
+    requestAnimationFrame(() => {
+      if (!editor.isDestroyed && view.dom.isConnected)
+        editor.commands.focus(undefined, { scrollIntoView: true });
+    });
+  }
   const panel = (
     <aside
       className={"assistant" + (wide ? " expanded-chat" : "")}
@@ -563,6 +612,28 @@ export function Assistant({ s }: { s: Studio }) {
                 </button>
               </div>
               <Reply text={m.content} />
+              {s.user.role !== "viewer" && (
+                <div className="reply-insert">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyReply(m.content)}
+                  >
+                    {target?.replace ? (
+                      <Replace aria-hidden="true" />
+                    ) : (
+                      <TextCursorInput aria-hidden="true" />
+                    )}
+                    {action}
+                  </button>
+                  {destination && s.split && (
+                    <small>
+                      {destination.n}.{destination.si + 1} ·{" "}
+                      {destination.scene.title || "Untitled scene"}
+                    </small>
+                  )}
+                </div>
+              )}
             </div>
           ),
         )}

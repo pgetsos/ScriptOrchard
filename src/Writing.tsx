@@ -313,18 +313,27 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   cursors.current = s.cursors.filter((c) => c.scene === scene.id);
   const [inline, enableInline] = useState(false);
   const [typewriter, center] = useState(false);
+  function trackSelection({
+    editor,
+  }: {
+    editor: import("@tiptap/core").Editor;
+  }) {
+    const { from, to, empty } = editor.state.selection;
+    s.cursor.current = { from, to, scene: scene.id };
+    if (editor.isEditable && editor.isFocused) {
+      s.setReplyTarget((old) =>
+        old?.editor === editor && old.replace === !empty
+          ? old
+          : { editor, scene: scene.id, replace: !empty },
+      );
+    }
+  }
   const editor = useEditor({
     // Create the view after React commits the lazy-loaded screen.
     immediatelyRender: false,
     editable: s.user.role !== "viewer",
-    onSelectionUpdate({ editor }) {
-      const { from, to } = editor.state.selection;
-      s.cursor.current = { from, to, scene: scene.id };
-    },
-    onFocus({ editor }) {
-      const { from, to } = editor.state.selection;
-      s.cursor.current = { from, to, scene: scene.id };
-    },
+    onSelectionUpdate: trackSelection,
+    onFocus: trackSelection,
     extensions: [
       StarterKit.configure({
         link: manuscriptLinks,
@@ -365,6 +374,20 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       }, scene.id);
     },
   });
+  useEffect(() => {
+    if (!editor || !editor.isEditable) return;
+    if (!second)
+      s.setReplyTarget(
+        (old) =>
+          old ?? {
+            editor,
+            scene: scene.id,
+            replace: !editor.state.selection.empty,
+          },
+      );
+    return () =>
+      s.setReplyTarget((old) => (old?.editor === editor ? null : old));
+  }, [editor, second, scene.id, s.setReplyTarget]);
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
   }, [editor, s.links, s.modal]);
