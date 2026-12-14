@@ -93,7 +93,7 @@ export async function manage(root, selection, args) {
       status,
       info ? "ChatGPT · " + info.codex : "ChatGPT · unchecked",
       info ? "Claude · " + info.claude : "Claude · unchecked",
-      info ? compatibility(installed, info.remote) : "",
+      info?.insecure ? "Unencrypted HTTP connection" : info ? compatibility(installed, info.remote) : "",
       notice,
       release && newer(release.version, installed) && !switching && !checking
         ? "yes"
@@ -413,6 +413,10 @@ export async function manage(root, selection, args) {
         rmSync(path, { recursive: true, force: true, maxRetries: 2 });
     } catch {}
   }
+  // At Windows sign-in the network or SSH agent may still be starting.
+  if (!consoleMode && windows) setInterval(() => {
+    if (!worker && !switching && !quitting) void command("restart");
+  }, 60000);
   const init = command("restart");
   setInterval(() => void check(), day);
   await init;

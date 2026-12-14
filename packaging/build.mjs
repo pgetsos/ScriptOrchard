@@ -121,6 +121,7 @@ function copyApp(root) {
     "sync-game.mjs",
     "desktop.mjs",
     "packaging/launcher.mjs",
+    "packaging/origin.mjs",
     "packaging/desktop.mjs",
     "packaging/updates.mjs",
     "packaging/entry.mjs",

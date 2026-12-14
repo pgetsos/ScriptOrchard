@@ -108,3 +108,18 @@ test("a failed start or marker write restores the previous worker, a busy bridge
     );
   }
 });
+
+import { workspaceOrigin } from "./origin.mjs";
+test("remote HTTP requires explicit consent and never allows credentials or paths", () => {
+  const url = "http://192.0.2.1:3017";
+  for (const value of [false, undefined, "true", 1]) {
+    assert.throws(() => workspaceOrigin(url, value), /limited to loopback/);
+  }
+  assert.equal(workspaceOrigin(url, true).origin, url);
+  for (const safe of ["http://localhost:3017", "http://[::1]", "https://example.org"]) {
+    assert.equal(workspaceOrigin(safe).origin, safe);
+  }
+  for (const bad of [url + "/path", url + "?query", "http://a:b@example.org", "ftp://example.org"]) {
+    assert.throws(() => workspaceOrigin(bad, true));
+  }
+});

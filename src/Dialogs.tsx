@@ -55,21 +55,19 @@ function Connections() {
         <summary>Use a Codex or Claude subscription</summary>
         <ol>
           <li>
-            Download the Windows or Linux Desktop Bridge for Script Orchard {version}{" "}
-            from the project’s Releases page. Extract the entire archive on your
-            computer.
+            Download Desktop Bridge {version} from the Releases page. Run the Windows installer or extract the portable archive for Windows or Linux.
           </li>
           <li>
             Install Codex or Claude Code and sign in to the provider you want to
             use.
           </li>
           <li>
-            Start <code>ScriptOrchard.exe</code> on Windows or{" "}
+            Open Script Orchard Desktop Bridge from Start, run <code>ScriptOrchard.exe</code> on portable Windows or{" "}
             <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a remote server,
-            copy <code>bridge.example.json</code> to <code>bridge.json</code>{" "}
+            edit <code>bridge.json</code> (copy the example if needed){" "}
             and set <code>appUrl</code> to your HTTPS address or configure{" "}
             <code>ssh</code> and <code>port</code>. Use <code>tokenFile</code>{" "}
-            only if the server requires a bridge token.
+            only if the server requires a bridge token. Remote HTTP requires explicit <code>allowInsecureHttp</code> consent and exposes passwords and writing in transit.
           </li>
           <li>
             Choose Open workspace from the tray and sign in as owner. In

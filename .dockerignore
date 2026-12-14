@@ -34,10 +34,13 @@
 !packaging/ScriptOrchard-DesktopBridge.cmd
 !packaging/Tray.cs
 !packaging/bridge.example.json
+!packaging/bridge.iss
 !packaging/build.mjs
 !packaging/desktop.mjs
 !packaging/entry.mjs
+!packaging/installer.ps1
 !packaging/launcher.mjs
+!packaging/origin.mjs
 !packaging/script-orchard-desktop-bridge.sh
 !packaging/smoke.mjs
 !packaging/tray.py

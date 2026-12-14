@@ -72,6 +72,44 @@ jobs:
           path: release/packages
       - name: Verify the Windows archive and launcher
         run: node packaging/smoke.mjs
+      - name: Build and test the per-user Windows installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path $env:RUNNER_TEMP 'inno'
+          $install = Join-Path $env:RUNNER_TEMP 'inno.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $install
+          if ((Get-FileHash $install).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw 'Compiler checksum mismatch' }
+          $process = Start-Process -FilePath $install -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$compiler`"" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode) { throw 'Could not install compiler' }
+          ./packaging/installer.ps1 -Compiler (Join-Path $compiler 'ISCC.exe')
+          $setup = (Get-Item release/packages/*-Setup.exe).FullName
+          $root = Join-Path $env:LOCALAPPDATA 'Programs/Script Orchard Desktop Bridge'
+          $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Script Orchard Desktop Bridge.lnk'
+          function Invoke-SetupTest($file, $options) {
+            $p = Start-Process -FilePath $file -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART $options" -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode) { throw "Setup failed with exit code $($p.ExitCode)" }
+          }
+          Invoke-SetupTest $setup '/TASKS=startup'
+          $config = Join-Path $root 'bridge.json'
+          $settings = Get-Content $config -Raw | ConvertFrom-Json
+          if ($settings.port -ne 3017 -or $settings.bridgePort -ne 3019 -or !(Test-Path $link)) { throw 'Incorrect installation defaults' }
+          & "$root/runtime/node.exe" "$root/app/packaging/entry.mjs" --version
+          if ($LASTEXITCODE) { throw 'Installed launcher failed' }
+          $settings.bridgePort = 3020
+          $settings | ConvertTo-Json | Set-Content $config
+          Invoke-SetupTest $setup '/MERGETASKS=!startup,!desktopicon'
+          if ((Get-Content $config -Raw | ConvertFrom-Json).bridgePort -ne 3020 -or (Test-Path $link)) { throw 'Reinstallation failed' }
+          Invoke-SetupTest "$root/unins000.exe" ''
+          if ((Test-Path "$root/ScriptOrchard.exe") -or !(Test-Path $config)) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-setup
+          path: |
+            release/packages/*-Setup.exe
+            release/packages/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
   publish:
     needs: [package, windows]
     runs-on: ubuntu-latest
@@ -82,6 +120,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-files
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-setup
           path: files
       - name: Publish only verified artifacts
         env:
@@ -102,7 +144,7 @@ jobs:
             done
             gh release upload "$tag" ./*
           else
-            gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes "Portable x64 bridges for Windows and Linux, a Linux amd64 Docker image and the source archive. Check SHA256SUMS before extracting. See the included README for setup."
+            gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes "Windows x64 Desktop Bridge installer, portable x64 bridges for Windows and Linux, a Linux amd64 Docker image and the source archive. Check SHA256SUMS before extracting. See the included README for setup."
           fi
   dockerhub:
     needs: publish

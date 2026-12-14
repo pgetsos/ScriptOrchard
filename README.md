@@ -42,7 +42,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.7.2
+    image: pgetsos/script-orchard:0.7.3
     restart: unless-stopped
     env_file: .env
     ports:
@@ -71,7 +71,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.7.2
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.7.3
 ```
 
 ### Sign in
@@ -96,6 +96,10 @@ Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use
 ## Optional AI and Desktop Bridge
 
 Connect [Ollama](OPERATIONS.md#local-models) for local AI, or use the [Desktop Bridge for Windows and Linux](packaging/BRIDGE.md) to connect Codex, Claude Code or a local Godot project. Cloud providers may receive the text and story context you select.
+
+**Windows x64** · Download the `-Setup.exe` from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). Choose a server and optionally start the bridge at sign-in. Open the workspace from the system tray.
+
+**Portable** · Choose the Windows x64 ZIP or Linux x64 tarball instead. See [Desktop Bridge setup](packaging/BRIDGE.md) for launch instructions, SSH, provider sign-ins and updates.
 
 ## Documentation
 

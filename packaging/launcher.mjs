@@ -19,6 +19,7 @@ const help = `Script Orchard Desktop Bridge ${appVersion} · Node ${version}
 
 Start your Script Orchard server first. Defaults to local Docker on port 3017.
   --app-url <origin>     Trusted HTTPS workspace, or loopback HTTP
+  --allow-insecure-http  Allow unencrypted remote HTTP on a trusted network
   --token-file <path>    File containing the optional server access token
   --port 3000            Local Node server, or server port on the SSH host
   --ssh user@host        Connect using a trusted SSH alias and key
@@ -36,6 +37,7 @@ To save settings, copy bridge.example.json to bridge.json beside the launcher.
 Start without arguments for the system tray. Use --console for headless use.`;
 const args = parseArgs({
   options: {
+    "allow-insecure-http": { type: "boolean" },
     "app-url": { type: "string" },
     "token-file": { type: "string" },
     port: { type: "string" },
@@ -77,6 +79,7 @@ async function start() {
   const fields = [
     "githubCli",
     "appUrl",
+    "allowInsecureHttp",
     "tokenFile",
     "claudePath",
     "codexPath",
@@ -107,27 +110,13 @@ async function start() {
   const address = args["app-url"] ?? settings.appUrl ?? "";
   if (typeof address !== "string" || (address && (ssh || args.port)))
     throw Error("Choose appUrl or SSH and port, not both.");
-  let origin;
+  let origin, insecure = false;
   if (address) {
-    let u;
-    try {
-      u = new URL(address);
-    } catch {
-      throw Error("Invalid appUrl. Use a full HTTPS origin.");
-    }
-    if (
-      u.username ||
-      u.password ||
-      u.href !== u.origin + "/" ||
-      !(
-        u.protocol === "https:" ||
-        (u.protocol === "http:" &&
-          ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
-      )
-    )
-      throw Error(
-        "Use a trusted HTTPS origin without a path or credentials. HTTP is limited to loopback.",
-      );
+    const { workspaceOrigin } = await import("./origin.mjs");
+    const u = workspaceOrigin(address, args["allow-insecure-http"] === true ||
+      (!args["app-url"] && settings.allowInsecureHttp === true));
+    insecure = u.protocol === "http:" && !["localhost","127.0.0.1","[::1]"].includes(u.hostname);
+    if (insecure) console.warn("Unencrypted HTTP: passwords and writing travel in plain text.");
     origin = u.origin;
     if (
       ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) &&
@@ -321,6 +310,7 @@ async function start() {
         url,
         remote,
         online,
+        insecure,
         codex: info.codexStatus,
         claude: info.claudeStatus,
         open: settings.openBrowser !== false,

@@ -1,5 +1,6 @@
 {
   "githubCli": false,
+  "allowInsecureHttp": false,
   "appUrl": "",
   "tokenFile": "",
   "claudePath": "",

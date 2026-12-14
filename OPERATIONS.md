@@ -27,8 +27,8 @@ For offline installation, download the Docker tarball and `SHA256SUMS` from the 
 Run these commands from the download directory. Replace the example version with the one you downloaded.
 
 ```sh
-docker load -i ScriptOrchard-0.7.2-docker-linux-amd64.tar.gz
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.7.2
+docker load -i ScriptOrchard-0.7.3-docker-linux-amd64.tar.gz
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.7.3
 ```
 
 Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
@@ -57,11 +57,11 @@ npm run claude:login
 
 For ChatGPT, install Codex separately and sign in with your ChatGPT account. The bridge also accepts the full executable paths in `WRITER_CODEX` and `WRITER_CLAUDE`. After installing a CLI, reconnect the bridge. These optional tools have their own terms and account requirements.
 
-### Portable bridges
+### Desktop Bridge
 
 See the [bridge setup guide](packaging/BRIDGE.md) for a trusted HTTPS origin, SSH, the optional bridge-only access token and provider diagnostics. Keep `WRITER_BRIDGE_TOKEN` unset for normal web access. Setting it requires every API request to present the same token, including sign-in requests. Use only on a dedicated bridge-only server.
 
-The Windows and Linux packages include their own runtime. Settings live beside the extracted launcher. Run the launcher with `--check` to find the data directory for your server. See [tray and updates](packaging/BRIDGE.md#tray-and-updates) for automatic updates.
+The per-user Windows installer and the portable Windows and Linux packages include their own runtime. Settings live beside the extracted launcher. Run the launcher with `--check` to find the data directory for your server. See [tray and updates](packaging/BRIDGE.md#tray-and-updates) for automatic updates. [Remote HTTP](packaging/BRIDGE.md#http-on-a-trusted-network) is an explicit opt-in and exposes credentials and writing in transit.
 
 ### Optional desktop relay
 

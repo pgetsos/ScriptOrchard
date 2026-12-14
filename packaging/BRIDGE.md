@@ -1,14 +1,24 @@
 # Script Orchard Desktop Bridge
 
-The portable bridge connects a Script Orchard server to AI tools and a Godot project on your computer. It includes the Node.js runtime and web editor. Start the server separately. Your workspace stays on that server.
+Desktop Bridge connects a Script Orchard server to AI tools and a Godot project on your computer. It includes the Node.js runtime and web editor. Start the server separately. Your workspace stays on that server.
 
 ## Quick start
 
-1. Download the archive for your system and compare its SHA-256 digest with the release's `SHA256SUMS`. On Windows use `Get-FileHash` in PowerShell. On Linux use `sha256sum`.
-2. Extract the whole archive into a new folder. Use Windows x64, or Linux x64 with glibc 2.28 or newer. The launchers are unsigned.
-3. Start your local Docker workspace on port 3017. For other connections, see below.
-4. On Windows double-click **ScriptOrchard.exe**. On Linux run `./script-orchard-desktop-bridge.sh` from the extracted directory. The folder must be writable and accessible only to you.
-5. Choose **Open workspace** from the tray and sign in. The default address is [the Desktop Bridge](http://127.0.0.1:3019). Choose **Quit** when finished.
+Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The installer and launchers are unsigned.
+
+### Windows installer
+
+1. Run the Windows x64 file ending in `-Setup.exe`. It installs for your account without administrator rights and adds **Script Orchard Desktop Bridge** to Start.
+2. Select this computer (Docker port 3017 or Node port 3000), HTTPS (host only, normally port 443), or SSH (trusted alias and server port). The browser port defaults to 3019. SSH reserves local port 3018. See [HTTP on a trusted network](#http-on-a-trusted-network) before choosing HTTP.
+3. Choose whether to start at Windows sign-in and create a desktop shortcut. Finish setup and use the tray icon to **Open workspace**. The installer starts quietly. If the network is unavailable at sign-in, the tray retries each minute.
+4. To change shortcuts or startup, quit the tray and rerun setup. It keeps `bridge.json`. Use **Edit bridge settings** and **Restart bridge** to change connections. The default installation folder is `%LOCALAPPDATA%\Programs\Script Orchard Desktop Bridge`.
+5. To uninstall, choose **Quit** in the tray, then remove Script Orchard Desktop Bridge in Windows **Settings → Apps → Installed apps**. Settings, downloaded updates and per-server data are retained. The server and projects are separate.
+
+### Portable Windows and Linux
+
+Extract the complete archive to a private, writable folder. On Windows x64 double-click **ScriptOrchard.exe**. On Linux x64 with glibc 2.28 or newer, run `./script-orchard-desktop-bridge.sh`. The default server is local Docker on port 3017. Configure a different server before launching if needed. Portable packages do not register startup or shortcuts.
+
+For either installation, choose **Open workspace** from the tray and sign in. The default address is [the local bridge](http://127.0.0.1:3019). Choose **Quit** before switching between installations.
 
 ## Tray and updates
 
@@ -24,7 +34,7 @@ On Windows the tray uses .NET Framework 4.8. Use `ScriptOrchard-DesktopBridge.cm
 
 ## Choose a server
 
-To keep your settings, copy `bridge.example.json` to `bridge.json` beside the launcher and edit the copy. A Node server typically uses port 3000. You can also pass options directly.
+If the installer has already created `bridge.json`, edit that file. Otherwise copy `bridge.example.json` to `bridge.json` beside the launcher and edit the copy. A Node server typically uses port 3000. You can also pass options directly.
 
 ```powershell
 .\ScriptOrchard-DesktopBridge.cmd --port 3000
@@ -52,7 +62,22 @@ Set **appUrl** in `bridge.json` to a trusted HTTPS origin. Keep **ssh** empty fo
 }
 ```
 
-Use `--app-url https://writer.example.org --check` for a one-time test with no saved settings. The bridge refuses redirects and plain HTTP outside loopback. For a server behind an interactive sign-in page such as Cloudflare Access, use SSH unless your network can reach the app directly over trusted HTTPS. Your browser's existing access cookies do not transfer to the bridge. Leave your access policy in place.
+Use `--app-url https://writer.example.org --check` for a one-time test with no saved settings. The bridge refuses redirects. Remote HTTP is disabled by default. For a server behind an interactive sign-in page such as Cloudflare Access, use SSH unless your network can reach the app directly over trusted HTTPS. Your browser's existing access cookies do not transfer to the bridge. Leave your access policy in place.
+
+### HTTP on a trusted network
+
+Prefer SSH or HTTPS. Plain HTTP lets anyone on the network path read or change passwords, tokens, writing and responses. Never use it on a public network. The local browser endpoint stays on loopback.
+
+Select **Allow insecure HTTP** in Windows setup, or explicitly enable it for a saved workspace in `bridge.json` and restart the bridge.
+
+```json
+{
+  "appUrl": "http://192.0.2.10:3017",
+  "allowInsecureHttp": true
+}
+```
+
+Replace the example address with your server. To test a command-line URL use `--app-url http://192.0.2.10:3017 --allow-insecure-http --check`. A command-line URL requires its own opt-in. To disable remote HTTP, remove the setting and use HTTPS or SSH.
 
 ### Optional bridge-only server
 
