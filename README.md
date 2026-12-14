@@ -2,6 +2,12 @@
 
 Script Orchard is a self-hosted writing studio for novelists, screenwriters and narrative designers. Plan a series, write a chapter or play through a branching conversation in your browser. Work alone or invite a small team. AI is optional.
 
+I created this app as an open-source alternative to NovelCrafter. I have been using NovelCrafter for the past 2 years for a video game script I am writing, and I was looking for a way to move away from the subscription fees for my pretty basic needs. Unfortunately I found nothing that would let me write the script, keep the characters and locations organized together as in the Codex, and use an AI model for some basic routine work such as summarize the acts/chapters on the go, give me small ideas for re-writing a phrase or checking the consistency of a character's actions based on past chapters.
+
+So, taking advantage of a free trial of Codex and Astra 6.3, I created this app in about 24 hours. Basically started as a clone of Novelcrafter and then expanded to accommodate my (video game) needs better. The app is 100% AI generated, although with carefully selected prompts to avoid as much as possible creating a classic AI-slop mess. Despite being a software engineer, juggling between a daily job, a family of 3 and the actual video game in my spare time, I would never have the time to actually create something like that on my own. I know many people want to avoid AI-made applications and that is why I want to make it very clear from the start.
+
+I am fully open for comments, issues, critique or improvements. Also open to your PRs if they add meaningful features to the app and are properly tested.
+
 [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Writing guide](GUIDE.md)
 
 ![Manuscript editor showing the opening scene of The Lantern Tide beside its chapter outline](docs/manuscript.png)
