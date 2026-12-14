@@ -15,14 +15,52 @@ Script Orchard is a self-hosted writing studio for novelists, screenwriters and 
 
 ## Install with Docker
 
-Use Docker on Linux x86-64 or Docker Desktop with Linux containers. The [Docker Hub image](https://hub.docker.com/r/pgetsos/script-orchard) includes the server and editor.
+**Docker Hub** · [hub.docker.com/r/pgetsos/script-orchard](https://hub.docker.com/r/pgetsos/script-orchard) · [Available versions](https://hub.docker.com/r/pgetsos/script-orchard/tags)
 
-1. In a new folder, create a file named `.env`. Type `WRITER_PASSWORD=` followed by a unique, randomly generated password of at least 16 characters on the same line. Keep this file private.
-2. Open a terminal in that folder and run the following command.
+Use Docker on Linux x86-64 or Docker Desktop with Linux containers. Both options below download the prebuilt server and editor. Choose one.
+
+In a new folder, create a private `.env` file. On one line, type `WRITER_PASSWORD=` followed by a unique, randomly generated password of at least 16 letters and digits. Open a terminal in that folder.
+
+### Option 1 — Docker Compose
+
+Save this as `compose.yaml` beside `.env`.
+
+```yaml
+services:
+  writer:
+    image: pgetsos/script-orchard:0.7.2
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3017:3000"
+    volumes:
+      - projects:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  projects:
+    name: script-orchard-data
+```
+
+Start the workspace with the following command.
+
+```sh
+docker compose up -d
+```
+
+To stop it and keep your projects, run `docker compose down` without `-v`.
+
+### Option 2 — Docker CLI
+
+Run this command from the folder containing `.env`.
 
 ```sh
 docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.7.2
 ```
+
+### Sign in
 
 Open [Script Orchard](http://127.0.0.1:3017). Leave **Username** blank and enter the password you set in `.env`.
 
