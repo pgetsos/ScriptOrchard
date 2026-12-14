@@ -1,25 +1,29 @@
 # Script Orchard
 
-A self-hosted workspace for writing game scripts, branching dialogue and long-form fiction. Draft scenes, maintain a story bible, test choices and export game data from the same project. AI is optional. The default install includes no AI model or subscription CLI.
+Script Orchard is a self-hosted writing app for game scripts, branching dialogue and fiction. Write solo or with a small team in your browser. You can use the full editor without an AI model or subscription.
 
-## Download a release
+- Organize scenes into chapters and keep character notes, locations and lore in the Codex.
+- Write dialogue, set conditions and play through choices before putting them in your game.
+- Import a NovelCrafter Markdown ZIP or Word document. Export game data as JSON or CSV, or use the Godot 4 add-on.
 
-Script Orchard uses the existing NovelWriter repository, archive names and data directories for upgrade compatibility.
+## Install with Docker
 
-From **Releases**, choose the matching version for your server and bridge. Compare each download with `SHA256SUMS`. You can use the editor without a bridge.
+Use Docker on Linux x86-64 or Docker Desktop with Linux containers. The [Docker Hub image](https://hub.docker.com/r/pgetsos/script-orchard) includes the server and editor.
 
-| Download | Use |
-| --- | --- |
-| Docker image for Linux amd64 | Load the prebuilt server image using Docker on Linux or Docker Desktop with Linux containers. |
-| Windows x64 bridge ZIP | Extract it and double-click `ScriptOrchard.exe`. |
-| Linux x64 bridge tarball | Extract it and run `./novelwriter-bridge.sh`. |
-| Source ZIP | Build from source using the steps below. |
+1. In a new folder, create a file named `.env`. Type `WRITER_PASSWORD=` followed by a unique, randomly generated password of at least 16 characters on the same line. Keep this file private.
+2. Open a terminal in that folder and run the following command.
 
-The portable bridges include Node.js and connect to a running workspace on loopback port 3017 by default. See [running the bridge](packaging/BRIDGE.md) for SSH, subscription tools and Godot. See [using release images](OPERATIONS.md#docker-release-image) for the Docker commands.
+```sh
+docker run -d --name novelwriter --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v novelwriter-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.7.1
+```
 
-## Start locally
+Open [Script Orchard](http://127.0.0.1:3017). Leave **Username** blank and enter the password you set in `.env`.
 
-Use Node.js 24.13 or later and npm. From the directory containing `package.json`, run
+Your projects live in the `novelwriter-data` Docker volume. Keep it when updating and make a backup under **Settings → Server backups** first. For access from another computer, see [server setup](OPERATIONS.md#storage-and-access).
+
+## Run from source
+
+Install Node.js 24.13 or later and npm. Clone this repository or extract the source ZIP from [Releases](https://github.com/pgetsos/NovelWriter/releases/latest). In the folder containing `package.json`, run the following commands.
 
 ```sh
 npm ci
@@ -28,35 +32,16 @@ npm run build
 npm start
 ```
 
-Open [Script Orchard](http://127.0.0.1:3000). Leave **Username** blank for the owner. Use the value of `WRITER_PASSWORD` in the generated `.env` file. Keep that file private. Setup preserves an existing password. Run `npm start` to reopen the app later.
+Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use the `WRITER_PASSWORD` generated in `.env`. Run `npm start` to reopen the app. This installation stores your work in `data/writer.sqlite`.
 
-## Run with Docker Compose
+## Optional AI and desktop bridge
 
-On a Unix-like host with Docker Compose, run `sh start.sh`. Alternatively, use `npm run setup` followed by `docker compose up -d --build writer`. Open [the Compose workspace](http://127.0.0.1:3017) and use the password in `.env`. Stop with `docker compose down`. Keep the named volume and the same Compose project name when updating.
+Connect [Ollama](OPERATIONS.md#local-models) for local AI, or use the [Windows or Linux bridge](packaging/BRIDGE.md) to connect Codex, Claude Code or a local Godot project. Cloud providers may receive the text and story context you select.
 
-## Start writing
+## Documentation
 
-1. Click the project title to name your project. Add scenes with the plus button beside **Outline**.
-2. Build your **Codex** of characters, locations and lore. Use **World** for timelines, maps and character arcs.
-3. Use **Game** to write conversations, add choices and test conditions. Download JSON, CSV or the Godot 4 add-on from **Game → Export**.
-4. Use **Export** in the header to import a NovelCrafter Markdown ZIP, DOCX, Fountain or project JSON. Preview the import before replacing the current project.
+[Writing and game design](GUIDE.md) · [Hosting and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-[Writing, collaboration and Godot guide](GUIDE.md) · [Server, bridge and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Reporting security issues](SECURITY.md)
+## License
 
-## What stays on your machine
-
-The Node installation stores projects, account settings and media in `data/writer.sqlite`. Compose uses a named volume. The JSON export contains one project and references to its media. Use **Settings → Server backups** for the database, including original images and revision history. Keep a separate copy of the database before upgrading.
-
-By default, start with a blank project. For a first-boot import, provide a Markdown ZIP using `SEED_PATH` on Node or `import/project.zip` with Compose. A seed is read only when creating the first revision. You can also use the import dialog after signing in.
-
-**Optional AI** runs through Ollama or the local bridge. Provider requests may send selected project text and story context to the service you choose. Read the [connection guide](OPERATIONS.md#optional-ai) before enabling automated jobs. A connected model is unnecessary for writing, planning, collaboration, exports and manual prompts.
-
-## Project status
-
-Designed for individual writers and small trusted teams. The editor supports English spelling and common grammar checks. Use HTTPS or loopback for encrypted offline drafts. The portable bridge supports Windows x64 and Linux x64. The Windows and Linux tray menus show server and provider status, offer settings and support verified release updates. See the [update guide](packaging/BRIDGE.md#tray-and-updates) for Linux desktop dependencies and headless use. See the [contributor guide](CONTRIBUTING.md) for tests and release checks.
-
-## License and source
-
-Script Orchard is licensed under the [GNU Affero General Public License, version 3 only](LICENSE). This includes the Godot runtime and add-on. Your manuscripts, story data and artwork remain yours. Third-party dependencies and optional tools retain their own licenses.
-
-Signed-in writers can download the application source from **Source code** in the sidebar or **Settings**. The build packages the files in [source-files.json](source-files.json) and excludes user data, private configuration, credentials and Git history. When distributing a modified version, keep the corresponding source available to its users.
+Script Orchard and its Godot add-on are licensed under [AGPL-3.0-only](LICENSE). Your writing, game data and artwork remain yours.

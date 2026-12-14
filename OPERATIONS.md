@@ -18,7 +18,9 @@ The browser stores preferences locally. Encrypted offline writing is opt-in. Sig
 
 ## Docker release image
 
-For Docker Hub releases, run `docker pull <profile>/script-orchard:0.7.1` after substituting the publisher's Docker Hub username. Use that image name at the end of the run command below and skip the load step. The image contains the server and its source archive. Data lives on a separate volume.
+For a first installation from Docker Hub, follow the [Docker quick start](README.md#install-with-docker). The image includes the server and its source archive. Data lives on a separate volume.
+
+To build from source with Docker Compose on a Unix-like host, run `sh start.sh` from the repository root. Alternatively, run `npm run setup` followed by `docker compose up -d --build writer`. Open [the Compose workspace](http://127.0.0.1:3017) and use the password in `.env`. Stop with `docker compose down`. Keep the named volume and the same Compose project name when updating.
 
 For offline installation, download the Docker tarball and `SHA256SUMS` from the same release. Compare the SHA-256 digest using `Get-FileHash` in PowerShell or `sha256sum` on Linux. For a first installation, create a private `.env` file with `WRITER_PASSWORD=` followed by a randomly generated password of at least 16 characters. Keep this file and the data volume between upgrades.
 
