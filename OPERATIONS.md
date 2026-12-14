@@ -18,7 +18,9 @@ The browser stores preferences locally. Encrypted offline writing is opt-in. Sig
 
 ## Mobile installation
 
-Use HTTPS for phones. A plain HTTP LAN address does not enable service workers. Serve the manifest, icons and worker at the site root. The installed app handles incoming text shares through a service worker POST to `/share`. Avoid logging request bodies. Installing the app does not by itself enable offline editing.
+Open the site over HTTPS on a phone. Keep `/manifest.webmanifest`, `/sw.js`, the icons and `/assets/` on the same origin as the workspace. Check that the signed-in browser receives the manifest and worker files, rather than an HTML sign-in page. A plain HTTP LAN address does not enable service workers. Use HTTPS for a server configured with secure cookies.
+
+The installed app handles Android text shares through a service worker POST to `/share`. The user reviews the capture before saving. Avoid logging request bodies. Installation caches the app shell. [Encrypted offline drafts](GUIDE.md#offline-drafts) require a separate opt-in. The LAN address, public domain and loopback bridge each have separate browser storage and sessions.
 
 ## Docker release image
 
@@ -41,7 +43,7 @@ Open [the workspace](http://127.0.0.1:3017). Check for an existing container or 
 
 ### Local models
 
-The server connects to `OLLAMA_URL` (default `http://127.0.0.1:11434`). Only locally installed writing models appear in the model selector. A separate `all-minilm` model enables semantic search. Search can fall back to keywords. With Compose, start the Ollama service and install your chosen model explicitly.
+The server connects to `OLLAMA_URL` (default `http://127.0.0.1:11434`). The server lists installed writing models alongside any models provided by a paired computer for the owner. A separate `all-minilm` model enables semantic search. Search can fall back to keywords. With Compose, start the Ollama service and install your chosen model explicitly.
 
 ```sh
 docker compose up -d ollama
@@ -67,18 +69,62 @@ See the [bridge setup guide](packaging/BRIDGE.md) for a trusted HTTPS origin, SS
 
 The per-user Windows installer and the portable Windows and Linux packages include their own runtime. Settings live beside the extracted launcher. Run the launcher with `--check` to find the data directory for your server. See [tray and updates](packaging/BRIDGE.md#tray-and-updates) for automatic updates. [Remote HTTP](packaging/BRIDGE.md#http-on-a-trusted-network) is an explicit opt-in and exposes credentials and writing in transit.
 
-### Optional desktop relay
-
 ### Pair a computer for remote AI
 
-Enable `DESKTOP_COMPUTE=1` on a trusted server and restart it. Use the SSH connection in Desktop Bridge. Run the launcher with `--check` to find its server-specific data directory. Copy the server's generated `compute.key` over SSH into that directory's private subfolder. Choose the destination filename according to what you want to enable.
+Use this when the owner wants to run ChatGPT or Claude from the server website, a phone or another computer. For use only at the bridge address, [install the bridge](packaging/BRIDGE.md) and sign in to your provider locally. No pairing file is needed in that case.
 
-- **subscriptions.key** enables ChatGPT and Claude for the workspace owner on the website, including mobile browsers. The bridge uses the signed-in CLIs on the computer. Sign-in credentials stay there. Prompts and answers pass through the server and selected provider and count toward your plan. Only pair a server you trust to submit requests against your subscriptions.
-- **compute.key** enables local Ollama generation, semantic search and the SSH backup helper. Use both filenames to enable both modes.
+#### 1. Enable the server
 
-Restart the bridge and refresh models in Assistant. Keep the computer awake with the SSH bridge running. Use HTTPS for remote access. The bridge accepts no incoming network connections. To disconnect, delete the relevant local pairing file and restart the bridge. To revoke a lost key, stop the server, rotate the server key and pair again. Keep pairing files private.
+Use Script Orchard 0.8.1 or later on both ends. Configure **one** trusted computer for this server. Keep `WRITER_BRIDGE_TOKEN` unset for ordinary website access. Set `DESKTOP_COMPUTE=1` on the server.
 
-The paired bridge copies the latest daily backup over SSH and verifies SQLite integrity. Its source is the tray SSH destination and the default remote directory is `script-orchard/backups` relative to the remote home. Set `SCRIPT_ORCHARD_BACKUP_PATH` to change it. Copies are retained under `private/staging-backups`.
+- With the [README Compose example](README.md#option-1--docker-compose), add the setting to the service’s `.env` file. With the source checkout’s `compose.yaml`, add `DESKTOP_COMPUTE: "1"` under `services.writer.environment`. Run `docker compose up -d writer` to recreate the service with its existing volume.
+- With Docker CLI, include the setting in the container environment when recreating the container. Keep the existing data volume.
+- With Node, add the setting to `.env` and restart the server.
+
+The server creates `compute.key` in its data directory, normally `/data/compute.key` in Docker or `data/compute.key` in a source checkout. Keep the file private. The server and anyone controlling it can submit work to your paired computer.
+
+#### 2. Configure the computer
+
+1. Install the provider CLI and sign in on the computer that will run it. Choose **SSH** in [Desktop Bridge](packaging/BRIDGE.md#choose-a-server). Use the trusted SSH alias and the workspace port on that host, typically 3017 for Docker. Leave `appUrl` empty.
+2. Quit the tray before running a separate check. In the installation folder run `.\ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. SSH needs local port 3018 free. **Local data folder** already points to the server-specific `private` directory.
+3. Transfer the key over SSH into that exact folder. Choose its **local filename** below. Use a private file transfer tool or the example that follows. Do not put it beside the launcher or in the repository.
+
+| Local filename | What the bridge enables |
+| --- | --- |
+| `subscriptions.key` | Owner requests to signed-in Codex and Claude Code. No Ollama or backup helper required. |
+| `compute.key` | Local Ollama, semantic search and the SSH backup helper. |
+| Both files | Both features. Use two copies of the same server key. |
+
+For a Compose server, run the following in the Compose directory on the SSH host. This creates a private transfer copy in your home directory without printing the key.
+
+```sh
+(umask 077 && set -C && docker compose exec -T writer cat /data/compute.key > "$HOME/orchard-pairing.key")
+```
+
+On the bridge computer, change into the **Local data folder** printed above. Replace `writer-host` with your SSH alias. Check for an existing pairing before copying.
+
+```sh
+scp writer-host:orchard-pairing.key subscriptions.key
+```
+
+Remove the temporary transfer copy from the host after pairing. Leave the original server key in place. Start the bridge and keep the computer awake. The bridge polls through the SSH tunnel. Do not forward the bridge’s browser port to the network.
+
+#### 3. Check the connection
+
+Open the regular server website as owner. In **Settings → Connect AI → Recheck**, look for **Paired computer via SSH**. Choose **Assistant → Refresh models** and [test a short prompt](GUIDE.md#ai-and-subscriptions). Your provider credentials stay on the paired computer. The server handles prompts, responses and website queues. Provider usage limits apply.
+
+| Symptom | Check |
+| --- | --- |
+| Local bridge works, website has no subscription models | Confirm the owner login, SSH mode, server setting and `subscriptions.key` location. Restart the bridge after changing files. A direct HTTPS or HTTP bridge connection cannot run the relay. |
+| Models disappeared after sleep or a network change | Wake the computer and check the SSH connection. Choose **Restart bridge**, then refresh models on the website. |
+| Provider is connected but generation fails | Check CLI sign-in, model access and plan limits. Allow long requests and streamed responses through the reverse proxy. |
+| A queued result seems missing | Check the queue at the address where you submitted the job. The bridge and website keep separate queues. |
+
+To disable one mode, remove its local pairing file and restart the bridge. To revoke a compromised key, stop the server, remove its `compute.key`, restart with the relay enabled and pair again. Both filenames use the same secret.
+
+#### Optional local inference and backup
+
+Only the local `compute.key` mode runs the SSH backup helper. It copies the latest daily backup and verifies SQLite integrity. Its source is the tray SSH destination and the default remote directory is `script-orchard/backups` relative to the remote home. Set `SCRIPT_ORCHARD_BACKUP_PATH` to change it. Copies are retained under `private/staging-backups`.
 
 For a Linux host using a direct reverse tunnel instead of the relay, run `sh start.sh desktop` on the host and `.\connect-desktop.ps1 -Staging user@server` on your computer. This alternative requires Ollama, SSH and host networking. Do not start both tunnel modes on port 3018.
 

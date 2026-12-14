@@ -18,7 +18,8 @@ I am fully open for comments, issues, critique or improvements. Also open to you
 - **Write and revise.** Keep two scenes open side by side, save alternate drafts and compare revisions. Review spelling, repeated phrases and continuity.
 - **Build a story bible.** Keep character portraits, relationships, locations and lore in the Codex. Pin places on maps, trace timelines and share entries across books in a series.
 - **Work with other writers.** Edit together, comment on passages and accept or reject tracked changes. Give readers view-only access.
-- **Write interactive fiction.** Connect dialogue choices to conditions and consequences. Test paths in the simulator, then export JSON, CSV or a Godot 4 add-on.
+- **Write dialogue.** Look up a speaker by Codex name or alias, alternate lines and play the exchange from the start. Add player choices, conditions and consequences, then export JSON, CSV or a Godot 4 add-on.
+- **Write on a phone.** Capture ideas and characters, read the manuscript with your preferred text size and theme, and optionally keep an encrypted offline draft.
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
 The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. Open **References** in the sidebar to check a detail while you write.
@@ -27,7 +28,7 @@ The **Codex** keeps the people, places and clues from *The Lantern Tide* in one 
 
 [Download the latest release](https://github.com/pgetsos/ScriptOrchard/releases/latest)
 
-On a phone, open your workspace over HTTPS and choose **More** for installation help, quick access to reading mode and other tools. See the [writing guide](GUIDE.md) for mobile capture and a sample conversation.
+On a phone, open your workspace over HTTPS and choose **More → Install Script Orchard**. See [mobile writing and offline drafts](GUIDE.md#on-a-phone) or [write a sample conversation](GUIDE.md#write-a-conversation).
 
 ## Install with Docker
 
@@ -97,7 +98,12 @@ Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use
 
 ## Optional AI and Desktop Bridge
 
-Connect [Ollama](OPERATIONS.md#local-models) for local AI, or use the [Desktop Bridge for Windows and Linux](packaging/BRIDGE.md) to connect Codex, Claude Code or a local Godot project. Cloud providers may receive the text and story context you select.
+Use [Ollama](OPERATIONS.md#local-models) for local models, or connect a ChatGPT or Claude subscription with [Desktop Bridge](packaging/BRIDGE.md). The bridge runs the signed-in Codex or Claude Code CLI on your computer. It can also sync a local Godot project.
+
+- **On the bridge computer**, choose **Open workspace** from the tray and sign in as owner.
+- **On a phone, another computer or the server website**, [pair the bridge over SSH](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Keep the computer awake and the bridge running. Use the regular workspace address, sign in as owner and choose **Assistant → Refresh models**. Keep the bridge port private.
+
+[Review what goes to the provider](GUIDE.md#ai-and-subscriptions) before generating. Subscription usage limits apply.
 
 **Windows x64** · Download the `-Setup.exe` from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). Choose a server and optionally start the bridge at sign-in. Open the workspace from the system tray.
 

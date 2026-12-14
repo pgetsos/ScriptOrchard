@@ -15,9 +15,19 @@ Include the app version, platform, impact and reproduction steps using an empty 
 - Review selected context and provider settings before submitting writing. Automated jobs can continue while the browser is closed.
 - The web app stores preferences in the browser. Enable encrypted offline drafts only on a trusted device. Signing out cannot recall files already downloaded.
 
+## Subscription pairing and private writing
+
+- A workspace login, the optional `WRITER_BRIDGE_TOKEN` and the SSH pairing key serve different purposes. For ordinary website access, leave the bridge-only token unset. Never put provider credentials or the pairing key in the browser, a URL or a public issue.
+- [SSH pairing](OPERATIONS.md#pair-a-computer-for-remote-ai) lets the trusted workspace server submit requests using the signed-in computer’s subscriptions. Only the workspace owner can invoke these tools through the app. A compromised server can still submit work. Keep the bridge on loopback and protect the server, the owner account and the SSH login.
+- The server’s `compute.key` and the computer’s `subscriptions.key` contain the same secret. The local filename selects the feature. If the key leaks, rotate it on the server and replace every paired copy. Removing a local file and restarting the bridge disconnects that mode on that computer only.
+- Provider credentials stay on the computer running the CLI. Instructions and context go to the server and chosen provider. Review the [prompt preview](GUIDE.md#ai-and-subscriptions) before sharing sensitive material. A scope of **None** can still include the project title, always-included entries and chat history.
+- Protect both Workshop queues and their backups. The bridge keeps its own queue in its private data folder. Requests queued through the website are stored in the workspace database. Clearing one queue leaves the other intact.
+- Use HTTPS for mobile installation and sharing. Review shared text and the destination project before saving. On a shared device, sync pending edits and use **Remove offline copy** before signing out. Each browser and site address keeps its own copy.
+
 ## Deployment checks
 
 - Confirm anonymous requests for the workspace backup and application source require sign-in. Test role changes with separate disposable owner, editor and viewer accounts.
+- Confirm signed-out requests to `/api/providers` and `/api/models` require authentication. Check that editors cannot discover or use the owner’s paired subscription models and that disconnecting the bridge removes them from the website after the heartbeat expires.
 - Check that the source download matches the reviewed release. Include only reproducible build inputs. Keep secrets in the runtime environment or a private volume.
 - Exercise backup restoration on a disposable instance and confirm that backups remain outside the web root.
 - Check the installed dependency tree with `npm audit`. For the optional CLI, also run `npm audit --prefix integrations/claude`.

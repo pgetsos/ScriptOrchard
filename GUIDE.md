@@ -11,16 +11,29 @@ Open **Game → Dialogue** (on a phone, start in **More → Game**). Use **New d
 3. Select **Add next line** again. The editor suggests Nell for the return turn. Keep or change the speaker and enter “The one from the harbour.”
 4. Choose **Play from start**, then **Continue** to step through the exchange.
 
-Each line links to the next automatically. To let the player choose an answer, use **Add choice**, enter a **Player response** and create a reply for it. Repeat for each alternative.
+**Add next line** creates a **Continue** link. If the current line already has a destination, follow its link to reach the next line. At a decision point, choose **Add choice**, enter a **Player response** and choose **Create reply for** that response. Write the reply, then return to the decision point to add an alternative. Leave a line without a destination to end that path.
 
 ## On a phone
 
-Open the workspace over HTTPS and sign in. Use **More** for installation instructions and **Read manuscript** for a larger reading view. Set the text size and theme there. **Capture** saves ideas and dialogue fragments to Snippets or a character to Codex. On Android browsers that support sharing to installed apps, share text to Script Orchard, review it and save.
+Sign in over HTTPS. In the bottom bar, **Write**, **Board** and **Codex** switch views. **More → Focus mode** opens the manuscript with fewer controls. Use **Format** to reveal writing tools. Selecting text brings up actions without shifting the manuscript.
+
+- **Install** from **More → Install Script Orchard** or Settings. If the prompt is unavailable, use the browser’s **Install app** or **Add to Home screen** menu. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**.
+- **Capture** an idea or a dialogue fragment to save it to Snippets. Choose **Character** to create a Codex entry that appears in Speaker suggestions. Check the project name before saving. To build a playable exchange, open **More → Game**.
+- **Share** selected text to the installed app on supported Android browsers. Review the capture and choose where to save it. If the app is missing from the share menu, copy the text into **Capture**.
+- **Read** with **More → Read manuscript**. Adjust the theme and text size, then select a scene title to continue editing. The word count beneath the editor also opens reading options for a chapter or act.
+
+### Offline drafts
+
+While connected, open **Settings → Offline writing** on HTTPS or loopback. Enter a separate passphrase of at least 12 characters and choose **Enable offline writing**. Installation alone does not save a project offline.
+
+1. Before closing a disconnected tab, wait for **Saved offline**. If the app says changes are not backed up, keep the tab open and download a copy.
+2. Use **Open an offline copy** when disconnected, or **Resume saved copy** in Settings after signing in. Use the same browser, workspace address and account to sync.
+3. If edits overlap, select **Download unsaved copy** and compare the versions. **Use latest** discards your draft. **Keep my draft** replaces the entire server version with your draft.
+4. Wait for **Saved** before using **Remove offline copy**. Signing out leaves the encrypted copy on the device. Clearing site data removes it.
 
 ## Plan and write
 
-On Board, use **Show more** to read long summaries. Edit a summary explicitly, then choose **Done**. Expanded summaries and resized text areas are remembered in this browser.
-
+Board cards show a text preview. Choose **Show more** or **Show less** to change how much you see. Use **Add summary** or **Edit summary**, then **Done** to return to the preview. Expanded summaries and resized text areas are remembered in this browser for this workspace address.
 
 Open **Board** to search across scenes, summaries, labels, threads, cast and aliases. Combine a search with a status filter and switch between Chapters, Outline and Corkboard. Choose an outline row to edit it. Returning to Board keeps your filters until you clear them or reload the workspace.
 
@@ -48,17 +61,27 @@ Use **References** in the sidebar for a quick Codex or snippet lookup beside the
 - **Writing assistant** supports a saved primary model and an optional fallback for each task. The fallback can receive the same prompt and selected writing. Replies stream as providers deliver them. The Codex CLI can deliver a full message at once. In revision tasks open **Review individual changes** to apply only selected edits. Use `{{project}}`, `{{chapter}}`, `{{scene}}`, `{{summary}}` and `{{selection}}` in saved prompts. Separate up to five steps with a line containing only `---`. Use `{{previous}}` for the preceding answer.
 - **Game → Flowchart** lets you drag nodes by their grip or use the arrow keys. Select a response, then select its destination or end it. The quest dependency graph uses the same controls. Checks flag disconnected nodes, loops and incompatible numeric ranges. These checks do not prove every state is reachable. Play keeps visited IDs and up to 200 recent distinct completed paths in this browser.
 - **Voice acting** stores direction, emotion, status and a short audio attachment per line. Each take is limited to 2 MiB. The total request limit is 32 MiB including encoded audio. Game JSON includes audio. AI branch suggestions omit audio. In Localization choose a language code, generate a draft and review it before accepting.
-- **Settings → Offline writing** stores an encrypted draft for the current project on this origin and browser. Enable while online on HTTPS or loopback. Keep the separate passphrase safe. Wait for **Saved offline** before closing. Reopen with **Open an offline copy** when disconnected, or **Resume saved copy** in Settings after logging in. Reconnect under the same username to sync. Review any overlapping edits before choosing a version. Clearing browser data removes local drafts. The offline copy persists after sign-out until explicitly removed.
-
 ## AI and subscriptions
 
-Open [the Desktop Bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. To use the same subscriptions on a phone or another computer, [pair your SSH bridge](OPERATIONS.md#pair-a-computer-for-remote-ai) and sign in to the website as owner. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the desktop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
+Sign in as the workspace owner. The **Codex** section is your story bible. **ChatGPT · Codex** in the model picker is the AI tool.
+
+| Where you open the workspace | How to use your subscription |
+| --- | --- |
+| Computer running Desktop Bridge | Choose **Open workspace** from the tray. The default browser port is 3019. |
+| Server website, LAN address or installed web app | [Pair your SSH bridge](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Open the server address on your device. Prefer HTTPS. |
+
+1. Keep the paired computer awake, connected and signed in to the provider. Open **Settings → Connect AI → Recheck**. On the website, look for **Paired computer via SSH**.
+2. In **Assistant**, choose **Refresh models** and select **ChatGPT · Codex** or a Claude model. On a phone, **More → Workshop** also offers model selection.
+3. For a first check, start a fresh chat with invented text. In **Context**, select **None**, clear references and uncheck **Include matching Codex entries** and **Include previous summary**. Type your instruction and choose **Use Codex or Claude manually** to preview the prompt before sending. **None** omits scene text. The project title, Codex entries marked for permanent inclusion, selected references and recent chat can still be present.
+4. Ask for a short response, such as “Reply with only ORCHARD7”. Repeat with another provider and a different word. A successful response verifies generation. A connected status only confirms sign-in.
+
+The web app needs a live connection for generation. Local Ollama, semantic search and direct Godot sync are separate from subscription pairing.
 
 Choose a specialist or a custom profile, preview the current prompt and queue reviews, chapter revisions, summaries, Codex facts or translations. The playtester offers three player perspectives. Use **Game → Routes** for deterministic reachability checks. Generated changes require review. Enable automatic extraction only if you want to send edited scenes and completed chapters to the selected model after a pause. This preference is per browser, account and book. Automatic scheduling needs the page open. Once submitted, jobs keep running after the tab closes. The queue resumes interrupted work on restart, which can repeat a provider request.
 
-The bridge stores prompts and results in `private/assistant.sqlite`. A standalone server uses a separate queue in its own database. Use **Clear queue** to delete saved prompts and results. The usage panel counts runs, successful completions, elapsed time and output characters for this worker. It cannot read remaining subscription quotas.
+**Workshop queues are separate.** A job started at the bridge address lives in the bridge’s private `assistant.sqlite`. A job started on the server website lives in the server database, even when the paired computer generates the answer. Return to the same queue to review the result. **Clear queue** deletes its saved jobs, prompts and results. The usage panel counts runs, successful completions, elapsed time and output characters for that worker.
 
-Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Generated chat replies are stored in the workspace. Check **Connections and usage** for model discovery, available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
+Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Generated chat replies are stored in the workspace. At the bridge address, check **Connections and usage** for available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
 
 ### Manual prompts
 
@@ -83,7 +106,7 @@ Pass an empty dictionary for a new game. The panel emits timed cues, which the g
 ### Connect a project for direct sync
 
 1. Open a Godot project once so it contains `project.godot`.
-2. On the machine running the bridge, put the path to this directory on a single line in `private/godot-path.txt`. A path relative to the checkout works. Alternatively set `SCRIPT_ORCHARD_GODOT_DIR` before starting the bridge.
+2. For an installed or portable bridge, set `godot` in `bridge.json` to the absolute folder containing `project.godot` and restart the bridge. When running from source, set `SCRIPT_ORCHARD_GODOT_DIR` before launch or put the path on one line in `private/godot-path.txt`.
 3. Sign in as owner through the bridge. Create a dialogue and open **Game → Export → Sync to Godot**. Confirm that you want to replace the generated files. No game folder is selected by default.
 
 The bridge writes `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.txt` under `script_orchard_generated/` inside the configured project. Treat all three as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.

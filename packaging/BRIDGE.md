@@ -52,7 +52,16 @@ Use `--check` to verify the server without starting a browser. Use `--help` for 
 
 ## Use subscriptions from another device
 
-Use SSH mode with a trusted server running Script Orchard 0.8.1 or later. Follow [Pair a computer for remote AI](../OPERATIONS.md#pair-a-computer-for-remote-ai) to install the server's pairing key as **private/subscriptions.key** in the server-specific data directory. Restart the bridge. Sign in as owner on the website and refresh models in Assistant. The computer must be awake and the bridge connected. Do not expose the bridge port.
+For the local workspace alone, choose **Open workspace** and sign in as owner. To use the same subscription from the server website or an installed web app, pair the bridge once.
+
+1. Use version 0.8.1 or later on both ends. Ask the server administrator to enable `DESKTOP_COMPUTE=1`. Use a trusted SSH connection with `appUrl` empty. The browser port can be changed independently of the SSH tunnel on port 3018.
+2. Quit the tray, then run [the provider check](#check-provider-sign-ins) in the installation folder. Note the **Local data folder**. It already ends in `private`.
+3. Copy the server’s `compute.key` over SSH to that folder with the local name **subscriptions.key**. This enables subscription requests from the server. Naming it **compute.key** locally enables Ollama, search and the backup helper instead. Protect the file like a password.
+4. Start the bridge and keep the computer awake. On the website, sign in as owner. Open **Settings → Connect AI → Recheck** and look for **Paired computer via SSH**. In **Assistant**, refresh models and try a short prompt. Other writers cannot use your subscriptions.
+
+The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Never expose the local bridge port. To stop sharing, remove the local `subscriptions.key` and restart the bridge.
+
+See [server setup and troubleshooting](https://github.com/pgetsos/ScriptOrchard/blob/master/OPERATIONS.md#pair-a-computer-for-remote-ai) or open `OPERATIONS.md` in the bundled `source.zip`.
 
 ## Remote HTTPS and authentication
 
@@ -93,7 +102,7 @@ Save the same value alone in a private file on the bridge computer. Set `"tokenF
 
 ### Check provider sign-ins
 
-Run `ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. It checks server access and reports both CLI sign-ins without generating text. A missing provider is optional.
+From the installation folder, run `.\ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. It checks server access and reports both CLI sign-ins without generating text. A missing provider is optional.
 
 - **CLI not found** means the executable could not be located. Install the native CLI or set the executable path below.
 - **Sign in required** means you should check `codex login status` or `claude auth status` in your own terminal. Use `codex login` with ChatGPT or `claude auth login` with a Claude subscription.
@@ -106,6 +115,6 @@ After signing in at the Desktop Bridge address, open **Settings → Connect AI �
 - **AI**. Install and sign in to Codex or Claude Code separately. The bridge detects their native executables on PATH. You can set `WRITER_CODEX` or `WRITER_CLAUDE` to the full executable path before launch. If the CLI is installed outside PATH, set `claudePath` or `codexPath` in your own `bridge.json` to an absolute path to the native executable. Check these paths before launching. Only use settings you created yourself. Restart the bridge after installing tools. As owner, open Assistant to check available models. The release includes no credentials, subscription CLI or AI model.
 - **Ollama**. An existing local installation defaults to port 11434. Set `ollamaPort` in your settings for a different port.
 - **Godot**. Set `godot` to the absolute folder containing `project.godot`. Use forward slashes in Windows paths in JSON. As owner, open Game → Export and confirm the target before syncing.
-- **Storage**. Running the launcher with `--check` prints the server-specific private folder under your local app data on Windows or XDG state directory on Linux. It can contain private job data. If a trusted SSH server uses the optional compute relay, place its `compute.key` here. See OPERATIONS.md in the included source archive. Do not share that folder or your configuration.
+- **Storage**. Running the launcher with `--check` prints the server-specific private folder under your local app data on Windows or XDG state directory on Linux. It can contain private job data. See [remote subscriptions](#use-subscriptions-from-another-device) for the pairing filenames. See OPERATIONS.md in the included source archive. Do not share that folder or your configuration.
 
 The application is licensed under AGPLv3. See LICENSE, source.zip, runtime/LICENSE and THIRD-PARTY-NOTICES.txt.
