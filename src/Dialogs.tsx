@@ -55,7 +55,7 @@ function Connections() {
         <summary>Use a Codex or Claude subscription</summary>
         <ol>
           <li>
-            Download the Windows or Linux bridge for Script Orchard {version}{" "}
+            Download the Windows or Linux Desktop Bridge for Script Orchard {version}{" "}
             from the project’s Releases page. Extract the entire archive on your
             computer.
           </li>
@@ -65,7 +65,7 @@ function Connections() {
           </li>
           <li>
             Start <code>ScriptOrchard.exe</code> on Windows or{" "}
-            <code>./novelwriter-bridge.sh</code> on Linux. For a remote server,
+            <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a remote server,
             copy <code>bridge.example.json</code> to <code>bridge.json</code>{" "}
             and set <code>appUrl</code> to your HTTPS address or configure{" "}
             <code>ssh</code> and <code>port</code>. Use <code>tokenFile</code>{" "}
@@ -490,8 +490,7 @@ function Transfer({ s }: { s: Studio }) {
             <Upload /> Import project
           </h3>
           <label>
-            Word DOCX, Script Orchard JSON backup (including older NovelWriter
-            files) or NovelCrafter Markdown ZIP, Fountain
+            Word DOCX, Script Orchard JSON, NovelCrafter Markdown ZIP or Fountain
             <input
               type="file"
               accept=".zip,.json,.docx,.fountain"

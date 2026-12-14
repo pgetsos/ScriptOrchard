@@ -1152,3 +1152,31 @@ dialog input[type="range"] {
     grid-column: span 2;
   }
 }
+
+.login {
+  background: radial-gradient(ellipse at 18% 0%, #245447, transparent 70%), #102c29;
+  grid-template-columns: minmax(0, 490px) minmax(0, 416px);
+  justify-content: center;
+  align-items: safe center;
+  gap: clamp(32px, 7vw, 112px);
+  padding: 38px 5vw;
+}
+.login form {width: 100%; min-width: 0;}
+.story-intro { color: #f9f4e7; max-width: 490px; }
+.story-intro h2 {
+  font: 520 clamp(40px, 4.5vw, 67px)/1.07 "Source Serif 4 Variable", Georgia, serif;
+  letter-spacing: -.045em;
+  margin: 0;
+  color: inherit;
+}
+.story-intro em {color: #f0c283;}
+.story-intro p {font-size: 18px; line-height: 1.55; margin: 20px 0 30px;}
+.story-intro ul {list-style: none; padding: 0; margin: 0; display: grid; gap: 18px;}
+.story-intro li {display: flex; gap: 16px; font-size: 14px; line-height: 1.55; color: #c5dcd3;}
+.story-intro svg {color: #f0c283; margin-top: 3px; flex: none; width: 23px; height: 23px;}
+.story-intro strong {display: block; font-size: 16px; color: #fffaf0;}
+@media (max-width: 800px) {
+  .login {grid-template-columns: minmax(0, 416px); padding: 24px 4vw 45px; align-content: safe center;}
+  .login form {grid-row: 1;}
+  .story-intro {padding: 0 8px;}
+}

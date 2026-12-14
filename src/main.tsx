@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BookOpen, LibraryBig, MessagesSquare, GitFork,
   Eye,
   EyeOff,
   Check,
@@ -105,6 +106,16 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
     [busy, wait] = useState(false);
   return (
     <div className="login" role="main" aria-label="Sign in">
+      <section className="story-intro" aria-label="Explore Script Orchard">
+        <h2>From the first scene<br />to the <em>final draft.</em></h2>
+        <p>A private writing studio for novels, screenplays and interactive stories.</p>
+        <ul>
+          <li><BookOpen /><div><strong>Plan and write</strong>Arrange scene cards, then draft chapters side by side.</div></li>
+          <li><LibraryBig /><div><strong>Build your story bible</strong>Follow characters, maps and timelines across a series.</div></li>
+          <li><MessagesSquare /><div><strong>Revise together</strong>Compare drafts, discuss passages and review changes.</div></li>
+          <li><GitFork /><div><strong>Explore different endings</strong>Play through dialogue choices and test their consequences.</div></li>
+        </ul>
+      </section>
       <form
         onSubmit={async (e) => {
           e.preventDefault();

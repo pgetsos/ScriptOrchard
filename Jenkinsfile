@@ -17,7 +17,7 @@ pipeline {
           if (!(revision.GIT_BRANCH in ['origin/staging', 'staging', 'refs/heads/staging'])) {
             error('This job only builds staging.')
           }
-          env.IMAGE_TAG = "novelwriter:${revision.GIT_COMMIT}"
+          env.IMAGE_TAG = "script-orchard:${revision.GIT_COMMIT}"
         }
         sh '''
           set -eu
@@ -42,8 +42,8 @@ pipeline {
           set -eu
           docker run -i --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 "$IMAGE_TAG" sh -es < ci/smoke.sh
         '''
-        sh 'docker tag "$IMAGE_TAG" novelwriter:staging'
-        echo "Tested ${env.IMAGE_TAG} and tagged novelwriter:staging on this Docker host."
+        sh 'docker tag "$IMAGE_TAG" script-orchard:staging'
+        echo "Tested ${env.IMAGE_TAG} and tagged script-orchard:staging on this Docker host."
       }
     }
     stage('Deploy staging') {

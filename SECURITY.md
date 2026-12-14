@@ -1,6 +1,6 @@
 # Security and privacy
 
-NovelWriter is intended for a trusted group of writers. Use an individual login per writer, restrict project access and keep the owner password and authenticator recovery codes private. Check [operations](OPERATIONS.md) for backup and network configuration.
+Script Orchard is intended for a trusted group of writers. Use an individual login per writer, restrict project access and keep the owner password and authenticator recovery codes private. Check [operations](OPERATIONS.md) for backup and network configuration.
 
 ## Report privately
 
@@ -11,7 +11,7 @@ Include the app version, platform, impact and reproduction steps using an empty 
 ## Data handling
 
 - Workspace databases, snapshots, shared drafts, generated exports and AI job results can contain private text. Restrict access to their directories.
-- Keep the laptop bridge on loopback. Sign in to provider tools on the machine that runs them. Only use a server and update source you trust.
+- Keep the Desktop Bridge on loopback. Sign in to provider tools on the machine that runs them. Only use a server and update source you trust.
 - Review selected context and provider settings before submitting writing. Automated jobs can continue while the browser is closed.
 - The web app stores preferences in the browser. Enable encrypted offline drafts only on a trusted device. Signing out cannot recall files already downloaded.
 

@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { laptop } from "../server/relay.ts";
+import { desktop } from "../server/relay.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
-test("paired laptop accepts only its compute key and returns streamed local results", async () => {
+test("paired desktop accepts only its compute key and returns streamed local results", async () => {
   const root = mkdtempSync(join(tmpdir(), "nw-relay-")),
     app = express();
-  const relay = laptop(app, root, true);
+  const relay = desktop(app, root, true);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {

@@ -8,7 +8,7 @@ type Job = {
   delta?: (value: string) => void;
   end: (reply: any) => void;
 };
-export function laptop(app: express.Express, dir: string, enabled: boolean) {
+export function desktop(app: express.Express, dir: string, enabled: boolean) {
   const jobs = new Map<string, Job>();
   let seen = 0,
     names: string[] = [];
@@ -60,7 +60,7 @@ export function laptop(app: express.Express, dir: string, enabled: boolean) {
   ) {
     return new Promise<any>((resolve, reject) => {
       if (!online() || jobs.size >= 8 || signal.aborted)
-        return reject(Error("Laptop unavailable or busy"));
+        return reject(Error("Desktop unavailable or busy"));
       const id = randomBytes(16).toString("hex");
       const clear = () => {
         jobs.delete(id);
@@ -69,7 +69,7 @@ export function laptop(app: express.Express, dir: string, enabled: boolean) {
       };
       const cancel = () => {
         clear();
-        reject(Error("Laptop request stopped"));
+        reject(Error("Desktop request stopped"));
       };
       const timer = setTimeout(cancel, 570000);
       signal.addEventListener("abort", cancel, { once: true });

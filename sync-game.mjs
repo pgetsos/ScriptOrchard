@@ -9,7 +9,7 @@ import {
 import { resolve, join } from "node:path";
 import { randomUUID } from "node:crypto";
 export async function godotDirectory(
-  explicit = process.env.NOVELWRITER_GODOT_DIR,
+  explicit = process.env.SCRIPT_ORCHARD_GODOT_DIR,
 ) {
   const setting =
     explicit ??
@@ -19,7 +19,7 @@ export async function godotDirectory(
     }));
   if (!setting.trim())
     throw Error(
-      "Choose a project directory or configure NOVELWRITER_GODOT_DIR.",
+      "Choose a project directory or configure SCRIPT_ORCHARD_GODOT_DIR.",
     );
   const root = await realpath(resolve(setting.trim()));
   if (!(await lstat(join(root, "project.godot"))).isFile())
@@ -28,16 +28,16 @@ export async function godotDirectory(
 }
 export async function syncGame(project, rev) {
   const root = await godotDirectory();
-  const dir = join(root, "novelwriter_generated");
+  const dir = join(root, "script_orchard_generated");
   await mkdir(dir, { recursive: true });
   if ((await realpath(dir)) !== dir) throw Error("Use a regular folder");
   const files = {
-    "NOVELWRITER-LICENSE.txt": await readFile(
+    "SCRIPT_ORCHARD-LICENSE.txt": await readFile(
       new URL("./LICENSE", import.meta.url),
       "utf8",
     ),
-    "novelwriter.gd": await readFile(
-      new URL("./src/novelwriter.gd", import.meta.url),
+    "script_orchard.gd": await readFile(
+      new URL("./src/script_orchard.gd", import.meta.url),
       "utf8",
     ),
     "game.json": JSON.stringify(
@@ -53,7 +53,7 @@ export async function syncGame(project, rev) {
     await rename(temp, path);
   }
   return {
-    path: "res://novelwriter_generated/game.json",
+    path: "res://script_orchard_generated/game.json",
     count: project.game.lines.length,
   };
 }

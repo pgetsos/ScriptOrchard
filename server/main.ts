@@ -6,7 +6,7 @@ import { createQueue } from "./jobs.ts";
 import { completeLocal } from "./ai.ts";
 import { permissions } from "./access.ts";
 import { isDeepStrictEqual } from "node:util";
-import { laptop } from "./relay.ts";
+import { desktop } from "./relay.ts";
 import { useIndex, passages, recall, output } from "./memory.ts";
 import { pdf, epub } from "./publish.ts";
 import { accounts, schedule, type Identity } from "./accounts.ts";
@@ -133,7 +133,7 @@ app.post(
   },
 );
 useIndex(dir + "/memory.sqlite");
-const relay = laptop(app, dir, process.env.LAPTOP_COMPUTE === "1");
+const relay = desktop(app, dir, process.env.DESKTOP_COMPUTE === "1");
 app.use("/api", (req, res, next) => {
   const token = req.headers.cookie?.match(
     /(?:^|;\s*)nw_session=([a-f0-9]{64})(?:;|$)/,
@@ -173,7 +173,7 @@ app.use("/api", (req, res, next) => {
 });
 // The archive is generated at build time from reviewed source inputs only.
 app.get("/api/source", (_req, res) => {
-  res.download("release/source.zip", "NovelWriter-source.zip");
+  res.download("release/source.zip", "ScriptOrchard-source.zip");
 });
 auth.routes(app, async (name, password) =>
   name === "owner"
@@ -409,7 +409,7 @@ app.get("/api/manuscript", (_req, res) =>
 );
 app.get("/api/backup", (_req, res) =>
   res
-    .attachment("novelwriter.json")
+    .attachment("script-orchard.json")
     .json(store.load(undefined, res.locals.book)!.project),
 );
 app.post(

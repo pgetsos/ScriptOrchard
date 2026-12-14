@@ -18,7 +18,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     WRITER_APP_TOKEN: bridgeToken,
     WRITER_APP_ID: "testserver",
     ...process.env,
-    NOVELWRITER_GODOT_DIR: dir,
+    SCRIPT_ORCHARD_GODOT_DIR: dir,
     PORT: "31893",
     HOST: "127.0.0.1",
     WRITER_PORT: "31893",
@@ -221,12 +221,12 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Sync to Godot").click();
     await expect(
       page.getByText(
-        /Synced 1 line to res:\/\/novelwriter_generated\/game\.json/,
+        /Synced 1 line to res:\/\/script_orchard_generated\/game\.json/,
       ),
     ).toBeVisible();
     expect(
       JSON.parse(
-        readFileSync(join(dir, "novelwriter_generated", "game.json"), "utf8"),
+        readFileSync(join(dir, "script_orchard_generated", "game.json"), "utf8"),
       ).lines[0].text,
     ).toBe("Look up");
     await btn("Routes").click();

@@ -9,7 +9,7 @@ import player from "./player.gd?raw";
 import plugin from "./plugin.gd?raw";
 import config from "./plugin.cfg?raw";
 import adapter from "./adapter.gd?raw";
-import runtime from "./novelwriter.gd?raw";
+import runtime from "./script_orchard.gd?raw";
 import { useState } from "react";
 import { ArrowRight, Plus, Sparkles, Trash2 } from "lucide-react";
 import { id, type Choice, type Game, type Line } from "../server/model";
@@ -982,13 +982,13 @@ export function GameStudio({ s }: { s: Studio }) {
                 <button
                   onClick={() => {
                     const zip = zipSync({
-                      "addons/novelwriter/NOVELWRITER-LICENSE.txt":
+                      "addons/script_orchard/SCRIPT_ORCHARD-LICENSE.txt":
                         strToU8(godotLicense),
-                      "addons/novelwriter/player.gd": strToU8(player),
-                      "addons/novelwriter/plugin.gd": strToU8(plugin),
-                      "addons/novelwriter/plugin.cfg": strToU8(config),
-                      "addons/novelwriter/adapter.gd": strToU8(adapter),
-                      "addons/novelwriter/novelwriter.gd": strToU8(runtime),
+                      "addons/script_orchard/player.gd": strToU8(player),
+                      "addons/script_orchard/plugin.gd": strToU8(plugin),
+                      "addons/script_orchard/plugin.cfg": strToU8(config),
+                      "addons/script_orchard/adapter.gd": strToU8(adapter),
+                      "addons/script_orchard/script_orchard.gd": strToU8(runtime),
                     });
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(
@@ -996,7 +996,7 @@ export function GameStudio({ s }: { s: Studio }) {
                         type: "application/zip",
                       }),
                     );
-                    a.download = "NovelWriter-Godot.zip";
+                    a.download = "ScriptOrchard-Godot.zip";
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
                   }}
@@ -1016,7 +1016,7 @@ export function GameStudio({ s }: { s: Studio }) {
                     a.href = URL.createObjectURL(
                       new Blob([runtime], { type: "text/plain" }),
                     );
-                    a.download = "novelwriter.gd";
+                    a.download = "script_orchard.gd";
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
                   }}
@@ -1030,12 +1030,12 @@ export function GameStudio({ s }: { s: Studio }) {
               <p>
                 Call <code>begin("intro")</code> to start at a named entry. For
                 the plugin, load the runtime from{" "}
-                <code>res://addons/novelwriter/</code> and the story from{" "}
-                <code>res://novelwriter_generated/game.json</code>.
+                <code>res://addons/script_orchard/</code> and the story from{" "}
+                <code>res://script_orchard_generated/game.json</code>.
               </p>
               <pre>
                 {
-                  'var story = preload("res://novelwriter.gd").new()\nif story.load_game("res://game.json"):\n    print(story.current())'
+                  'var story = preload("res://script_orchard.gd").new()\nif story.load_game("res://game.json"):\n    print(story.current())'
                 }
               </pre>
             </details>

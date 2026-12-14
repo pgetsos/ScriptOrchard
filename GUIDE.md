@@ -34,7 +34,7 @@ Use **References** in the sidebar for a quick Codex or snippet lookup beside the
 
 ## AI and subscriptions
 
-Open [the laptop bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the laptop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
+Open [the Desktop Bridge](http://127.0.0.1:3019) as owner and select Codex or Claude in **Workshop**. The bridge invokes the signed-in CLIs. Provider usage limits apply. Keep the desktop awake and the tray running for generation. No local writing model is installed by setup. Story search can still use the separate all-minilm embedding model.
 
 Choose a specialist or a custom profile, preview the current prompt and queue reviews, chapter revisions, summaries, Codex facts or translations. The playtester offers three player perspectives. Use **Game → Routes** for deterministic reachability checks. Generated changes require review. Enable automatic extraction only if you want to send edited scenes and completed chapters to the selected model after a pause. This preference is per browser, account and book. Automatic scheduling needs the page open. Once submitted, jobs keep running after the tab closes. The queue resumes interrupted work on restart, which can repeat a provider request.
 
@@ -48,10 +48,10 @@ Choose **Assistant → Context** and select the scope and references. Write your
 
 ## Godot projects
 
-Download **Game → Export → Download add-on (.zip)** and extract it in the project root, or run `node install-godot.mjs ../your-game`. Enable Script Orchard in Godot project plugins. Choose **Project → Tools → Import Script Orchard story** and select a Game JSON file. Repeat to update. Include `novelwriter_generated/game.json` in the export preset. The laptop bridge also supports direct sync. Keep the generated folder out of Git if it contains unpublished material.
+Download **Game → Export → Download add-on (.zip)** and extract it in the project root, or run `node install-godot.mjs ../your-game`. Enable Script Orchard in Godot project plugins. Choose **Project → Tools → Import Script Orchard story** and select a Game JSON file. Repeat to update. Include `script_orchard_generated/game.json` in the export preset. The Desktop Bridge also supports direct sync. Keep the generated folder out of Git if it contains unpublished material.
 
 ```gdscript
-var player = preload("res://addons/novelwriter/player.gd").new()
+var player = preload("res://addons/script_orchard/player.gd").new()
 if player.prepare("meeting", saved_story_state):
     player.finished.connect(save_story_state)
     player.cue.connect(play_cutscene_cue)
@@ -60,15 +60,15 @@ else:
     player.free()
 ```
 
-Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `novelwriter.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
+Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `script_orchard.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
 
 ### Connect a project for direct sync
 
 1. Open a Godot project once so it contains `project.godot`.
-2. On the machine running the bridge, put the path to this directory on a single line in `private/godot-path.txt`. A path relative to the checkout works. Alternatively set `NOVELWRITER_GODOT_DIR` before starting the bridge.
+2. On the machine running the bridge, put the path to this directory on a single line in `private/godot-path.txt`. A path relative to the checkout works. Alternatively set `SCRIPT_ORCHARD_GODOT_DIR` before starting the bridge.
 3. Sign in as owner through the bridge. Create a dialogue and open **Game → Export → Sync to Godot**. Confirm that you want to replace the generated files. No game folder is selected by default.
 
-The bridge writes `game.json`, `novelwriter.gd` and `NOVELWRITER-LICENSE.txt` under `novelwriter_generated/` inside the configured project. Treat all three as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
+The bridge writes `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.txt` under `script_orchard_generated/` inside the configured project. Treat all three as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
 
 ### First playable branch
 

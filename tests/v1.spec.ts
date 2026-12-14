@@ -9,7 +9,7 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
   page,
   browser,
 }) => {
-  const dir = mkdtempSync(join(tmpdir(), "novelwriter-one-")),
+  const dir = mkdtempSync(join(tmpdir(), "script-orchard-one-")),
     url = "http://127.0.0.1:31907/",
     password = crypto.randomUUID();
   const proc = spawn(process.execPath, ["server/main.ts"], {

@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { models, completeLocal } from "./server/ai.ts";
 import { recall, useIndex } from "./server/memory.ts";
 const exec = promisify(execFile);
-export function connectLaptop(base) {
+export function connectDesktop(base) {
   if (base !== "http://127.0.0.1:3018" || !existsSync("private/compute.key"))
     return;
   const token = readFileSync("private/compute.key", "utf8").trim();
@@ -83,7 +83,7 @@ export function connectLaptop(base) {
         );
       else throw Error("Unknown request");
     } catch {
-      reply = { error: "Laptop Ollama unavailable." };
+      reply = { error: "Desktop Ollama unavailable." };
     } finally {
       clearTimeout(timer);
       clearInterval(tick);
@@ -94,8 +94,8 @@ export function connectLaptop(base) {
   }
   setInterval(poll, 1500).unref();
   void poll();
-  const source=process.env.NOVELWRITER_SSH_HOST
-  const remoteDir=process.env.NOVELWRITER_BACKUP_PATH||"novelwriter/backups"
+  const source=process.env.SCRIPT_ORCHARD_SSH_HOST
+  const remoteDir=process.env.SCRIPT_ORCHARD_BACKUP_PATH||"script-orchard/backups"
   if(!source||!/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(source)||!/^\/?[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(remoteDir))return
   const backup = async () => {
     const folder = "private/staging-backups";
@@ -137,7 +137,7 @@ export function connectLaptop(base) {
   };
   const sync = () =>
     backup().catch(() =>
-      console.warn("Laptop backup unavailable. Check SSH and storage."),
+      console.warn("Desktop backup unavailable. Check SSH and storage."),
     );
   setInterval(sync, 3600000).unref();
   void sync();

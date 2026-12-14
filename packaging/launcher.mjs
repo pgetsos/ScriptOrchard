@@ -15,7 +15,7 @@ const root =
 const appVersion = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url)),
 ).version;
-const help = `Script Orchard Bridge ${appVersion} · Node ${version}
+const help = `Script Orchard Desktop Bridge ${appVersion} · Node ${version}
 
 Start your Script Orchard server first. Defaults to local Docker on port 3017.
   --app-url <origin>     Trusted HTTPS workspace, or loopback HTTP
@@ -162,7 +162,7 @@ async function start() {
     (!isAbsolute(godot) || !existsSync(join(godot, "project.godot")))
   )
     throw Error("Set godot to the absolute path of a Godot project folder.");
-  if (godot) process.env.NOVELWRITER_GODOT_DIR = resolve(godot);
+  if (godot) process.env.SCRIPT_ORCHARD_GODOT_DIR = resolve(godot);
   const upstream = ssh ? 3018 : server;
   if (!origin && local === upstream)
     throw Error("Use different bridge and server ports.");
@@ -172,7 +172,7 @@ async function start() {
     : process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
   const home = join(
     dataRoot,
-    "NovelWriter",
+    "ScriptOrchard",
     "Bridge",
     origin
       ? "url-" + createHash("sha256").update(origin).digest("hex").slice(0, 24)
@@ -194,7 +194,7 @@ async function start() {
   process.env.OLLAMA_URL =
     "http://127.0.0.1:" +
     port(args["ollama-port"] ?? settings.ollamaPort ?? 11434);
-  delete process.env.NOVELWRITER_SSH_HOST;
+  delete process.env.SCRIPT_ORCHARD_SSH_HOST;
   if (ssh) {
     const probe = createServer();
     const binding = once(probe, "listening");
@@ -207,7 +207,7 @@ async function start() {
       );
     }
     await new Promise((resolve) => probe.close(resolve));
-    process.env.NOVELWRITER_SSH_HOST = ssh;
+    process.env.SCRIPT_ORCHARD_SSH_HOST = ssh;
     tunnel = spawn(
       "ssh",
       [
@@ -287,7 +287,7 @@ async function start() {
       "Bridge check failed. Verify the server version and access token.",
     );
   console.log(
-    "Script Orchard Bridge " +
+    "Script Orchard Desktop Bridge " +
       appVersion +
       " connected to " +
       (ssh ? ssh + ":" + server : base) +

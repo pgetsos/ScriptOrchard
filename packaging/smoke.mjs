@@ -64,7 +64,7 @@ try {
   else {
     const version = JSON.parse(readFileSync("package.json", "utf8")).version;
     const name =
-      "NovelWriter-Bridge-" +
+      "ScriptOrchard-DesktopBridge-" +
       version +
       "-" +
       (windows ? "windows-x64" : "linux-x64");
@@ -80,7 +80,7 @@ try {
   const launcher = join(root, "app/packaging/launcher.mjs");
   const script = join(
     root,
-    windows ? "NovelWriter-Bridge.cmd" : "novelwriter-bridge.sh",
+    windows ? "ScriptOrchard-DesktopBridge.cmd" : "script-orchard-desktop-bridge.sh",
   );
   for (const path of [
     "LICENSE",
@@ -109,7 +109,7 @@ try {
   ).version;
   const cmd = windows ? process.env.ComSpec : script;
   const params = windows
-    ? ["/d", "/c", "NovelWriter-Bridge.cmd", "--version"]
+    ? ["/d", "/c", "ScriptOrchard-DesktopBridge.cmd", "--version"]
     : ["--version"];
   const result = execFileSync(cmd, params, {
     cwd: root,
@@ -192,18 +192,18 @@ try {
   assert.equal(sync.status, 200);
   assert.equal(
     JSON.parse(
-      readFileSync(join(temp, "novelwriter_generated/game.json"), "utf8"),
+      readFileSync(join(temp, "script_orchard_generated/game.json"), "utf8"),
     ).project,
     "Demo",
   );
   assert.ok(
-    existsSync(join(temp, "novelwriter_generated/NOVELWRITER-LICENSE.txt")),
+    existsSync(join(temp, "script_orchard_generated/SCRIPT_ORCHARD-LICENSE.txt")),
   );
   assert.ok(
     existsSync(
       join(
         temp,
-        "NovelWriter",
+        "ScriptOrchard",
         "Bridge",
         "url-" +
           createHash("sha256")

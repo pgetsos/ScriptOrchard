@@ -5,8 +5,8 @@ Set-Location -LiteralPath $PSScriptRoot
 $revision=(Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3018/health' -MaximumRedirection 0 -TimeoutSec 6).Headers['X-Writer-Revision']
 $revision=[string]$revision
 if ($revision -cnotmatch '^[a-f0-9]{40}$') {throw 'Staging has no release revision.'}
-$trusted=git config --local --get novelwriter.trustedRemote
-if (!$trusted -or (git remote get-url origin) -cne $trusted) {throw 'Check the origin URL and pin it with git config --local novelwriter.trustedRemote <trusted-url> before enabling updates.'}
+$trusted=git config --local --get script-orchard.trustedRemote
+if (!$trusted -or (git remote get-url origin) -cne $trusted) {throw 'Check the origin URL and pin it with git config --local script-orchard.trustedRemote <trusted-url> before enabling updates.'}
 $env:GIT_TERMINAL_PROMPT='0'
 $head=git ls-remote --exit-code origin refs/heads/master
 if ($LASTEXITCODE -or ($head -split '\s+')[0] -cne $revision) {throw 'Waiting for matching master and staging builds'}

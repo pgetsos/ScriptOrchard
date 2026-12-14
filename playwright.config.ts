@@ -6,7 +6,7 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   workers: 1,
   timeout: 140000,
-  outputDir: join(tmpdir(), "novelwriter-playwright"),
+  outputDir: join(tmpdir(), "script-orchard-playwright"),
   use: {
     launchOptions: { executablePath: process.env.PW_BROWSER },
     viewport: { width: 1536, height: 1024 },

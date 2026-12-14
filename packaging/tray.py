@@ -10,7 +10,7 @@ from gi.repository import GLib, Gtk
 def send(command):
     print(command, flush=True)
 
-window = Gtk.Window(title="Script Orchard Bridge")
+window = Gtk.Window(title="Script Orchard Desktop Bridge")
 window.set_border_width(16)
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
 window.add(box)
@@ -56,7 +56,7 @@ try:
         window.show_all()
 except (ImportError, ValueError, AttributeError):
     tray = Gtk.StatusIcon.new_from_file(icon)
-    tray.set_tooltip_text("Script Orchard Bridge")
+    tray.set_tooltip_text("Script Orchard Desktop Bridge")
     tray.connect("popup-menu", lambda _, button, time: menu.popup(None,None,None,None,button,time))
     tray.connect("activate", lambda _: send("open"))
     tray.connect("notify::embedded", lambda obj, _: window.hide() if obj.is_embedded() else window.show_all())

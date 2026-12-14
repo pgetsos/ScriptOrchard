@@ -73,7 +73,7 @@ export function Director({
       }
     } catch {
       fail(
-        "Use HTTPS or the laptop workspace and allow microphone access. You can also attach a file.",
+        "Use HTTPS or the Desktop Bridge workspace and allow microphone access. You can also attach a file.",
       );
     }
   }
@@ -406,7 +406,7 @@ export function SyncGame({ s }: { s: Studio }) {
   async function sync() {
     if (
       !confirm(
-        "Replace game.json, novelwriter.gd and NOVELWRITER-LICENSE.txt in the configured project’s novelwriter_generated folder? The export includes all dialogue, translations and any attached audio.",
+        "Replace game.json, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder? The export includes all dialogue, translations and any attached audio.",
       )
     )
       return;
@@ -452,7 +452,7 @@ export function SyncGame({ s }: { s: Studio }) {
             On the computer running the bridge, put the path to the folder
             containing <code>project.godot</code> in{" "}
             <code>private/godot-path.txt</code>. Open Export again through the
-            bridge as the workspace owner. Only the local bridge writes to your
+            bridge as the workspace owner. Only the Desktop Bridge writes to your
             game folder.
           </p>
         </details>

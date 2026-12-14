@@ -122,12 +122,12 @@ jobs:
           tag="$GITHUB_REF_NAME"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           version="${tag#v}"
-          file="NovelWriter-$version-docker-linux-amd64.tar.gz"
+          file="ScriptOrchard-$version-docker-linux-amd64.tar.gz"
           gh release download "$tag" --pattern "$file" --pattern SHA256SUMS
           awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
           docker load --input "$file"
-          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "novelwriter:$version")" = "$GITHUB_SHA"
-          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "novelwriter:$version")" = "$version"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "script-orchard:$version")" = "$GITHUB_SHA"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "script-orchard:$version")" = "$version"
       - name: Publish version to Docker Hub
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -144,7 +144,7 @@ jobs:
           printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
           version="${GITHUB_REF_NAME#v}"
           target="$HUB_USER/script-orchard:$version"
-          docker tag "novelwriter:$version" "$target"
+          docker tag "script-orchard:$version" "$target"
           docker push "$target"
           docker manifest inspect "$target" >/dev/null
           echo "Verified \`docker pull $target\`" >> "$GITHUB_STEP_SUMMARY"

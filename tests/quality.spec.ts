@@ -27,7 +27,7 @@ test("source, keyboard access, responsive navigation and live update recovery", 
       SEED_PATH: "",
       BACKUP_DIR: join(dir, "copies"),
       OLLAMA_URL: "http://127.0.0.1:31989",
-      LAPTOP_COMPUTE: "0",
+      DESKTOP_COMPUTE: "0",
     },
     stdio: ["ignore", "pipe", "inherit"],
   });

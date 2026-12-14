@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$shortcut=Join-Path ([Environment]::GetFolderPath('Startup')) 'NovelWriter Bridge.lnk'
+$shortcut=Join-Path ([Environment]::GetFolderPath('Startup')) 'Script Orchard Desktop Bridge.lnk'
 if($RemoveAutoStart){if(Test-Path -LiteralPath $shortcut){Remove-Item -LiteralPath $shortcut};return}
 $node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
 if(!(Test-Path -LiteralPath 'dist/index.html')){throw 'Run npm ci and npm run build first.'}
@@ -23,10 +23,10 @@ if($AutoStart){
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $env:WRITER_PORT=if($Staging){'3018'}else{[string]$WriterPort}
 $env:BRIDGE_PORT='3019'
-if($Staging){$env:NOVELWRITER_SSH_HOST=$Staging}
+if($Staging){$env:SCRIPT_ORCHARD_SSH_HOST=$Staging}
 $env:OLLAMA_URL="http://127.0.0.1:$OllamaPort"
 if($CheckOnly){& $node --check bridge.mjs;return}
-$mutex=New-Object System.Threading.Mutex($false,'Local\NovelWriterBridge')
+$mutex=New-Object System.Threading.Mutex($false,'Local\ScriptOrchardBridge')
 if(!$mutex.WaitOne(0)){return}
 $script:tunnel=$null
 $script:worker=$null
@@ -71,15 +71,15 @@ function Stop-WriterConnection {
 }
 $icon=New-Object System.Windows.Forms.NotifyIcon
 $icon.Icon=[System.Drawing.SystemIcons]::Application
-$icon.Text='NovelWriter Bridge'
+$icon.Text='Script Orchard Desktop Bridge'
 $menu=New-Object System.Windows.Forms.ContextMenuStrip
-$null=$menu.Items.Add('Open NovelWriter',$null,{Start-Process 'http://127.0.0.1:3019'})
+$null=$menu.Items.Add('Open Script Orchard',$null,{Start-Process 'http://127.0.0.1:3019'})
 $null=$menu.Items.Add('Reconnect',$null,{Stop-WriterConnection;Start-WriterConnection})
 $null=$menu.Items.Add('Sign in to Claude',$null,{
  $pathToClaude=& $node --input-type=module -e "import { claude } from './providers.mjs'; console.log(claude)"
  $cli=Get-Command $pathToClaude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
  if($cli){Start-Process -FilePath $cli.Source -ArgumentList 'auth login'}
- else{[void][System.Windows.Forms.MessageBox]::Show("Run npm run claude:install in the NovelWriter directory, then reconnect the bridge.","Claude Code is optional")}
+ else{[void][System.Windows.Forms.MessageBox]::Show("Run npm run claude:install in the Script Orchard directory, then reconnect the bridge.","Claude Code is optional")}
 })
 $null=$menu.Items.Add('Sign in to ChatGPT',$null,{
  $cli=Get-Command codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -103,8 +103,8 @@ $icon.Visible=$true
 $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=12000
 $timer.Add_Tick({Start-WriterConnection;Update-WriterRelease
- try{$null=Invoke-RestMethod "http://127.0.0.1:$env:WRITER_PORT/health" -TimeoutSec 2;$icon.Text='NovelWriter - connected'}
- catch{$icon.Text='NovelWriter - waiting for server'}
+ try{$null=Invoke-RestMethod "http://127.0.0.1:$env:WRITER_PORT/health" -TimeoutSec 2;$icon.Text='Script Orchard - connected'}
+ catch{$icon.Text='Script Orchard - waiting for server'}
 })
 try{Start-WriterConnection;$timer.Start();[System.Windows.Forms.Application]::Run()}
 finally{$timer.Stop();$icon.Dispose();Stop-WriterConnection;$mutex.ReleaseMutex();$mutex.Dispose()}

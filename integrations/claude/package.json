@@ -1,5 +1,5 @@
 {
-  "name": "novelwriter-claude-bridge",
+  "name": "script-orchard-claude-bridge",
   "private": true,
   "scripts": {
     "login": "claude auth login"

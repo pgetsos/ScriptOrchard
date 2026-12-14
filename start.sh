@@ -13,15 +13,15 @@ if [ -f import/project.zip ]; then
   export REQUIRE_SEED=true
 fi
 case "${1:-server}" in
-  laptop)
-    docker compose -f compose.laptop.yaml config --quiet
-    docker compose -f compose.laptop.yaml up -d --build writer
-    docker compose -f compose.laptop.yaml ps
-    echo 'Start connect-laptop.ps1 on the Windows laptop and leave the SSH session open.'
+  desktop)
+    docker compose -f compose.desktop.yaml config --quiet
+    docker compose -f compose.desktop.yaml up -d --build writer
+    docker compose -f compose.desktop.yaml ps
+    echo 'Start connect-desktop.ps1 on the Windows computer and leave the SSH session open.'
     exit 0
     ;;
   server) ;;
-  *) echo 'Usage: sh start.sh [laptop|server]' >&2; exit 2 ;;
+  *) echo 'Usage: sh start.sh [desktop|server]' >&2; exit 2 ;;
 esac
 docker compose config --quiet
 docker compose up -d --build writer

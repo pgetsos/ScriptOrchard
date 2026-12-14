@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# NovelWriter JSON v1. Use load_game(), current(locale), choose(id), begin().
+# Script Orchard JSON v1. Use load_game(), current(locale), choose(id), begin().
 extends RefCounted
 
 var schedule := []

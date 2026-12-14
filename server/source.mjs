@@ -30,7 +30,7 @@ for (const name of entries) {
     realpathSync(name) !== resolve(name)
   )
     throw Error("Unexpected source file: " + name);
-  input["NovelWriter-" + version + "/" + name] = readFileSync(name);
+  input["ScriptOrchard-" + version + "/" + name] = readFileSync(name);
 }
 mkdirSync("release", { recursive: true });
 writeFileSync("release/source.zip", zipSync(input));

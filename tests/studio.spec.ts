@@ -13,7 +13,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     url = "http://127.0.0.1:31896/";
   const env = {
     ...process.env,
-    NOVELWRITER_GODOT_DIR: "",
+    SCRIPT_ORCHARD_GODOT_DIR: "",
     PORT: "31895",
     HOST: "127.0.0.1",
     WRITER_PORT: "31895",

@@ -2,6 +2,7 @@ import type { Snapshot } from "./store";
 const key = new URLSearchParams(location.search).get("book") || "main";
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
+    // Keep the original database identifier so offline drafts remain available.
     const req = indexedDB.open("novelwriter-v1", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("drafts");
     req.onsuccess = () => resolve(req.result);

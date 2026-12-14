@@ -1,20 +1,22 @@
-# Script Orchard Bridge
+# Script Orchard Desktop Bridge
 
 The portable bridge connects a Script Orchard server to AI tools and a Godot project on your computer. It includes the Node.js runtime and web editor. Start the server separately. Your workspace stays on that server.
+
+If you use version 0.7.1 or earlier, download the renamed Desktop Bridge manually once. Extract it into a new directory and copy your bridge.json settings. Check any token file paths before connecting.
 
 ## Quick start
 
 1. Download the archive for your system and compare its SHA-256 digest with the release's `SHA256SUMS`. On Windows use `Get-FileHash` in PowerShell. On Linux use `sha256sum`.
 2. Extract the whole archive into a new folder. Use Windows x64, or Linux x64 with glibc 2.28 or newer. The launchers are unsigned.
 3. Start your local Docker workspace on port 3017. For other connections, see below.
-4. On Windows double-click **ScriptOrchard.exe**. On Linux run `./novelwriter-bridge.sh` from the extracted directory. The folder must be writable and accessible only to you.
-5. Choose **Open workspace** from the tray and sign in. The default address is [the local bridge](http://127.0.0.1:3019). Choose **Quit** when finished.
+4. On Windows double-click **ScriptOrchard.exe**. On Linux run `./script-orchard-desktop-bridge.sh` from the extracted directory. The folder must be writable and accessible only to you.
+5. Choose **Open workspace** from the tray and sign in. The default address is [the Desktop Bridge](http://127.0.0.1:3019). Choose **Quit** when finished.
 
 ## Tray and updates
 
 Right-click the icon for the installed version, server connection, ChatGPT and Claude status, and update controls. Choose **Refresh connections** after signing in. The tray rechecks once per minute. **Edit bridge settings** opens your local JSON file. Save it and choose **Restart bridge**. Changes to the server address can require a new workspace login.
 
-On Windows the tray uses .NET Framework 4.8. The original `NovelWriter-Bridge.cmd` still supports command-line flags. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
+On Windows the tray uses .NET Framework 4.8. The original `ScriptOrchard-DesktopBridge.cmd` still supports command-line flags. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
 
 - The desktop and managed console check the packaged GitHub repository for its latest stable release at startup and every 24 hours. **Check for updates** also works on demand. Public releases need no GitHub account. For private repositories, sign into GitHub CLI and set `"githubCli": true` in your settings. This permits fallback to the CLI when anonymous access is refused. No workspace data is sent to GitHub.
 - **Update now** downloads the matching x64 archive. **Install updates automatically** is off by default. When enabled it installs only if the workspace reports that exact version. Unknown or different server versions produce a warning. Finish pending requests and save your work before updating. Manual updates can still be selected if the server is a different version.
@@ -28,13 +30,13 @@ On Windows the tray uses .NET Framework 4.8. The original `NovelWriter-Bridge.cm
 To keep your settings, copy `bridge.example.json` to `bridge.json` beside the launcher and edit the copy. A Node server typically uses port 3000. You can also pass options directly.
 
 ```powershell
-.\NovelWriter-Bridge.cmd --port 3000
-.\NovelWriter-Bridge.cmd --ssh author@server --port 3017
+.\ScriptOrchard-DesktopBridge.cmd --port 3000
+.\ScriptOrchard-DesktopBridge.cmd --ssh author@server --port 3017
 ```
 
 ```sh
-./novelwriter-bridge.sh --port 3000
-./novelwriter-bridge.sh --ssh author@server --port 3017 --no-open
+./script-orchard-desktop-bridge.sh --port 3000
+./script-orchard-desktop-bridge.sh --ssh author@server --port 3017 --no-open
 ```
 
 With SSH, use a trusted host with OpenSSH, a verified host key and a working key-based login. Use a host alias for custom SSH ports. The bridge forwards the remote server to loopback port 3018. If SSH disconnects, restart the bridge. Only connect to servers you trust. Leave the bridge on loopback. Do not expose it through a proxy or a public port.
@@ -57,7 +59,7 @@ Use `--app-url https://writer.example.org --check` for a one-time test with no s
 
 ### Optional bridge-only server
 
-By default, the server requires the workspace login, including any configured two-step verification. The local bridge listens on 127.0.0.1 and checks browser origin and host. Only owners can run local subscription tools. SSH additionally requires a trusted key.
+By default, the server requires the workspace login, including any configured two-step verification. The Desktop Bridge listens on 127.0.0.1 and checks browser origin and host. Only owners can run local subscription tools. SSH additionally requires a trusted key.
 
 For a **dedicated server accessed only through bridges**, set `WRITER_BRIDGE_TOKEN` on the server to a unique random token. For example, generate 32 random bytes with `openssl rand -hex 32`. Restart the server. **This blocks direct browser API access**, including the regular sign-in form, and other API clients without the token. Leave it unset for mixed browser and bridge access.
 
@@ -65,13 +67,13 @@ Save the same value alone in a private file on the bridge computer. Set `"tokenF
 
 ### Check provider sign-ins
 
-Run `NovelWriter-Bridge.cmd --check` on Windows or `./novelwriter-bridge.sh --check` on Linux. It checks server access and reports both CLI sign-ins without generating text. A missing provider is optional.
+Run `ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. It checks server access and reports both CLI sign-ins without generating text. A missing provider is optional.
 
 - **CLI not found** means the executable could not be located. Install the native CLI or set the executable path below.
 - **Sign in required** means you should check `codex login status` or `claude auth status` in your own terminal. Use `codex login` with ChatGPT or `claude auth login` with a Claude subscription.
 - **Connected** means the CLI reported the expected account type. Availability of specific models, credits and quotas is determined by the provider. A failed check can also mean that the CLI is out of date or timed out.
 
-After signing in at the local bridge address, open **Settings → Connect AI → Recheck**. Codex usage windows appear when available. Claude account limits may require checking the provider directly.
+After signing in at the Desktop Bridge address, open **Settings → Connect AI → Recheck**. Codex usage windows appear when available. Claude account limits may require checking the provider directly.
 
 ## Optional integrations
 

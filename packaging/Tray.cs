@@ -53,7 +53,7 @@ class OrchardTray : ApplicationContext {
         install=Item("Update now","update");install.Enabled=false;
         auto=Item("Install updates automatically","auto");
         menu.Items.Add(new ToolStripSeparator());Item("Quit","quit");
-        icon.Icon=Mark();icon.Text="Script Orchard Bridge";icon.ContextMenuStrip=menu;
+        icon.Icon=Mark();icon.Text="Script Orchard Desktop Bridge";icon.ContextMenuStrip=menu;
         icon.DoubleClick+=delegate{if(open.Enabled)Send("open");};
         icon.Visible=true;
         var handle=menu.Handle;

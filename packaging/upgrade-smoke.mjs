@@ -55,7 +55,7 @@ export async function upgradeSmoke({
   rejectNext,
 }) {
   const suffix = windows ? "windows-x64.zip" : "linux-x64.tar.gz";
-  const archive = "NovelWriter-Bridge-" + version + "-" + suffix;
+  const archive = "ScriptOrchard-DesktopBridge-" + version + "-" + suffix;
   const archivePath = resolve("release/packages", archive);
   const config = join(root, "bridge.json");
   const expectedToken = readFileSync(tokenPath, "utf8");

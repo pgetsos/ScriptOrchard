@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { connectLaptop } from "./laptop.mjs";
+import { connectDesktop } from "./desktop.mjs";
 import { godotDirectory, syncGame } from "./sync-game.mjs";
 import { recall, output } from "./server/memory.ts";
 import express from "express";
@@ -19,7 +19,7 @@ const sessionName = process.env.WRITER_APP_ID
 const base =
   process.env.WRITER_APP_URL ||
   "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
-if (port === 3019 && process.env.NOVELWRITER_SSH_HOST) connectLaptop(base);
+if (port === 3019 && process.env.SCRIPT_ORCHARD_SSH_HOST) connectDesktop(base);
 const host = "127.0.0.1:" + port;
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
@@ -281,10 +281,10 @@ app.use(
       }
       res
         .status(502)
-        .json({ error: "Check the writer connection and laptop services." });
+        .json({ error: "Check the writer connection and desktop services." });
     }
   },
 );
 export const listener = app.listen(port, "127.0.0.1", () =>
-  console.log("Script Orchard Bridge ready at http://" + host),
+  console.log("Script Orchard Desktop Bridge ready at http://" + host),
 );

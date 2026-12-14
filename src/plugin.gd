@@ -15,11 +15,11 @@ func _enter_tree():
     add_tool_menu_item(MENU, func(): chooser.popup_centered_ratio(0.65))
 
 func import_story(path: String):
-    var runtime = preload("novelwriter.gd").new()
+    var runtime = preload("script_orchard.gd").new()
     if not runtime.load_game(path):
         push_error("Choose a Script Orchard game export with dialogue.")
         return
-    var dest := "res://novelwriter_generated"
+    var dest := "res://script_orchard_generated"
     var output := dest + "/game.json"
     if path != ProjectSettings.globalize_path(output):
         DirAccess.make_dir_recursive_absolute(dest)

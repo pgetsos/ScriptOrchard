@@ -225,7 +225,7 @@ async function limits() {
           method: "initialize",
           params: {
             clientInfo: {
-              name: "novelwriter",
+              name: "script-orchard",
               title: "Script Orchard",
               version: pkg.version,
             },

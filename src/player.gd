@@ -5,13 +5,13 @@ extends PanelContainer
 signal finished(state: Dictionary)
 signal cue(kind: String, value: String)
 
-var story = preload("novelwriter.gd").new()
+var story = preload("script_orchard.gd").new()
 var locale := ""
 var page_number := 0
 var scroll: ScrollContainer
 var content: VBoxContainer
 
-func prepare(entry: String, state := {}, path := "res://novelwriter_generated/game.json") -> bool:
+func prepare(entry: String, state := {}, path := "res://script_orchard_generated/game.json") -> bool:
     if not story.load_game(path): return false
     if not state.is_empty() and not story.restore(state): return false
     if not story.entry_points.has(entry) or not story.enter(entry): return false

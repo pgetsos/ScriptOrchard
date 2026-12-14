@@ -3,22 +3,22 @@ import { join } from "node:path";
 import { godotDirectory } from "./sync-game.mjs";
 const root = await godotDirectory(process.argv[2]);
 let dir = root;
-for (const folder of ["addons", "novelwriter"]) {
+for (const folder of ["addons", "script_orchard"]) {
   dir = join(dir, folder);
   await mkdir(dir, { recursive: true });
   if ((await realpath(dir)) !== dir) throw Error("Use regular directories");
 }
 for (const name of [
-  "novelwriter.gd",
+  "script_orchard.gd",
   "adapter.gd",
   "player.gd",
   "plugin.gd",
   "plugin.cfg",
-  "NOVELWRITER-LICENSE.txt",
+  "SCRIPT_ORCHARD-LICENSE.txt",
 ]) {
   const data = await readFile(
     new URL(
-      name === "NOVELWRITER-LICENSE.txt" ? "./LICENSE" : "./src/" + name,
+      name === "SCRIPT_ORCHARD-LICENSE.txt" ? "./LICENSE" : "./src/" + name,
       import.meta.url,
     ),
   );
@@ -34,4 +34,4 @@ for (const name of [
       throw Error("Review existing file " + dest + " before installing");
   }
 }
-console.log("NovelWriter installed", dir);
+console.log("Script Orchard installed", dir);

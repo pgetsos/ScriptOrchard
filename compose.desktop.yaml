@@ -2,7 +2,7 @@
 services:
   writer:
     build: .
-    image: novelwriter:master
+    image: script-orchard:master
     restart: unless-stopped
     network_mode: host
     environment:

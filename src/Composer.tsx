@@ -59,15 +59,15 @@ export function ProviderInfo() {
   if (!info.bridge)
     return (
       <small>
-        Use your laptop GPU, ChatGPT or Claude in the{" "}
+        Use local models, ChatGPT or Claude in the{" "}
         <a
           href={"http://127.0.0.1:3019/" + location.search}
           target="_blank"
           rel="noreferrer"
         >
-          laptop workspace
+          Desktop Bridge workspace
         </a>{" "}
-        while the Script Orchard bridge is running.
+        on this computer.
       </small>
     );
   return (

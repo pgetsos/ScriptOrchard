@@ -40,7 +40,7 @@ if (!existsSync("dist/index.html") || !existsSync("release/source.zip"))
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version))
   throw Error("Use a stable numeric version");
 const files = [];
-const src = "NovelWriter-" + pkg.version + "-source.zip";
+const src = "ScriptOrchard-" + pkg.version + "-source.zip";
 cpSync("release/source.zip", join(output, src));
 files.push(src);
 
@@ -119,7 +119,7 @@ function copyApp(root) {
     "bridge.mjs",
     "providers.mjs",
     "sync-game.mjs",
-    "laptop.mjs",
+    "desktop.mjs",
     "packaging/launcher.mjs",
     "packaging/desktop.mjs",
     "packaging/updates.mjs",
@@ -131,7 +131,7 @@ function copyApp(root) {
     "server/model.ts",
     "server/schema.ts",
     "server/memory.ts",
-    "src/novelwriter.gd",
+    "src/script_orchard.gd",
     "LICENSE",
     "dist",
   ]) {
@@ -187,7 +187,7 @@ function copyApp(root) {
 for (const target of Object.keys(digests)) {
   const windows = target.startsWith("win");
   const name =
-    "NovelWriter-Bridge-" +
+    "ScriptOrchard-DesktopBridge-" +
     pkg.version +
     "-" +
     (windows ? "windows-x64" : "linux-x64");
@@ -219,7 +219,7 @@ for (const target of Object.keys(digests)) {
         { stdio: "inherit", windowsHide: true },
       );
     }
-    const script = windows ? "NovelWriter-Bridge.cmd" : "novelwriter-bridge.sh";
+    const script = windows ? "ScriptOrchard-DesktopBridge.cmd" : "script-orchard-desktop-bridge.sh";
     cpSync("packaging/" + script, join(root, script));
     const file = name + (windows ? ".zip" : ".tar.gz");
     const dest = resolve(output, file);

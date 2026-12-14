@@ -10,7 +10,7 @@ import { cloud } from "./Composer";
 export async function localModel() {
   const names = (await api<string[]>("models")).filter((x) => !cloud(x));
   const m = names.find((x) => x === localStorage.getItem("model")) || names[0];
-  if (!m) throw Error("Connect laptop Ollama first.");
+  if (!m) throw Error("Connect local Ollama first.");
   return m;
 }
 export function Inline({
@@ -109,7 +109,7 @@ export function Inline({
         } catch (e) {
           if (!signal.aborted)
             set({
-              text: "Autocomplete unavailable. Check laptop Ollama.",
+              text: "Autocomplete unavailable. Check local Ollama.",
               at,
               x: 16,
               y: 70,
@@ -619,7 +619,7 @@ export function Workshop({ s }: { s: Studio }) {
           {!model && (
             <div className="model-help">
               <p>
-                Use the local bridge for Codex or Claude, or connect an Ollama
+                Use the Desktop Bridge for Codex or Claude, or connect an Ollama
                 writing model. Your manuscript and planning tools work without
                 AI.
               </p>
@@ -775,7 +775,7 @@ export function Workshop({ s }: { s: Studio }) {
           <h2>Generation queue · {jobs.length}</h2>
           <small>
             Jobs and prompts are stored on this worker. It continues when you
-            close the tab. Subscriptions run on the laptop.
+            close the tab. Subscription tools run on your computer.
           </small>
           {note && <p role="status">{note}</p>}
           <div className="flow">

@@ -41,7 +41,7 @@ export function compatibility(local, remote) {
 export function archiveName(v, os = platform) {
   if (!stable.test(v)) throw Error("Invalid release version.");
   return (
-    "NovelWriter-Bridge-" +
+    "ScriptOrchard-DesktopBridge-" +
     v +
     "-" +
     os +
@@ -262,7 +262,7 @@ export async function extract(root, version, data, os = platform) {
       });
       rmSync(archive);
       chmodSync(join(dir, "runtime/node"), 0o700);
-      chmodSync(join(dir, "novelwriter-bridge.sh"), 0o700);
+      chmodSync(join(dir, "script-orchard-desktop-bridge.sh"), 0o700);
     }
     if (
       versionAt(dir) !== version ||

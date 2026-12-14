@@ -7,7 +7,7 @@ export function LocalCopy({ s }: { s: Studio }) {
   if (!window.isSecureContext || !("serviceWorker" in navigator))
     return (
       <small>
-        Open the HTTPS site or laptop bridge to enable offline writing.
+        Open the HTTPS site or Desktop Bridge to enable offline writing.
       </small>
     );
   return (
