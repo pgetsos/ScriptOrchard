@@ -309,7 +309,7 @@ export function CodexPage({ s }: { s: Studio }) {
         {selected === "templates" ? (
           <Templates s={s} />
         ) : selected === "new" ? (
-          <NewEntry s={s} done={(key) => s.setEntry(key)} />
+          <NewEntry s={s} dirty={s.entryDirty} done={s.setEntry} />
         ) : current ? (
           <CodexEditor key={current.id} s={s} entry={current.id} />
         ) : p.entries.length ? (
@@ -335,7 +335,7 @@ export function NewEntry({
 }: {
   s: Studio;
   done: (key: string) => void;
-  dirty?: { current: boolean };
+  dirty: { current: boolean };
 }) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Characters");
@@ -347,8 +347,11 @@ export function NewEntry({
     ...new Set([...defaultCategories, ...s.p.entries.map((e) => e.category)]),
   ];
   useEffect(() => {
-    if (dirty) dirty.current = !!(title.trim() || body.trim());
-  }, [title, body]);
+    dirty.current = !!(
+      title.trim() || body.trim() || aliases.trim() || template || category !== "Characters"
+    );
+    return () => { dirty.current = false; };
+  }, [dirty, title, body, aliases, template, category]);
   return (
     <form
       className="stack new-entry"
@@ -380,7 +383,7 @@ export function NewEntry({
               : {}),
           }),
         );
-        if (dirty) dirty.current = false;
+        dirty.current = false;
         notify("Created " + name);
         done(key);
       }}

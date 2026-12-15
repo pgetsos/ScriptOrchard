@@ -141,6 +141,7 @@
   "test-narrative.mjs",
   "tests/core.test.ts",
   "tests/cutscenes.spec.ts",
+  "tests/editing.spec.ts",
   "tests/mobile.spec.ts",
   "tests/narrative.test.ts",
   "tests/quality.spec.ts",

@@ -57,8 +57,7 @@ export function Toasts() {
   const list = useSyncExternalStore(toasts.subscribe, toasts.get);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // A manual popover sits in the top layer, so notices stay visible (and
-    // Undo stays clickable) above an open modal dialog.
+    // The host mounts inside any workspace dialog so Undo is not inert.
     const el = ref.current;
     if (!el || !("showPopover" in el)) return;
     try {
@@ -109,6 +108,20 @@ type Question = {
   resolve: (ok: boolean) => void;
 };
 const questions = channel<Question | null>(null);
+export function leaveDraft(dirty: { current: boolean }, leave: () => void) {
+  if (!dirty.current) return leave();
+  void ask({
+    title: "Discard this draft?",
+    body: "It hasn’t been created yet, so leaving loses what you typed.",
+    confirm: "Discard",
+    cancel: "Keep editing",
+    danger: true,
+  }).then((discard) => {
+    if (!discard) return;
+    dirty.current = false;
+    leave();
+  });
+}
 /** In-app replacement for window.confirm. Resolves true when confirmed. */
 export function ask(options: Omit<Question, "resolve">): Promise<boolean> {
   questions.get()?.resolve(false);

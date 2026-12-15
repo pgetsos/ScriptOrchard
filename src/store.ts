@@ -4,7 +4,7 @@ import { cacheDraft, isUnlocked } from "./offline";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { id, outline, type Project } from "../server/model.ts";
 import { reconcile } from "../server/merge.ts";
-import { notify } from "./ui";
+import { leaveDraft, notify } from "./ui";
 export const book = new URLSearchParams(location.search).get("book") || "main";
 export const writer = () => localStorage.getItem("writer") || "Writer";
 export async function api<T = any>(
@@ -61,6 +61,15 @@ export type Snapshot = {
   base?: Project;
   user?: { name: string; role: string };
 };
+// The server validates projects and can return object keys in schema order.
+// Compare the JSON payload, preserving array order and ignoring key order.
+function projectJSON(project: Project) {
+  return JSON.stringify(project, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]]))
+      : value,
+  );
+}
 export function useDocument(initial: Snapshot) {
   const [p, setP] = useState(initial.project);
   const [status, setStatus] = useState(
@@ -130,12 +139,29 @@ export function useDocument(initial: Snapshot) {
       return rev.current;
     const project = current.current;
     setStatus("Saving…");
-    const job = api<{ rev: number; project?: Project }>("project", "PUT", {
-      rev: rev.current,
-      project,
-      label,
-      account: user.name,
-    })
+    const data = { rev: rev.current, project, label, account: user.name };
+    const write = () =>
+      api<{ rev: number; project?: Project }>("project", "PUT", data);
+    const job = write()
+      .catch(async (error) => {
+        // A dropped connection can lose either the request or the reply.
+        // Check for a committed write before retrying the original revision.
+        // A different pending edit still goes through the normal save queue.
+        if (
+          label !== "Autosave" ||
+          !(error instanceof TypeError) ||
+          !navigator.onLine
+        )
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        const latest = await api<Snapshot>("project");
+        if (
+          latest.rev === data.rev + 1 &&
+          projectJSON(latest.project) === projectJSON(project)
+        )
+          return latest;
+        return write();
+      })
       .then((result) => {
         rev.current = result.rev;
         saved.current = result.project || project;
@@ -387,6 +413,17 @@ export function useStudio(initial: Snapshot) {
   });
   const [page, setPage] = useState("Manuscript");
   const [modal, show] = useState("");
+  const entryDirty = useRef(false);
+  const modalDirty = useRef(false);
+  useEffect(() => {
+    function protectDraft(event: BeforeUnloadEvent) {
+      if (!entryDirty.current && !modalDirty.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", protectDraft);
+    return () => window.removeEventListener("beforeunload", protectDraft);
+  }, []);
   const [target, setTarget] = useState("");
   const [side, toggleSide] = useState(innerWidth > 940);
   const [replyTarget, setReplyTarget] = useState<{
@@ -402,10 +439,12 @@ export function useStudio(initial: Snapshot) {
   const [size, resize] = useState(Number(localStorage.getItem("size")) || 20);
   const [links, setLinks] = useState(localStorage.getItem("links") === "true");
   function go(key: string) {
-    select(key);
-    localStorage.setItem("scene" + book, key);
-    setPage("Manuscript");
-    if (innerWidth <= 940) toggleSide(false);
+    leaveDraft(entryDirty, () => {
+      select(key);
+      localStorage.setItem("scene" + book, key);
+      setPage("Manuscript");
+      if (innerWidth <= 940) toggleSide(false);
+    });
   }
   // Sub-sections (World, Game, Board tabs) live here so search can open them.
   const [views, setViews] = useState<Record<string, string>>({});
@@ -414,7 +453,10 @@ export function useStudio(initial: Snapshot) {
   const setView = (section: string, value: string) =>
     setViews((v) => (v[section] === value ? v : { ...v, [section]: value }));
   // The Codex entry shown in the Codex page editor ("new" for a draft).
-  const [entry, setEntry] = useState("");
+  const [entry, selectEntry] = useState("");
+  function setEntry(key: string) {
+    if (key !== entry) leaveDraft(entryDirty, () => selectEntry(key));
+  }
   // The dialogue line selected in Game, plus an optional speaker filter.
   const [game, setGame] = useState<{ line?: string; speaker?: string }>({});
   function open(name: string, key = "") {
@@ -426,9 +468,13 @@ export function useStudio(initial: Snapshot) {
     show(name);
   }
   function jump(name: string, sub?: string) {
-    setPage(name);
-    if (sub) setView(name, sub);
-    if (innerWidth <= 940) toggleSide(false);
+    const navigate = () => {
+      setPage(name);
+      if (sub) setView(name, sub);
+      if (innerWidth <= 940) toggleSide(false);
+    };
+    if (name === page) navigate();
+    else leaveDraft(entryDirty, navigate);
   }
   function showEntry(key: string) {
     setEntry(key);
@@ -489,6 +535,8 @@ export function useStudio(initial: Snapshot) {
     view,
     setView,
     entry,
+    entryDirty,
+    modalDirty,
     setEntry,
     showEntry,
     game,

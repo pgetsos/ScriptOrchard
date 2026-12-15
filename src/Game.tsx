@@ -412,14 +412,26 @@ export function GameStudio({ s }: { s: Studio }) {
         parents.set(c.target, from);
       }
   const previous = parents.get(current?.id) || [];
-  /** Walks back through single parents to where a conversation begins. */
+  /** Follow every incoming branch. A join can still have a single opening. */
   function rootOf(l: Line | undefined) {
+    if (!l) return;
+    const pending = [l];
     const seen = new Set<string>();
-    while (l && parents.get(l.id)?.length === 1 && !seen.has(l.id)) {
-      seen.add(l.id);
-      l = parents.get(l.id)![0];
+    let root: Line | undefined;
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      const incoming = parents.get(node.id);
+      if (incoming) {
+        for (const parent of incoming) pending.push(parent);
+      } else {
+        // Distinct conversations share this line. Don't guess which to play.
+        if (root) return l;
+        root = node;
+      }
     }
-    return l;
+    return root ?? l;
   }
   const startLine = rootOf(current)!;
   // Flowchart and Play start where the conversation starts. A line picked in

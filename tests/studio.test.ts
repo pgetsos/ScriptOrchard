@@ -103,6 +103,37 @@ test("concurrent edits merge disjoint changes and flag overlapping text", () => 
   outline(b)[0].scene.body = "<p>Gamma and Zulu</p>";
   assert.throws(() => reconcile(p, a, b), /Overlapping/);
 });
+test("Codex edit times merge independently without hiding conflicting edits", () => {
+  const p = blank();
+  p.entries.push(character());
+  const a = structuredClone(p),
+    b = structuredClone(p);
+  a.entries[0].title = "Ren";
+  a.entries[0].edited = "2026-01-02T00:00:00.000Z";
+  b.entries[0].body = "Archivist";
+  b.entries[0].edited = "2026-01-01T00:00:00.000Z";
+  for (const merged of [reconcile(p, a, b), reconcile(p, b, a)]) {
+    assert.deepEqual(merged.entries[0], { ...a.entries[0], body: "Archivist" });
+  }
+  b.entries[0].title = "Sol";
+  assert.throws(() => reconcile(p, a, b), /Overlapping/);
+});
+
+test("undo reinserts deleted items in order while preserving later edits", () => {
+  const before = blank();
+  before.entries = Array.from({ length: 5 }, character);
+  const after = structuredClone(before);
+  after.entries = [after.entries[1], after.entries[4]];
+  const now = structuredClone(after);
+  now.entries[0].body = "Later edit";
+  const restored = reconcile(after, before, now);
+  assert.deepEqual(
+    restored.entries.map((e) => e.id),
+    before.entries.map((e) => e.id),
+  );
+  assert.equal(restored.entries[1].body, "Later edit");
+});
+
 test("Word title, chapter structure and script text round trip", async () => {
   const p = blank();
   p.title = "One";

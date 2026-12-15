@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Studio } from "./store";
-import { sceneLabel } from "./ui";
+import { leaveDraft, sceneLabel } from "./ui";
 
 export const worldTabs = ["Timeline", "Relationships", "Maps"];
 export const boardViews = [
@@ -209,7 +209,12 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
     if (!item) return;
     close();
     // Let the dialog release focus before the destination takes it.
-    requestAnimationFrame(item.run);
+    requestAnimationFrame(() => {
+      leaveDraft(s.modalDirty, () => {
+        if (s.modal) s.show("");
+        item.run();
+      });
+    });
   }
   let n = -1;
   return (

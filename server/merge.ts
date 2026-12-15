@@ -26,6 +26,18 @@ function fail(): never {
 function merge(base: any, local: any, remote: any, key = ""): any {
   if (same(local, base)) return remote;
   if (same(remote, base) || same(local, remote)) return local;
+  // Independent Codex edits both stamp the entry, including legacy entries
+  // that have no timestamp yet. Content still follows normal conflict rules.
+  if (
+    key === "edited" &&
+    typeof local === "string" &&
+    typeof remote === "string"
+  ) {
+    const a = Date.parse(local),
+      b = Date.parse(remote);
+    if (Number.isFinite(a) && Number.isFinite(b))
+      return a >= b ? local : remote;
+  }
   if ([base, local, remote].every((x) => typeof x === "string")) {
     if (
       ![
@@ -79,12 +91,26 @@ function merge(base: any, local: any, remote: any, key = ""): any {
       !same(order(local), order(remote))
     )
       fail();
-    const keys = new Set(
-      same(order(local), common)
-        ? [...ids(remote), ...ids(local)]
-        : [...ids(local), ...ids(remote)],
-    );
-    return [...keys]
+    // Keep the side that reordered existing items. Restore additions from
+    // the other side just before their next surviving neighbour (e.g. Undo).
+    const [primary, secondary] = same(order(local), common)
+      ? [ids(remote), ids(local)]
+      : [ids(local), ids(remote)];
+    const present = new Set(primary);
+    const before = new Map<string | undefined, string[]>();
+    let anchor: string | undefined;
+    for (const id of secondary.reverse()) {
+      if (present.has(id)) anchor = id;
+      else {
+        if (!before.has(anchor)) before.set(anchor, []);
+        before.get(anchor)!.push(id);
+      }
+    }
+    const additions = (id?: string) => before.get(id)?.reverse() ?? [];
+    const keys = primary
+      .flatMap((id) => [...additions(id), id])
+      .concat(additions());
+    return keys
       .map((id) => {
         const find = (a: any[]) => a.find((x) => x.id === id);
         return merge(find(base), find(local), find(remote));

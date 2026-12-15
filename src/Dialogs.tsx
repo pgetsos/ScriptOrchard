@@ -9,7 +9,7 @@ const Shared = lazy(() =>
 );
 import { Preferences, Trash, Structures, Drafts, discard } from "./Workspace";
 import { CodexEditor, NewEntry } from "./Codex";
-import { ask, notify, sceneLabel } from "./ui";
+import { leaveDraft, notify, sceneLabel, Toasts } from "./ui";
 import { LocalCopy, Team } from "./Team";
 import { Compare, Projects } from "./Planning";
 import { book } from "./store";
@@ -112,24 +112,10 @@ function Connections() {
 export function Dialogs({ s }: { s: Studio }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { modal, show, p, update, row, go } = s;
-  const dirty = useRef(false);
+  const dirty = s.modalDirty;
   const close = () => show("");
   // Edits save as you type; only an unsaved new draft needs a check.
-  async function requestClose() {
-    if (
-      dirty.current &&
-      !(await ask({
-        title: "Discard this draft?",
-        body: "It hasn’t been created yet, so closing loses what you typed.",
-        confirm: "Discard",
-        cancel: "Keep editing",
-        danger: true,
-      }))
-    )
-      return;
-    dirty.current = false;
-    close();
-  }
+  const requestClose = () => leaveDraft(dirty, close);
   const [readingSize, font] = useState(
     () => Number(localStorage.getItem("reading-size")) || s.size,
   );
@@ -192,6 +178,7 @@ export function Dialogs({ s }: { s: Studio }) {
   }
   return (
     <dialog
+      data-workspace-dialog=""
       ref={ref}
       aria-label={modal}
       onCancel={(e) => {
@@ -408,6 +395,7 @@ export function Dialogs({ s }: { s: Studio }) {
       ) : (
         <Edit s={s} dirty={dirty} close={close} />
       )}
+      <Toasts />
     </dialog>
   );
 }
@@ -793,7 +781,8 @@ function NewSnippet({
   const [pinned, setPinned] = useState(false);
   useEffect(() => {
     dirty.current = !!(title.trim() || body.trim());
-  }, [title, body]);
+    return () => { dirty.current = false; };
+  }, [dirty, title, body]);
   return (
     <form
       className="stack"
@@ -831,7 +820,7 @@ function NewSnippet({
       </label>
       <div className="buttons flow">
         <div className="grow" />
-        <button type="button" className="secondary" onClick={close}>
+        <button type="button" className="secondary" onClick={() => leaveDraft(dirty, close)}>
           Cancel
         </button>
         <button

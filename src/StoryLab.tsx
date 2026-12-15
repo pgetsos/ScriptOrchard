@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
 import { id, outline, type Entry, type Project } from "../server/model";
-import { FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
+import { ask, FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
 
 type Event = NonNullable<Project["events"]>[number];
 
@@ -901,10 +901,18 @@ export function Threads({ s }: { s: Studio }) {
       if (r) r.scene.threads = fn(names(r.scene.threads)).join(", ");
     });
   }
-  function rename(from: string, to: string) {
-    const next = to.replace(/[,\n]/g, " ").trim();
+  async function rename(from: string, input: HTMLInputElement) {
+    const next = input.value.replace(/[,\n]/g, " ").trim();
+    input.value = from;
     if (!next || next === from) return;
-    update((p) => {
+    const merging = threads.includes(next);
+    if (merging && !(await ask({
+      title: "Merge plot threads?",
+      body: `All scenes in “${from}” will move to the existing thread “${next}”.`,
+      confirm: "Merge threads",
+      danger: true,
+    }))) return;
+    s.undoable(merging ? "Threads merged" : "Thread renamed", (p) => {
       for (const r of outline(p))
         if (names(r.scene.threads).includes(from))
           r.scene.threads = [...new Set(names(r.scene.threads).map((x) => (x === from ? next : x)))].join(", ");
@@ -935,8 +943,13 @@ export function Threads({ s }: { s: Studio }) {
                 aria-label={"Rename thread " + t}
                 defaultValue={t}
                 disabled={viewer}
-                onBlur={(e) => rename(t, e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => void rename(t, e.currentTarget)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  // Don't also activate the button focused by the merge dialog.
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
               />
               <div className="thread-strip" aria-hidden="true">
                 {here.map((r) => (

@@ -266,6 +266,8 @@ function Workspace({ initial }: { initial: Snapshot }) {
         e.key.toLowerCase() === "k"
       ) {
         e.preventDefault();
+        if (document.querySelector("dialog[open]:not(.palette):not([data-workspace-dialog])"))
+          return;
         showPalette((open) => !open);
       }
     }
@@ -502,7 +504,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         <Mobile s={s} compact={compact} />
         {s.task && <Composer s={s} task={s.task} />}
         {palette && <Palette s={s} close={() => showPalette(false)} />}
-        <Toasts />
+        {!s.modal && <Toasts />}
         <AskHost />
         {s.modal && (
           <Suspense fallback={<Loading />}>

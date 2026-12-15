@@ -1,0 +1,244 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { choice, freshGame, line } from "../server/game.ts";
+import type { Project } from "../server/model.ts";
+
+const url = "http://127.0.0.1:31927/";
+const test = base.extend<{ workspace: Page }>({
+  workspace: async ({ page }, use) => {
+    const dir = mkdtempSync(join(tmpdir(), "orchard-editing-"));
+    const password = crypto.randomUUID();
+    const server = spawn(process.execPath, ["server/main.ts"], {
+      env: {
+        ...process.env,
+        PORT: "31927",
+        HOST: "127.0.0.1",
+        DATA_DIR: dir,
+        WRITER_PASSWORD: password,
+        SECURE_COOKIE: "false",
+        SEED_PATH: "",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    try {
+      await once(server.stdout, "data");
+      await page.goto(url);
+      await page.getByLabel("Workspace password").fill(password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(
+        page.getByRole("textbox", { name: "Scene text" }).first(),
+      ).toBeVisible();
+      await use(page);
+    } finally {
+      if (server.exitCode === null) {
+        const exited = once(server, "exit");
+        server.kill();
+        await exited;
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
+async function reloadWorkspace(page: Page) {
+  await page.reload();
+  await expect(
+    page.getByRole("textbox", { name: "Scene text" }).first(),
+  ).toBeVisible();
+}
+
+async function command(page: Page, text: string) {
+  await expect(
+    page.getByRole("button", { name: "Search", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const input = page.locator("dialog.palette input");
+  await input.fill(text);
+  await input.press("Enter");
+  await expect(input).toHaveCount(0);
+}
+
+async function snapshot(
+  page: Page,
+): Promise<{ project: Project; rev: number }> {
+  const response = await page.request.get(url + "api/project");
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+test("an interrupted autosave recovers without duplicating a committed write", async ({
+  workspace: page,
+}) => {
+  const editor = page.getByRole("textbox", { name: "Scene text" }).first();
+  for (const loseReply of [false, true]) {
+    const before = await snapshot(page);
+    const text = loseReply ? "Reply lost" : "Request lost";
+    await page.evaluate((afterWrite) => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        if (input !== "/api/project" || init?.method !== "PUT")
+          return fetch(input, init);
+        window.fetch = fetch;
+        if (afterWrite) await fetch(input, init);
+        throw new TypeError("Load failed");
+      };
+    }, loseReply);
+    await editor.fill(text);
+    await page.keyboard.press("Control+s");
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+    const after = await snapshot(page);
+    expect(after.rev).toBe(before.rev + 1);
+    expect(after.project.acts[0].chapters[0].scenes[0].body).toContain(text);
+    await reloadWorkspace(page);
+    await expect(editor).toContainText(text);
+  }
+});
+
+test("draft guards, modal Undo and Codex autosave across Escape and reload", async ({
+  workspace: page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const label = (name: string) => page.getByLabel(name, { exact: true });
+  await command(page, "New snippet");
+  const snippet = page.getByRole("dialog", { name: "Snippet" });
+  await snippet.getByLabel("Title").fill("A note");
+  const note = snippet.getByRole("textbox", { name: "Text", exact: true });
+  await note.fill("Do not lose this");
+  await command(page, "Settings");
+  await button("Keep editing").click();
+  await expect(note).toHaveValue("Do not lose this");
+  await command(page, "Settings");
+  await button("Discard").click();
+  await page.getByLabel("Highlight Codex references in scenes").check();
+  await page.getByTitle("Close", { exact: true }).click();
+
+  await button("Codex").click();
+  await button("New entry").click();
+  await label("Name").fill("Iona");
+  await page.locator(".new-entry textarea").fill("Pilot");
+  await button("Board").click();
+  await button("Keep editing").click();
+  await expect(label("Name")).toHaveValue("Iona");
+  await expect(page.locator(".new-entry textarea")).toHaveValue("Pilot");
+  await button("Create entry").click();
+  const description = page.locator(".codex-editor textarea").first();
+  await description.fill("First officer");
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => (await snapshot(page)).project.entries[0]?.body)
+    .toBe("First officer");
+  await reloadWorkspace(page);
+  await command(page, "Iona");
+  await expect(description).toHaveValue("First officer");
+
+  await button("Manuscript").click();
+  const editor = page.getByRole("textbox", { name: "Scene text" }).first();
+  await editor.fill("Iona spoke.");
+  await editor.getByText("Iona", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Codex entry" });
+  await button("Add field").click();
+  await label("Field name").last().fill("Call sign");
+  await button("Remove field Call sign").click();
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(label("Field name").last()).toHaveValue("Call sign");
+  await dialog.getByLabel("Description").fill("Captain");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(async () => (await snapshot(page)).project.entries[0]?.body)
+    .toBe("Captain");
+  await reloadWorkspace(page);
+  await command(page, "Iona");
+  await expect(description).toHaveValue("Captain");
+});
+
+test("rejoined branches, dialogue Undo, thread collisions and narrow Maps", async ({
+  workspace: page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const data = await snapshot(page);
+  const scene = data.project.acts[0].chapters[0].scenes[0].id;
+  const lines = [
+    "Opening Alpha",
+    "Left Delta",
+    "Right Beta",
+    "Rejoined Echo",
+    "End Omega",
+  ].map((text) => ({ ...line(scene), text, speaker: "Narrator" }));
+  for (const [from, to] of [
+    [0, 1],
+    [0, 2],
+    [1, 3],
+    [2, 3],
+    [3, 4],
+  ]) {
+    lines[from].choices.push({
+      ...choice(),
+      text: "Go to " + lines[to].text,
+      target: lines[to].id,
+    });
+  }
+  data.project.game = { ...freshGame(), lines };
+  const saved = await page.request.put(url + "api/project", {
+    headers: { "X-Writer": "1" },
+    data: { project: data.project, rev: data.rev },
+  });
+  expect(saved.ok()).toBe(true);
+  await reloadWorkspace(page);
+  await command(page, "Rejoined Echo");
+  await button("Play from start").click();
+  const start = page.locator(".game-start select");
+  await expect(start).toHaveValue(lines[0].id);
+  await command(page, "Flowchart");
+  await expect(start).toHaveValue(lines[0].id);
+  await command(page, "Left Delta");
+  await button("More line actions").click();
+  await page.getByText("Delete line", { exact: true }).click();
+  await page.locator("#line-text").fill("Later correction");
+  await button("Undo").click();
+  await expect
+    .poll(async () => {
+      const restored = (await snapshot(page)).project.game!.lines;
+      return [
+        restored.map((l) => l.id),
+        restored[0].text,
+        restored[0].choices[0].target,
+      ];
+    })
+    .toEqual([lines.map((l) => l.id), "Later correction", lines[1].id]);
+
+  await command(page, "Threads");
+  for (const name of ["Heir", "Gem"]) {
+    await page.getByLabel("New thread name").fill(name);
+    await button("Add thread").click();
+  }
+  const heir = page.getByLabel("Rename thread Heir");
+  for (const action of ["Cancel", "Merge threads"]) {
+    await heir.fill("Gem");
+    await heir.press("Enter");
+    await button(action).click();
+    if (action === "Cancel") await expect(heir).toHaveValue("Heir");
+  }
+  await expect(heir).toHaveCount(0);
+  await button("Undo").click();
+  await expect(heir).toHaveValue("Heir");
+  await expect(page.getByLabel("Rename thread Gem")).toHaveValue("Gem");
+  await command(page, "Maps");
+  await expect(page.getByLabel("Import map image")).toBeAttached();
+  for (const width of [375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      )
+      .toBeLessThanOrEqual(1);
+  }
+});
