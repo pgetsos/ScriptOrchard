@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ask } from "./ui";
 import { api, type Studio } from "./store";
 import { activate, forget, isUnlocked, unlock } from "./offline";
 export function LocalCopy({ s }: { s: Studio }) {
@@ -63,11 +64,15 @@ export function LocalCopy({ s }: { s: Studio }) {
         </>
       )}
       <button
+        className="danger"
         onClick={async () => {
           if (
-            confirm(
-              "Delete this browser’s offline copy? Unsynced edits may be lost.",
-            )
+            await ask({
+              title: "Remove the offline copy?",
+              body: "This browser’s encrypted copy is deleted. Unsynced edits may be lost.",
+              confirm: "Remove copy",
+              danger: true,
+            })
           ) {
             await forget();
             info("Local copy removed");
@@ -133,8 +138,16 @@ export function Team() {
             </label>
           ))}
           <button
-            onClick={() => {
-              if (confirm("Revoke this account and its sessions?"))
+            className="danger"
+            onClick={async () => {
+              if (
+                await ask({
+                  title: "Revoke " + x.name + "?",
+                  body: "The account and all its sessions are removed. This can’t be undone.",
+                  confirm: "Revoke account",
+                  danger: true,
+                })
+              )
                 send({ name: x.name, remove: true });
             }}
           >

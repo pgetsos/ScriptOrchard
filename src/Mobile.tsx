@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { ask } from "./ui";
 import {
   BookOpen,
   PanelsTopLeft,
@@ -99,8 +100,17 @@ function Capture({
     d.showModal();
     return () => d.close();
   }, []);
-  function cancel() {
-    if (!body.trim() || confirm("Discard this note?")) close();
+  async function cancel() {
+    if (
+      !body.trim() ||
+      (await ask({
+        title: "Discard this note?",
+        body: "The text you captured will be lost.",
+        confirm: "Discard",
+        danger: true,
+      }))
+    )
+      close();
   }
   return (
     <dialog

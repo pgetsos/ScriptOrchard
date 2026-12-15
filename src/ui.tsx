@@ -1,0 +1,266 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { Ellipsis, Upload, X } from "lucide-react";
+import type { Position, Scene } from "../server/model";
+
+/** The one place that decides how a scene is named in lists and pickers. */
+export const sceneTitle = (scene: Pick<Scene, "title">) =>
+  scene.title.trim() || "Untitled scene";
+export const sceneNumber = (r: Pick<Position, "n" | "si">) =>
+  r.n + "." + (r.si + 1);
+export const sceneLabel = (r: Pick<Position, "n" | "si" | "scene">) =>
+  sceneNumber(r) + " " + sceneTitle(r.scene);
+
+function channel<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: T) {
+      value = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
+type Toast = {
+  id: number;
+  message: string;
+  tone?: "error";
+  undo?: () => void;
+};
+const toasts = channel<Toast[]>([]);
+let counter = 0;
+/** Show a short notice. Pass undo to offer a one-click reversal. */
+export function notify(
+  message: string,
+  options: { undo?: () => void; tone?: "error"; seconds?: number } = {},
+) {
+  const toast = { id: ++counter, message, ...options };
+  toasts.set([...toasts.get().slice(-2), toast]);
+  const ms = (options.seconds ?? (options.undo ? 9 : 6)) * 1000;
+  setTimeout(() => dismiss(toast.id), ms);
+}
+function dismiss(id: number) {
+  toasts.set(toasts.get().filter((t) => t.id !== id));
+}
+export function Toasts() {
+  const list = useSyncExternalStore(toasts.subscribe, toasts.get);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A manual popover sits in the top layer, so notices stay visible (and
+    // Undo stays clickable) above an open modal dialog.
+    const el = ref.current;
+    if (!el || !("showPopover" in el)) return;
+    try {
+      if (el.matches(":popover-open")) el.hidePopover();
+      if (list.length) el.showPopover();
+    } catch {}
+  }, [list]);
+  return (
+    <>
+    <div className="sr-only" role="status" aria-live="polite">
+      {list.at(-1)?.message}
+    </div>
+    <div ref={ref} popover="manual" className="toasts">
+      {list.map((t) => (
+        <div key={t.id} className="toast" data-tone={t.tone}>
+          <span>{t.message}</span>
+          {t.undo && (
+            <button
+              className="toast-undo"
+              onClick={() => {
+                t.undo!();
+                dismiss(t.id);
+              }}
+            >
+              Undo
+            </button>
+          )}
+          <button
+            aria-label="Dismiss notice"
+            className="icon"
+            onClick={() => dismiss(t.id)}
+          >
+            <X />
+          </button>
+        </div>
+      ))}
+    </div>
+    </>
+  );
+}
+
+type Question = {
+  title: string;
+  body?: string;
+  confirm?: string;
+  cancel?: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+};
+const questions = channel<Question | null>(null);
+/** In-app replacement for window.confirm. Resolves true when confirmed. */
+export function ask(options: Omit<Question, "resolve">): Promise<boolean> {
+  questions.get()?.resolve(false);
+  return new Promise((resolve) => questions.set({ ...options, resolve }));
+}
+export function AskHost() {
+  const q = useSyncExternalStore(questions.subscribe, questions.get);
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!q || !dialog) return;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+    };
+  }, [q]);
+  if (!q) return null;
+  const answer = (ok: boolean) => {
+    questions.set(null);
+    q.resolve(ok);
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="ask"
+      aria-label={q.title}
+      onCancel={(e) => {
+        e.preventDefault();
+        answer(false);
+      }}
+    >
+      <h2>{q.title}</h2>
+      {q.body && <p>{q.body}</p>}
+      <div className="buttons">
+        <div className="grow" />
+        <button className="secondary" onClick={() => answer(false)}>
+          {q.cancel || "Cancel"}
+        </button>
+        <button
+          autoFocus
+          className={q.danger ? "danger-fill" : "primary"}
+          onClick={() => answer(true)}
+        >
+          {q.confirm || "Confirm"}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+/** A file input that looks like the rest of the buttons. */
+export function FilePicker({
+  label,
+  accept,
+  disabled,
+  onFile,
+}: {
+  label: string;
+  accept: string;
+  disabled?: boolean;
+  onFile: (file: File) => void;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <label className="file-picker" data-disabled={disabled || undefined}>
+      <span className="secondary">
+        <Upload aria-hidden="true" />
+        {label}
+      </span>
+      {name && <small>{name}</small>}
+      <input
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        aria-label={label}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          setName(file.name);
+          onFile(file);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+/** A small overflow menu for secondary and destructive actions. */
+export function Menu({
+  label,
+  children,
+}: {
+  label: string;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        root.current?.querySelector<HTMLElement>("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key, true);
+    root.current
+      ?.querySelector<HTMLElement>('[role="menu"] button')
+      ?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  return (
+    <div className="menu" ref={root}>
+      <button
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Ellipsis />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          onKeyDown={(e) => {
+            if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+            e.preventDefault();
+            const items = [
+              ...e.currentTarget.querySelectorAll<HTMLElement>("button"),
+            ];
+            const i = items.indexOf(document.activeElement as HTMLElement);
+            const next =
+              items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+                items.length];
+            next?.focus();
+          }}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}

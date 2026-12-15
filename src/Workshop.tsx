@@ -1,4 +1,5 @@
 import { recall } from "./generation";
+import { ask } from "./ui";
 import { book } from "./store";
 import { gameContext } from "../server/graph";
 import { useEffect, useRef, useState } from "react";
@@ -322,13 +323,14 @@ export function Workshop({ s }: { s: Studio }) {
     if (
       mode === "enqueue" &&
       cloud(chosen) &&
-      !confirm(
-        "Send " +
+      !(await ask({
+        title: "Send to " + chosen + "?",
+        body:
           tasks.length +
-          " requests with scene context and selected material to " +
-          chosen +
-          "?",
-      )
+          (tasks.length === 1 ? " request" : " requests") +
+          " with scene context and selected material will be sent.",
+        confirm: "Send",
+      }))
     )
       return;
     if (busy.current) return;
@@ -697,17 +699,21 @@ export function Workshop({ s }: { s: Studio }) {
               type="checkbox"
               checked={!!auto}
               disabled={!auto && !model}
-              onChange={(e) => {
+              onChange={async (e) => {
+                const checked = e.target.checked;
                 if (
-                  e.target.checked &&
-                  !confirm(
-                    "Automatically send changed scenes and completed chapters to " +
+                  checked &&
+                  !(await ask({
+                    title: "Send scenes automatically?",
+                    body:
+                      "Changed scenes and completed chapters will be sent to " +
                       model +
-                      " for Codex suggestions and summaries after editing pauses?",
-                  )
+                      " for Codex suggestions and summaries after editing pauses.",
+                    confirm: "Turn on",
+                  }))
                 )
                   return;
-                const m = e.target.checked ? model : "";
+                const m = checked ? model : "";
                 localStorage.setItem(autoKey, m);
                 enable(m);
                 changed.current = new Map(
@@ -783,8 +789,16 @@ export function Workshop({ s }: { s: Studio }) {
               {paused ? "Resume queue" : "Pause queue"}
             </button>
             <button
-              onClick={() => {
-                if (confirm("Discard jobs and results?")) run("clear");
+              onClick={async () => {
+                if (
+                  await ask({
+                    title: "Clear the queue?",
+                    body: "All queued jobs and their results will be discarded.",
+                    confirm: "Clear queue",
+                    danger: true,
+                  })
+                )
+                  run("clear");
               }}
             >
               Clear queue

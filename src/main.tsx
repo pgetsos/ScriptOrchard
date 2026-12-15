@@ -27,6 +27,7 @@ import {
   X,
   PanelLeft,
   RotateCw,
+  Search,
 } from "lucide-react";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/source-serif-4/wght.css";
@@ -34,6 +35,9 @@ import "@fontsource-variable/source-serif-4/wght-italic.css";
 import "./styles.css";
 import "./studio.css";
 import "./next.css";
+import "./ui.css";
+import { Toasts, AskHost, ask } from "./ui";
+import { Palette } from "./Palette";
 import { api, download, useStudio, type Snapshot } from "./store";
 import { Sidebar, Library } from "./Library";
 import { Assistant } from "./Assistant";
@@ -252,6 +256,22 @@ function Workspace({ initial }: { initial: Snapshot }) {
   }, [s.toggleSide]);
   const [compact, setCompact] = useState(innerWidth <= 940);
   const [unsent, notice] = useState(false);
+  const [palette, showPalette] = useState(false);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        showPalette((open) => !open);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   useEffect(() => {
     if (window.isSecureContext)
       void needsSync()
@@ -284,7 +304,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
   }, [drawer]);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && !s.modal) {
+      if (e.key === "Escape" && !s.modal && !palette) {
         if (focus) s.setFocus(false);
         else if (ai) s.toggleAI(false);
         else if (innerWidth <= 940) s.toggleSide(false);
@@ -292,7 +312,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [focus, ai, s.modal]);
+  }, [focus, ai, s.modal, palette]);
   return (
     <WorkspaceRecovery project={p}>
       <div className={"shell " + (focus ? "focused" : "")}>
@@ -333,6 +353,16 @@ function Workspace({ initial }: { initial: Snapshot }) {
             >
               {s.status === "Saved" ? <Check /> : <RotateCw />}
               <span>{s.status}</span>
+            </button>
+            <button
+              className="jump"
+              onClick={() => showPalette(true)}
+              aria-keyshortcuts="Control+K"
+              title="Search scenes, Codex, dialogue and actions (Ctrl+K)"
+            >
+              <Search aria-hidden="true" />
+              <span>Search</span>
+              <kbd aria-hidden="true">Ctrl K</kbd>
             </button>
             <button onClick={() => open("Export")} aria-label="Export">
               <Download />
@@ -381,9 +411,14 @@ function Workspace({ initial }: { initial: Snapshot }) {
                   <Compare before={s.conflict.project} after={s.p} />
                 </Suspense>
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      confirm("Discard your draft and load the server version?")
+                      await ask({
+                        title: "Load the server version?",
+                        body: "Your draft will be discarded. Download an unsaved copy first if you might need it.",
+                        confirm: "Discard my draft",
+                        danger: true,
+                      })
                     )
                       s.resolve(false);
                   }}
@@ -391,11 +426,14 @@ function Workspace({ initial }: { initial: Snapshot }) {
                   Use latest
                 </button>
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      confirm(
-                        "Replace the entire remote version with your draft?",
-                      )
+                      await ask({
+                        title: "Keep your draft?",
+                        body: "This replaces the entire server version with your draft. The server version stays in Revision history.",
+                        confirm: "Replace server version",
+                        danger: true,
+                      })
                     )
                       s.resolve(true);
                   }}
@@ -463,6 +501,9 @@ function Workspace({ initial }: { initial: Snapshot }) {
         </div>
         <Mobile s={s} compact={compact} />
         {s.task && <Composer s={s} task={s.task} />}
+        {palette && <Palette s={s} close={() => showPalette(false)} />}
+        <Toasts />
+        <AskHost />
         {s.modal && (
           <Suspense fallback={<Loading />}>
             <Dialogs key={s.modal + s.target} s={s} />

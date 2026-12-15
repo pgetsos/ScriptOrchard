@@ -63,11 +63,34 @@
   --dim: #665e5a;
   --edge: #c9bfb1;
   --accent: #714884;
+  --accent-hover: #5d3a6d;
+  --on-accent: #ffffff;
+  --active-ink: #2a1f33;
+  --active-hover: #d2c5e6;
+  --field: var(--base);
+  --hover: #2a1f330f;
+  --edge-soft: #d8cfc2;
+  --scrollbar: #c2b8aa;
+  --danger: #a3333d;
+  --danger-fill: #b3404a;
+  --on-danger: #ffffff;
+  --series-1: #b0581f;
+  --series-2: #1d7a6b;
+  --series-3: #3b64b0;
+  --series-4: #8a6a12;
+  --link-line: #8d7aa3;
+  --shadow: #3a2d1f2e;
 }
 :root[data-theme="Paper"] button.primary {
   color: white;
 }
-:root[data-theme="Paper"] :is(button, input, textarea, select):not(.primary) {
+:root[data-theme="Paper"]
+  :is(button, input, textarea, select):not(
+    .primary,
+    .danger,
+    .danger-fill,
+    .toast-undo
+  ) {
   color: var(--ink);
 }
 :root[data-theme="Paper"]
@@ -96,6 +119,14 @@
   --active: #29493f;
   --edge: #36564b;
   --accent: #96debc;
+  --accent-hover: #b4ecd2;
+  --on-accent: #0f2a20;
+  --active-ink: #eefaf4;
+  --active-hover: #335a4d;
+  --field: #101b18;
+  --edge-soft: #2b453c;
+  --scrollbar: #3c5e52;
+  --link-line: #86b8a3;
   --dim: #aebfb4;
 }
 .prose .ProseMirror,
@@ -121,7 +152,7 @@
   border-bottom: 1px solid var(--edge);
   overflow-x: auto;
   background: var(--rail);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .docstrip > div {
   display: flex;
@@ -167,12 +198,12 @@
   background: var(--active);
   cursor: grab;
   touch-action: none;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .cork p {
   padding: 0 10px;
   color: var(--dim);
-  font-size: 14px;
+  font-size: var(--fs-ui);
   overflow-wrap: anywhere;
 }
 .heat,
@@ -249,7 +280,7 @@
   .game textarea,
   dialog input,
   dialog textarea {
-    font-size: 16px;
+    font-size: var(--fs-md);
   }
   .game section {
     min-width: 0;
@@ -272,7 +303,7 @@
   }
   .docstrip > div button:first-child {
     max-width: 116px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
   .docstrip > div button {
     padding-inline: 5px;
@@ -301,7 +332,7 @@
     top: 0;
     cursor: grab;
     color: var(--dim);
-    font-size: 16px;
+    font-size: var(--fs-md);
   }
   .grip > [role="separator"] {
     position: absolute;
@@ -391,7 +422,7 @@
 }
 .proof {
   padding: 2px 14px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--dim);
   max-height: 25%;
   overflow: auto;
@@ -446,7 +477,7 @@
   margin: -4px 0 6px;
 }
 .login details {
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .login details p,
 .login details label {
@@ -482,7 +513,7 @@
   border-color: var(--edge);
 }
 .game-export p {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 1.55;
   color: var(--dim);
 }
@@ -491,11 +522,11 @@
 }
 .game-export h3 {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: var(--fs-body);
 }
 .game-export h2 {
   margin-bottom: 5px;
-  font-size: 24px;
+  font-size: var(--fs-2xl);
 }
 .game-export pre {
   background: var(--rail);
@@ -562,7 +593,7 @@
   margin-top: 8px;
 }
 .model-help {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   background: var(--rail);
   color: var(--dim);
   padding: 12px;
@@ -591,7 +622,7 @@
     min-height: 44px;
   }
   .login input {
-    font-size: 16px;
+    font-size: var(--fs-md);
   }
 }
 
@@ -608,7 +639,7 @@
     padding: 6px 9px;
   }
   .paper .toolbar button {
-    font-size: 15px;
+    font-size: var(--fs-body);
     padding-inline: 7px;
   }
   .paper .toolbar .sep {
@@ -618,7 +649,7 @@
     margin: 0 3px;
   }
   .paper .format select {
-    font-size: 15px;
+    font-size: var(--fs-body);
     min-width: 110px;
     padding: 4px 21px 4px 5px;
   }
@@ -695,7 +726,7 @@ select:focus-visible,
 }
 .sidebar .settings a {
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 8px 2px;
   color: var(--dim);
 }
@@ -827,7 +858,7 @@ select:focus-visible,
 }
 .library-empty h2 {
   margin-top: 12px;
-  font-size: 23px;
+  font-size: var(--fs-2xl);
 }
 .library-empty p {
   color: var(--dim);
@@ -849,7 +880,7 @@ select:focus-visible,
 }
 .model-note button {
   flex: none;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   padding: 8px 0;
 }
 .connection-guide {
@@ -860,7 +891,7 @@ select:focus-visible,
   flex-wrap: wrap;
 }
 .connection-guide .bar button {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--accent);
 }
 .connection-guide section {
@@ -924,7 +955,7 @@ dialog input[type="range"] {
   margin: 0;
   padding: 6px 8px;
   letter-spacing: normal;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   min-width: 0;
 }
@@ -940,12 +971,12 @@ dialog input[type="range"] {
 }
 .lookup input {
   width: 100%;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .lookup summary {
   color: var(--dim);
   padding: 8px 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .lookup button {
   display: flex;
@@ -954,7 +985,7 @@ dialog input[type="range"] {
   width: 100%;
   overflow-wrap: anywhere;
   justify-content: flex-start;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .lookup details button {
   flex-direction: column;
@@ -967,10 +998,10 @@ dialog input[type="range"] {
   -webkit-line-clamp: 2;
   overflow: hidden;
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .lookup p {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--dim);
   margin: 10px;
 }
@@ -988,7 +1019,7 @@ dialog input[type="range"] {
   overflow: auto;
 }
 .board-switch button {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   padding: 6px 9px;
 }
 .board-tools input {
@@ -1006,12 +1037,12 @@ dialog input[type="range"] {
 .board-tools input,
 .board-tools select,
 .reader-scope select {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   padding: 8px 10px;
 }
 .board-tools small,
 .reader-scope small {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--dim);
 }
 .outline-list {
@@ -1025,7 +1056,7 @@ dialog input[type="range"] {
   margin: 24px 0 8px;
   color: var(--accent);
   font-family: var(--serif);
-  font-size: 21px;
+  font-size: var(--fs-xl);
 }
 .outline-list button {
   display: grid;
@@ -1183,7 +1214,7 @@ dialog input[type="range"] {
   color: #f0c283;
 }
 .story-intro p {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   line-height: 1.55;
   margin: 20px 0 30px;
 }
@@ -1197,7 +1228,7 @@ dialog input[type="range"] {
 .story-intro li {
   display: flex;
   gap: 16px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 1.55;
   color: #c5dcd3;
 }
@@ -1210,7 +1241,7 @@ dialog input[type="range"] {
 }
 .story-intro strong {
   display: block;
-  font-size: 16px;
+  font-size: var(--fs-md);
   color: #fffaf0;
 }
 @media (max-width: 800px) {
@@ -1250,7 +1281,7 @@ dialog input[type="range"] {
 }
 .selection-bar button {
   min-height: 36px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   white-space: nowrap;
 }
 .paper:has(.selection-bar) footer {
@@ -1265,7 +1296,7 @@ dialog input[type="range"] {
 .cork .board-summary p {
   white-space: pre-wrap;
   line-height: 1.55;
-  font-size: 15px;
+  font-size: var(--fs-body);
   margin: 6px 0;
   max-height: none;
   overflow-wrap: anywhere;
@@ -1289,7 +1320,7 @@ dialog input[type="range"] {
   padding: 6px 2px;
   color: var(--accent);
   border: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   min-height: 34px;
 }
 .board-summary textarea {
@@ -1310,7 +1341,7 @@ dialog input[type="range"] {
   max-height: 65dvh;
 }
 .net-state {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 5px 10px;
   background: var(--active);
   display: flex;
@@ -1329,7 +1360,7 @@ dialog input[type="range"] {
   color: var(--accent);
 }
 .install-guide p {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 1.6;
   margin: 0;
 }
@@ -1351,7 +1382,7 @@ dialog input[type="range"] {
   gap: 4px;
   min-height: 53px;
   padding: 4px 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 550;
   border-radius: 10px;
   color: var(--ink);
@@ -1495,7 +1526,7 @@ dialog .reader {
     min-height: 44px;
   }
   .shell .warning {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     overflow: auto;
     max-height: 36dvh;
   }
@@ -1623,7 +1654,7 @@ dialog .reader {
 @media (max-width: 940px) {
   .shell .sync[data-sync="Saved offline"] span {
     display: block;
-    font-size: 11px;
+    font-size: var(--fs-2xs);
     max-width: 48px;
     line-height: 1.15;
     white-space: normal;
@@ -1638,14 +1669,14 @@ dialog .reader {
   .shell .board-tools input,
   .shell .board-tools select,
   dialog .reader-scope select {
-    font-size: 16px;
+    font-size: var(--fs-md);
   }
   .reader-scope select[aria-label="Reading scope"] {
     flex: 1 0 100%;
     order: -1;
   }
   .reader-scope small {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
   .shell .game .dialogues .turn-trail {
     justify-content: space-between;
@@ -1686,7 +1717,7 @@ dialog .reader {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.codex-picker small {color: var(--dim);font-size: 12px}
+.codex-picker small {color: var(--dim);font-size: var(--fs-xs)}
 .codex-picker [role="option"] > small {max-width: 40%;text-align: right}
 .codex-picker [aria-selected="true"] {background: var(--active);color:var(--accent)}
 .codex-picker [role="option"]:hover {box-shadow: inset 0 0 0 1px var(--accent)}
@@ -1695,13 +1726,13 @@ dialog .reader {
 .assistant .chat-bar {
   margin: 0;
   gap: 4px;
-  font-size: 16px;
+  font-size: var(--fs-md);
 }
 .assistant .chat-bar button {
   min-height: 36px;
   gap: 4px;
   padding: 6px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .assistant .chat-bar button[title="New conversation"] {
   color: var(--accent);
@@ -1743,7 +1774,7 @@ dialog .reader {
   background: var(--active);
 }
 .assistant .thread-question strong {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .assistant .thread-question p {
   padding: 2px 0 0;
@@ -1856,7 +1887,7 @@ dialog .reader {
   padding: 9px 12px;
   background: var(--active);
   border-radius: 10px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--accent);
 }
 .chat-activity time {
@@ -1893,11 +1924,11 @@ dialog .reader {
   padding-right:6px;
 }
 .reply-progress .chat-activity {flex:1}
-.reply-progress button {gap:5px; background:var(--card);color:var(--ink);font-size:14px}
+.reply-progress button {gap:5px; background:var(--card);color:var(--ink);font-size:var(--fs-ui)}
 .reply-progress button svg {width:15px;height:15px}
 .reply-progress button:hover:not(:disabled) {background:var(--rail)}
 .assistant .manual-prompt {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 4px;
   color: var(--dim);
 }
@@ -1925,11 +1956,11 @@ dialog.chat-window {
     max(16px, calc((100% - 800px) / 2)) max(12px, env(safe-area-inset-bottom));
 }
 .expanded-chat .conversation {
-  font-size: 16px;
+  font-size: var(--fs-md);
   padding-inline: 5px 12px;
 }
 .expanded-chat .chat-bar {
-  font-size: 18px;
+  font-size: var(--fs-lg);
 }
 .expanded-chat .reply-body {
   line-height: 1.7;
@@ -1940,7 +1971,7 @@ dialog.chat-window {
   padding-top: min(6vh, 60px);
 }
 .expanded-chat .starters h2 {
-  font-size: 23px;
+  font-size: var(--fs-2xl);
 }
 @media (max-width: 940px) {
   .workspace > .assistant {
@@ -2015,7 +2046,7 @@ dialog.chat-window {
   padding:6px 10px;
   border:1px solid var(--edge);
   color:var(--accent);
-  font-size:14px;
+  font-size:var(--fs-ui);
 }
 .reply-insert button svg {width:16px;height:16px}
 .reply-insert small {overflow-wrap:anywhere}

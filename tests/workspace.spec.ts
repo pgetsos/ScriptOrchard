@@ -89,20 +89,20 @@ test("private workspace with autosave, backup, restore, library and optional loc
     await btn("New entry").click();
     await page.getByLabel("Name", { exact: true }).fill("Mira");
     await page.getByLabel("Description").fill("Mira is a baker.");
-    await btn("Save").click();
-    await page.getByPlaceholder("Search codex").fill("Mira");
-    await expect(page.locator(".result").first()).toContainText("Mira");
+    await btn("Create entry").click();
+    await page.getByPlaceholder("Search names, aliases, tags…").fill("Mira");
+    await expect(page.locator(".entry-card").first()).toContainText("Mira");
     await btn("Snippets").click();
     await btn("New snippet").click();
     await page.getByLabel("Title", { exact: true }).fill("Alternate");
     await page.getByLabel("Text", { exact: true }).fill("A different line");
-    await btn("Save").click();
+    await btn("Create snippet").click();
     await expect(page.getByText("A different line")).toBeVisible();
     await btn("Manuscript").click();
     await title("Add to outline").click();
     await page.getByText("Scene after the current scene").click();
     await page.getByLabel("Title", { exact: true }).fill("Scene test");
-    await btn("Save").click();
+    await btn("Done").click();
     await editor.fill("Mira stepped into the bakery.");
     await editor.press("Control+a");
     await title("Bold").click();
@@ -119,7 +119,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
     await expect(page.getByLabel("Description")).toHaveValue(
       "Mira is a baker.",
     );
-    await btn("Cancel").click();
+    await btn("Done").click();
     await btn("Export").click();
     const markdown = page.waitForEvent("download");
     await btn("Manuscript (.md)").click();

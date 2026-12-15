@@ -111,9 +111,10 @@ test("selection stays fixed and mobile writing works", async ({
     ]) {
       await b("New entry").click();
       await page.getByLabel("Name", { exact: true }).fill(name);
-      await page.locator("input[name=category]").fill(category);
-      await page.locator("input[name=aliases]").fill(aliases);
-      await b("Save").click();
+      await page.getByLabel("Category", { exact: true }).fill(category);
+      await page.getByLabel("Aliases, comma separated").fill(aliases);
+      await b("Create entry").click();
+      await b("All entries").click();
     }
     await b("Write").click();
     const picker = page.getByRole("listbox", { name: "Codex suggestions" });
@@ -159,7 +160,7 @@ test("selection stays fixed and mobile writing works", async ({
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
       "Mira Vale",
     );
-    await b("Save").click();
+    await b("Done").click();
     if (browserName === "chromium") {
       await page.evaluate(async () => {
         await navigator.serviceWorker.ready;

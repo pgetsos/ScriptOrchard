@@ -1,4 +1,5 @@
 import { Production } from "./Production";
+import { Menu, notify } from "./ui";
 import { approve, review, saveTake } from "../server/production";
 import storyboard from "./storyboard.gd?raw";
 import { Mic } from "lucide-react";
@@ -19,18 +20,18 @@ import {
   Play,
   Languages,
   Upload,
-  ChevronDown,
   GitBranch,
   ArrowLeft,
   ArrowRight,
   Plus,
   Sparkles,
   Trash2,
+  Copy,
 } from "lucide-react";
 import { Sections } from "./Sections";
 import { Objectives, Schedule, Sequence, Debug } from "./Events";
 import { Director, Atlas, Audit, SyncGame } from "./Director";
-import { Canvas, Voice, useCoverage } from "./GameTools";
+import { Canvas, Speaker, Voice, useCoverage } from "./GameTools";
 import { analyze, gameContext } from "../server/graph";
 import { zipSync, strToU8 } from "fflate";
 import godotLicense from "../LICENSE?raw";
@@ -39,7 +40,7 @@ import plugin from "./plugin.gd?raw";
 import config from "./plugin.cfg?raw";
 import adapter from "./adapter.gd?raw";
 import runtime from "./script_orchard.gd?raw";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { id, type Choice, type Game, type Line } from "../server/model";
 import {
@@ -163,6 +164,17 @@ function Logic({
     </details>
   );
 }
+/** Variable kinds with the hint shown beside the kind selector. */
+const variableKinds: Record<string, string> = {
+  Number: "Any count or score.",
+  Flag: "0 is off and 1 is on.",
+  Item: "How many the chosen character carries. Require a value above 0 to check they have it.",
+  Knowledge:
+    "A fact the chosen character holds. Set it to 1 when learned and require a value above 0 to gate a response.",
+  Friendship: "How close the player is to the chosen character.",
+  Romance: "Romantic interest between the player and the chosen character.",
+  Reputation: "How the chosen character or group regards the player.",
+};
 const display = (l: Line) =>
   [l.speaker || "NPC", l.text.slice(0, 55) || l.id.slice(0, 8)].join(" · ");
 function Simulation({ g, first, s }: { s: Studio; g: Game; first: string }) {
@@ -308,140 +320,11 @@ function Simulation({ g, first, s }: { s: Studio; g: Game; first: string }) {
     </div>
   );
 }
-function Speaker({
-  s,
-  current,
-  patch,
-}: {
-  s: Studio;
-  current: Line;
-  patch: (fields: Partial<Line>) => void;
-}) {
-  const [show, set] = useState(false),
-    [query, search] = useState(""),
-    [index, select] = useState(0);
-  const options = s.p.entries
-    .filter(
-      (e) =>
-        /^characters?$/i.test(e.category.trim()) &&
-        e.title.trim() &&
-        [e.title, ...e.aliases].some((t) =>
-          t.toLowerCase().includes(query.trim().toLowerCase()),
-        ),
-    )
-    .sort((a, b) => a.title.localeCompare(b.title));
-  function choose(i: number) {
-    if (options[i])
-      patch({ speaker: options[i].title, character: options[i].id });
-    set(false);
-  }
-  return (
-    <div
-      className="speaker-field"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) set(false);
-      }}
-    >
-      <label htmlFor="line-speaker">Speaker</label>
-      <div>
-        <input
-          id="line-speaker"
-          role="combobox"
-          aria-controls={show ? "cast-options" : undefined}
-          aria-expanded={show}
-          aria-autocomplete="list"
-          aria-activedescendant={
-            show && options[index] ? "cast-" + index : undefined
-          }
-          autoComplete="off"
-          placeholder="Choose or type a name"
-          value={current.speaker}
-          onFocus={() => {
-            search("");
-            select(0);
-            set(true);
-          }}
-          onClick={() => set(true)}
-          onChange={(e) => {
-            select(0);
-            search(e.target.value);
-            patch({ speaker: e.target.value, character: undefined });
-            set(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              set(false);
-              e.stopPropagation();
-            }
-            if (e.key === "Enter" && show && options[index]) {
-              e.preventDefault();
-              choose(index);
-            }
-            if (["ArrowDown", "ArrowUp"].includes(e.key) && options.length) {
-              e.preventDefault();
-              const n = show
-                ? (index + (e.key === "ArrowDown" ? 1 : -1) + options.length) %
-                  options.length
-                : 0;
-              set(true);
-              select(n);
-              requestAnimationFrame(() =>
-                document
-                  .getElementById("cast-" + n)
-                  ?.scrollIntoView({ block: "nearest" }),
-              );
-            }
-          }}
-        />
-        <button
-          aria-label="Choose from Codex characters"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            search("");
-            select(0);
-            set(!show);
-          }}
-        >
-          <ChevronDown />
-        </button>
-      </div>
-      {show && (
-        <div
-          className="cast-picker"
-          id="cast-options"
-          role="listbox"
-          aria-label="Codex characters"
-        >
-          {options.map((entry, i) => (
-            <button
-              type="button"
-              role="option"
-              key={entry.id}
-              id={"cast-" + i}
-              aria-selected={index === i}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(i)}
-            >
-              {entry.portrait && (
-                <img alt="" className="thumb" src={entry.portrait} />
-              )}
-              {entry.title}
-            </button>
-          ))}
-          {!options.length && (
-            <small>
-              No matching characters. You can type any speaker name.
-            </small>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 export function GameStudio({ s }: { s: Studio }) {
   const g = s.p.game || freshGame();
-  const [page, go] = useState("Dialogue"),
-    [thread, showThread] = useState(false),
+  // The tab lives in the store so Ctrl+K search can open any Game tab.
+  const page = s.view("Game", "Dialogue");
+  const [thread, showThread] = useState(false),
     [key, select] = useState(""),
     [query, filter] = useState(""),
     [translationSearch, searchTranslations] = useState(""),
@@ -455,16 +338,23 @@ export function GameStudio({ s }: { s: Studio }) {
       mode: g.lines.length ? "Conversation" : "Manuscript",
       first: g.lines[0]?.id || "",
       scene: s.row.scene.id,
-    });
+    }),
+    // A start line picked in Flowchart or Play, and the conversation start
+    // that was showing when it was picked.
+    [pinned, pin] = useState<{ id: string; from: string }>();
+  const staleSource =
+    !source.first || !g.lines.some((l) => l.id === source.first);
   function navigate(next: string) {
-    go(next);
-    if (
-      next === "Cutscenes" &&
-      (!source.first || !g.lines.some((l) => l.id === source.first))
-    )
+    s.setView("Game", next);
+    if (next === "Cutscenes" && staleSource)
       setSource({ ...source, first: current?.id || "" });
     document.querySelector(".game.scroll")?.scrollTo(0, 0);
   }
+  // Search can open a tab without navigate(); give Cutscenes a source then too.
+  useEffect(() => {
+    if (page === "Cutscenes" && staleSource && current)
+      setSource((x) => ({ ...x, first: current.id }));
+  }, [page]);
   function clearFilters() {
     filter("");
     category("");
@@ -484,8 +374,9 @@ export function GameStudio({ s }: { s: Studio }) {
         (current.audio?.length || 0) +
         fields.audio.length;
       if (size > 30 * 1024 * 1024) {
-        alert(
+        notify(
           "This recording would leave too little room for edits in the 32 MiB project. Use a smaller file or remove other takes.",
+          { tone: "error" },
         );
         return;
       }
@@ -521,16 +412,24 @@ export function GameStudio({ s }: { s: Studio }) {
         parents.set(c.target, from);
       }
   const previous = parents.get(current?.id) || [];
-  let startLine = current;
-  const seen = new Set<string>();
-  while (
-    startLine &&
-    parents.get(startLine.id)?.length === 1 &&
-    !seen.has(startLine.id)
-  ) {
-    seen.add(startLine.id);
-    startLine = parents.get(startLine.id)![0];
+  /** Walks back through single parents to where a conversation begins. */
+  function rootOf(l: Line | undefined) {
+    const seen = new Set<string>();
+    while (l && parents.get(l.id)?.length === 1 && !seen.has(l.id)) {
+      seen.add(l.id);
+      l = parents.get(l.id)![0];
+    }
+    return l;
   }
+  const startLine = rootOf(current)!;
+  // Flowchart and Play start where the conversation starts. A line picked in
+  // "Start at" stays until a line from another conversation is selected.
+  const pinnedLine = pinned && g.lines.find((l) => l.id === pinned.id);
+  const opening =
+    pinnedLine &&
+    (pinned?.from === startLine?.id || rootOf(pinnedLine) === startLine)
+      ? pinnedLine
+      : startLine;
   function follow(branch?: Choice) {
     edit((game) => {
       const next = reply(game, current.id, branch?.id);
@@ -552,6 +451,51 @@ export function GameStudio({ s }: { s: Studio }) {
     if (!source.first)
       setSource({ ...source, mode: "Conversation", first: x.id });
   }
+  function newVariable() {
+    edit((g) =>
+      g.variables.push({
+        id: id(),
+        title: "",
+        kind: "Number",
+        initial: 0,
+        character: "",
+      }),
+    );
+  }
+  function newQuest() {
+    edit((g) =>
+      g.quests.push({
+        id: id(),
+        title: "",
+        objectives: "",
+        requirements: "",
+        rewards: "",
+        dependencies: [],
+        conditions: [],
+        effects: [],
+      }),
+    );
+  }
+  // Requests from elsewhere (Ctrl+K, Codex): open a line, start a new
+  // dialogue or filter by speaker. Clear each one so it fires only once.
+  const request = s.game;
+  const handled = useRef<typeof request>(undefined);
+  useEffect(() => {
+    if (handled.current === request || (!request.line && !request.speaker))
+      return;
+    handled.current = request;
+    const target = g.lines.find((l) => l.id === request.line);
+    if (request.line === "new") {
+      if (s.user.role !== "viewer") add();
+    } else if (target) open(target);
+    if (request.speaker) {
+      setScope("");
+      category("");
+      filter(request.speaker);
+      browse(true);
+    }
+    s.setGame({});
+  }, [request]);
   function save(csv = false) {
     const url = URL.createObjectURL(
       new Blob(
@@ -794,7 +738,7 @@ export function GameStudio({ s }: { s: Studio }) {
                 <button
                   className="game-outline"
                   onClick={() => {
-                    select(startLine.id);
+                    pin(undefined);
                     navigate("Play");
                   }}
                 >
@@ -840,8 +784,11 @@ export function GameStudio({ s }: { s: Studio }) {
                     <Speaker
                       key={current.id}
                       s={s}
-                      current={current}
+                      line={current}
                       patch={patch}
+                      id="line-speaker"
+                      label="Speaker"
+                      offerCodex
                     />
                     <label>
                       Interaction
@@ -897,7 +844,7 @@ export function GameStudio({ s }: { s: Studio }) {
                           scene: current.scene || s.row.scene.id,
                           first: startLine.id,
                         });
-                        go("Cutscenes");
+                        s.setView("Game", "Cutscenes");
                         document.querySelector(".game.scroll")?.scrollTo(0, 0);
                       }}
                     >
@@ -951,8 +898,14 @@ export function GameStudio({ s }: { s: Studio }) {
                           <button
                             title="Remove choice"
                             onClick={() =>
-                              patch({
-                                choices: current.choices.filter((x) => x !== c),
+                              s.undoable("Choice removed", (p) => {
+                                const l = p.game?.lines.find(
+                                  (x) => x.id === current.id,
+                                );
+                                if (l)
+                                  l.choices = l.choices.filter(
+                                    (x) => x.id !== c.id,
+                                  );
                               })
                             }
                           >
@@ -1028,7 +981,7 @@ export function GameStudio({ s }: { s: Studio }) {
                   })}
                   <div className="line-options">
                     <Sequence
-                      key={current.id}
+                      key={"sequence:" + current.id}
                       s={s}
                       g={g}
                       line={current}
@@ -1039,27 +992,60 @@ export function GameStudio({ s }: { s: Studio }) {
                       line={current}
                       patch={patch}
                     />
-                    <Voice key={current.id} line={current} patch={patch} />
-                    <button
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "Delete this dialogue and its choices? Incoming branches will end here.",
-                          )
-                        )
-                          edit((g) => {
-                            g.lines = g.lines.filter(
-                              (l) => l.id !== current.id,
-                            );
-                            for (const l of g.lines)
-                              for (const c of l.choices)
-                                if (c.target === current.id) c.target = "";
-                          });
-                      }}
-                    >
-                      Delete line
-                    </button>
-                    <small>Line ID · {current.id}</small>
+                    <Voice
+                      key={"voice:" + current.id}
+                      line={current}
+                      patch={patch}
+                    />
+                  </div>
+                  <div className="flow line-footer">
+                    <Menu label="More line actions">
+                      {(close) => (
+                        <>
+                          <button
+                            role="menuitem"
+                            onClick={() => {
+                              close();
+                              // The clipboard API is missing on plain http.
+                              (
+                                navigator.clipboard?.writeText(current.id) ??
+                                Promise.reject()
+                              ).then(
+                                () => notify("Line ID copied"),
+                                () =>
+                                  notify("Couldn’t copy the line ID.", {
+                                    tone: "error",
+                                  }),
+                              );
+                            }}
+                          >
+                            <Copy /> Copy line ID
+                          </button>
+                          <button
+                            role="menuitem"
+                            className="danger"
+                            disabled={s.user.role === "viewer"}
+                            onClick={() => {
+                              close();
+                              const gone = current.id;
+                              select(previous[0]?.id || "");
+                              // Incoming branches end where the line was.
+                              s.undoable("Line deleted", (p) => {
+                                if (!p.game) return;
+                                p.game.lines = p.game.lines.filter(
+                                  (l) => l.id !== gone,
+                                );
+                                for (const l of p.game.lines)
+                                  for (const c of l.choices)
+                                    if (c.target === gone) c.target = "";
+                              });
+                            }}
+                          >
+                            <Trash2 /> Delete line
+                          </button>
+                        </>
+                      )}
+                    </Menu>
                   </div>
                 </>
               )}
@@ -1084,129 +1070,150 @@ export function GameStudio({ s }: { s: Studio }) {
         </div>
       )}
       {page === "State" && (
-        <div className="stack">
-          <small>
-            Use Item for quantities and Knowledge for facts held by the selected
-            character. Set a fact to 1 when learned. Require a value above 0 to
-            gate a response.
-          </small>
+        <div className="stack game-state">
           <div>
-            <h2>Game state and relationships</h2>
-            <small>Variables hold numbers. Use 0 and 1 for on/off flags.</small>
+            <h2>Game state</h2>
+            <p className="game-intro">
+              Variables are numbers your choices change and your conditions
+              check. Use 0 and 1 for on/off flags.
+            </p>
           </div>
-          <button
-            onClick={() =>
-              edit((g) =>
-                g.variables.push({
-                  id: id(),
-                  title: "",
-                  kind: "Number",
-                  initial: 0,
-                  character: "",
-                }),
-              )
-            }
-          >
-            <Plus />
-            New variable
-          </button>
-          {g.variables.map((v, i) => {
-            const change = (fields: Partial<typeof v>) =>
-              edit((g) => Object.assign(g.variables[i], fields));
-            return (
-              <section key={v.id} className="flow">
-                <input
-                  aria-label="Variable name"
-                  placeholder="Variable name"
-                  value={v.title}
-                  onChange={(e) => change({ title: e.target.value })}
-                />
-                <select
-                  aria-label="Type"
-                  value={v.kind}
-                  onChange={(e) => change({ kind: e.target.value })}
-                >
-                  {[
-                    "Number",
-                    "Flag",
-                    "Item",
-                    "Knowledge",
-                    "Friendship",
-                    "Romance",
-                    "Reputation",
-                  ].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Character"
-                  value={v.character}
-                  onChange={(e) => change({ character: e.target.value })}
-                >
-                  <option value="">Global</option>
-                  {s.p.entries.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.title}
-                    </option>
-                  ))}
-                </select>
-                <label>
-                  Initial value
-                  <input
-                    type="number"
-                    value={v.initial}
-                    onChange={(e) => change({ initial: +e.target.value })}
-                  />
-                </label>
-                <button
-                  title="Remove variable"
-                  disabled={[
-                    ...g.quests,
-                    ...g.lines.flatMap((l) => l.choices),
-                  ].some((x) =>
-                    [...x.conditions, ...x.effects].some(
-                      (r) => r.variable === v.id,
-                    ),
-                  )}
-                  onClick={() => edit((g) => g.variables.splice(i, 1))}
-                >
-                  <Trash2 />
-                </button>
-              </section>
-            );
-          })}
+          {!g.variables.length ? (
+            <div className="empty-state">
+              <h3>No variables yet</h3>
+              <p>
+                Track trust, coins, items carried or facts a character knows.
+                Add an effect to a choice to change a variable, and a condition
+                to require a value before a choice appears.
+              </p>
+              <button
+                className="primary"
+                onClick={newVariable}
+                disabled={s.user.role === "viewer"}
+              >
+                <Plus />
+                New variable
+              </button>
+            </div>
+          ) : (
+            <>
+              <button onClick={newVariable}>
+                <Plus />
+                New variable
+              </button>
+              {g.variables.map((v, i) => {
+                const change = (fields: Partial<typeof v>) =>
+                  edit((g) => Object.assign(g.variables[i], fields));
+                return (
+                  <section key={v.id} className="variable">
+                    <div className="flow">
+                      <input
+                        aria-label="Variable name"
+                        placeholder="Variable name"
+                        value={v.title}
+                        onChange={(e) => change({ title: e.target.value })}
+                      />
+                      <select
+                        aria-label="Type"
+                        aria-describedby={"kind-" + v.id}
+                        value={v.kind}
+                        onChange={(e) => change({ kind: e.target.value })}
+                      >
+                        {[
+                          ...new Set([...Object.keys(variableKinds), v.kind]),
+                        ].map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Character"
+                        value={v.character}
+                        onChange={(e) => change({ character: e.target.value })}
+                      >
+                        <option value="">Global</option>
+                        {s.p.entries.map((e) => (
+                          <option key={e.id} value={e.id}>
+                            {e.title}
+                          </option>
+                        ))}
+                      </select>
+                      <label>
+                        Initial value
+                        <input
+                          type="number"
+                          value={v.initial}
+                          onChange={(e) => change({ initial: +e.target.value })}
+                        />
+                      </label>
+                      <button
+                        title="Remove variable"
+                        disabled={[
+                          ...g.quests,
+                          ...g.lines.flatMap((l) => l.choices),
+                        ].some((x) =>
+                          [...x.conditions, ...x.effects].some(
+                            (r) => r.variable === v.id,
+                          ),
+                        )}
+                        onClick={() =>
+                          s.undoable("Variable deleted", (p) => {
+                            if (p.game)
+                              p.game.variables = p.game.variables.filter(
+                                (x) => x.id !== v.id,
+                              );
+                          })
+                        }
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                    <small id={"kind-" + v.id}>
+                      {variableKinds[v.kind] ?? ""}
+                    </small>
+                  </section>
+                );
+              })}
+            </>
+          )}
         </div>
       )}
       {page === "Quests" && (
         <div className="stack">
-          {g.quests.length > 0 && (
-            <details>
-              <summary>Quest dependency graph</summary>
-              <Canvas quests edit={edit} g={g} />
-            </details>
+          {!g.quests.length ? (
+            <div className="empty-state">
+              <h3>No quests yet</h3>
+              <p>
+                Quests track what the player is working toward. Give each one
+                objectives and steps, prerequisites and rewards, rules that make
+                it fail, and choose which player choices complete it.
+              </p>
+              <button
+                className="primary"
+                onClick={newQuest}
+                disabled={s.user.role === "viewer"}
+              >
+                <Plus />
+                New quest
+              </button>
+            </div>
+          ) : (
+            <>
+              <details>
+                <summary>Quest dependency graph</summary>
+                <Canvas quests edit={edit} g={g} />
+              </details>
+              <button onClick={newQuest}>
+                <Plus />
+                New quest
+              </button>
+            </>
           )}
-          <button
-            onClick={() =>
-              edit((g) =>
-                g.quests.push({
-                  id: id(),
-                  title: "",
-                  objectives: "",
-                  requirements: "",
-                  rewards: "",
-                  dependencies: [],
-                  conditions: [],
-                  effects: [],
-                }),
-              )
-            }
-          >
-            <Plus />
-            New quest
-          </button>
           {g.quests.map((q, i) => {
             const change = (fields: Partial<typeof q>) =>
               edit((g) => Object.assign(g.quests[i], fields));
+            const used =
+              g.quests.some((x) => x.dependencies.includes(q.id)) ||
+              g.lines.some((l) => l.choices.some((c) => c.quest === q.id));
             return (
               <section key={q.id}>
                 <label>
@@ -1255,15 +1262,23 @@ export function GameStudio({ s }: { s: Studio }) {
                   ))}
                 <Logic g={g} data={q} change={change} />
                 <button
-                  disabled={
-                    g.quests.some((x) => x.dependencies.includes(q.id)) ||
-                    g.lines.some((l) => l.choices.some((c) => c.quest === q.id))
+                  className="danger"
+                  disabled={used}
+                  title={
+                    used
+                      ? "Another quest requires this one or a choice completes it."
+                      : undefined
                   }
-                  onClick={() => {
-                    if (confirm("Delete quest?"))
-                      edit((g) => g.quests.splice(i, 1));
-                  }}
+                  onClick={() =>
+                    s.undoable("Quest deleted", (p) => {
+                      if (p.game)
+                        p.game.quests = p.game.quests.filter(
+                          (x) => x.id !== q.id,
+                        );
+                    })
+                  }
                 >
+                  <Trash2 />
                   Delete quest
                 </button>
               </section>
@@ -1294,17 +1309,20 @@ export function GameStudio({ s }: { s: Studio }) {
               <label>
                 Start at
                 <select
-                  value={current.id}
-                  onChange={(e) => select(e.target.value)}
+                  value={opening.id}
+                  onChange={(e) =>
+                    pin({ id: e.target.value, from: startLine.id })
+                  }
                 >
                   {g.lines.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {display(l)}
+                      {(l === startLine ? "Conversation start · " : "") +
+                        display(l)}
                     </option>
                   ))}
                 </select>
               </label>
-              <button className="game-outline" onClick={() => open(current)}>
+              <button className="game-outline" onClick={() => open(opening)}>
                 <MessagesSquare />
                 Edit start line
               </button>
@@ -1327,9 +1345,9 @@ export function GameStudio({ s }: { s: Studio }) {
               )}
             </div>
             {page === "Play" ? (
-              <Simulation s={s} key={current.id} first={current.id} g={g} />
+              <Simulation s={s} key={opening.id} first={opening.id} g={g} />
             ) : (
-              <Canvas edit={edit} first={current.id} g={g} open={open} />
+              <Canvas edit={edit} first={opening.id} g={g} open={open} />
             )}
           </>
         ))}

@@ -1,4 +1,5 @@
 import { closeHistory } from "@tiptap/pm/history";
+import { sceneLabel, ask } from "./ui";
 import { Handle } from "./Workspace";
 import { streamText } from "./generation";
 import { ProviderInfo, cloud } from "./Composer";
@@ -385,11 +386,14 @@ export function Assistant({ s }: { s: Studio }) {
       }
       if (suggest) {
         if (
-          !confirm(
-            "Queue revisions of every scene in this chapter with " +
+          !(await ask({
+            title: "Queue chapter revisions?",
+            body:
+              "Every scene in this chapter will be revised with " +
               model +
-              " using your instruction, matched references and the last eight chat messages?",
-          )
+              " using your instruction, matched references and the last eight chat messages.",
+            confirm: "Queue revisions",
+          }))
         )
           return;
         const tasks = s.rows
@@ -628,8 +632,7 @@ export function Assistant({ s }: { s: Studio }) {
                   </button>
                   {destination && s.split && (
                     <small>
-                      {destination.n}.{destination.si + 1} ·{" "}
-                      {destination.scene.title || "Untitled scene"}
+                      {sceneLabel(destination)}
                     </small>
                   )}
                 </div>

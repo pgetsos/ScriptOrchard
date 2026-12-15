@@ -4,6 +4,7 @@ import { cacheDraft, isUnlocked } from "./offline";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { id, outline, type Project } from "../server/model.ts";
 import { reconcile } from "../server/merge.ts";
+import { notify } from "./ui";
 export const book = new URLSearchParams(location.search).get("book") || "main";
 export const writer = () => localStorage.getItem("writer") || "Writer";
 export async function api<T = any>(
@@ -207,6 +208,35 @@ export function useDocument(initial: Snapshot) {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save().catch(() => {}), 750);
   }
+  /**
+   * Apply a removal and offer Undo. Undo restores the exact earlier project
+   * when nothing else changed, otherwise it re-applies only the removed parts.
+   */
+  function undoable(message: string, change: (copy: Project) => void) {
+    if (user.role === "viewer") return update(change);
+    const before = current.current;
+    update(change);
+    const after = current.current;
+    if (after === before) return;
+    notify(message, {
+      undo: () => {
+        const now = current.current;
+        let next: Project;
+        try {
+          next = now === after ? before : reconcile(after, before, now);
+        } catch {
+          notify("Couldn’t undo because the same item changed since.", {
+            tone: "error",
+          });
+          return;
+        }
+        update((copy) => {
+          for (const key of Object.keys(copy)) delete (copy as any)[key];
+          Object.assign(copy, structuredClone(next));
+        });
+      },
+    });
+  }
   useEffect(() => {
     let disposed = false,
       busy = false;
@@ -306,6 +336,7 @@ export function useDocument(initial: Snapshot) {
     error,
     save,
     update,
+    undoable,
     peers,
     cursors,
     cursor,
@@ -376,13 +407,38 @@ export function useStudio(initial: Snapshot) {
     setPage("Manuscript");
     if (innerWidth <= 940) toggleSide(false);
   }
+  // Sub-sections (World, Game, Board tabs) live here so search can open them.
+  const [views, setViews] = useState<Record<string, string>>({});
+  const view = (section: string, fallback: string) =>
+    views[section] || fallback;
+  const setView = (section: string, value: string) =>
+    setViews((v) => (v[section] === value ? v : { ...v, [section]: value }));
+  // The Codex entry shown in the Codex page editor ("new" for a draft).
+  const [entry, setEntry] = useState("");
+  // The dialogue line selected in Game, plus an optional speaker filter.
+  const [game, setGame] = useState<{ line?: string; speaker?: string }>({});
   function open(name: string, key = "") {
+    if (name === "Codex entry" && page === "Codex") {
+      setEntry(key || "new");
+      return;
+    }
     setTarget(key);
     show(name);
   }
-  function jump(name: string) {
+  function jump(name: string, sub?: string) {
     setPage(name);
+    if (sub) setView(name, sub);
     if (innerWidth <= 940) toggleSide(false);
+  }
+  function showEntry(key: string) {
+    setEntry(key);
+    show("");
+    jump("Codex");
+  }
+  function showLine(line: string, speaker?: string) {
+    setGame({ line, speaker });
+    show("");
+    jump("Game", "Dialogue");
   }
   function assistant(key?: string) {
     if (key !== undefined) setChat(key);
@@ -430,6 +486,14 @@ export function useStudio(initial: Snapshot) {
     board,
     setBoard,
     jump,
+    view,
+    setView,
+    entry,
+    setEntry,
+    showEntry,
+    game,
+    setGame,
+    showLine,
     modal,
     open,
     show,

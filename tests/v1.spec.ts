@@ -99,8 +99,9 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
         "base64",
       ),
     });
-    await expect(page.getByLabel("Map title")).toHaveValue("town.png");
-    await page.getByRole("button", { name: "Arcs & pacing" }).click();
+    await expect(page.getByLabel("Map title")).toHaveValue("town");
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    await page.getByRole("button", { name: "Threads", exact: true }).click();
     await page.getByText("Add setup").click();
     await expect(page.getByText("Unresolved", { exact: true })).toBeVisible();
     await page.keyboard.press("Control+s");

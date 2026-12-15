@@ -1,4 +1,6 @@
 import { Handle } from "./Workspace";
+import { CodexPage } from "./Codex";
+import { sceneTitle } from "./ui";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Wand2,
@@ -177,9 +179,11 @@ export function Sidebar({ s }: { s: Studio }) {
   const { p, open, row } = s;
   const [lookup, setLookup] = useState(false);
   let n = 0;
+  // The outline belongs to writing and planning; elsewhere fold to a rail.
+  const rail = !["Manuscript", "Board"].includes(s.page);
   return (
     <aside
-      className="sidebar"
+      className={"sidebar" + (rail ? " rail" : "")}
       id="navigation"
       aria-label="Workspace navigation"
     >
@@ -201,16 +205,22 @@ export function Sidebar({ s }: { s: Studio }) {
             aria-current={title === s.page ? "page" : undefined}
             className={title === s.page ? "active" : ""}
             onClick={() => s.jump(title)}
+            title={rail ? title : undefined}
           >
-            <Icon />
-            {title}
+            <Icon aria-hidden="true" />
+            <span>{title}</span>
           </button>
         ))}
-        <button onClick={() => s.open("Projects")}>
-          <FolderOpen />
-          Projects
+        <button
+          onClick={() => s.open("Projects")}
+          title={rail ? "Projects" : undefined}
+        >
+          <FolderOpen aria-hidden="true" />
+          <span>Projects</span>
         </button>
       </nav>
+      {!rail && (
+      <>
       <div className="outline-title">
         <button aria-pressed={!lookup} onClick={() => setLookup(false)}>
           Outline
@@ -249,7 +259,7 @@ export function Sidebar({ s }: { s: Studio }) {
                       key={sc.id}
                       s={s}
                       item={sc}
-                      title={sc.title || "Scene " + (j + 1)}
+                      title={sceneTitle(sc)}
                       kind="Scene"
                       active={s.page === "Manuscript" && row.scene === sc}
                     />
@@ -260,10 +270,15 @@ export function Sidebar({ s }: { s: Studio }) {
           ))}
         </div>
       )}
+      </>
+      )}
       <div className="settings">
-        <button onClick={() => open("Settings")}>
-          <Settings />
-          Settings
+        <button
+          onClick={() => open("Settings")}
+          title={rail ? "Settings" : undefined}
+        >
+          <Settings aria-hidden="true" />
+          <span>Settings</span>
         </button>
         <a href="/api/source" download title="Download application source code">
           Source code
@@ -277,28 +292,19 @@ export const chatTitle = (c: Chat) =>
 const byPin = (a: { pinned: boolean }, b: { pinned: boolean }) =>
   Number(b.pinned) - Number(a.pinned);
 export function Library({ s }: { s: Studio }) {
+  if (s.page === "Codex") return <CodexPage s={s} />;
   return <Collection key={s.page} s={s} />;
 }
 function Collection({ s }: { s: Studio }) {
   const { page, p, open } = s;
-  const [search, query] = useState(""),
-    [category, filter] = useState("");
+  const [search, query] = useState("");
   const match = (...v: string[]) =>
     v.join(" ").toLowerCase().includes(search.trim().toLowerCase());
-  const entries = p.entries
-    .filter(
-      (e) =>
-        (!category || category === e.category) &&
-        match(e.title, e.category, e.body, ...e.tags, ...e.aliases),
-    )
-    .sort((a, b) => a.title.localeCompare(b.title));
-  const groups = [...new Set(p.entries.map((e) => e.category))].sort();
   const snippets = p.snippets.filter((e) => match(e.title, e.body)).sort(byPin);
   const chats = p.chats
     .filter((e) => match(chatTitle(e), ...e.messages.map((m) => m.content)))
     .sort(byPin);
-  const isCodex = page === "Codex",
-    isSnip = page === "Snippets";
+  const isSnip = page === "Snippets";
   const selected = p.snippets.find((e) => e.id === s.note);
   return (
     <div className="scroll library">
@@ -313,60 +319,15 @@ function Collection({ s }: { s: Studio }) {
             onChange={(e) => query(e.target.value)}
           />
         </label>
-        {isCodex && (
-          <select
-            aria-label="Filter by category"
-            value={category}
-            onChange={(e) => filter(e.target.value)}
-          >
-            <option value="">All categories</option>
-            {groups.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-        )}
         <button
           className="primary"
-          onClick={() =>
-            isCodex
-              ? open("Codex entry")
-              : isSnip
-                ? open("Snippet")
-                : s.assistant("")
-          }
+          onClick={() => (isSnip ? open("Snippet") : s.assistant(""))}
         >
           <Plus />
-          {isCodex ? "New entry" : isSnip ? "New snippet" : "New chat"}
+          {isSnip ? "New snippet" : "New chat"}
         </button>
       </div>
-      {isCodex ? (
-        groups.map((g) => {
-          const items = entries.filter((e) => e.category === g);
-          return items.length ? (
-            <section key={g}>
-              <h2>
-                {g} <small>{items.length}</small>
-              </h2>
-              {items.map((e) => (
-                <button
-                  className="result"
-                  key={e.id}
-                  onClick={() => open("Codex entry", e.id)}
-                >
-                  <strong>
-                    {e.portrait && (
-                      <img src={e.portrait} className="thumb" alt="" />
-                    )}
-                    {e.title} {e.always && <Globe size={15} />}
-                  </strong>
-                  <small>{e.tags.join(" · ")}</small>
-                  <span>{e.body}</span>
-                </button>
-              ))}
-            </section>
-          ) : null;
-        })
-      ) : isSnip ? (
+      {isSnip ? (
         <div className="pairs">
           <section>
             {snippets.map((e) => (
@@ -417,37 +378,22 @@ function Collection({ s }: { s: Studio }) {
           </div>
         ))
       )}
-      {!(isCodex ? entries : isSnip ? snippets : chats).length &&
-        (search.trim() || category ? (
+      {!(isSnip ? snippets : chats).length &&
+        (search.trim() ? (
           <div className="library-empty" role="status">
             <Search />
             <h2>No matches</h2>
-            <p>Try a different search{isCodex ? " or category" : ""}.</p>
-            <button
-              onClick={() => {
-                query("");
-                filter("");
-              }}
-            >
-              Clear filters
-            </button>
+            <p>Try a different search.</p>
+            <button onClick={() => query("")}>Clear filters</button>
           </div>
         ) : (
           <div className="library-empty">
-            {isCodex ? <BookOpen /> : isSnip ? <CodeXml /> : <MessageCircle />}
-            <h2>
-              {isCodex
-                ? "Start your story bible"
-                : isSnip
-                  ? "Keep an idea for later"
-                  : "Start a conversation"}
-            </h2>
+            {isSnip ? <CodeXml /> : <MessageCircle />}
+            <h2>{isSnip ? "Keep an idea for later" : "Start a conversation"}</h2>
             <p>
-              {isCodex
-                ? "Add a character, location or piece of lore. Mention a name in a scene to link it to the entry."
-                : isSnip
-                  ? "Save alternate dialogue, scene ideas or a passage you cut. You can compare a snippet with your draft while you write."
-                  : "Open a new chat to explore a scene or check your story for inconsistencies. Conversations you save will appear here."}
+              {isSnip
+                ? "Save alternate dialogue, scene ideas or a passage you cut. You can compare a snippet with your draft while you write."
+                : "Open a new chat to explore a scene or check your story for inconsistencies. Conversations you save will appear here."}
             </p>
           </div>
         ))}

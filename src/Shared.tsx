@@ -1,4 +1,5 @@
 import { TableKit } from "@tiptap/extension-table";
+import { ask } from "./ui";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { useEffect, useRef, useState } from "react";
 import { api, book, type Studio } from "./store";
@@ -149,9 +150,11 @@ export function Shared({ s }: { s: Studio }) {
     if (!ready || busy || !editor) return;
     if (
       scene.body !== doc.getMap("meta").get("original") &&
-      !confirm(
-        "The manuscript changed separately. Save its current text in Drafts and replace with this version?",
-      )
+      !(await ask({
+        title: "Replace the manuscript text?",
+        body: "The manuscript changed separately. Its current text will be saved in Drafts and replaced with this version.",
+        confirm: "Save to Drafts and replace",
+      }))
     )
       return;
     const stamp = version.current,

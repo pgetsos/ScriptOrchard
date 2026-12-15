@@ -1,4 +1,5 @@
 import { TableKit } from "@tiptap/extension-table";
+import { sceneLabel, sceneTitle } from "./ui";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
 import TextAlign from "@tiptap/extension-text-align";
@@ -751,7 +752,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             .filter((r) => r !== s.row)
             .map((r) => (
               <option key={r.scene.id} value={r.scene.id}>
-                {r.n}.{r.si + 1} {r.scene.title}
+                {sceneLabel(r)}
               </option>
             ))}
         </select>
@@ -839,7 +840,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             aria-expanded={summary}
             title="Toggle scene summary"
           >
-            {scene.title || "Scene " + (si + 1)}
+            {sceneTitle(scene)}
           </button>
           <button
             className="more"

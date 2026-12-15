@@ -169,21 +169,22 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("World").click();
     await btn("Add event").click();
     await input("Event title").fill("Winter tide");
+    await expect(page.locator(".lane-event")).toContainText("Winter tide");
+    await btn("Codex").click();
     await btn("Templates").click();
     await btn("New template").click();
     await input("Template name").fill("Captain");
     await input("Field names, separated by commas").fill("Crew, Boat");
-    await btn("Codex").click();
     await btn("New entry").click();
     await input("Name").fill("Vi");
     await page.getByLabel("Entry template").selectOption({ label: "Captain" });
-    await page.getByText("Portrait, relationships and timeline").click();
+    await btn("Create entry").click();
     await expect(page.getByPlaceholder("Field name").first()).toHaveValue(
       "Crew",
     );
+    await page.getByRole("tab", { name: "Arc" }).click();
     await input("Voice profile").fill("Soft and slow");
     await btn("Add learned fact").click();
-    await btn("Save").click();
     await btn("Review").click();
     await input("Daily word goal").fill("300");
     await page.getByText("Search, pacing and character appearances").click();
@@ -217,8 +218,8 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await page.locator(".node button").nth(1).click();
     await expect(page.getByText(/Loop returns to/)).toBeVisible();
     await page.locator(".tabs").getByText("Export").click();
-    page.once("dialog", (d) => d.accept());
     await btn("Sync to Godot").click();
+    await btn("Replace files").click();
     await expect(
       page.getByText(
         /Synced 1 line to res:\/\/script_orchard_generated\/game\.json/,
@@ -234,8 +235,8 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     ).toBe("Look up");
     await btn("Cutscenes").click();
     await btn("Conversation").click();
-    page.once("dialog", (d) => d.accept());
     await btn("Send to Godot").click();
+    await btn("Write storyboard").click();
     await expect(page.getByText(/Saved storyboard.json/)).toBeVisible();
     const storyboard = join(dir, "script_orchard_generated", "storyboard.json");
     const external = JSON.parse(readFileSync(storyboard, "utf8"));
@@ -245,15 +246,15 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Load from Godot").click();
     await expect(page.getByText(/External edit/)).toBeVisible();
     writeFileSync(storyboard, JSON.stringify(external, null, 2));
-    page.once("dialog", (d) => d.accept());
     await btn("Send to Godot").click();
+    await btn("Write storyboard").click();
     await expect(page.getByText(/Storyboard changed/)).toBeVisible();
     await btn("Load from Godot").click();
     await expect(page.getByText(/Loaded the staged copy/)).toBeVisible();
     await btn("Use incoming line 1").click();
     await expect(btn("Saved")).toBeVisible();
-    page.once("dialog", (d) => d.accept());
     await btn("Send to Godot").click();
+    await btn("Write storyboard").click();
     await expect(page.getByText(/Saved storyboard.json/)).toBeVisible();
     expect(JSON.parse(readFileSync(storyboard, "utf8")).shots[0].zoom).toBe(2);
     expect(
@@ -279,8 +280,8 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
       await btn("Preview context").click();
       await expect(btn("Close context")).toBeVisible();
       await btn("Close context").click();
-      if (process.env.TEST_BRIDGE) page.once("dialog", (d) => d.accept());
       await btn("Queue all scenes").click();
+      if (process.env.TEST_BRIDGE) await btn("Send").click();
       await expect(page.getByText("Generation queue · 1")).toBeVisible();
       await page.reload();
       await expect(input("Scene text")).toBeVisible();

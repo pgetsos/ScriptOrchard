@@ -1,4 +1,5 @@
 import { NarrativeTests } from "./NarrativeTests";
+import { sceneLabel, ask } from "./ui";
 import { line, choice } from "../server/game";
 import { useState, useRef, useEffect } from "react";
 import type { Line, Game } from "../server/model";
@@ -105,8 +106,17 @@ export function Director({
       </label>
       <div className="flow">
         <button
-          onClick={() => {
-            if (record || !line.audio || confirm("Replace this take?"))
+          onClick={async () => {
+            if (
+              record ||
+              !line.audio ||
+              (await ask({
+                title: "Replace this take?",
+                body: "The current recording for this line will be replaced.",
+                confirm: "Replace take",
+                danger: true,
+              }))
+            )
               void capture();
           }}
         >
@@ -226,7 +236,7 @@ export function Atlas({
   const groups = [
     ...s.rows.map((r) => ({
       id: r.scene.id,
-      name: r.n + "." + (r.si + 1) + " " + (r.scene.title || "Scene"),
+      name: sceneLabel(r),
       chapter: r.chapter.title || "Chapter " + r.n,
     })),
     { id: "", name: "Unlinked", chapter: "" },
@@ -411,9 +421,11 @@ export function SyncGame({ s }: { s: Studio }) {
   if (!owner) return null;
   async function sync() {
     if (
-      !confirm(
-        "Replace game.json, storyboard.gd, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder? The export includes all dialogue, translations and any attached audio.",
-      )
+      !(await ask({
+        title: "Update the Godot project?",
+        body: "game.json, storyboard.gd, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder will be replaced. The export includes all dialogue, translations and any attached audio.",
+        confirm: "Replace files",
+      }))
     )
       return;
     wait(true);

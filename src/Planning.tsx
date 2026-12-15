@@ -1,7 +1,10 @@
 import { Summary } from "./Summary";
+import { sceneLabel } from "./ui";
 import { Analysis } from "./Reading";
 import { Cork } from "./Cork";
-import { Insights, Character } from "./World";
+import { Insights } from "./World";
+import { Pacing, Threads } from "./StoryLab";
+import { boardViews } from "./Palette";
 import { useState, useEffect, useMemo } from "react";
 import { api, book, writer, type Studio } from "./store";
 import {
@@ -18,8 +21,7 @@ import { continuity } from "../server/game";
 import { diffWords } from "diff";
 import { GripVertical, Plus, Sparkles, ArrowRight } from "lucide-react";
 import DOMPurify from "dompurify";
-const label = (r: Position) =>
-  r.n + "." + (r.si + 1) + "  " + (r.scene.title || "Untitled scene");
+const label = (r: Position) => sceneLabel(r);
 function documentOf(s: Scene) {
   const root = document.createElement("div");
   root.innerHTML = DOMPurify.sanitize(s.body, {
@@ -37,290 +39,6 @@ const appearances = (r: Position, entries: Entry[]) =>
   entries.filter(
     (e) => r.scene.cast?.includes(e.id) || mentions(e, plain(r.scene)),
   );
-export function Details({
-  s,
-  data,
-  set,
-}: {
-  s: Studio;
-  data: Partial<Entry>;
-  set: (d: Partial<Entry>) => void;
-}) {
-  const [error, fail] = useState("");
-  const { fields = [], relations = [], progression = [] } = data;
-  const original = s.p.entries.find((e) => e.id === s.target);
-  const timeline = original
-    ? s.rows.filter((r) => appearances(r, [original]).length)
-    : [];
-  return (
-    <details className="advanced">
-      <summary>Portrait, relationships and timeline</summary>
-      <Character s={s} data={data} set={set} />
-      <div className="stack">
-        <label>
-          <input
-            type="checkbox"
-            checked={!!data.shared}
-            onChange={(e) => set({ ...data, shared: e.target.checked })}
-          />
-          Share this entry across the universe
-        </label>
-        <small>
-          Shared edits and deletions affect linked projects. Timeline changes
-          stay in this project.
-        </small>
-        {data.portrait && (
-          <div>
-            <img className="portrait" src={data.portrait} alt="Portrait" />
-            {data.imageId && (
-              <a
-                href={
-                  "/api/media/" +
-                  data.imageId +
-                  "?book=" +
-                  encodeURIComponent(book)
-                }
-                target="_blank"
-                rel="noopener"
-              >
-                View original in this project
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                set({ ...data, portrait: undefined, imageId: undefined })
-              }
-            >
-              Clear portrait
-            </button>
-          </div>
-        )}
-        <label
-          className="drop-photo"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const input = e.currentTarget.querySelector("input");
-            if (input) {
-              input.files = e.dataTransfer.files;
-              input.dispatchEvent(new Event("change", { bubbles: true }));
-            }
-          }}
-        >
-          Drop a portrait or choose an image
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              try {
-                if (
-                  file.size > 64 * 1024 * 1024 ||
-                  !/^image\/(jpeg|png|webp)$/.test(file.type)
-                )
-                  throw Error();
-                const image = await createImageBitmap(file);
-                const canvas = document.createElement("canvas"),
-                  ratio = Math.min(
-                    1,
-                    220 / Math.max(image.width, image.height),
-                  );
-                canvas.width = Math.max(1, image.width * ratio);
-                canvas.height = Math.max(1, image.height * ratio);
-                canvas
-                  .getContext("2d")!
-                  .drawImage(image, 0, 0, canvas.width, canvas.height);
-                image.close();
-                const portrait = canvas.toDataURL("image/webp", 0.82);
-                if (portrait.length > 450000) throw Error();
-                const media = await api(
-                  "media?title=" + encodeURIComponent(file.name),
-                  "POST",
-                  file,
-                );
-                set({ ...data, portrait, imageId: media.id });
-                fail("");
-              } catch {
-                fail(
-                  "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
-                );
-              }
-            }}
-          />
-        </label>
-        {error && <small role="alert">{error}</small>}
-        {fields.map((f, i) => (
-          <div className="flow" key={f.id}>
-            {(["name", "value"] as const).map((k) => (
-              <input
-                key={k}
-                placeholder={"Field " + k}
-                value={f[k]}
-                onChange={(e) =>
-                  set({
-                    ...data,
-                    fields: fields.map((x, j) =>
-                      j === i ? { ...x, [k]: e.target.value } : x,
-                    ),
-                  })
-                }
-              />
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                set({ ...data, fields: fields.filter((x) => x !== f) })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            set({
-              ...data,
-              fields: [...fields, { id: id(), name: "", value: "" }],
-            })
-          }
-        >
-          Add field
-        </button>
-        {relations.map((r, i) => (
-          <div className="flow" key={r.id}>
-            <select
-              aria-label="Related entry"
-              value={r.other}
-              onChange={(e) =>
-                set({
-                  ...data,
-                  relations: relations.map((x, j) =>
-                    i === j ? { ...x, other: e.target.value } : x,
-                  ),
-                })
-              }
-            >
-              <option value="">Select entry</option>
-              {s.p.entries
-                .filter((e) => e !== original)
-                .map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.title}
-                  </option>
-                ))}
-            </select>
-            <input
-              placeholder="Relationship"
-              value={r.description}
-              onChange={(e) =>
-                set({
-                  ...data,
-                  relations: relations.map((x, j) =>
-                    i === j ? { ...x, description: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-            <button
-              type="button"
-              onClick={() =>
-                set({ ...data, relations: relations.filter((x) => x !== r) })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            set({
-              ...data,
-              relations: [
-                ...relations,
-                { id: id(), other: "", description: "" },
-              ],
-            })
-          }
-        >
-          Add relationship
-        </button>
-        <h3>Appearances</h3>
-        {timeline.length ? (
-          timeline.map((r) => <small key={r.scene.id}>{label(r)}</small>)
-        ) : (
-          <small>No matching scenes</small>
-        )}
-        <h3>Character progression</h3>
-        <small>
-          These changes enter AI context starting at the selected scene.
-        </small>
-        {progression.map((r, i) => (
-          <div key={r.id}>
-            <select
-              aria-label="Applies from"
-              value={r.scene}
-              onChange={(e) =>
-                set({
-                  ...data,
-                  progression: progression.map((x, j) =>
-                    i === j ? { ...x, scene: e.target.value } : x,
-                  ),
-                })
-              }
-            >
-              {s.rows.map((r) => (
-                <option key={r.scene.id} value={r.scene.id}>
-                  {label(r)}
-                </option>
-              ))}
-            </select>
-            <textarea
-              placeholder="What changes here?"
-              value={r.body}
-              onChange={(e) =>
-                set({
-                  ...data,
-                  progression: progression.map((x, j) =>
-                    i === j ? { ...x, body: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-            <button
-              type="button"
-              onClick={() =>
-                set({
-                  ...data,
-                  progression: progression.filter((x) => x !== r),
-                })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            set({
-              ...data,
-              progression: [
-                ...progression,
-                { id: id(), body: "", scene: s.row.scene.id },
-              ],
-            })
-          }
-        >
-          Add turning point
-        </button>
-      </div>
-    </details>
-  );
-}
 export function Board({ s }: { s: Studio }) {
   const { board, setBoard } = s;
   const needle = board.search.trim().toLowerCase();
@@ -363,6 +81,7 @@ export function Board({ s }: { s: Studio }) {
   );
   const filtered = !!(needle || board.status);
   const reset = () => setBoard({ ...board, status: "", search: "" });
+  const charts = board.view === "Pacing" || board.view === "Threads";
   const statuses = ["Planned", "Draft", "Review", "Complete"];
   const chapters = s.p.acts.flatMap((a) => a.chapters);
   function move(key: string, to: string, before = "") {
@@ -386,7 +105,7 @@ export function Board({ s }: { s: Studio }) {
     <>
       <div className="flow modes board-tools">
         <div className="board-switch">
-          {["Chapters", "Outline", "Corkboard"].map((view) => (
+          {boardViews.map((view) => (
             <button
               key={view}
               aria-label={view === "Outline" ? "Outline view" : view}
@@ -397,6 +116,8 @@ export function Board({ s }: { s: Studio }) {
             </button>
           ))}
         </div>
+        {!charts && (
+          <>
         <input
           type="search"
           aria-label="Search scenes"
@@ -419,8 +140,18 @@ export function Board({ s }: { s: Studio }) {
           {indexed.length === 1 ? "scene" : "scenes"}
         </small>
         {filtered && <button onClick={reset}>Clear filters</button>}
+          </>
+        )}
       </div>
-      {!matches.length ? (
+      {board.view === "Pacing" ? (
+        <div className="scroll game">
+          <Pacing s={s} />
+        </div>
+      ) : board.view === "Threads" ? (
+        <div className="scroll game">
+          <Threads s={s} />
+        </div>
+      ) : !matches.length ? (
         <div className="empty">
           <h2>No matching scenes</h2>
           <p>Try a different title, character, phrase or status.</p>
@@ -749,12 +480,14 @@ export function Desk({ s }: { s: Studio }) {
             className="primary"
             disabled={!hits.length}
             onClick={async () => {
-              if (!confirm("Replace all matches? A snapshot will be kept."))
-                return;
               try {
                 await s.save("Snapshot");
-                s.update((p) => search(p, query, replacement));
-                notify("Replaced matches");
+                const count = hits.reduce((n, h) => n + h.count, 0);
+                s.undoable(
+                  "Replaced " + count + (count === 1 ? " match" : " matches"),
+                  (p) => search(p, query, replacement),
+                );
+                notify("");
               } catch (e: any) {
                 notify(e.message);
               }

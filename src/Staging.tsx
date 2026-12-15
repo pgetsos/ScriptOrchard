@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { notify } from "./ui";
 import {
   applyPlan,
   performanceCues,
@@ -76,7 +77,9 @@ export function Staging({
                   patch(applyPlan(live(), draft));
                   set(undefined);
                 } catch {
-                  alert("Dialogue changed. Request new staging.");
+                  notify("Dialogue changed. Request new staging.", {
+                    tone: "error",
+                  });
                 }
               }}
             >

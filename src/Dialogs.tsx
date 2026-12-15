@@ -8,11 +8,12 @@ const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
 );
 import { Preferences, Trash, Structures, Drafts, discard } from "./Workspace";
-import { TemplatePicker } from "./World";
+import { CodexEditor, NewEntry } from "./Codex";
+import { ask, notify, sceneLabel } from "./ui";
 import { LocalCopy, Team } from "./Team";
-import { Details, Compare, Projects } from "./Planning";
+import { Compare, Projects } from "./Planning";
 import { book } from "./store";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Download,
@@ -111,7 +112,24 @@ function Connections() {
 export function Dialogs({ s }: { s: Studio }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { modal, show, p, update, row, go } = s;
+  const dirty = useRef(false);
   const close = () => show("");
+  // Edits save as you type; only an unsaved new draft needs a check.
+  async function requestClose() {
+    if (
+      dirty.current &&
+      !(await ask({
+        title: "Discard this draft?",
+        body: "It hasn’t been created yet, so closing loses what you typed.",
+        confirm: "Discard",
+        cancel: "Keep editing",
+        danger: true,
+      }))
+    )
+      return;
+    dirty.current = false;
+    close();
+  }
   const [readingSize, font] = useState(
     () => Number(localStorage.getItem("reading-size")) || s.size,
   );
@@ -176,14 +194,25 @@ export function Dialogs({ s }: { s: Studio }) {
     <dialog
       ref={ref}
       aria-label={modal}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        void requestClose();
+      }}
+      // Browsers may force-close after repeated Escape presses; keep state in step.
+      onClose={() => {
+        if (ref.current?.isConnected && !ref.current.open) close();
+      }}
       className={
-        modal === "Co-write" || modal === "Full manuscript" ? "wide" : ""
+        modal === "Co-write" ||
+        modal === "Full manuscript" ||
+        (modal === "Codex entry" && !!s.target)
+          ? "wide"
+          : ""
       }
     >
       <div className="bar">
         <h2>{modal}</h2>
-        <button title="Close" onClick={close}>
+        <button title="Close" onClick={() => void requestClose()}>
           <X />
         </button>
       </div>
@@ -293,7 +322,7 @@ export function Dialogs({ s }: { s: Studio }) {
                   close();
                 }}
               >
-                {r.scene.title || "Scene " + (r.si + 1)}
+                {sceneLabel(r)}
               </button>
               <div
                 dangerouslySetInnerHTML={{
@@ -377,7 +406,7 @@ export function Dialogs({ s }: { s: Studio }) {
       ) : modal === "History" || modal === "Export" ? (
         <Transfer s={s} />
       ) : (
-        <Edit s={s} />
+        <Edit s={s} dirty={dirty} close={close} />
       )}
     </dialog>
   );
@@ -589,31 +618,31 @@ function Transfer({ s }: { s: Studio }) {
     </div>
   );
 }
-const split = (v: string) =>
-  v
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-function Edit({ s }: { s: Studio }) {
-  const { modal: k, target, p, update, show } = s;
-  const [confirm, ask] = useState(false);
-  const entry = p.entries.find((x) => x.id === target),
-    note = p.snippets.find((x) => x.id === target),
+function Edit({
+  s,
+  dirty,
+  close,
+}: {
+  s: Studio;
+  dirty: { current: boolean };
+  close: () => void;
+}) {
+  const { modal: k, target, p, update } = s;
+  const viewer = s.user.role === "viewer";
+  if (k === "Codex entry")
+    return target ? (
+      <CodexEditor s={s} entry={target} compact />
+    ) : (
+      <NewEntry
+        s={s}
+        dirty={dirty}
+        done={(key) => s.open("Codex entry", key)}
+      />
+    );
+  if (k === "Snippet" && !target)
+    return <NewSnippet s={s} dirty={dirty} close={close} />;
+  const note = p.snippets.find((x) => x.id === target),
     chat = p.chats.find((x) => x.id === target);
-  const [detail, setDetail] = useState<
-    Partial<import("../server/model").Entry>
-  >(() => ({
-    voice: entry?.voice,
-    parent: entry?.parent,
-    knowledge: entry?.knowledge,
-    portrait: entry?.portrait,
-    shared: entry?.shared,
-    relations: entry?.relations,
-    fields: entry?.fields,
-    progression: entry?.progression,
-  }));
-  const initial = useRef(JSON.stringify(s.p));
-  const record = entry || note || chat;
   const groups = [
     p.acts,
     ...p.acts.map((a) => a.chapters),
@@ -623,198 +652,108 @@ function Edit({ s }: { s: Studio }) {
   const idx = group?.findIndex((e) => e.id === target) ?? -1;
   const item = group?.[idx];
   const scene = s.rows.find((r) => r.scene.id === target)?.scene;
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (
-      initial.current !== JSON.stringify(s.p) &&
-      !window.confirm(
-        "The project changed while you were editing. Save your form over the current fields?",
-      )
-    )
-      return;
-    const form = new FormData(e.currentTarget);
-    const get = (name: string) => String(form.get(name) || "");
-    const title = get("title").trim();
+  const record = note || chat || item;
+  if (k !== "Project" && !record)
+    return <p className="empty-state">This item was removed.</p>;
+  function set(field: "title" | "summary" | "body" | "author", value: string) {
     update((copy) => {
       if (k === "Project") {
-        copy.title = title;
-        copy.author = get("author");
+        if (field === "title" || field === "author") copy[field] = value;
         return;
       }
-      if (k === "Codex entry") {
-        const data = {
-          id: target || id(),
-          title,
-          ...detail,
-          category: get("category").trim() || "Other",
-          body: get("body"),
-          aliases: split(get("aliases")),
-          tags: split(get("tags")),
-          always: form.has("always"),
-          manual: form.has("manual"),
-        };
-        if (entry)
-          Object.assign(
-            copy.entries.find((x) => x.id === target)!,
-            data,
-          );
-        else copy.entries.push(data);
-      } else if (k === "Snippet") {
-        const data = {
-          id: target || id(),
-          title,
-          body: get("body"),
-          date: note?.date || today(),
-          pinned: form.has("pinned"),
-        };
-        if (note)
-          Object.assign(
-            copy.snippets.find((x) => x.id === target)!,
-            data,
-          );
-        else copy.snippets.unshift(data);
-      } else if (chat)
-        Object.assign(
-          copy.chats.find((x) => x.id === target)!,
-          { title, pinned: form.has("pinned") },
-        );
-      else
-        for (const r of outline(copy)) {
-          if (r.act.id === target) r.act.title = title;
-          if (r.chapter.id === target) r.chapter.title = title;
-          if (r.scene.id === target) {
-            r.scene.title = title;
-            r.scene.summary = get("summary");
-          }
-        }
+      const x =
+        copy.snippets.find((y) => y.id === target) ||
+        copy.chats.find((y) => y.id === target) ||
+        outline(copy).flatMap((r) => [r.act, r.chapter, r.scene]).find((y) => y.id === target);
+      if (x) Object.assign(x, { [field]: value });
     });
-    show("");
+  }
+  function pin(value: boolean) {
+    update((copy) => {
+      const x =
+        copy.snippets.find((y) => y.id === target) ||
+        copy.chats.find((y) => y.id === target);
+      if (x) x.pinned = value;
+    });
   }
   function remove() {
-    update((p) => discard(p, target));
+    const name = record?.title || k;
     if (chat && s.chat === target) s.setChat("");
-    show("");
+    close();
+    s.undoable(name + " moved to trash", (copy) => discard(copy, target));
   }
-  if (confirm)
-    return (
-      <div className="stack">
-        <p>
-          Remove {record?.title || item?.title || k} and all its contents from
-          the project?
-        </p>
-        <button className="danger" onClick={remove}>
-          Remove
-        </button>
-        <button onClick={() => ask(false)}>Cancel</button>
-      </div>
-    );
   return (
-    <form className="stack" onSubmit={submit}>
+    <div className="stack">
       <label>
-        {k === "Codex entry" ? "Name" : "Title"}
+        Title
         <input
-          name="title"
           autoFocus
-          defaultValue={
-            k === "Project" ? p.title : record?.title || item?.title
-          }
-          required={["Project", "Codex entry"].includes(k)}
+          value={k === "Project" ? p.title : record?.title || ""}
+          disabled={viewer}
+          onChange={(e) => set("title", e.target.value)}
         />
       </label>
       {k === "Project" && (
-        <button type="button" onClick={() => s.open("Projects")}>
-          Projects and collaboration
-        </button>
-      )}
-      {k === "Project" && (
-        <label>
-          Author
-          <input name="author" defaultValue={p.author} />
-        </label>
-      )}
-      {k === "Codex entry" && (
         <>
-          {!entry && <TemplatePicker s={s} set={setDetail} />}
           <label>
-            Category
+            Author
             <input
-              name="category"
-              list="groups"
-              defaultValue={entry?.category || "Characters"}
+              value={p.author}
+              disabled={viewer}
+              onChange={(e) => set("author", e.target.value)}
             />
           </label>
-          <datalist id="groups">
-            {[
-              ...new Set([
-                "Characters",
-                "Locations",
-                "Factions",
-                "Objects/Items",
-                "Lore",
-                "Framework",
-                ...p.entries.map((e) => e.category),
-              ]),
-            ].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </datalist>
-          <label>
-            Aliases, comma separated
-            <input name="aliases" defaultValue={entry?.aliases.join(", ")} />
-          </label>
-          <label>
-            Tags, comma separated
-            <input name="tags" defaultValue={entry?.tags.join(", ")} />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="always"
-              defaultChecked={entry?.always}
-            />
-            Always include in AI context
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="manual"
-              defaultChecked={entry?.manual}
-            />
-            Skip automatic matching for AI
-          </label>
-          <Details s={s} data={detail} set={setDetail} />
+          <button
+            className="secondary self-start"
+            type="button"
+            onClick={() => s.open("Projects")}
+          >
+            Projects and collaboration
+          </button>
         </>
       )}
       {scene && (
         <label>
           Summary
-          <textarea name="summary" rows={6} defaultValue={scene.summary} />
+          <textarea
+            rows={6}
+            value={scene.summary}
+            disabled={viewer}
+            onChange={(e) => set("summary", e.target.value)}
+          />
         </label>
       )}
-      {["Chat", "Snippet"].includes(k) && (
-        <label>
+      {(note || chat) && (
+        <label className="inline-check">
           <input
-            name="pinned"
             type="checkbox"
-            defaultChecked={chat?.pinned || note?.pinned}
+            checked={!!(chat?.pinned || note?.pinned)}
+            disabled={viewer}
+            onChange={(e) => pin(e.target.checked)}
           />
           Pin to top
         </label>
       )}
-      {["Codex entry", "Snippet"].includes(k) && (
+      {note && (
         <label>
-          {entry || k === "Codex entry" ? "Description" : "Text"}
+          Text
           <textarea
-            name="body"
-            rows={k === "Snippet" ? 13 : 7}
-            defaultValue={entry?.body || note?.body}
+            rows={13}
+            value={note.body}
+            disabled={viewer}
+            onChange={(e) => set("body", e.target.value)}
           />
         </label>
       )}
-      <div className="buttons">
-        {(record || (group && group.length > 1)) && (
-          <button type="button" title="Remove" onClick={() => ask(true)}>
-            <Trash2 />
+      <div className="buttons flow">
+        {(note || chat || (group && group.length > 1)) && (
+          <button
+            type="button"
+            className="danger"
+            disabled={viewer}
+            onClick={remove}
+          >
+            <Trash2 /> Move to trash
           </button>
         )}
         {group &&
@@ -822,18 +761,85 @@ function Edit({ s }: { s: Studio }) {
             <button
               key={d}
               type="button"
+              className="icon"
               title={d < 0 ? "Move up" : "Move down"}
-              disabled={!group[idx + d]}
+              aria-label={d < 0 ? "Move up" : "Move down"}
+              disabled={!group[idx + d] || viewer}
               onClick={() => update((p) => move(p, target, group[idx + d].id))}
             >
               {d < 0 ? <ArrowUp /> : <ArrowDown />}
             </button>
           ))}
         <div className="grow" />
-        <button type="button" onClick={() => show("")}>
+        <small className="autosave-note">Changes save automatically</small>
+        <button className="primary" onClick={close}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+function NewSnippet({
+  s,
+  dirty,
+  close,
+}: {
+  s: Studio;
+  dirty: { current: boolean };
+  close: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    dirty.current = !!(title.trim() || body.trim());
+  }, [title, body]);
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        s.update((p) =>
+          p.snippets.unshift({
+            id: id(),
+            title: title.trim(),
+            body,
+            date: today(),
+            pinned,
+          }),
+        );
+        dirty.current = false;
+        close();
+        notify("Snippet saved");
+      }}
+    >
+      <label>
+        Title
+        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="inline-check">
+        <input
+          type="checkbox"
+          checked={pinned}
+          onChange={(e) => setPinned(e.target.checked)}
+        />
+        Pin to top
+      </label>
+      <label>
+        Text
+        <textarea rows={13} value={body} onChange={(e) => setBody(e.target.value)} />
+      </label>
+      <div className="buttons flow">
+        <div className="grow" />
+        <button type="button" className="secondary" onClick={close}>
           Cancel
         </button>
-        <button className="primary">Save</button>
+        <button
+          className="primary"
+          disabled={(!title.trim() && !body.trim()) || s.user.role === "viewer"}
+        >
+          Create snippet
+        </button>
       </div>
     </form>
   );

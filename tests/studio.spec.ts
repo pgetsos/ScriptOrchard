@@ -118,17 +118,19 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Codex").click();
     await btn("New entry").click();
     await input("Name").fill("Mira");
-    await page.getByText("Portrait, relationships and timeline").click();
+    await btn("Create entry").click();
+    await page.getByRole("tab", { name: "AI & sharing" }).click();
     await page.getByLabel(/Share this entry/).check();
+    await page.getByRole("tab", { name: "Overview" }).click();
     await btn("Add field").click();
     await page.getByPlaceholder("Field name").fill("Trait");
     await page.getByPlaceholder("Field value").fill("Curious");
+    await page.getByRole("tab", { name: "Arc" }).click();
     await btn("Add turning point").click();
     await page
       .getByPlaceholder("What changes here?")
       .fill("Becomes friends with Leo.");
-    await btn("Save").click();
-    await expect(page.locator(".result").first()).toContainText("Mira");
+    await expect(page.locator(".entry-card").first()).toContainText("Mira");
     await btn("Board").click();
     await title("New scene").first().click();
     await btn("Add summary").last().click();
@@ -171,9 +173,10 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Review").click();
     await page.getByPlaceholder("Find text").fill("sisters");
     await page.getByPlaceholder("Replace with").fill("brothers");
-    page.once("dialog", (d) => d.accept());
     await btn("Replace all (1)").click();
-    await expect(page.getByText("Replaced matches")).toBeVisible();
+    await expect(
+      page.locator(".toast").getByText("Replaced 1 match"),
+    ).toBeVisible();
     await btn("Game").click();
     await btn("State").click();
     await btn("New variable").click();
@@ -235,10 +238,10 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Create project").click();
     await expect(btn("Sequel")).toBeVisible();
     await btn("Codex").click();
-    await expect(page.locator(".result").first()).toContainText("Mira");
-    await page.locator(".result").first().click();
-    await page.getByText("Portrait, relationships and timeline").click();
+    await expect(page.locator(".entry-card").first()).toContainText("Mira");
+    await page.locator(".entry-card").first().click();
     await expect(page.getByPlaceholder("Field value")).toHaveValue("Curious");
+    await page.getByRole("tab", { name: "Arc" }).click();
     await expect(page.getByPlaceholder("What changes here?")).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

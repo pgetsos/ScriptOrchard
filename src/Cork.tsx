@@ -1,4 +1,5 @@
 import { Summary } from "./Summary";
+import { sceneTitle } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import { outline } from "../server/model";
 import type { Studio } from "./store";
@@ -64,7 +65,7 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
               ⠿ {n}.{si + 1} · {scene.status || "Planned"}
             </button>
             <button onClick={() => s.go(scene.id)}>
-              {scene.title || "Untitled scene"}
+              {sceneTitle(scene)}
             </button>
             <Summary
               sceneId={scene.id}

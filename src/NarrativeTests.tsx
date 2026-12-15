@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ask } from "./ui";
 import { id, type Game, type Line } from "../server/model";
 import { narrativeReport, type Scenario } from "../server/narrative";
 import type { Studio } from "./store";
@@ -121,12 +122,17 @@ export function NarrativeTests({
               <select
                 value={current.start}
                 disabled={locked}
-                onChange={(e) => {
+                onChange={async (e) => {
+                  const start = e.target.value;
                   if (
                     !steps.length ||
-                    confirm("Reset the steps for this new start?")
+                    (await ask({
+                      title: "Change the starting line?",
+                      body: "The recorded steps of this test start over from the new line.",
+                      confirm: "Reset steps",
+                    }))
                   )
-                    patch({ start: e.target.value, path: [] });
+                    patch({ start, path: [] });
                 }}
               >
                 {!lines.has(current.start) && (
@@ -179,15 +185,17 @@ export function NarrativeTests({
             )}
             <button
               disabled={locked}
-              onClick={() => {
-                if (confirm("Delete this narrative test?"))
-                  edit((items) =>
+              className="danger"
+              onClick={() =>
+                s.undoable("Narrative test deleted", (p) => {
+                  const items = p.game?.scenarios;
+                  if (items)
                     items.splice(
                       items.findIndex((t) => t.id === current.id),
                       1,
-                    ),
-                  );
-              }}
+                    );
+                })
+              }
             >
               Delete test
             </button>

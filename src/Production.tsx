@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ask } from "./ui";
 import type { Studio } from "./store";
 import type { Game, Line } from "../server/model";
 import { saveTake, sheet, statuses, take } from "../server/production";
@@ -73,14 +74,23 @@ export function Production({
       ),
     );
   }
-  function attach(l: Line, file: File) {
+  async function attach(l: Line, file: File) {
     if (
       !file.size ||
       file.size > 2097152 ||
       !/^audio\/(wav|x-wav|mpeg|ogg|webm|mp4)$/.test(file.type)
     )
       return fail("Choose a WAV, MP3, OGG, WebM or MP4 up to 2 MiB.");
-    if (take(l, code).audio && !confirm("Replace this take?")) return;
+    if (
+      take(l, code).audio &&
+      !(await ask({
+        title: "Replace this take?",
+        body: "The current recording for this line will be replaced.",
+        confirm: "Replace take",
+        danger: true,
+      }))
+    )
+      return;
     const reader = new FileReader();
     reader.onerror = () => fail("Unable to read the recording.");
     reader.onload = () =>
@@ -233,8 +243,16 @@ export function Production({
                 <audio controls preload="metadata" src={t.audio} />
                 <button
                   disabled={locked}
-                  onClick={() => {
-                    if (confirm("Remove this recording?"))
+                  className="danger"
+                  onClick={async () => {
+                    if (
+                      await ask({
+                        title: "Remove this recording?",
+                        body: "The audio for this take is deleted from the project.",
+                        confirm: "Remove take",
+                        danger: true,
+                      })
+                    )
                       change(l, { audio: undefined, status: "Unrecorded" });
                   }}
                 >

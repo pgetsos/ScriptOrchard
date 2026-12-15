@@ -8,6 +8,35 @@
   --edge: #404047;
   --active: #443a50;
   --accent: #ceb3f3;
+  --accent-hover: #e2caff;
+  --on-accent: #21182c;
+  --active-ink: #faf5ff;
+  --active-hover: #50435d;
+  --field: #17171b;
+  --hover: #ffffff10;
+  --edge-soft: #37373e;
+  --scrollbar: #45434e;
+  --danger: #f29a9a;
+  --danger-fill: #e06c6c;
+  --on-danger: #1d0d0d;
+  --series-1: #dd9664;
+  --series-2: #5cc4b2;
+  --series-3: #8fb4f0;
+  --series-4: #e2c36e;
+  --link-line: #a797bd;
+  --shadow: #0006;
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-ui: 14px;
+  --fs-body: 15px;
+  --fs-md: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 21px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+  --radius: 6px;
+  --radius-lg: 10px;
   --serif: "Source Serif 4 Variable", Georgia, serif;
   font:
     15px/1.5 "Inter Variable",
@@ -19,7 +48,7 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: #45434e transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 body,
 button,
@@ -47,7 +76,7 @@ button {
 }
 button:hover:not(:disabled),
 button[aria-pressed="true"] {
-  background: #ffffff10;
+  background: var(--hover);
 }
 button:disabled {
   opacity: 0.42;
@@ -64,13 +93,13 @@ svg {
   stroke-width: 1.65;
 }
 button.primary {
-  color: #21182c;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 600;
   padding: 7px 16px;
 }
 button.primary:hover:not(:disabled) {
-  background: #e2caff;
+  background: var(--accent-hover);
 }
 button.primary svg {
   fill: currentColor;
@@ -81,7 +110,7 @@ select,
 textarea {
   width: 100%;
   min-width: 0;
-  background: #17171b;
+  background: var(--field);
   border: 1px solid var(--edge);
   border-radius: 6px;
   padding: 8px 11px;
@@ -153,7 +182,7 @@ header {
   gap: 14px;
   padding: 0 20px 0 26px;
   flex: none;
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 .brand,
 h1,
@@ -164,7 +193,7 @@ h2,
   font-family: var(--serif);
 }
 .brand {
-  font-size: 29px;
+  font-size: var(--fs-3xl);
   font-weight: 650;
   letter-spacing: -0.7px;
   line-height: 1;
@@ -183,7 +212,7 @@ header .brand {
   border-right: 1px solid #87848d;
 }
 .project {
-  font-size: 21px;
+  font-size: var(--fs-xl);
   min-width: 0;
   gap: 16px;
 }
@@ -236,7 +265,7 @@ main,
 .sidebar {
   width: clamp(265px, 20.6vw, 330px);
   background: var(--rail);
-  border-right: 1px solid #37373e;
+  border-right: 1px solid var(--edge-soft);
   padding: 22px 12px 0;
   flex: none;
 }
@@ -251,35 +280,35 @@ nav button,
   justify-content: flex-start;
   padding: 7px 15px;
   gap: 18px;
-  font-size: 19px;
+  font-size: var(--fs-lg);
   width: 100%;
 }
 button.active,
 .branch.active {
   background: var(--active);
-  color: #faf5ff;
+  color: var(--active-ink);
 }
 nav button.active:hover {
-  background: #50435d;
+  background: var(--active-hover);
 }
 .outline-title,
 .settings {
   margin: 15px 10px 0;
-  border-top: 1px solid #515159;
+  border-top: 1px solid var(--edge);
   padding-top: 16px;
 }
 .outline-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   letter-spacing: 2px;
   text-transform: uppercase;
   margin-bottom: 6px;
 }
 .outline-title button {
   margin-right: -10px;
-  font-size: 19px;
+  font-size: var(--fs-lg);
 }
 .settings {
   padding: 10px 0 16px;
@@ -328,10 +357,10 @@ nav button.active:hover {
 }
 .Act > .branch {
   font-weight: 600;
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 .Chapter > .branch {
-  font-size: 16.5px;
+  font-size: var(--fs-md);
 }
 .indent {
   padding-left: 18px;
@@ -358,7 +387,7 @@ nav button.active:hover {
 }
 .toolbar button {
   padding: 7px 10px;
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 .toolbar i,
 footer i {
@@ -371,7 +400,7 @@ footer i {
   position: relative;
   align-items: center;
   color: inherit;
-  font-size: 16px;
+  font-size: var(--fs-md);
 }
 .format select {
   appearance: none;
@@ -404,7 +433,7 @@ article {
 }
 .chapter {
   text-transform: uppercase;
-  font-size: 17px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   letter-spacing: 3.3px;
   color: var(--accent);
@@ -449,14 +478,14 @@ h1 button {
   display: block;
   color: var(--dim);
   margin: auto;
-  font-size: 23px;
+  font-size: var(--fs-2xl);
   font-style: italic;
   padding: 0 10px;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 .more {
-  font-size: 21px;
+  font-size: var(--fs-xl);
   height: 24px;
   line-height: 1;
   margin-bottom: 12px;
@@ -509,7 +538,7 @@ footer {
   gap: 12px;
   border-top: 1px solid var(--edge);
   padding: 0 18px;
-  font-size: 16px;
+  font-size: var(--fs-md);
   white-space: nowrap;
 }
 footer button {
@@ -533,7 +562,7 @@ footer button:not(:first-child) {
   flex: none;
 }
 .bar {
-  font-size: 19px;
+  font-size: var(--fs-lg);
   gap: 7px;
 }
 .bar > svg {
@@ -541,11 +570,11 @@ footer button:not(:first-child) {
 }
 .bar h2 {
   flex: 1;
-  font-size: 24px;
+  font-size: var(--fs-2xl);
 }
 .conversation,
 .context {
-  font-size: 15px;
+  font-size: var(--fs-body);
   overflow-wrap: anywhere;
 }
 .message {
@@ -570,7 +599,7 @@ footer button:not(:first-child) {
   gap: 12px;
 }
 .starters h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   color: var(--accent);
 }
 .starters button,
@@ -675,7 +704,7 @@ summary {
   max-width: 100%;
 }
 .result strong {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 .result strong svg {
@@ -802,10 +831,10 @@ dialog .bar {
     gap: 8px;
   }
   .brand {
-    font-size: 25px;
+    font-size: var(--fs-2xl);
   }
   .project {
-    font-size: 18px;
+    font-size: var(--fs-lg);
   }
 }
 @media (max-width: 940px) {
@@ -874,7 +903,7 @@ dialog .bar {
     width: 25px;
   }
   .project {
-    font-size: 16px;
+    font-size: var(--fs-md);
     padding: 5px;
     gap: 4px;
   }
@@ -882,7 +911,7 @@ dialog .bar {
     margin: 0;
   }
   .toolbar button {
-    font-size: 15px;
+    font-size: var(--fs-body);
     padding-inline: 6px;
   }
   .format select {
@@ -890,7 +919,7 @@ dialog .bar {
     width: 55px;
     padding: 6px 17px 6px 3px;
     text-overflow: ellipsis;
-    font-size: 14px;
+    font-size: var(--fs-ui);
   }
   .format svg {
     right: 1px;
@@ -910,13 +939,13 @@ dialog .bar {
     width: 92%;
   }
   .chapter {
-    font-size: 14px;
+    font-size: var(--fs-ui);
   }
   h1 {
-    font-size: 30px;
+    font-size: var(--fs-3xl);
   }
   .scene-title {
-    font-size: 20px;
+    font-size: var(--fs-xl);
   }
   .ornament {
     margin: 16px auto 10px;
@@ -972,7 +1001,7 @@ main {
     padding: 4px;
   }
   .toolbar button {
-    font-size: 15px;
+    font-size: var(--fs-body);
     padding-inline: 5px;
   }
   .toolbar i,
@@ -987,7 +1016,7 @@ main {
     min-width: 100px;
     padding: 4px 20px 4px 4px;
     width: auto;
-    font-size: 14px;
+    font-size: var(--fs-ui);
   }
   .format svg {
     right: 4px;

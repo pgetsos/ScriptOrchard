@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { sceneLabel } from "./ui";
 import { mentions } from "../server/model";
 import type { Studio } from "./store";
 function plain(body: string) {
@@ -11,7 +12,7 @@ export function Analysis({ s }: { s: Studio }) {
     [message, notify] = useState(""),
     [hits, list] = useState<number[]>([]);
   const rows = s.rows.map((r) => ({
-    name: r.n + "." + (r.si + 1) + " " + r.scene.title,
+    name: sceneLabel(r),
     text: plain(r.scene.body),
     id: r.scene.id,
     kind: "Scenes",

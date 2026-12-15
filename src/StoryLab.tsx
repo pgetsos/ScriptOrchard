@@ -1,273 +1,395 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
-import { id, outline, type Project } from "../server/model";
-type Props = { s: Studio; tab: string };
-export function StoryLab({ s, tab }: Props) {
-  const { p, update } = s;
-  const [person, pick] = useState(p.entries[0]?.id || "");
-  const options = p.entries.map((e) => (
-    <option key={e.id} value={e.id}>
-      {e.title} · {e.category}
-    </option>
-  ));
-  const entry = (k: string) => p.entries.find((x) => x.id === k);
-  const name = (k: string) => entry(k)?.title || "Missing entry";
-  const family = tab === "Family";
-  const kinds = family
-    ? ["Parent", "Partner", "Sibling", "Guardian"]
-    : ["Alliance", "Rivalry", "Member", "Leader", "Treaty", "Debt", "Betrayal"];
-  const links = (p.connections || []).filter((x) => kinds.includes(x.kind));
-  const [target, to] = useState(""),
-    [kind, type] = useState(kinds[0]),
-    [note, text] = useState("");
-  const chooser = (
-    <select
-      aria-label="Codex subject"
-      value={person}
-      onChange={(e) => pick(e.target.value)}
-    >
-      <option value="">Choose a Codex entry</option>
-      {options}
-    </select>
-  );
-  if (tab === "Maps") return <Maps s={s} />;
-  if (tab === "Arcs & pacing")
-    return (
-      <>
-        <Pacing s={s} />
-        <section>
-          <h2>Character arc</h2>
-          {chooser}
-          {entry(person) && (
-            <>
-              <ol>
-                {s.rows.map((r) =>
-                  entry(person)
-                    ?.progression?.filter((x) => x.scene === r.scene.id)
-                    .map((x) => (
-                      <li key={x.id}>
-                        <button onClick={() => s.go(r.scene.id)}>
-                          {r.n}.{r.si + 1} {r.scene.title}
-                        </button>{" "}
-                        {x.body}
-                      </li>
-                    )),
-                )}
-              </ol>
-              <select
-                aria-label="Arc scene"
-                value={target}
-                onChange={(e) => to(e.target.value)}
-              >
-                <option value="">Choose a scene</option>
-                {s.rows.map((r) => (
-                  <option key={r.scene.id} value={r.scene.id}>
-                    {r.n}.{r.si + 1} {r.scene.title}
-                  </option>
-                ))}
-              </select>
-              <input
-                placeholder="What changed for this character?"
-                value={note}
-                onChange={(e) => text(e.target.value)}
-              />
-              <button
-                disabled={!note || !target}
-                onClick={() => {
-                  update((p) =>
-                    (p.entries.find((e) => e.id === person)!.progression ??=
-                      []).push({ id: id(), scene: target, body: note }),
-                  );
-                  text("");
-                }}
-              >
-                Add turning point
-              </button>
-            </>
-          )}
-        </section>
-      </>
-    );
-  function children(key: string, seen: string[]): React.ReactNode {
-    if (seen.includes(key)) return <small>Cycle · {name(key)}</small>;
-    const descendants = links.filter(
-      (x) => x.source === key && ["Parent", "Guardian"].includes(x.kind),
-    );
-    return (
-      <li>
-        <button onClick={() => pick(key)}>{name(key)}</button>
-        {links
-          .filter(
-            (x) => x.kind === "Partner" && [x.source, x.target].includes(key),
-          )
-          .map((x) => (
-            <span key={x.id}>
-              {" "}
-              + {name(x.source === key ? x.target : x.source)}
-            </span>
-          ))}
-        {descendants.length > 0 && seen.length < 12 && (
-          <ul>
-            {descendants.map((x) => (
-              <li key={x.id}>
-                <small>{x.kind} of</small>
-                <ul>{children(x.target, [...seen, key])}</ul>
-              </li>
-            ))}
-          </ul>
-        )}
-      </li>
-    );
-  }
-  const roots = [
-    ...new Set(
-      links
-        .filter(
-          (l) =>
-            !links.some(
-              (x) =>
-                ["Parent", "Guardian"].includes(x.kind) &&
-                x.target === l.source,
-            ),
-        )
-        .map((x) => x.source),
-    ),
-  ];
-  return (
-    <section className="stack">
-      <h2>{family ? "Family tree" : "Factions and allegiances"}</h2>
-      {p.entries.length < 2 && (
-        <small>Add two Codex entries to connect them here.</small>
-      )}
-      <div className="twins">
-        {chooser}
-        <select
-          aria-label="Relationship kind"
-          value={kind}
-          onChange={(e) => type(e.target.value)}
-        >
-          {kinds.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Related entry"
-          value={target}
-          onChange={(e) => to(e.target.value)}
-        >
-          <option value="">Choose a relative or faction</option>
-          {options}
-        </select>
-        <input
-          value={note}
-          onChange={(e) => text(e.target.value)}
-          placeholder="Context or stakes"
-        />
-      </div>
-      <button
-        disabled={
-          !target ||
-          !person ||
-          person === target ||
-          links.some(
-            (x) =>
-              x.source === person && x.target === target && x.kind === kind,
-          )
-        }
-        onClick={() => {
-          update((p) =>
-            (p.connections ??= []).push({
-              id: id(),
-              source: person,
-              target,
-              kind,
-              note,
-            }),
-          );
-          text("");
-        }}
-      >
-        Connect entries
-      </button>
-      {family && (
-        <div className="tree">
-          {(roots.length ? roots : [person]).map((k) => (
-            <ul key={k}>{children(k, [])}</ul>
-          ))}
-        </div>
-      )}
-      {links
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.source === person || b.target === person) -
-            Number(a.source === person || a.target === person),
-        )
-        .map((x) => (
-          <div key={x.id} className="flow">
-            <button onClick={() => pick(x.source)}>{name(x.source)}</button>
-            <strong>{x.kind} →</strong>
-            <button onClick={() => pick(x.target)}>{name(x.target)}</button>
-            <small>{x.note}</small>
-            <button
-              onClick={() =>
-                update(
-                  (p) =>
-                    (p.connections = p.connections!.filter(
-                      (r) => r.id !== x.id,
-                    )),
-                )
-              }
-            >
-              Disconnect
-            </button>
-          </div>
-        ))}
-    </section>
+import { id, outline, type Entry, type Project } from "../server/model";
+import { FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
+
+type Event = NonNullable<Project["events"]>[number];
+
+/* ───────────────────────────── Timeline ───────────────────────────── */
+
+/** Order of `when` values: real dates by date, "Day 2"/"Day 10" by number. */
+export function compareWhen(a: string, b: string) {
+  const da = Date.parse(a),
+    db = Date.parse(b);
+  if (!isNaN(da) && !isNaN(db) && /\d{3,4}/.test(a) && /\d{3,4}/.test(b))
+    return da - db;
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+export function sortEvents(events: Event[]) {
+  const ordered = events.length > 0 && events.every((e) => e.order != null);
+  return [...events].sort((a, b) =>
+    ordered ? a.order! - b.order! : compareWhen(a.when, b.when),
   );
 }
-function Maps({ s }: { s: Studio }) {
+/** Swap an event with its neighbour, fixing an explicit order first. */
+function shift(p: Project, key: string, by: -1 | 1) {
+  const list = sortEvents(p.events || []);
+  list.forEach((e, i) => {
+    const x = p.events!.find((y) => y.id === e.id)!;
+    x.order = i;
+  });
+  const i = list.findIndex((e) => e.id === key),
+    j = i + by;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const a = p.events!.find((y) => y.id === list[i].id)!,
+    b = p.events!.find((y) => y.id === list[j].id)!;
+  [a.order, b.order] = [b.order, a.order];
+}
+
+export function Timeline({ s }: { s: Studio }) {
+  const { p, update } = s;
+  const events = sortEvents(p.events || []);
+  const [active, select] = useState("");
+  const [newTrack, setNewTrack] = useState(false);
+  const event = events.find((e) => e.id === active);
+  useEffect(() => setNewTrack(false), [active]);
+  const tracks = [...new Set(events.map((e) => e.track?.trim() || "Main"))];
+  const whens = [...new Set(events.map((e) => e.when.trim()))];
+  const viewer = s.user.role === "viewer";
+  // Columns follow the event order; events that share a "when" share one.
+  const columns: { when: string; events: Event[] }[] = [];
+  for (const e of events) {
+    const last = columns.at(-1);
+    if (last && last.when === e.when.trim()) last.events.push(e);
+    else columns.push({ when: e.when.trim(), events: [e] });
+  }
+  function edit(fields: Partial<Event>) {
+    update((p) => Object.assign(p.events!.find((x) => x.id === event!.id)!, fields));
+  }
+  function add(track?: string) {
+    const key = id();
+    const ordered = events.length > 0 && events.every((e) => e.order != null);
+    update((p) =>
+      (p.events ??= []).push({
+        id: key,
+        title: "",
+        when: event?.when || "Day " + (columns.length + 1),
+        track: track ?? event?.track,
+        scene: s.row.scene.id,
+        body: "",
+        ...(ordered ? { order: Math.max(...events.map((e) => e.order!)) + 1 } : {}),
+      }),
+    );
+    select(key);
+  }
+  const turning = s.rows.flatMap((r) =>
+    p.entries.flatMap(
+      (e) =>
+        e.progression
+          ?.filter((x) => x.scene === r.scene.id)
+          .map((x) => ({ r, e, x })) || [],
+    ),
+  );
+  const index = event ? events.indexOf(event) : -1;
+  return (
+    <div className="timeline-layout">
+      <section className="stack">
+        <div className="flow">
+          <h2 className="grow">Story timeline</h2>
+          <button className="primary" disabled={viewer} onClick={() => add()}>
+            <Plus /> Add event
+          </button>
+        </div>
+        {!events.length ? (
+          <div className="empty-state">
+            <h3>Plot what happens when</h3>
+            <p>
+              Add events with a day or date. Give parallel storylines their own
+              timeline (for example “Kingdom” and “Rebels”) to see them side by
+              side, and link each event to the scene that shows it.
+            </p>
+          </div>
+        ) : (
+          <div className="swimlanes" role="region" aria-label="Timeline lanes" tabIndex={0}>
+            <div
+              className="lanes-grid"
+              style={{
+                gridTemplateColumns:
+                  "minmax(90px, max-content) repeat(" + columns.length + ", minmax(150px, 1fr))",
+              }}
+            >
+              <span className="lane-corner" />
+              {columns.map((c, i) => (
+                <strong key={i} className="lane-when">
+                  {c.when || "Undated"}
+                </strong>
+              ))}
+              {tracks.map((t) => (
+                <div key={t} className="lane-row" style={{ display: "contents" }}>
+                  <span className="lane-name">
+                    {t}
+                    <button
+                      className="icon"
+                      title={"Add an event to " + t}
+                      aria-label={"Add an event to " + t}
+                      disabled={viewer}
+                      onClick={() => add(t === "Main" ? "" : t)}
+                    >
+                      <Plus />
+                    </button>
+                  </span>
+                  {columns.map((c, i) => (
+                    <div key={i} className="lane-cell">
+                      {c.events
+                        .filter((e) => (e.track?.trim() || "Main") === t)
+                        .map((e) => (
+                          <button
+                            key={e.id}
+                            className="lane-event"
+                            aria-pressed={e.id === active}
+                            onClick={() => select(e.id === active ? "" : e.id)}
+                          >
+                            {e.title || "Untitled event"}
+                            {e.scene && (
+                              <small>
+                                {(() => {
+                                  const r = s.rows.find((r) => r.scene.id === e.scene);
+                                  return r ? sceneNumber(r) : "";
+                                })()}
+                              </small>
+                            )}
+                          </button>
+                        ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {turning.length > 0 && (
+          <details>
+            <summary>Character turning points · {turning.length}</summary>
+            <ul className="turning">
+              {turning.map(({ r, e, x }) => (
+                <li key={x.id}>
+                  <button className="link-entry" onClick={() => s.go(r.scene.id)}>
+                    {sceneNumber(r)}
+                  </button>{" "}
+                  <button className="link-entry" onClick={() => s.showEntry(e.id)}>
+                    {e.title}
+                  </button>
+                  : {x.body}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+      {event && (
+        <section className="panel stack event-editor" aria-label="Event details">
+          <div className="flow">
+            <h3 className="grow">Event</h3>
+            <button
+              className="icon"
+              title="Move earlier"
+              aria-label="Move earlier"
+              disabled={index <= 0 || viewer}
+              onClick={() => update((p) => shift(p, event.id, -1))}
+            >
+              <ArrowUp />
+            </button>
+            <button
+              className="icon"
+              title="Move later"
+              aria-label="Move later"
+              disabled={index >= events.length - 1 || viewer}
+              onClick={() => update((p) => shift(p, event.id, 1))}
+            >
+              <ArrowDown />
+            </button>
+            <button
+              className="icon"
+              title="Close"
+              aria-label="Close event details"
+              onClick={() => select("")}
+            >
+              <X />
+            </button>
+          </div>
+          <label>
+            Event title
+            <input
+              autoFocus
+              value={event.title}
+              disabled={viewer}
+              onChange={(e) => edit({ title: e.target.value })}
+            />
+          </label>
+          <div className="twins">
+            <label>
+              Story date or day
+              <input
+                list="event-whens"
+                value={event.when}
+                disabled={viewer}
+                onChange={(e) => edit({ when: e.target.value })}
+              />
+              <datalist id="event-whens">
+                {whens.map((w) => (
+                  <option key={w} value={w} />
+                ))}
+              </datalist>
+            </label>
+            <label>
+              Timeline
+              {newTrack ? (
+                <input
+                  autoFocus
+                  placeholder="New timeline name"
+                  value={event.track || ""}
+                  disabled={viewer}
+                  onChange={(e) => edit({ track: e.target.value })}
+                  onBlur={() => setNewTrack(false)}
+                  onKeyDown={(e) => e.key === "Enter" && setNewTrack(false)}
+                />
+              ) : (
+                <select
+                  value={event.track?.trim() || "Main"}
+                  disabled={viewer}
+                  onChange={(e) => {
+                    if (e.target.value === "\u0000new") {
+                      edit({ track: "" });
+                      setNewTrack(true);
+                    } else edit({ track: e.target.value === "Main" ? "" : e.target.value });
+                  }}
+                >
+                  {[...new Set(["Main", ...tracks])].map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                  <option value={"\u0000new"}>New timeline…</option>
+                </select>
+              )}
+            </label>
+          </div>
+          <small className="hint-text">
+            Days and dates sort in story order (“Day 2” before “Day 10”). Use
+            the arrows to fine-tune.
+          </small>
+          <label>
+            What happens
+            <textarea
+              rows={5}
+              value={event.body}
+              disabled={viewer}
+              onChange={(e) => edit({ body: e.target.value })}
+            />
+          </label>
+          <label>
+            Linked scene
+            <select
+              value={event.scene}
+              disabled={viewer}
+              onChange={(e) => edit({ scene: e.target.value })}
+            >
+              <option value="">Unlinked</option>
+              {s.rows.map((r) => (
+                <option key={r.scene.id} value={r.scene.id}>
+                  {sceneLabel(r)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flow">
+            <button
+              className="secondary"
+              disabled={!s.rows.some((r) => r.scene.id === event.scene)}
+              onClick={() => s.go(event.scene)}
+            >
+              Open scene
+            </button>
+            <div className="grow" />
+            <button
+              className="danger"
+              disabled={viewer}
+              onClick={() => {
+                select("");
+                s.undoable("Event deleted", (p) => {
+                  p.events = p.events?.filter((x) => x.id !== event.id);
+                });
+              }}
+            >
+              <Trash2 /> Delete event
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────── Maps ─────────────────────────────── */
+
+const placeFirst = (a: Entry, b: Entry) => {
+  const place = (e: Entry) =>
+    /location|place|region|city|realm|world|building/i.test(e.category) ? 0 : 1;
+  return (
+    place(a) - place(b) ||
+    a.category.localeCompare(b.category) ||
+    a.title.localeCompare(b.title)
+  );
+};
+export function Maps({ s }: { s: Studio }) {
   const [files, list] = useState<{ id: string; title: string }[]>([]),
     [error, fail] = useState(""),
-    [active, set] = useState(""),
     [place, choose] = useState(""),
-    [pin, focus] = useState("");
+    [pin, focus] = useState(""),
+    [zoom, setZoom] = useState(1),
+    [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  const viewer = s.user.role === "viewer";
   useEffect(() => {
     api("media")
       .then(list)
       .catch((e) => fail(e.message));
   }, []);
-  const maps = s.p.maps || [],
-    map = maps.find((m) => m.id === active) || maps[0],
-    entry = (key: string) => s.p.entries.find((e) => e.id === key);
+  useEffect(() => {
+    if (!place) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        choose("");
+      }
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, [place]);
+  const maps = s.p.maps || [];
+  const active = s.view("Maps", "");
+  const map = maps.find((m) => m.id === active) || maps[0];
+  const entry = (key: string) => s.p.entries.find((e) => e.id === key);
   function edit(fn: (m: NonNullable<Project["maps"]>[number]) => void) {
-    s.update((p) => fn(p.maps!.find((m) => m.id === map.id)!));
+    s.update((p) => {
+      const m = p.maps?.find((m) => m.id === map.id);
+      if (m) fn(m);
+    });
   }
   const selected = map?.pins.find((x) => x.id === pin);
   function add(image = "", title = "New map") {
     const key = id();
     s.update((p) => (p.maps ??= []).push({ id: key, image, title, pins: [] }));
-    set(key);
+    s.setView("Maps", key);
   }
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect();
+    return {
+      x: Math.min(100, Math.max(0, ((e.clientX - r.left) * 100) / r.width)),
+      y: Math.min(100, Math.max(0, ((e.clientY - r.top) * 100) / r.height)),
+    };
+  };
+  const sorted = [...s.p.entries].sort(placeFirst);
+  const cats = [...new Set(sorted.map((e) => e.category))];
   return (
     <section className="stack">
-      <h2>World maps</h2>
       <div className="flow">
-        {maps.map((x) => (
-          <button key={x.id} aria-pressed={x === map} onClick={() => set(x.id)}>
-            {x.title}
-          </button>
-        ))}
-        <button onClick={() => add()}>New map</button>
-      </div>
-      <label>
-        Import map image · up to 64 MiB
-        <input
-          type="file"
+        <h2 className="grow">World maps</h2>
+        <FilePicker
+          label="Import map image"
           accept="image/png,image/jpeg,image/webp"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
+          disabled={viewer}
+          onFile={async (f) => {
             try {
               const item = await api(
                 "media?title=" + encodeURIComponent(f.name),
@@ -275,285 +397,679 @@ function Maps({ s }: { s: Studio }) {
                 f,
               );
               list([item, ...files]);
-              add(item.id, item.title);
+              add(item.id, item.title.replace(/\.[a-z]+$/i, ""));
               fail("");
             } catch (e: any) {
               fail(e.message);
             }
           }}
         />
-      </label>
+        <button className="secondary" disabled={viewer} onClick={() => add()}>
+          <Plus /> Blank map
+        </button>
+      </div>
+      {maps.length > 1 && (
+        <div className="chips" role="group" aria-label="Maps">
+          {maps.map((x) => (
+            <button
+              key={x.id}
+              aria-pressed={x === map}
+              onClick={() => {
+                s.setView("Maps", x.id);
+                focus("");
+              }}
+            >
+              {x.title || "Untitled map"}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
-      {map && (
+      {!map ? (
+        <div className="empty-state">
+          <h3>Pin your places on a map</h3>
+          <p>
+            Upload a map image (PNG, JPEG or WebP, up to 64 MiB) or start from
+            a blank grid, then pin Codex locations to it. Pins link to every
+            scene set there.
+          </p>
+        </div>
+      ) : (
         <>
-          <div className="twins">
+          <div className="map-tools flow">
             <input
               aria-label="Map title"
               value={map.title}
+              disabled={viewer}
               onChange={(e) => edit((m) => (m.title = e.target.value))}
             />
             <select
               aria-label="Background"
               value={map.image}
+              disabled={viewer}
               onChange={(e) => edit((m) => (m.image = e.target.value))}
             >
-              <option value="">Grid</option>
+              <option value="">Blank grid</option>
               {files.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.title}
                 </option>
               ))}
             </select>
-          </div>
-          <label>
-            Choose a place, then click the map to pin it
-            <select value={place} onChange={(e) => choose(e.target.value)}>
-              <option value="">Browse pins</option>
-              {s.p.entries.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title} · {e.category}
-                </option>
+            <select
+              aria-label="Add a pin"
+              value={place}
+              disabled={viewer}
+              onChange={(e) => {
+                choose(e.target.value);
+                focus("");
+              }}
+            >
+              <option value="">Add a pin…</option>
+              {cats.map((c) => (
+                <optgroup key={c} label={c}>
+                  {sorted
+                    .filter((e) => e.category === c)
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.title}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </select>
-          </label>
-          <div
-            className="worldmap"
-            onClick={(e) => {
-              if (!place) return;
-              const box = e.currentTarget.getBoundingClientRect(),
-                key = id();
-              edit((m) =>
-                m.pins.push({
-                  id: key,
-                  place,
-                  x: ((e.clientX - box.left) * 100) / box.width,
-                  y: ((e.clientY - box.top) * 100) / box.height,
-                }),
-              );
-              choose("");
-              focus(key);
-            }}
-          >
-            {map.image && (
-              <img
-                alt={map.title}
-                src={
-                  "/api/media/" +
-                  encodeURIComponent(map.image) +
-                  "?book=" +
-                  encodeURIComponent(book)
-                }
-              />
-            )}
-            {map.pins.map((x) => (
+            <div className="grow" />
+            <div className="zoom" role="group" aria-label="Zoom">
               <button
-                key={x.id}
-                style={{ left: x.x + "%", top: x.y + "%" }}
-                aria-pressed={pin === x.id}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  focus(x.id);
-                }}
+                className="icon"
+                aria-label="Zoom out"
+                title="Zoom out"
+                disabled={zoom <= 1}
+                onClick={() => setZoom(Math.max(1, zoom - 0.5))}
               >
-                ◆ {entry(x.place)?.title || "Missing"}
+                <Minus />
               </button>
-            ))}
+              <button className="secondary" title="Fit to width" onClick={() => setZoom(1)}>
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                className="icon"
+                aria-label="Zoom in"
+                title="Zoom in"
+                disabled={zoom >= 4}
+                onClick={() => setZoom(Math.min(4, zoom + 0.5))}
+              >
+                <Plus />
+              </button>
+            </div>
           </div>
-          {selected && (
-            <div>
-              <button onClick={() => s.open("Codex entry", selected.place)}>
-                {entry(selected.place)?.title}
-              </button>
-              {entry(selected.place)?.body.slice(0, 320)}
-              {s.rows
-                .filter(
-                  (r) =>
-                    r.scene.location === selected.place ||
-                    (r.scene.location === entry(selected.place)?.title &&
-                      !!r.scene.location),
-                )
-                .map((r) => (
-                  <button key={r.scene.id} onClick={() => s.go(r.scene.id)}>
-                    {r.n}.{r.si + 1} {r.scene.title}
-                  </button>
-                ))}
-              <button
-                onClick={() =>
-                  edit((m) => (m.pins = m.pins.filter((x) => x.id !== pin)))
-                }
-              >
-                Remove pin
+          {place && (
+            <div className="pin-banner" role="status">
+              Click the map to place <strong>{entry(place)?.title}</strong>.
+              <button className="secondary" onClick={() => choose("")}>
+                Cancel
               </button>
             </div>
           )}
-          <button
-            onClick={() => {
-              if (
-                confirm("Remove map and pins? The image stays in the library.")
-              )
-                s.update(
-                  (p) => (p.maps = p.maps!.filter((x) => x.id !== map.id)),
+          <div className="map-scroll">
+            <div
+              ref={box}
+              className={"worldmap" + (place ? " pinning" : "")}
+              style={{ width: zoom * 100 + "%" }}
+              onClick={(e) => {
+                if (!place || viewer) return;
+                const key = id(),
+                  { x, y } = at(e);
+                edit((m) => m.pins.push({ id: key, place, x, y }));
+                choose("");
+                focus(key);
+              }}
+            >
+              {map.image && (
+                <img
+                  alt={map.title}
+                  draggable={false}
+                  src={
+                    "/api/media/" +
+                    encodeURIComponent(map.image) +
+                    "?book=" +
+                    encodeURIComponent(book)
+                  }
+                />
+              )}
+              {map.pins.map((x) => {
+                const live = dragging?.id === x.id ? dragging : x;
+                return (
+                  <button
+                    key={x.id}
+                    className="pin"
+                    style={{ left: live.x + "%", top: live.y + "%" }}
+                    aria-pressed={pin === x.id}
+                    title={viewer ? undefined : "Drag to move"}
+                    onPointerDown={(e) => {
+                      if (viewer || place) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      moved.current = false;
+                      setDragging({ id: x.id, x: x.x, y: x.y });
+                    }}
+                    onPointerMove={(e) => {
+                      if (dragging?.id !== x.id) return;
+                      moved.current = true;
+                      setDragging({ id: x.id, ...at(e) });
+                    }}
+                    onPointerUp={() => {
+                      if (dragging?.id === x.id && moved.current) {
+                        const { x: nx, y: ny } = dragging;
+                        edit((m) => {
+                          const p = m.pins.find((y) => y.id === x.id);
+                          if (p) Object.assign(p, { x: nx, y: ny });
+                        });
+                      }
+                      setDragging(null);
+                    }}
+                    onKeyDown={(e) => {
+                      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+                      if (!d || viewer) return;
+                      e.preventDefault();
+                      edit((m) => {
+                        const p = m.pins.find((y) => y.id === x.id);
+                        if (p) {
+                          p.x = Math.min(100, Math.max(0, p.x + d[0] * 0.5));
+                          p.y = Math.min(100, Math.max(0, p.y + d[1] * 0.5));
+                        }
+                      });
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!moved.current) focus(pin === x.id ? "" : x.id);
+                      moved.current = false;
+                    }}
+                  >
+                    <span aria-hidden="true">◆</span> {entry(x.place)?.title || "Missing"}
+                  </button>
                 );
-            }}
-          >
-            Remove map
-          </button>
+              })}
+            </div>
+          </div>
+          <small className="hint-text">
+            Drag a pin to move it, or select it and use the arrow keys.
+          </small>
+          {selected && (
+            <div className="panel stack" aria-label="Pin details">
+              <div className="flow">
+                <button className="link-entry grow" onClick={() => s.showEntry(selected.place)}>
+                  <strong>{entry(selected.place)?.title || "Missing entry"}</strong>
+                </button>
+                <button
+                  className="danger"
+                  disabled={viewer}
+                  onClick={() => {
+                    focus("");
+                    s.undoable("Pin removed", (p) => {
+                      const m = p.maps?.find((m) => m.id === map.id);
+                      if (m) m.pins = m.pins.filter((x) => x.id !== selected.id);
+                    });
+                  }}
+                >
+                  <Trash2 /> Remove pin
+                </button>
+              </div>
+              {entry(selected.place)?.body && (
+                <p className="excerpt">{entry(selected.place)!.body.slice(0, 320)}</p>
+              )}
+              {(() => {
+                const here = s.rows.filter(
+                  (r) =>
+                    r.scene.location === selected.place ||
+                    (!!r.scene.location && r.scene.location === entry(selected.place)?.title),
+                );
+                return here.length ? (
+                  <div className="flow">
+                    <small>Scenes set here:</small>
+                    {here.map((r) => (
+                      <button key={r.scene.id} className="secondary" onClick={() => s.go(r.scene.id)}>
+                        {sceneLabel(r)}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <small>No scenes use this location yet.</small>
+                );
+              })()}
+            </div>
+          )}
+          <div className="flow">
+            <div className="grow" />
+            <button
+              className="danger"
+              disabled={viewer}
+              onClick={() => {
+                const gone = map.id;
+                s.setView("Maps", "");
+                s.undoable("Map removed. The image stays in your media library.", (p) => {
+                  p.maps = p.maps?.filter((x) => x.id !== gone);
+                });
+              }}
+            >
+              <Trash2 /> Remove map
+            </button>
+          </div>
         </>
       )}
     </section>
   );
 }
-function Pacing({ s }: { s: Studio }) {
-  const { rows, p, update } = s;
+
+/* ────────────────────────── Board › Pacing ────────────────────────── */
+
+const series = [
+  { field: "tension", name: "Tension", low: "calm", high: "intense", color: "var(--series-1)" },
+  { field: "emotion", name: "Tone", low: "bleak", high: "joyful", color: "var(--series-2)" },
+] as const;
+export function Pacing({ s }: { s: Studio }) {
+  const { rows, update } = s;
   const [key, set] = useState(s.row.scene.id);
-  const pos = (id: string) => rows.findIndex((r) => r.scene.id === id);
-  const options = rows.map((r) => (
-    <option key={r.scene.id} value={r.scene.id}>
-      {r.n}.{r.si + 1} {r.scene.title}
-    </option>
-  ));
-  const row = rows[pos(key)] || s.row;
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(Math.max(320, e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const row = rows.find((r) => r.scene.id === key) || s.row;
+  const left = 34,
+    right = 12,
+    top = 12,
+    plot = 180,
+    height = top + plot + 46;
+  const x = (i: number) =>
+    left + (rows.length < 2 ? (width - left - right) / 2 : (i * (width - left - right)) / (rows.length - 1));
+  const y = (v: number) => top + plot - (v * plot) / 10;
+  const every = Math.max(1, Math.ceil((rows.length * 34) / Math.max(1, width - left - right)));
+  const rated = rows.filter((r) => r.scene.tension != null || r.scene.emotion != null).length;
   return (
-    <>
-      <section>
-        <h2>Tension and emotional tone</h2>
-        <svg className="pace" viewBox="0 0 640 164">
-          {[12, 82, 152].map((y) => (
-            <path
-              key={y}
-              d={"M10 " + y + " h620"}
-              stroke="currentColor"
-              opacity=".18"
-            />
+    <section className="pacing stack">
+      <div className="flow">
+        <h2 className="grow">Tension and tone</h2>
+        <div className="legend" aria-label="Legend">
+          {series.map((x) => (
+            <span key={x.field}>
+              <i style={{ background: x.color }} className={x.field} /> {x.name} ({x.low} → {x.high})
+            </span>
           ))}
-          {(["tension", "emotion"] as const).map((field, j) => {
-            const points = rows.map(({ scene }, i) => [
-              12 + (i * 616) / Math.max(1, rows.length - 1),
-              152 - 14 * (scene[field] ?? 5),
-            ]);
+          <span>
+            <i className="hollow" /> Not rated yet
+          </span>
+        </div>
+      </div>
+      {!rated && (
+        <p className="hint-text">
+          No scene is rated yet. Choose a scene below, or click a column in the
+          chart, and set its tension and tone.
+        </p>
+      )}
+      <div ref={box} className="pace-box">
+        <svg width={width} height={height} role="img" aria-label={"Tension and tone across " + rows.length + " scenes"}>
+          {[0, 5, 10].map((v) => (
+            <g key={v}>
+              <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="var(--edge)" />
+              <text x={left - 8} y={y(v) + 4} textAnchor="end" className="axis">
+                {v}
+              </text>
+            </g>
+          ))}
+          {rows.map((r, i) =>
+            i > 0 && rows[i - 1].chapter !== r.chapter ? (
+              <line
+                key={"ch" + i}
+                x1={(x(i) + x(i - 1)) / 2}
+                x2={(x(i) + x(i - 1)) / 2}
+                y1={top}
+                y2={top + plot}
+                stroke="var(--edge)"
+                strokeDasharray="3 4"
+              />
+            ) : null,
+          )}
+          {rows.map((r, i) => (
+            <rect
+              key={"hit" + i}
+              x={x(i) - Math.max(6, (width - left - right) / Math.max(1, rows.length) / 2)}
+              width={Math.max(12, (width - left - right) / Math.max(1, rows.length))}
+              y={top}
+              height={plot + 30}
+              className={"pace-col" + (r === row ? " active" : "")}
+              onClick={() => set(r.scene.id)}
+            >
+              <title>{sceneLabel(r)}</title>
+            </rect>
+          ))}
+          {series.map((sr, j) => {
+            // Break the line at unrated scenes instead of drawing them at 5.
+            const parts: string[][] = [[]];
+            rows.forEach((r, i) => {
+              const v = r.scene[sr.field];
+              if (v == null) parts.push([]);
+              else parts.at(-1)!.push(x(i) + "," + y(v));
+            });
             return (
-              <g key={field} color={j ? "#5cc4b2" : "#dd9664"}>
-                <polyline
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  points={points.map((x) => x.join(",")).join(" ")}
-                />
-                {points.map(([x, y], i) => (
-                  <circle
-                    key={i}
-                    cx={x}
-                    cy={y}
-                    r={row === rows[i] ? 5 : 3}
-                    fill="currentColor"
-                    onClick={() => set(rows[i].scene.id)}
-                  >
-                    <title>
-                      {rows[i].scene.title} · {field}
-                    </title>
-                  </circle>
-                ))}
+              <g key={sr.field} style={{ color: sr.color }} pointerEvents="none">
+                {parts
+                  .filter((p) => p.length > 1)
+                  .map((p, k) => (
+                    <polyline
+                      key={k}
+                      points={p.join(" ")}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeDasharray={j ? "6 4" : undefined}
+                    />
+                  ))}
+                {rows.map((r, i) => {
+                  const v = r.scene[sr.field];
+                  const cy = v == null ? y(5) + (j ? 5 : -5) : y(v);
+                  const big = r === row ? 1.5 : 1;
+                  return j ? (
+                    <rect
+                      key={i}
+                      x={x(i) - 3.5 * big}
+                      y={cy - 3.5 * big}
+                      width={7 * big}
+                      height={7 * big}
+                      fill={v == null ? "var(--base)" : "currentColor"}
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  ) : (
+                    <circle
+                      key={i}
+                      cx={x(i)}
+                      cy={cy}
+                      r={4 * big}
+                      fill={v == null ? "var(--base)" : "currentColor"}
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  );
+                })}
               </g>
             );
           })}
+          {rows.map((r, i) =>
+            i % every === 0 || r === row ? (
+              <text
+                key={"x" + i}
+                x={x(i)}
+                y={top + plot + 18}
+                textAnchor="middle"
+                className={"axis" + (r === row ? " active" : "")}
+                pointerEvents="none"
+              >
+                {sceneNumber(r)}
+              </text>
+            ) : null,
+          )}
+          <text x={left} y={height - 6} className="axis">
+            Scenes (chapter.scene) · dashed lines separate chapters
+          </text>
         </svg>
-        <select
-          aria-label="Pacing scene"
-          value={row.scene.id}
-          onChange={(e) => set(e.target.value)}
-        >
-          {options}
-        </select>
-        {(["tension", "emotion"] as const).map((field, i) => (
-          <label key={field} style={{ color: i ? "#5cc4b2" : "#dd9664" }}>
-            {i ? "Tone · bleak to joyful" : "Tension · calm to intense"} ·{" "}
-            {row.scene[field] ?? 5}
-            <input
-              type="range"
-              min="0"
-              max="10"
-              value={row.scene[field] ?? 5}
-              onChange={(e) =>
-                update(
-                  (p) =>
-                    (outline(p).find((r) => r.scene.id === row.scene.id)!.scene[
-                      field
-                    ] = +e.target.value),
-                )
-              }
-            />
-          </label>
-        ))}
-      </section>
-      <section>
-        <h2>Foreshadowing</h2>
-        {p.promises?.map((t) => {
-          function edit(fields: object) {
-            update((p) =>
-              Object.assign(
-                p.promises!.find((x) => x.id === t.id)!,
-                fields,
-              ),
-            );
-          }
+      </div>
+      <div className="panel pace-editor">
+        <label>
+          Scene
+          <select value={row.scene.id} onChange={(e) => set(e.target.value)}>
+            {rows.map((r) => (
+              <option key={r.scene.id} value={r.scene.id}>
+                {sceneLabel(r)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {series.map((sr) => {
+          const v = row.scene[sr.field];
           return (
-            <div key={t.id} className="stack">
+            <div key={sr.field} className="pace-slider">
+              <label>
+                <span>
+                  <i style={{ background: sr.color }} className={sr.field} /> {sr.name} ·{" "}
+                  {sr.low} to {sr.high}: <strong>{v ?? "not rated"}</strong>
+                </span>
+                <input
+                  type="range"
+                  min="0"
+                  max="10"
+                  value={v ?? 5}
+                  disabled={s.user.role === "viewer"}
+                  style={{ accentColor: sr.color }}
+                  onChange={(e) =>
+                    update((p) => {
+                      const r = outline(p).find((r) => r.scene.id === row.scene.id);
+                      if (r) r.scene[sr.field] = +e.target.value;
+                    })
+                  }
+                />
+              </label>
+              {v != null && (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    update((p) => {
+                      const r = outline(p).find((r) => r.scene.id === row.scene.id);
+                      if (r) delete r.scene[sr.field];
+                    })
+                  }
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <button className="secondary self-start" onClick={() => s.go(row.scene.id)}>
+          Open {sceneTitle(row.scene)}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* ────────────────────────── Board › Threads ───────────────────────── */
+
+const names = (v?: string) =>
+  (v || "")
+    .split(/[,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+export function Threads({ s }: { s: Studio }) {
+  const { p, rows, update } = s;
+  const viewer = s.user.role === "viewer";
+  const threads = [...new Set(rows.flatMap((r) => names(r.scene.threads)))];
+  const [draft, setDraft] = useState("");
+  const [draftScene, setDraftScene] = useState(s.row.scene.id);
+  const pos = (key: string) => rows.findIndex((r) => r.scene.id === key);
+  const options = rows.map((r) => (
+    <option key={r.scene.id} value={r.scene.id}>
+      {sceneLabel(r)}
+    </option>
+  ));
+  function setThreads(scene: string, fn: (list: string[]) => string[]) {
+    update((p) => {
+      const r = outline(p).find((r) => r.scene.id === scene);
+      if (r) r.scene.threads = fn(names(r.scene.threads)).join(", ");
+    });
+  }
+  function rename(from: string, to: string) {
+    const next = to.replace(/[,\n]/g, " ").trim();
+    if (!next || next === from) return;
+    update((p) => {
+      for (const r of outline(p))
+        if (names(r.scene.threads).includes(from))
+          r.scene.threads = [...new Set(names(r.scene.threads).map((x) => (x === from ? next : x)))].join(", ");
+    });
+  }
+  const dot = (i: number) => (rows.length < 2 ? 50 : (i * 100) / (rows.length - 1));
+  return (
+    <div className="threads stack">
+      <p className="hint-text">
+        A <strong>plot thread</strong> follows a storyline across many scenes. A{" "}
+        <strong>setup and payoff</strong> tracks a single promise to the reader,
+        from the scene that plants it to the one that pays it off.
+      </p>
+      <section className="stack">
+        <h2>Plot threads</h2>
+        {!threads.length && (
+          <div className="empty-state">
+            <h3>No plot threads yet</h3>
+            <p>Name a storyline and the scene where it starts, then add the other scenes it runs through.</p>
+          </div>
+        )}
+        {threads.map((t) => {
+          const here = rows.filter((r) => names(r.scene.threads).includes(t));
+          return (
+            <div key={t} className="thread-row">
               <input
-                value={t.title}
-                placeholder="What is being set up?"
-                onChange={(e) => edit({ title: e.target.value })}
+                className="thread-name"
+                aria-label={"Rename thread " + t}
+                defaultValue={t}
+                disabled={viewer}
+                onBlur={(e) => rename(t, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               />
-              <div className="twins">
-                {(["setup", "payoff"] as const).map((k) => (
-                  <label key={k}>
-                    {k}
-                    <select
-                      value={t[k]}
-                      onChange={(e) => edit({ [k]: e.target.value })}
-                    >
-                      <option value="">Unassigned</option>
-                      {options}
-                    </select>
-                  </label>
+              <div className="thread-strip" aria-hidden="true">
+                {here.map((r) => (
+                  <i key={r.scene.id} style={{ left: dot(pos(r.scene.id)) + "%" }} title={sceneLabel(r)} />
                 ))}
               </div>
-              <strong>
-                {pos(t.setup) < 0
-                  ? "Missing setup"
-                  : pos(t.payoff) < 0
-                    ? "Unresolved"
-                    : pos(t.payoff) <= pos(t.setup)
-                      ? "Check scene order"
-                      : "Paid off"}
-              </strong>
+              <div className="flow thread-scenes">
+                {here.map((r) => (
+                  <span key={r.scene.id} className="chip">
+                    <button onClick={() => s.go(r.scene.id)} title={r.scene.summary || undefined}>
+                      {sceneLabel(r)} · {r.scene.status || "Planned"}
+                    </button>
+                    <button
+                      className="icon"
+                      aria-label={"Remove " + t + " from " + sceneTitle(r.scene)}
+                      title="Remove from this scene"
+                      disabled={viewer}
+                      onClick={() => setThreads(r.scene.id, (l) => l.filter((x) => x !== t))}
+                    >
+                      <X />
+                    </button>
+                  </span>
+                ))}
+                <select
+                  aria-label={"Add " + t + " to a scene"}
+                  value=""
+                  disabled={viewer}
+                  onChange={(e) => e.target.value && setThreads(e.target.value, (l) => [...l, t])}
+                >
+                  <option value="">Add to scene…</option>
+                  {rows
+                    .filter((r) => !names(r.scene.threads).includes(t))
+                    .map((r) => (
+                      <option key={r.scene.id} value={r.scene.id}>
+                        {sceneLabel(r)}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          );
+        })}
+        <form
+          className="flow"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = draft.replace(/[,\n]/g, " ").trim();
+            if (!name || !draftScene) return;
+            setThreads(draftScene, (l) => [...new Set([...l, name])]);
+            setDraft("");
+          }}
+        >
+          <input
+            aria-label="New thread name"
+            placeholder="New thread, e.g. The missing heir"
+            value={draft}
+            disabled={viewer}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <select aria-label="Starts in scene" value={draftScene} disabled={viewer} onChange={(e) => setDraftScene(e.target.value)}>
+            {options}
+          </select>
+          <button className="secondary" disabled={!draft.trim() || viewer}>
+            <Plus /> Add thread
+          </button>
+        </form>
+      </section>
+      <section className="stack">
+        <h2>Setups and payoffs</h2>
+        {!p.promises?.length && (
+          <div className="empty-state">
+            <h3>Nothing planted yet</h3>
+            <p>Track a promise to the reader, such as a locked door or a prophecy, and make sure it pays off later.</p>
+          </div>
+        )}
+        {p.promises?.map((t) => {
+          const edit = (fields: object) =>
+            update((p) => Object.assign(p.promises!.find((x) => x.id === t.id)!, fields));
+          const state =
+            pos(t.setup) < 0
+              ? ["Missing setup", "warn"]
+              : pos(t.payoff) < 0
+                ? ["Unresolved", "warn"]
+                : pos(t.payoff) <= pos(t.setup)
+                  ? ["Payoff comes before setup", "bad"]
+                  : ["Paid off", "ok"];
+          return (
+            <div key={t.id} className="promise">
+              <input
+                aria-label="What is being set up?"
+                value={t.title}
+                placeholder="What is being set up?"
+                disabled={viewer}
+                onChange={(e) => edit({ title: e.target.value })}
+              />
+              {(["setup", "payoff"] as const).map((k) => (
+                <label key={k} className="inline-label">
+                  {k === "setup" ? "Set up in" : "Paid off in"}
+                  <select value={t[k]} disabled={viewer} onChange={(e) => edit({ [k]: e.target.value })}>
+                    <option value="">Not yet</option>
+                    {options}
+                  </select>
+                </label>
+              ))}
+              <span className={"badge " + state[1]}>{state[0]}</span>
               <button
+                className="icon danger"
+                aria-label={"Delete setup " + (t.title || "")}
+                title="Delete"
+                disabled={viewer}
                 onClick={() =>
-                  update(
-                    (p) =>
-                      (p.promises = p.promises!.filter((x) => x.id !== t.id)),
-                  )
+                  s.undoable("Setup deleted", (p) => {
+                    p.promises = p.promises?.filter((x) => x.id !== t.id);
+                  })
                 }
               >
-                Remove thread
+                <Trash2 />
               </button>
             </div>
           );
         })}
         <button
+          className="secondary self-start"
+          disabled={viewer}
           onClick={() =>
             update((p) =>
-              (p.promises ??= []).push({
-                id: id(),
-                title: "",
-                setup: row.scene.id,
-                payoff: "",
-              }),
+              (p.promises ??= []).push({ id: id(), title: "", setup: s.row.scene.id, payoff: "" }),
             )
           }
         >
-          Add setup
+          <Plus /> Add setup
         </button>
       </section>
-    </>
+    </div>
   );
 }

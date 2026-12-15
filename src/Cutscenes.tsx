@@ -1,4 +1,5 @@
 import { outline } from "../server/model";
+import { sceneLabel, ask } from "./ui";
 import { useMemo, useState, useRef, useEffect } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -26,8 +27,7 @@ import { changes, acceptIncoming } from "../server/exchange";
 import { parseScript, materialize } from "../server/screenplay";
 import { api, type Studio } from "./store";
 
-export const sceneName = (r: Position) =>
-  r.n + "." + (r.si + 1) + " " + (r.scene.title || "Untitled scene");
+export const sceneName = (r: Position) => sceneLabel(r);
 
 function paragraphs(scene: Scene) {
   const root = DOMPurify.sanitize(
@@ -162,9 +162,11 @@ export function Cutscenes({
       write &&
       (!output ||
         !ready ||
-        !confirm(
-          "Write the preview to script_orchard_generated/storyboard.json? A previous copy is retained. Review incoming edits first.",
-        ))
+        !(await ask({
+          title: "Write the storyboard file?",
+          body: "The preview is written to script_orchard_generated/storyboard.json. A previous copy is retained. Review incoming edits first.",
+          confirm: "Write storyboard",
+        })))
     )
       return;
     wait(true);

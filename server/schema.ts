@@ -191,6 +191,7 @@ const entry = record.extend({
   progression: z
     .array(z.object({ id: text, scene: text, body: text }))
     .optional(),
+  edited: text.optional(),
 });
 const snippet = record.extend({ body: text, pinned: z.boolean(), date: text });
 const message = z.object({
@@ -244,6 +245,7 @@ export const schema = z
       .array(
         record.extend({
           track: text.optional(),
+          order: z.number().optional(),
           when: text,
           scene: text,
           body: text,

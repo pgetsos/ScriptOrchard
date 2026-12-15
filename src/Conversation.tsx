@@ -3,6 +3,7 @@ import { choice } from "../server/game";
 import type { Game, Line } from "../server/model";
 import { reply, turns } from "../server/conversations";
 import type { Studio } from "./store";
+import { Speaker } from "./GameTools";
 
 export function Conversation({
   g,
@@ -21,9 +22,6 @@ export function Conversation({
 }) {
   const rows = turns(g, root),
     numbers = new Map(rows.map((l, i) => [l.id, i + 1]));
-  const cast = s.p.entries.filter(
-    (e) => /^characters?$/i.test(e.category.trim()) && e.title.trim(),
-  );
   function focus(id: string, speaker = false) {
     requestAnimationFrame(() =>
       document.getElementById((speaker ? "who-" : "turn-") + id)?.focus(),
@@ -53,37 +51,20 @@ export function Conversation({
             <legend>
               {i + 1} · {title(l.scene)}
             </legend>
-            <div className="flow">
-              <input
+            <div className="flow turn-speaker">
+              <Speaker
+                s={s}
+                line={l}
                 id={"who-" + l.id}
-                aria-label={"Speaker " + (i + 1)}
-                value={l.speaker}
-                placeholder="Narration"
-                onChange={(e) =>
+                label={"Speaker " + (i + 1)}
+                hideLabel
+                patch={(fields) =>
                   change((x) => {
-                    x.speaker = e.target.value;
-                    delete x.character;
+                    Object.assign(x, fields);
+                    if (!x.character) delete x.character;
                   })
                 }
               />
-              {cast.length > 0 && (
-                <select
-                  aria-label={"Character " + (i + 1)}
-                  value={l.character || ""}
-                  onChange={(e) =>
-                    change((x) => {
-                      x.character = e.target.value || undefined;
-                    })
-                  }
-                >
-                  <option value="">Free text</option>
-                  {cast.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
-              )}
               <button
                 aria-label={"Inspect turn " + (i + 1)}
                 onClick={() => inspect(l)}

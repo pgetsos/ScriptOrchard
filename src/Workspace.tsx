@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { sceneLabel, ask, notify } from "./ui";
 import { book, type Studio } from "./store";
 import {
   id,
@@ -206,7 +207,7 @@ export function Tabs({ s }: { s: Studio }) {
                 : s.go(r.scene.id)
             }
           >
-            {r.n}.{r.si + 1} {r.scene.title || "Scene"}
+            {sceneLabel(r)}
           </button>
           {live.length > 1 && (
             <button
@@ -349,12 +350,14 @@ export function Drafts({ s }: { s: Studio }) {
             Use draft
           </button>
           <button
-            onClick={() => {
-              if (confirm("Delete this draft?"))
-                edit(
-                  (x) => (x.drafts = x.drafts!.filter((y) => y.id !== d.id)),
-                );
-            }}
+            className="danger"
+            onClick={() =>
+              s.undoable("Draft deleted", (p) => {
+                const x = outline(p).find((r) => r.scene.id === scene.id)!
+                  .scene;
+                x.drafts = x.drafts!.filter((y) => y.id !== d.id);
+              })
+            }
           >
             Delete draft
           </button>
@@ -422,7 +425,7 @@ export function Trash({ s }: { s: Studio }) {
                   } as Record<string, { id: string }[]>
                 )[t.kind];
                 if (!group || group.some((x) => x.id === t.item.id)) {
-                  alert("This item already exists.");
+                  notify("This item already exists.", { tone: "error" });
                   return;
                 }
                 group.splice(t.index, 0, t.item);
@@ -433,8 +436,16 @@ export function Trash({ s }: { s: Studio }) {
             Recover
           </button>
           <button
-            onClick={() => {
-              if (confirm("Remove from trash?"))
+            className="danger"
+            onClick={async () => {
+              if (
+                await ask({
+                  title: "Delete permanently?",
+                  body: "This item is removed from the trash and can’t be recovered.",
+                  confirm: "Delete permanently",
+                  danger: true,
+                })
+              )
                 s.update(
                   (p) => (p.trash = p.trash!.filter((x) => x.id !== t.id)),
                 );

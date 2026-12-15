@@ -93,10 +93,10 @@
   margin: 0;
   min-width: 0;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .line-index select {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 8px 4px;
 }
 .game :is(.line-meta, .line-filters, .cut-source, .choice) :is(input, select) {
@@ -106,7 +106,7 @@
 .line-index .flow button {
   color: var(--accent);
   padding: 2px 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .line-list {
   overflow: auto;
@@ -145,7 +145,7 @@
   border-radius: 7px;
   color: var(--base);
   background: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-weight: 650;
 }
 .line-list button > span:nth-child(2) {
@@ -159,7 +159,7 @@
   text-overflow: ellipsis;
 }
 .line-list button span span {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--dim);
 }
 .game section:is(.line-editor, .line-empty) {
@@ -206,7 +206,7 @@
   width: 1.1em;
 }
 .game .turn-trail .primary {
-  color: #21182c;
+  color: var(--on-accent);
 }
 .game .game-outline,
 .choice-bar button:not(.primary),
@@ -214,22 +214,36 @@
   border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--edge));
   color: var(--accent);
   font-weight: 550;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .line-meta {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
-.line-meta .speaker-field > div:first-of-type {
+.game .speaker-field > div:first-of-type {
   position: relative;
 }
-.line-meta .speaker-field input {
+.game .speaker-field input {
   padding-right: 36px;
 }
-.line-meta .speaker-field > div:first-of-type button {
+.game .speaker-field > div:first-of-type > button {
   position: absolute;
   right: 0;
   bottom: 0;
+}
+.game .speaker-field .cast-picker {
+  top: calc(100% + 2px);
+}
+.game .speaker-add {
+  margin-top: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.conversation .turn-speaker .speaker-field {
+  flex: 1 1 200px;
 }
 .line-editor :is(input, select, textarea),
 .line-index :is(input, select) {
@@ -247,7 +261,7 @@
 .line-stats button,
 .cut-preview button {
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .choice-bar {
   padding-top: 4px;
@@ -313,7 +327,7 @@
 }
 .cut-source > details,
 .cut-preview > p {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--dim);
 }
 .cut-source code {
@@ -327,7 +341,7 @@
   border-top: var(--divider);
 }
 .cut-preview li::marker {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -419,7 +433,7 @@
   }
   .cut-source [role="group"] button {
     flex-direction: column;
-    font-size: 13px;
+    font-size: var(--fs-sm);
     padding: 8px 3px;
     text-align: center;
     gap: 4px;
@@ -434,7 +448,7 @@
 }
 @container (max-width:480px) {
   .line-index button:is(.primary, .browse-lines) {
-    font-size: 14px;
+    font-size: var(--fs-ui);
     padding-inline: 8px;
     gap: 4px;
   }
@@ -500,7 +514,7 @@
 }
 .translations section button {
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 @container (max-width:600px) {
   .translation-controls {
@@ -525,7 +539,7 @@
   left: 6px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 650;
 }
 .game .game-group button {
@@ -550,14 +564,14 @@
 .conversation legend {
   padding-inline: 6px;
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .conversation textarea {
   font: 1.17rem/1.5 var(--serif);
 }
 .conversation .flow > button {
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 @container (max-width:940px) {
   .game .section-list {
@@ -645,4 +659,64 @@
   .production h2.grow {
     flex: 1 0 100%;
   }
+}
+
+.conversation .speaker-field input {
+  height: 40px;
+}
+
+/* Line editor footer: the overflow menu opens upwards. */
+.line-footer {
+  justify-content: flex-end;
+}
+.line-footer .menu [role="menu"] {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+/* State and Quests. */
+.game .game-intro {
+  margin: 4px 0 0;
+  color: var(--dim);
+}
+.game-state .variable {
+  display: grid;
+  gap: 6px;
+}
+.game-state .variable > small {
+  color: var(--dim);
+}
+
+/* Flowchart canvas: zoom scales the chart; cards keep unscaled positions. */
+.flow-canvas .flow-viewport {
+  max-height: 60vh;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+}
+.flow-stage {
+  position: relative;
+  overflow: hidden;
+}
+.flow-stage > .map {
+  transform-origin: 0 0;
+}
+.flow-stage .node[data-start] {
+  outline: 2px solid var(--accent);
+}
+.zoom-controls {
+  gap: 4px;
+  align-items: center;
+}
+.zoom-controls output {
+  min-width: 46px;
+  text-align: center;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.zoom-controls button.icon {
+  min-width: 34px;
+  justify-content: center;
+  font-size: var(--fs-md);
+  line-height: 1;
 }

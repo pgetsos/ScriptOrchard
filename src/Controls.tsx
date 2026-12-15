@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ask } from "./ui";
 import { api, type Studio } from "./store";
 export function Controls({ s }: { s: Studio }) {
   const [backupPassword, setBackupPassword] = useState("");
@@ -34,14 +35,15 @@ export function Controls({ s }: { s: Studio }) {
       if (action !== "setup") pw("");
     });
   }
-  function copy(name?: string) {
+  async function copy(name?: string) {
     if (
       name &&
-      !confirm(
-        "Restore this project from " +
-          name +
-          "? A safety copy will be saved first. Account settings and shared Codex entries stay current.",
-      )
+      !(await ask({
+        title: "Restore from " + name + "?",
+        body: "A safety copy will be saved first. Account settings and shared Codex entries stay current.",
+        confirm: "Restore project",
+        danger: true,
+      }))
     )
       return;
     run(async () => {
