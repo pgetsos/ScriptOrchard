@@ -1,5 +1,5 @@
 import type { Game } from "./model.ts";
-import { advance, available, start, type State } from "./game.ts";
+import { advance, available, start, meets, type State } from "./game.ts";
 export function simulate(g: Game, limit = 8000) {
   const roots = g.lines.filter((l) => l.entry);
   if (!roots.length && g.lines.length) roots.push(g.lines[0]);
@@ -42,6 +42,10 @@ export function simulate(g: Game, limit = 8000) {
     const { s } = queue[i],
       node = g.lines.find((l) => l.id === s.at)!;
     lines.add(s.at);
+    if (!meets(s, node.requirements || [])) {
+      blocked.add(i);
+      continue;
+    }
     if (!node.choices.length) {
       escapes.add(i);
       if (!endings.has(s.at)) endings.set(s.at, { index: i, last: "" });

@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { parseBook } from "./server/storyboard.ts";
 import {
   mkdir,
   readFile,
@@ -36,6 +39,10 @@ export async function syncGame(project, rev) {
       new URL("./LICENSE", import.meta.url),
       "utf8",
     ),
+    "storyboard.gd": await readFile(
+      new URL("./src/storyboard.gd", import.meta.url),
+      "utf8",
+    ),
     "script_orchard.gd": await readFile(
       new URL("./src/script_orchard.gd", import.meta.url),
       "utf8",
@@ -56,4 +63,54 @@ export async function syncGame(project, rev) {
     path: "res://script_orchard_generated/game.json",
     count: project.game.lines.length,
   };
+}
+
+// A single owner-controlled exchange. Never accept a path from the browser.
+const digest = (body) => createHash("sha256").update(body).digest("hex");
+const maxBook = 32 * 1024 * 1024;
+async function readCurrent(path) {
+  try {
+    const stat = await lstat(path);
+    if (!stat.isFile() || stat.size > maxBook)
+      throw Error("Invalid storyboard");
+    const body = await readFile(path, "utf8");
+    return { book: parseBook(body), token: digest(body), body };
+  } catch (e) {
+    if (e.code === "ENOENT") return { book: null, token: "", body: "" };
+    throw e;
+  }
+}
+export async function exchangeStoryboard(change) {
+  const dir = join(await godotDirectory(), "script_orchard_generated");
+  await mkdir(dir, { recursive: true });
+  if ((await realpath(dir)) !== dir) throw Error("Use a regular folder");
+  const file = join(dir, "storyboard.json"),
+    lock = file + ".lock";
+  if (!change) {
+    const { book, token } = await readCurrent(file);
+    return { book, token };
+  }
+  const body = JSON.stringify(change.book, null, 2);
+  if (!body || Buffer.byteLength(body) > maxBook) throw Error("Invalid size");
+  parseBook(body);
+  await writeFile(lock, "", { flag: "wx" });
+  const temp = file + "." + randomUUID();
+  try {
+    const prior = await readCurrent(file);
+    if (prior.token !== change.token) return { conflict: true };
+    await writeFile(temp, body, { flag: "wx" });
+    if (prior.body) {
+      const backup = temp + ".bak";
+      await writeFile(backup, prior.body, { flag: "wx" });
+      await rename(backup, file + ".previous");
+    }
+    if ((await readCurrent(file)).token !== prior.token)
+      return { conflict: true };
+    await rename(temp, file);
+    return { token: digest(body) };
+  } finally {
+    await Promise.all(
+      [temp, temp + ".bak", lock].map((p) => unlink(p).catch(() => {})),
+    );
+  }
 }

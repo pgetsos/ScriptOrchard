@@ -247,6 +247,8 @@ export function continuity(p: Project) {
       { conditions: l.requirements || [], effects: [] },
       l.speaker || "Event",
     );
+    if (l.character && !p.entries.some((e) => e.id === l.character))
+      issues.push(l.speaker + " has a missing character link");
     if (l.scene && !scene(l.scene))
       issues.push(l.speaker + " is attached to a missing scene");
     for (const c of l.choices) {

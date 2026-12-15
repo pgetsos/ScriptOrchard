@@ -19,7 +19,53 @@ Open **Game → Dialogue** (on a phone, start in **More → Game**). Use **New d
 3. Select **Add next line** again. The editor suggests Nell for the return turn. Keep or change the speaker and enter “The one from the harbour.”
 4. Choose **Play from start**, then **Continue** to step through the exchange.
 
-**Add next line** creates a **Continue** link. If the current line already has a destination, follow its link to reach the next line. At a decision point, choose **Add choice**, enter a **Player response** and choose **Create reply for** that response. Write the reply, then return to the decision point to add an alternative. Leave a line without a destination to end that path.
+**Add next line** creates a **Continue** link. If the current line already has a destination, follow its link to reach the next line. At a decision point, choose **Add choice**, enter a **Player response** and choose **Create reply** beside its destination. Write the reply, then return to the decision point to add an alternative. Leave a line without a destination to end that path.
+
+Choose **Conversation** above the spoken line to edit the connected exchange in one place. Use **Next turn** or Ctrl+Enter at the end of a path. Use **Add answer** and **Reply** for a decision. A numbered destination takes you to the reply, including a return to an earlier turn. **Inspect** opens the full controls for a line. Each reachable line appears once. Choose a different starting line from the index to work on another exchange.
+
+Choose a character from Codex in either editor to track its ID through renames. Typing a free-text speaker detaches that link. If you delete a character, the speaker name stays available until you relink it. Check **Export** for missing references.
+
+The line list groups dialogue by manuscript scene. Search for a speaker, phrase, line ID or Start name. Choose a scene or interaction to narrow the results. On a phone, use **Browse** to show the list. Choose **Open reply** to follow a branch and the back arrow to return to its parent.
+
+## Cutscene storyboards
+
+Open **Game → Cutscenes** to plan a sequence and review its shot list. You can use this workflow without a game engine or a companion app. **Download storyboard** saves a local [Storyboard JSON v1](docs/storyboard-v1.md) file for a compatible editor. The file contains writing and timing information. An editor or game supplies the visuals, sound and playback.
+
+- **Manuscript** creates a narration shot for each nonempty paragraph or line in the selected scene. Check long paragraphs and remove any private notes before sharing. After rewriting the manuscript, export it again. Paragraph numbers can change.
+- **Conversation** starts at a dialogue line and follows every reachable reply, including replies in other scenes. The Cutscenes button below a spoken line follows single-parent links back toward the start. Use **Start with** to change it. Check the preview for missing lines or duplicate answers.
+- **Copy as screenplay** gives you a linear text draft when the sequence can be represented without branches or ambiguous speaker names. Use JSON for choices, translations and timing.
+- **Update storyboard** reads a file locally. Choose the most recent staged copy. The preview matches lines by ID or, for shots without an ID, by dialogue key. Set the key in **Dialogue → Direction and entry point → Start name**. For example, use `station.arrival` in both files.
+
+To bring new keyed lines into your project, choose a destination scene and select **Import**. This adds independent dialogue lines to the project. If multiple shots share a key, the first nonempty one supplies the text. Connect branches in Dialogue if needed. The storyboard itself stays on your device.
+
+After editing, return to **Update storyboard** and check the matched count. Open **Previous dialogue** to compare rewritten lines. Unmatched shots keep their existing text. Download a new copy, then review it in your editor. Shot order, camera work, assets, timing and route destinations stay as staged. To change the branch structure, edit it in the receiving tool or generate a new storyboard.
+
+Choose **Use embedded dialogue only** to remove runtime keys from matched shots in the downloaded copy. Exported line IDs still allow later updates. Use **Game → Localization** to search by speaker, scene, Start name or text. Filter for **Missing** or **Needs review** before exporting.
+
+For conditions, state changes or quest completion, use **Game → Export → Game JSON**. The storyboard exporter blocks conversations that depend on those rules. Timed cues become markers and voice recordings stay in the writing project. **Sync to Godot** delivers game data separately.
+
+### Screenplay conversion
+
+In **Cutscenes → Manuscript**, choose **Draft screenplay**. Edit the working text and review the numbered preview. **Create conversation** adds a new path in the chosen scene. It leaves the manuscript intact. Until you apply it, the draft is temporary.
+
+```text
+SCENE: Platform
+Nell enters from left
+CAMERA: Wide
+Nell [worried]: Is this the last train?
+WAIT: 1.5
+SFX: Bell
+Ivo: Yes.
+TRANSITION: Fade out
+```
+
+Use **NARRATE** for prose containing colons. A single matching Codex character name links the speaker. Edit actions in **Triggers and cutscene timeline**. A final cue with no dialogue becomes a visual beat. Camera and music instructions need interpretation by the receiving editor.
+
+### Exchange through Desktop Bridge
+
+With a configured Godot project and an owner sign-in through Desktop Bridge, choose **Send to Godot** to create `script_orchard_generated/storyboard.json`. Open the file in your editor and save changes there. **Load from Godot** brings the current copy back for review. Each incoming line can replace the matching project wording. A different speaker detaches the old character link. A repeated line needs one consistent choice. **Send to Godot** writes the preview using current project wording. It retains one previous copy in `storyboard.json.previous`. A changed destination requires another load. Keep the editor idle while writing and make versioned backups separately.
+
+The exchange uses one file per configured directory. For multiple sequences, use named downloads and **Update storyboard**. Game JSON sync remains a separate action. A browser without Desktop Bridge uses the same upload and download workflow.
 
 ## On a phone
 
@@ -121,7 +167,7 @@ else:
     player.free()
 ```
 
-Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `script_orchard.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
+Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `script_orchard.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Start names and line IDs must be unique. For Game JSON, `current(locale)` tries a region, language and then source wording. It returns the matched language code, actor and scene IDs, plus the corresponding recording and seconds. Skip playback when `audio_stale` is true. An untranslated line can use its source recording. A translated line without its own recording stays silent. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
 
 ### Connect a project for direct sync
 
@@ -129,7 +175,7 @@ Pass an empty dictionary for a new game. The panel emits timed cues, which the g
 2. For an installed or portable bridge, set `godot` in `bridge.json` to the absolute folder containing `project.godot` and restart the bridge. When running from source, set `SCRIPT_ORCHARD_GODOT_DIR` before launch or put the path on one line in `private/godot-path.txt`.
 3. Sign in as owner through the bridge. Create a dialogue and open **Game → Export → Sync to Godot**. Confirm that you want to replace the generated files. No game folder is selected by default.
 
-The bridge writes `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.txt` under `script_orchard_generated/` inside the configured project. Treat all three as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
+The bridge writes `storyboard.gd`, `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.txt` under `script_orchard_generated/` inside the configured project. Treat all four as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
 
 ### First playable branch
 
@@ -139,3 +185,21 @@ The bridge writes `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.t
 4. Choose **Export → Game JSON** to download the data. Use the plugin for editor imports or the standalone runtime for your own UI.
 
 - **Story map** groups dialogue by chapter and scene. Select a line to focus its incoming and outgoing links. **Routes** explores distinct game states from named starts, falling back to the first line. It reports trapped states and example paths to endings. The search stops at 8,000 states or 100,000 transitions and labels incomplete searches. A positive inventory or knowledge flag affects a response when you add a condition for it.
+
+## Recording and language review
+
+Use **Game → Localization** to approve individual lines and player responses. Needs review includes translated wording without a matching approval for both versions. Restoring those exact versions restores approval. **Production** filters by language, speaker, text, ID and recording work. Attach or replace a take, audition it and enter the intended length in seconds. Use Edit source for microphone capture in the original language. A changed script or speaker flags attached takes until replaced. Older recordings without a known script are flagged too. Recording sheet exports only visible rows. Attachments are limited to 2 MiB each and new takes leave editing room under the 32 MiB save limit. Game JSON and backups include takes. Storyboards carry optional timing hints only.
+
+The Godot add-on includes a [standalone storyboard reader](docs/storyboard-v1.md#godot-reader). Use the Game JSON runtime for quests and conditions.
+
+## Assisted dialogue and staging
+
+Under **Game → Cutscenes → Manuscript**, open **Draft screenplay** to edit the selected scene locally. **Draft dialogue with AI** opens the composer with the current draft. Review context before choosing Generate. Additional manuscript, lore, prior summary and character context start disabled. The provider receives the task, selected passage and standard project prompt including the project title. Accept replaces the draft for preview. Only **Create conversation** adds lines. Discarding the draft leaves your manuscript intact.
+
+In a dialogue line, expand **Triggers and cutscene timeline**. Write cues manually or choose **Suggest staging with AI**. The composer includes the scene title, line, speaker, existing cues and performance notes. Accept shows a validated preview. **Append cues** keeps existing cues and any written emotion. Discard cancels the preview. If you change the line first, generate a fresh suggestion. These actions need a configured provider only when generating.
+
+## Narrative regression checks
+
+Under **Game → Routes**, make a test, name it, select a starting line and append responses. Tests follow IDs even if labels change. Choose a specific final line or **Any ending** for a terminal line or exit. Each replay starts with initial variables and quests. **Run checks** reports the failing step, final state and production work. Expand a result to inspect the line. Run again after changing the game. **Simulate routes** shows example paths and unvisited choices.
+
+With Node and the project dependencies installed, run `node test-narrative.mjs game.json` on a Game JSON export or project JSON. The JSON report includes dialogue excerpts and state, so review it before sharing. Exit 0 means tests passed with no broken branch or quest links, duplicate or blocked starts, trapped states or search limit. Exit 1 indicates an empty game, incomplete search or check failure. Exit 2 indicates invalid input. Search starts at named entries or the first line, and stops at 8,000 states or 100,000 transitions. A partial report cannot prove a route is unreachable. Cycles with exits, unreachable content, project continuity notes and production work are advisory. Project continuity requires a full project. Tests save with the project and Game JSON, up to 200 tests with 500 choices each.

@@ -19,6 +19,7 @@ I am fully open for comments, issues, critique or improvements. Also open to you
 - **Build a story bible.** Keep character portraits, relationships, locations and lore in the Codex. Pin places on maps, trace timelines and share entries across books in a series.
 - **Work with other writers.** Edit together, comment on passages and accept or reject tracked changes. Give readers view-only access.
 - **Write dialogue.** Look up a speaker by Codex name or alias, alternate lines and play the exchange from the start. Add player choices, conditions and consequences, then export JSON, CSV or a Godot 4 add-on.
+- **Plan cutscenes.** Turn scenes and branching conversations into [storyboard JSON](docs/storyboard-v1.md). Refresh dialogue in a staged copy while preserving camera work, timing and routes.
 - **Write on a phone.** Capture ideas and characters, read the manuscript with your preferred text size and theme, and optionally keep an encrypted offline draft.
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
@@ -45,7 +46,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.8.3
+    image: pgetsos/script-orchard:0.9.0
     restart: unless-stopped
     env_file: .env
     ports:
@@ -74,7 +75,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.8.3
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.0
 ```
 
 ### Sign in
@@ -111,7 +112,7 @@ Use [Ollama](OPERATIONS.md#local-models) for local models, or connect a ChatGPT 
 
 ## Documentation
 
-[Writing and game design](GUIDE.md) · [Hosting and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Writing and game design](GUIDE.md) · [Game roadmap](docs/game-roadmap.md) · [Hosting and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License
 

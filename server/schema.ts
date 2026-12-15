@@ -23,6 +23,10 @@ const coords = z.object({
   x: z.number().min(0).max(100000),
   y: z.number().min(0).max(100000),
 });
+const audio = text
+  .max(2900000)
+  .regex(/^data:audio\/(wav|x-wav|mpeg|ogg|webm|mp4);base64,[A-Za-z0-9+/=]+$/);
+const approvals = z.record(text, z.object({ text, source: text })).optional();
 const choice = z.object({
   id: text,
   text,
@@ -32,10 +36,21 @@ const choice = z.object({
   effects: z.array(effect),
   quest: text,
   translations: z.record(text, text),
+  approvals,
   translatedFrom: z.record(text, text).optional(),
 });
 export const gameSchema = z
   .object({
+    scenarios: z
+      .array(
+        record.extend({
+          start: text,
+          path: z.array(text).max(500),
+          expected: text,
+        }),
+      )
+      .max(200)
+      .optional(),
     schedule: z
       .array(
         z.object({
@@ -93,24 +108,34 @@ export const gameSchema = z
         emotion: text.optional(),
         direction: text.optional(),
         recording: text.optional(),
-        audio: text
-          .max(2900000)
-          .regex(
-            /^data:audio\/(wav|x-wav|mpeg|ogg|webm|mp4);base64,[A-Za-z0-9+/=]+$/,
+        audio: audio.optional(),
+        takes: z
+          .record(
+            text,
+            z.object({
+              audio: audio.optional(),
+              script: text.optional(),
+              speaker: text.optional(),
+              status: text.optional(),
+              seconds: z.number().min(0).max(600).optional(),
+            }),
           )
           .optional(),
         speaker: text,
+        character: text.optional(),
         scene: text,
         kind: text,
         text,
         choices: z.array(choice),
         translations: z.record(text, text),
+        approvals,
         translatedFrom: z.record(text, text).optional(),
       }),
     ),
   })
   .refine((g) => {
     const ids = [
+      ...(g.scenarios || []),
       ...g.variables,
       ...g.quests,
       ...g.lines.flatMap((l) => [l, ...l.choices]),

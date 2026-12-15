@@ -173,7 +173,7 @@ app.use("/api", (req, res, next) => {
 });
 // The archive is generated at build time from reviewed source inputs only.
 app.get("/api/source", (_req, res) => {
-  res.download("release/source.zip", "ScriptOrchard-source.zip");
+  res.download("source.zip", "ScriptOrchard-source.zip", { root: "release" });
 });
 auth.routes(app, async (name, password) =>
   name === "owner"

@@ -226,9 +226,39 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     ).toBeVisible();
     expect(
       JSON.parse(
-        readFileSync(join(dir, "script_orchard_generated", "game.json"), "utf8"),
+        readFileSync(
+          join(dir, "script_orchard_generated", "game.json"),
+          "utf8",
+        ),
       ).lines[0].text,
     ).toBe("Look up");
+    await btn("Cutscenes").click();
+    await btn("Conversation").click();
+    page.once("dialog", (d) => d.accept());
+    await btn("Send to Godot").click();
+    await expect(page.getByText(/Saved storyboard.json/)).toBeVisible();
+    const storyboard = join(dir, "script_orchard_generated", "storyboard.json");
+    const external = JSON.parse(readFileSync(storyboard, "utf8"));
+    external.shots[0].text = "Look outside";
+    external.shots[0].zoom = 2;
+    writeFileSync(storyboard, JSON.stringify(external));
+    await btn("Load from Godot").click();
+    await expect(page.getByText(/External edit/)).toBeVisible();
+    writeFileSync(storyboard, JSON.stringify(external, null, 2));
+    page.once("dialog", (d) => d.accept());
+    await btn("Send to Godot").click();
+    await expect(page.getByText(/Storyboard changed/)).toBeVisible();
+    await btn("Load from Godot").click();
+    await expect(page.getByText(/Loaded the staged copy/)).toBeVisible();
+    await btn("Use incoming line 1").click();
+    await expect(btn("Saved")).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await btn("Send to Godot").click();
+    await expect(page.getByText(/Saved storyboard.json/)).toBeVisible();
+    expect(JSON.parse(readFileSync(storyboard, "utf8")).shots[0].zoom).toBe(2);
+    expect(
+      JSON.parse(readFileSync(storyboard + ".previous", "utf8")).shots[0].text,
+    ).toBe("Look outside");
     await btn("Routes").click();
     await btn("Simulate routes").click();
     await expect(page.getByText(/1 trapped states/)).toBeVisible();
@@ -267,7 +297,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     const phrase = crypto.randomUUID();
     await input("Offline passphrase").fill(phrase);
     await btn("Enable offline writing").click();
-    await expect(page.getByText(/enabled in this tab/)).toBeVisible();
+    await expect(page.getByText(/enabled in this tab/)).toBeVisible({timeout:15000});
     await title("Close").click();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;

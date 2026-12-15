@@ -1,17 +1,37 @@
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, type LucideIcon } from "lucide-react";
 
 export function Sections({
   name,
   items,
+  icons,
+  groups,
   value,
   select,
 }: {
   name: string;
   items: string[];
+  groups?: Record<string, string>;
+  icons?: Record<string, LucideIcon>;
   value: string;
   select: (value: string) => void;
 }) {
   const index = items.indexOf(value);
+  const blocks: { name: string; items: string[] }[] = [];
+  for (const item of items) {
+    if (!blocks.length || groups?.[item])
+      blocks.push({ name: groups?.[item] || "", items: [] });
+    blocks.at(-1)!.items.push(item);
+  }
+  function tab(t: string) {
+    const Icon = icons?.[t] ?? (t === "Play" ? Play : null);
+    return (
+      <button key={t} aria-pressed={value === t} onClick={() => select(t)}>
+        {Icon && <Icon aria-hidden="true" />}
+        {t}
+      </button>
+    );
+  }
+  const option = (item: string) => <option key={item}>{item}</option>;
   return (
     <>
       <div
@@ -19,12 +39,19 @@ export function Sections({
         role="group"
         aria-label={name + " sections"}
       >
-        {items.map((t) => (
-          <button key={t} aria-pressed={value === t} onClick={() => select(t)}>
-            {t === "Play" && <Play />}
-            {t}
-          </button>
-        ))}
+        {groups
+          ? blocks.map((b) => (
+              <div
+                key={b.name}
+                className="game-group"
+                role="group"
+                aria-label={b.name}
+              >
+                <small>{b.name}</small>
+                {b.items.map(tab)}
+              </div>
+            ))
+          : items.map(tab)}
       </div>
       <div className="section-picker">
         <button
@@ -39,9 +66,13 @@ export function Sections({
           value={value}
           onChange={(event) => select(event.currentTarget.value)}
         >
-          {items.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
+          {groups
+            ? blocks.map((b) => (
+                <optgroup key={b.name} label={b.name}>
+                  {b.items.map(option)}
+                </optgroup>
+              ))
+            : items.map(option)}
         </select>
         <button
           aria-label={"Next " + name.toLowerCase() + " section"}

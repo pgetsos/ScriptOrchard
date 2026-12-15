@@ -27,12 +27,19 @@ func load_game(path: String) -> bool:
             return false
     if data.lines.is_empty():
         return false
+    var new_entries := {}
     var new_lines := {}
     var new_quests := {}
     var new_values := {}
     for item in data.lines:
         if not item is Dictionary or not item.has("id") or not item.get("choices") is Array:
             return false
+        if not item.id is String or item.id == "" or new_lines.has(item.id) or not item.get("entry", "") is String:
+            return false
+        var label: String = item.get("entry", "").strip_edges()
+        if label:
+            if new_entries.has(label): return false
+            new_entries[label] = item.id
         new_lines[item.id] = item
     for item in data.quests:
         if not item is Dictionary or not item.has("id"):
@@ -46,14 +53,10 @@ func load_game(path: String) -> bool:
     lines = new_lines
     quests = new_quests
     initial = new_values
-    entry_points.clear()
+    entry_points = new_entries
     variable_info.clear()
     for variable in data.variables:
         variable_info[variable.id] = variable
-    for line in data.lines:
-        var label: String = line.get("entry", "").strip_edges()
-        if label != "":
-            entry_points[label] = line.id
     first = data.lines[0].id if entry_points.is_empty() else entry_points.values()[0]
     begin()
     return true
@@ -128,9 +131,20 @@ func _allowed(choice: Dictionary) -> bool:
             return false
     return _meets(quest.conditions)
 
+# Game JSON uses BCP 47 tags. Godot normally supplies underscore-separated locales.
+func _language(item: Dictionary, locale: String) -> String:
+    if locale.is_empty(): return ""
+    var translations: Dictionary = item.get("translations", {})
+    var tag := locale.replace("_", "-").to_lower()
+    for candidate in [tag, tag.get_slice("-", 0)]:
+        for code in translations:
+            if code.replace("_", "-").to_lower() == candidate and not str(translations[code]).strip_edges().is_empty():
+                return code
+    return ""
+
 func _localized(item: Dictionary, locale: String) -> String:
-    var translation: String = item.translations.get(locale, "")
-    return item.text if translation.strip_edges().is_empty() else translation
+    var code := _language(item, locale)
+    return item.text if code.is_empty() else item.translations[code]
 
 func current(locale := "") -> Dictionary:
     if not lines.has(at):
@@ -140,10 +154,17 @@ func current(locale := "") -> Dictionary:
     for option in line.choices:
         if _eligible(option):
             options.append({"id": option.id, "text": _localized(option, locale)})
-    return {"id": at, "speaker": line.speaker, "text": _localized(line, locale),
+    var code := _language(line, locale)
+    var wording: String = line.text if code == "" else line.translations[code]
+    var take: Dictionary = line.get("takes", {}).get(code, {})
+    var audio: String = line.get("audio", "") if code == "" else take.get("audio", "")
+    var stale: bool = not audio.is_empty() and (take.get("script") != wording or take.get("speaker") != line.speaker)
+    return {"id": at, "speaker": line.speaker, "text": wording,
+        "character": line.get("character", ""), "scene": line.get("scene", ""), "locale": code,
+        "seconds": take.get("seconds", 0), "audio_stale": stale,
         "choices": options, "ending": line.choices.is_empty(),
         "sequence": line.get("sequence", []), "cue": line.get("cue", ""), "animation": line.get("animation", ""),
-        "direction": line.get("direction", ""), "audio": line.get("audio", ""), "emotion": line.get("emotion", "")}
+        "direction": line.get("direction", ""), "audio": audio, "emotion": line.get("emotion", "")}
 
 func choose(choice_id: String) -> bool:
     if not lines.has(at):

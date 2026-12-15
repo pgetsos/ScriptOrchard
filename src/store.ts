@@ -1,3 +1,4 @@
+import { updateCast } from "../server/conversations";
 import type { Editor } from "@tiptap/core";
 import { cacheDraft, isUnlocked } from "./offline";
 import { useEffect, useRef, useState, useMemo } from "react";
@@ -198,6 +199,7 @@ export function useDocument(initial: Snapshot) {
         }
       : structuredClone(original);
     change(copy);
+    if (!sceneKey) updateCast(copy);
     current.current = copy;
     setP(copy);
     local();

@@ -131,8 +131,14 @@ function copyApp(root) {
     "server/jobs.ts",
     "server/ai.ts",
     "server/model.ts",
+    "server/production.ts",
+    "server/storyboard.ts",
+    "server/screenplay.ts",
+    "server/exchange.ts",
+    "server/game.ts",
     "server/schema.ts",
     "server/memory.ts",
+    "src/storyboard.gd",
     "src/script_orchard.gd",
     "LICENSE",
     "dist",
@@ -221,7 +227,9 @@ for (const target of Object.keys(digests)) {
         { stdio: "inherit", windowsHide: true },
       );
     }
-    const script = windows ? "ScriptOrchard-DesktopBridge.cmd" : "script-orchard-desktop-bridge.sh";
+    const script = windows
+      ? "ScriptOrchard-DesktopBridge.cmd"
+      : "script-orchard-desktop-bridge.sh";
     cpSync("packaging/" + script, join(root, script));
     const file = name + (windows ? ".zip" : ".tar.gz");
     const dest = resolve(output, file);

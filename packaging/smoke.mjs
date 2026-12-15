@@ -80,7 +80,9 @@ try {
   const launcher = join(root, "app/packaging/launcher.mjs");
   const script = join(
     root,
-    windows ? "ScriptOrchard-DesktopBridge.cmd" : "script-orchard-desktop-bridge.sh",
+    windows
+      ? "ScriptOrchard-DesktopBridge.cmd"
+      : "script-orchard-desktop-bridge.sh",
   );
   for (const path of [
     "LICENSE",
@@ -198,7 +200,10 @@ try {
     "Demo",
   );
   assert.ok(
-    existsSync(join(temp, "script_orchard_generated/SCRIPT_ORCHARD-LICENSE.txt")),
+    existsSync(join(temp, "script_orchard_generated/storyboard.gd")) &&
+      existsSync(
+        join(temp, "script_orchard_generated/SCRIPT_ORCHARD-LICENSE.txt"),
+      ),
   );
   assert.ok(
     existsSync(

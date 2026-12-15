@@ -10,6 +10,7 @@ for (const folder of ["addons", "script_orchard"]) {
 }
 for (const name of [
   "script_orchard.gd",
+  "storyboard.gd",
   "adapter.gd",
   "player.gd",
   "plugin.gd",

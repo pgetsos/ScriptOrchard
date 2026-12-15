@@ -11,5 +11,5 @@ static func start(key: String) -> bool:
 
 static func lookup(key: String, fallback: String, field := "text") -> String:
     if not start(key): return fallback
-    var value: String = runtime.current(TranslationServer.get_locale().get_slice("_", 0)).get(field, "")
+    var value: String = runtime.current(TranslationServer.get_locale()).get(field, "")
     return value if value != "" else fallback

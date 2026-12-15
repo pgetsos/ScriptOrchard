@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connectDesktop } from "./desktop.mjs";
-import { godotDirectory, syncGame } from "./sync-game.mjs";
+import { godotDirectory, syncGame, exchangeStoryboard } from "./sync-game.mjs";
 import { recall, output } from "./server/memory.ts";
 import express from "express";
 import { providers, generate, options } from "./providers.mjs";
@@ -19,7 +19,9 @@ const sessionName = process.env.WRITER_APP_ID
 const base =
   process.env.WRITER_APP_URL ||
   "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
-const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST ? connectDesktop(base) : undefined;
+const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST
+  ? connectDesktop(base)
+  : undefined;
 const host = "127.0.0.1:" + port;
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
@@ -125,7 +127,11 @@ app.use(
     };
     try {
       if (req.path === "/pair-subscriptions") {
-        if (req.method !== "POST" || !relayBusy || req.get("origin") !== "http://" + host)
+        if (
+          req.method !== "POST" ||
+          !relayBusy ||
+          req.get("origin") !== "http://" + host
+        )
           return res.sendStatus(403);
         const auth = await upstream("/workspace");
         if (!auth.ok || (await auth.json()).user?.role !== "owner")
@@ -172,6 +178,36 @@ app.use(
             () => false,
           ),
         });
+      }
+      if (req.path === "/storyboard" && req.method === "POST") {
+        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        const r = await upstream("/workspace");
+        if (!r.ok) return forward(r);
+        const w = await r.json();
+        if (w.user?.role !== "owner") return res.sendStatus(403);
+        try {
+          const data = JSON.parse(req.body.toString());
+          if (data.action !== "read" && data.action !== "write")
+            return res.sendStatus(400);
+          if (data.action === "write" && w.rev !== data.rev)
+            return res
+              .status(409)
+              .json({ error: "Project changed. Save and review again." });
+          const result = await exchangeStoryboard(
+            data.action === "read" ? null : data,
+          );
+          if (result.conflict)
+            return res.status(409).json({
+              error:
+                "Storyboard changed. Load from Godot and review before writing.",
+            });
+          return res.json(result);
+        } catch {
+          return res.status(400).json({
+            error:
+              "Check the configured project and storyboard. Use valid JSON up to 32 MiB and retry when idle.",
+          });
+        }
       }
       if (req.path === "/sync-game" && req.method === "POST") {
         if (req.get("origin") !== "http://" + host) return res.sendStatus(403);

@@ -173,9 +173,9 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     [text, type] = useState(task.instruction ?? presets[task.title] ?? ""),
     [scope, limit] = useState(task.scope || "Scene"),
     [context, contextualize] = useState({
-      characters: true,
-      lore: true,
-      previous: true,
+      characters: task.scope !== "None",
+      lore: task.scope !== "None",
+      previous: task.scope !== "None",
       future: task.scope === "Full manuscript",
     }),
     [replies, show] = useState<Reply[]>([]),

@@ -1,3 +1,32 @@
+import { Production } from "./Production";
+import { approve, review, saveTake } from "../server/production";
+import storyboard from "./storyboard.gd?raw";
+import { Mic } from "lucide-react";
+import { Conversation } from "./Conversation";
+import { reply } from "../server/conversations";
+import "./game.css";
+import { Cutscenes, sceneName, type CutSource } from "./Cutscenes";
+import {
+  Clapperboard,
+  MessagesSquare,
+  Search,
+  Waypoints,
+  Map as MapIcon,
+  SlidersHorizontal,
+  Flag,
+  CalendarDays,
+  Route,
+  Play,
+  Languages,
+  Upload,
+  ChevronDown,
+  GitBranch,
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { Sections } from "./Sections";
 import { Objectives, Schedule, Sequence, Debug } from "./Events";
 import { Director, Atlas, Audit, SyncGame } from "./Director";
@@ -11,7 +40,7 @@ import config from "./plugin.cfg?raw";
 import adapter from "./adapter.gd?raw";
 import runtime from "./script_orchard.gd?raw";
 import { useState } from "react";
-import { ArrowRight, Plus, Sparkles, Trash2 } from "lucide-react";
+
 import { id, type Choice, type Game, type Line } from "../server/model";
 import {
   freshGame,
@@ -25,6 +54,20 @@ import {
   continuity,
 } from "../server/game";
 import type { Studio } from "./store";
+const tools = {
+  Dialogue: MessagesSquare,
+  Cutscenes: Clapperboard,
+  Flowchart: Waypoints,
+  "Story map": MapIcon,
+  State: SlidersHorizontal,
+  Quests: Flag,
+  Schedules: CalendarDays,
+  Routes: Route,
+  Play,
+  Localization: Languages,
+  Production: Mic,
+  Export: Upload,
+};
 type Rules = Pick<Choice, "conditions" | "effects">;
 function Logic({
   g,
@@ -170,7 +213,13 @@ function Simulation({ g, first, s }: { s: Studio; g: Game; first: string }) {
             <div className={preview ? "vn" : ""}>
               {preview &&
                 s.p.entries
-                  .filter((e) => e.portrait && e.title === at.speaker)
+                  .filter(
+                    (e) =>
+                      e.portrait &&
+                      (at.character
+                        ? e.id === at.character
+                        : e.title === at.speaker),
+                  )
                   .map((e) => (
                     <img key={e.id} alt={e.title} src={e.portrait} />
                   ))}
@@ -282,7 +331,8 @@ function Speaker({
     )
     .sort((a, b) => a.title.localeCompare(b.title));
   function choose(i: number) {
-    if (options[i]) patch({ speaker: options[i].title });
+    if (options[i])
+      patch({ speaker: options[i].title, character: options[i].id });
     set(false);
   }
   return (
@@ -315,7 +365,7 @@ function Speaker({
           onChange={(e) => {
             select(0);
             search(e.target.value);
-            patch({ speaker: e.target.value });
+            patch({ speaker: e.target.value, character: undefined });
             set(true);
           }}
           onKeyDown={(e) => {
@@ -352,7 +402,7 @@ function Speaker({
             set(!show);
           }}
         >
-          ▾
+          <ChevronDown />
         </button>
       </div>
       {show && (
@@ -391,10 +441,35 @@ function Speaker({
 export function GameStudio({ s }: { s: Studio }) {
   const g = s.p.game || freshGame();
   const [page, go] = useState("Dialogue"),
+    [thread, showThread] = useState(false),
     [key, select] = useState(""),
     [query, filter] = useState(""),
+    [translationSearch, searchTranslations] = useState(""),
+    [translationFilter, showTranslations] = useState("All"),
+    [editingTranslation, focusTranslation] = useState(""),
     [lang, locale] = useState("fr"),
-    [kind, category] = useState("");
+    [kind, category] = useState(""),
+    [browsing, browse] = useState(false),
+    [scope, setScope] = useState(""),
+    [source, setSource] = useState<CutSource>({
+      mode: g.lines.length ? "Conversation" : "Manuscript",
+      first: g.lines[0]?.id || "",
+      scene: s.row.scene.id,
+    });
+  function navigate(next: string) {
+    go(next);
+    if (
+      next === "Cutscenes" &&
+      (!source.first || !g.lines.some((l) => l.id === source.first))
+    )
+      setSource({ ...source, first: current?.id || "" });
+    document.querySelector(".game.scroll")?.scrollTo(0, 0);
+  }
+  function clearFilters() {
+    filter("");
+    category("");
+    setScope("");
+  }
   const current = g.lines.find((l) => l.id === key) || g.lines[0];
   const issue =
     page === "Export" ? [...continuity(s.p), ...analyze(g).issues] : [];
@@ -415,16 +490,27 @@ export function GameStudio({ s }: { s: Studio }) {
         return;
       }
     }
-    edit((g) =>
-      Object.assign(
-        g.lines.find((l) => l.id === current.id)!,
-        fields,
-      ),
-    );
+    edit((game) => {
+      const l = game.lines.find((l) => l.id === current.id);
+      if (!l) return;
+      if ("audio" in fields || "recording" in fields) {
+        saveTake(l, "", {
+          ...("audio" in fields ? { audio: fields.audio } : {}),
+          status: fields.recording,
+        });
+        if (fields.audio) {
+          l.takes![""].speaker = current.speaker;
+          l.takes![""].script = current.text;
+        }
+      }
+      Object.assign(l, fields);
+    });
   }
   function open(l: Line) {
     select(l.id);
-    go("Dialogue");
+    browse(false);
+    navigate("Dialogue");
+    if (!matches(l)) clearFilters();
   }
   const parents = new Map<string, Line[]>();
   for (const l of g.lines)
@@ -446,38 +532,25 @@ export function GameStudio({ s }: { s: Studio }) {
     startLine = parents.get(startLine.id)![0];
   }
   function follow(branch?: Choice) {
-    const next = line(current.scene);
-    if (previous.length === 1 && previous[0].speaker !== current.speaker)
-      next.speaker = previous[0].speaker;
     edit((game) => {
-      const at = game.lines.findIndex((x) => x.id === current.id);
-      if (at < 0) return;
-      const from = game.lines[at];
-      if (branch) {
-        const edge = from.choices.find((x) => x.id === branch.id);
-        if (!edge || edge.target) return;
-        edge.target = next.id;
-      } else {
-        if (from.choices.length) return;
-        from.choices.push({ ...choice(), text: "Continue", target: next.id });
-      }
-      game.lines.splice(at + 1, 0, next);
+      const next = reply(game, current.id, branch?.id);
+      if (!next) return;
+      open(next);
+      clearFilters();
+      requestAnimationFrame(() =>
+        document
+          .getElementById(next.speaker ? "line-text" : "line-speaker")
+          ?.focus(),
+      );
     });
-    open(next);
-    filter("");
-    category("");
-    requestAnimationFrame(() =>
-      document
-        .getElementById(next.speaker ? "line-text" : "line-speaker")
-        ?.focus(),
-    );
   }
   function add() {
-    const x = line(s.row.scene.id);
+    const x = line(scope || s.row.scene.id);
     edit((g) => g.lines.push(x));
     open(x);
-    filter("");
-    category("");
+    clearFilters();
+    if (!source.first)
+      setSource({ ...source, mode: "Conversation", first: x.id });
   }
   function save(csv = false) {
     const url = URL.createObjectURL(
@@ -526,281 +599,486 @@ export function GameStudio({ s }: { s: Studio }) {
     "Recurring",
     "Farewell",
   ];
-  const translations = g.lines.flatMap((l) => [l, ...l.choices]);
+  const term = query.trim().toLowerCase();
+  const names = new Map(s.rows.map((r) => [r.scene.id, sceneName(r)]));
+  const title = (id: string) =>
+    id ? names.get(id) || "Missing scene" : "Any scene";
+  function matches(l: Line) {
+    return (
+      (!scope || scope === l.scene) &&
+      (!kind || kind === l.kind) &&
+      [l.speaker, l.text, l.entry, l.id, title(l.scene)]
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    );
+  }
+  const visible = page === "Dialogue" ? g.lines.filter(matches) : [];
+  const groups = new Map<string, Line[]>();
+  for (const l of visible) {
+    if (!groups.has(l.scene)) groups.set(l.scene, []);
+    groups.get(l.scene)!.push(l);
+  }
+  const translations =
+    page === "Localization"
+      ? g.lines.flatMap((parent) =>
+          [parent, ...parent.choices].map((item) => ({ item, parent })),
+        )
+      : [];
+  const results = translations.filter(({ item, parent }) => {
+    if (item.id === editingTranslation) return true;
+    if (translationFilter !== "All" && review(item, lang) !== translationFilter)
+      return false;
+    return [
+      parent.speaker,
+      parent.entry,
+      title(parent.scene),
+      item.text,
+      item.id,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(translationSearch.trim().toLowerCase());
+  });
   const valid = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang);
   return (
     <div className="game scroll">
       <Sections
         name="Game"
-        items={[
-          "Dialogue",
-          "State",
-          "Quests",
-          "Flowchart",
-          "Story map",
-          "Schedules",
-          "Routes",
-          "Play",
-          "Localization",
-          "Export",
-        ]}
+        items={Object.keys(tools)}
+        icons={tools}
+        groups={{
+          Dialogue: "Write",
+          Flowchart: "Design",
+          Routes: "Test",
+          Localization: "Deliver",
+        }}
         value={page}
-        select={go}
+        select={navigate}
       />
+      {page === "Cutscenes" && (
+        <Cutscenes
+          s={s}
+          g={g}
+          source={source}
+          set={setSource}
+          edit={edit}
+          open={open}
+          write={add}
+        />
+      )}
+      {page === "Production" && (
+        <Production g={g} s={s} edit={edit} open={open} />
+      )}
       {page === "Routes" && <Audit g={g} s={s} open={open} />}
       {page === "Schedules" && <Schedule g={g} edit={edit} open={open} s={s} />}
       {page === "Story map" && <Atlas edit={edit} g={g} s={s} open={open} />}
       {page === "Dialogue" && (
         <div className="dialogues">
-          <div className="stack">
+          <div className="line-index" data-expanded={browsing}>
             <button
               className="primary"
               title="Start a separate conversation"
               onClick={add}
+              disabled={s.user.role === "viewer"}
             >
               <Plus />
               New dialogue
             </button>
-            <input
-              placeholder="Find speaker or line"
-              value={query}
-              onChange={(e) => filter(e.target.value)}
-            />
-            <select
-              aria-label="Filter by interaction"
-              value={kind}
-              onChange={(e) => category(e.target.value)}
-            >
-              <option value="">All interactions</option>
-              {kinds.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            {g.lines
-              .filter(
-                (l) =>
-                  (!kind || l.kind === kind) &&
-                  [l.speaker, l.text, l.id]
-                    .join(" ")
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-              )
-              .map((l) => (
+            {g.lines.length > 0 && (
+              <>
                 <button
-                  key={l.id}
-                  aria-pressed={current === l}
-                  onClick={() => open(l)}
+                  className="browse-lines game-outline"
+                  aria-expanded={browsing}
+                  onClick={() => browse(!browsing)}
                 >
-                  {display(l)}
+                  <Search />
+                  {browsing ? "Hide" : "Browse"} {g.lines.length}{" "}
+                  {g.lines.length === 1 ? "line" : "lines"}
                 </button>
-              ))}
+                <div className="line-search">
+                  <Search />
+                  <input
+                    type="search"
+                    aria-label="Find speaker or line"
+                    placeholder="Find speaker or line"
+                    value={query}
+                    onChange={(e) => filter(e.target.value)}
+                  />
+                </div>
+                <div className="line-filters">
+                  <label>
+                    Scene
+                    <select
+                      aria-label="Filter by scene"
+                      value={scope}
+                      onChange={(e) => setScope(e.target.value)}
+                    >
+                      <option value="">All scenes</option>
+                      {s.rows.map((r) => (
+                        <option key={r.scene.id} value={r.scene.id}>
+                          {sceneName(r)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Interaction
+                    <select
+                      aria-label="Filter by interaction"
+                      value={kind}
+                      onChange={(e) => category(e.target.value)}
+                    >
+                      <option value="">All interactions</option>
+                      {kinds.map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="flow">
+                  <small className="grow" role="status">
+                    {visible.length} {visible.length === 1 ? "line" : "lines"}
+                  </small>
+                  {(query || scope || kind) && (
+                    <button onClick={clearFilters}>Clear filters</button>
+                  )}
+                </div>
+                <div className="line-list">
+                  {!visible.length && <small>No matching lines.</small>}
+                  {Array.from(groups, ([scene, lines]) => (
+                    <details key={scene} open>
+                      <summary>
+                        {title(scene)} <small>({lines.length})</small>
+                      </summary>
+                      {lines.map((l) => (
+                        <button
+                          key={l.id}
+                          aria-label={display(l)}
+                          aria-pressed={current === l}
+                          onClick={() => open(l)}
+                        >
+                          <span className="line-initial">
+                            {Array.from(l.speaker.trim())[0]?.toUpperCase() ||
+                              "N"}
+                          </span>
+                          <span>
+                            <b>{l.speaker || "Narration"}</b>
+                            <span>{l.text || "Empty line"}</span>
+                          </span>
+                          {l.choices.length > 1 && (
+                            <GitBranch aria-label="Branching line" />
+                          )}
+                        </button>
+                      ))}
+                    </details>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
           {current ? (
-            <section className="stack">
+            <section className="stack line-editor">
               <div className="turn-trail">
-                {previous.map((l) => (
-                  <button key={l.id} onClick={() => open(l)}>
-                    ← {display(l)}
-                  </button>
-                ))}
+                <h2>
+                  <Clapperboard />
+                  {title(current.scene)}
+                </h2>
                 <button
+                  aria-pressed={thread}
+                  onClick={() => showThread(!thread)}
+                >
+                  <MessagesSquare />
+                  {thread ? "Line editor" : "Conversation"}
+                </button>
+                <button
+                  className="game-outline"
                   onClick={() => {
                     select(startLine.id);
-                    go("Play");
+                    navigate("Play");
                   }}
                 >
+                  <Play />
                   Play from start
                 </button>
               </div>
-              <div className="twins">
-                <Speaker
-                  key={current.id}
+              {thread ? (
+                <Conversation
+                  g={g}
                   s={s}
-                  current={current}
-                  patch={patch}
+                  edit={edit}
+                  title={title}
+                  root={startLine.id}
+                  inspect={(l) => {
+                    showThread(false);
+                    open(l);
+                  }}
                 />
-                <label>
-                  Interaction
-                  <select
-                    value={current.kind}
-                    onChange={(e) => patch({ kind: e.target.value })}
-                  >
-                    {kinds.map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label>
-                Scene
-                <select
-                  value={current.scene}
-                  onChange={(e) => patch({ scene: e.target.value })}
-                >
-                  <option value="">Any scene</option>
-                  {s.rows.map((r) => (
-                    <option key={r.scene.id} value={r.scene.id}>
-                      {r.n}.{r.si + 1} {r.scene.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Spoken line
-                <textarea
-                  key={current.id}
-                  id="line-text"
-                  data-size-key={"line:" + current.id}
-                  rows={3}
-                  value={current.text}
-                  onChange={(e) => patch({ text: e.target.value })}
-                />
-              </label>
-              <div className="turn-actions">
-                {!current.choices.length ? (
-                  <>
-                    <button className="primary" onClick={() => follow()}>
-                      <Plus />
-                      Add next line
-                    </button>
-                    <small>
-                      Continue the conversation with another speaker. For a
-                      player decision, add a choice instead.
-                    </small>
-                  </>
-                ) : (
-                  current.choices.map((c) => {
-                    const to = g.lines.find((l) => l.id === c.target);
-                    return to ? (
-                      <button key={c.id} onClick={() => open(to)}>
-                        {c.text || "Continue"} → {display(to)}
-                      </button>
-                    ) : (
-                      <button key={c.id} onClick={() => follow(c)}>
-                        Create reply for {c.text || "this choice"}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="flow">
-                <h3>Player choices</h3>
-                <button
-                  onClick={() =>
-                    patch({ choices: [...current.choices, choice()] })
-                  }
-                >
-                  <Plus />
-                  Add choice
-                </button>
-                <button onClick={suggest}>
-                  <Sparkles />
-                  Suggest branches
-                </button>
-              </div>
-              {current.choices.map((c) => {
-                function change(data: Partial<Choice>) {
-                  patch({
-                    choices: current.choices.map((x) =>
-                      x === c ? { ...c, ...data } : x,
-                    ),
-                  });
-                }
-                return (
-                  <div key={c.id} className="choice">
+              ) : (
+                <>
+                  {previous.length > 0 && (
                     <div className="flow">
-                      <input
-                        aria-label="Player response"
-                        placeholder="Player response"
-                        value={c.text}
-                        onChange={(e) => change({ text: e.target.value })}
-                      />
-                      <button
-                        title="Remove choice"
-                        onClick={() =>
-                          patch({
-                            choices: current.choices.filter((x) => x !== c),
-                          })
-                        }
-                      >
-                        <Trash2 />
-                      </button>
+                      {previous.map((l) => (
+                        <button
+                          key={l.id}
+                          aria-label={"Previous line · " + display(l)}
+                          onClick={() => open(l)}
+                        >
+                          <ArrowLeft />
+                          {display(l)}
+                        </button>
+                      ))}
                     </div>
+                  )}
+                  {current.character &&
+                    !s.p.entries.some((e) => e.id === current.character) && (
+                      <small role="alert">
+                        Missing character. Choose a speaker to relink this line.
+                      </small>
+                    )}
+                  <div className="line-meta">
+                    <Speaker
+                      key={current.id}
+                      s={s}
+                      current={current}
+                      patch={patch}
+                    />
                     <label>
-                      Consequence
-                      <input
-                        value={c.consequence}
-                        onChange={(e) =>
-                          change({ consequence: e.target.value })
-                        }
-                      />
+                      Interaction
+                      <select
+                        value={current.kind}
+                        onChange={(e) => patch({ kind: e.target.value })}
+                      >
+                        {kinds.map((k) => (
+                          <option key={k}>{k}</option>
+                        ))}
+                      </select>
                     </label>
-                    <div className="twins">
-                      <label>
-                        Next line
-                        <select
-                          value={c.target}
-                          onChange={(e) => change({ target: e.target.value })}
-                        >
-                          <option value="">End</option>
-                          {g.lines.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {display(l)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Complete quest
-                        <select
-                          value={c.quest}
-                          onChange={(e) => change({ quest: e.target.value })}
-                        >
-                          <option value="">None</option>
-                          {g.quests.map((q) => (
-                            <option key={q.id} value={q.id}>
-                              {q.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    <Logic g={g} data={c} change={change} />
+                    <label>
+                      Scene
+                      <select
+                        value={current.scene}
+                        onChange={(e) => patch({ scene: e.target.value })}
+                      >
+                        <option value="">Any scene</option>
+                        {current.scene && !names.has(current.scene) && (
+                          <option value={current.scene}>Missing scene</option>
+                        )}
+                        {s.rows.map((r) => (
+                          <option key={r.scene.id} value={r.scene.id}>
+                            {sceneName(r)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
-                );
-              })}
-              <Sequence g={g} line={current} patch={patch} />
-              <Director key={"d" + current.id} line={current} patch={patch} />
-              <Voice key={current.id} line={current} patch={patch} />
-              <button
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Delete this dialogue and its choices? Incoming branches will end here.",
-                    )
-                  )
-                    edit((g) => {
-                      g.lines = g.lines.filter((l) => l.id !== current.id);
-                      for (const l of g.lines)
-                        for (const c of l.choices)
-                          if (c.target === current.id) c.target = "";
-                    });
-                }}
-              >
-                Delete line
-              </button>
-              <small>Line ID · {current.id}</small>
+                  <label>
+                    Spoken line
+                    <textarea
+                      key={current.id}
+                      aria-label="Spoken line"
+                      id="line-text"
+                      data-size-key={"line:" + current.id}
+                      rows={3}
+                      value={current.text}
+                      onChange={(e) => patch({ text: e.target.value })}
+                    />
+                  </label>
+                  <div className="flow line-stats">
+                    <small className="grow">
+                      {Array.from(current.text).length} characters
+                    </small>
+                    <button
+                      aria-label="Preview conversation in Cutscenes"
+                      onClick={() => {
+                        setSource({
+                          ...source,
+                          mode: "Conversation",
+                          scene: current.scene || s.row.scene.id,
+                          first: startLine.id,
+                        });
+                        go("Cutscenes");
+                        document.querySelector(".game.scroll")?.scrollTo(0, 0);
+                      }}
+                    >
+                      <Clapperboard />
+                      Cutscenes
+                    </button>
+                  </div>
+                  <div className="flow choice-bar">
+                    <h3 className="grow">Player choices</h3>
+                    {!current.choices.length && (
+                      <button className="primary" onClick={() => follow()}>
+                        <Plus />
+                        Add next line
+                      </button>
+                    )}
+                    <button
+                      onClick={() =>
+                        patch({ choices: [...current.choices, choice()] })
+                      }
+                    >
+                      <Plus />
+                      Add choice
+                    </button>
+                    <button onClick={suggest}>
+                      <Sparkles />
+                      Suggest branches
+                    </button>
+                  </div>
+                  {current.choices.map((c) => {
+                    const target = g.lines.find((l) => l.id === c.target);
+                    function change(data: Partial<Choice>) {
+                      patch({
+                        choices: current.choices.map((x) =>
+                          x === c ? { ...c, ...data } : x,
+                        ),
+                      });
+                    }
+                    return (
+                      <div key={c.id} className="choice">
+                        <label htmlFor={"answer-" + c.id}>
+                          Player response
+                        </label>
+                        <div className="flow">
+                          <input
+                            id={"answer-" + c.id}
+                            aria-label="Player response"
+                            placeholder="Player response"
+                            value={c.text}
+                            onChange={(e) => change({ text: e.target.value })}
+                          />
+                          <button
+                            title="Remove choice"
+                            onClick={() =>
+                              patch({
+                                choices: current.choices.filter((x) => x !== c),
+                              })
+                            }
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
+                        <div className="next-turn">
+                          <label>
+                            Next line
+                            <select
+                              value={c.target}
+                              onChange={(e) =>
+                                change({ target: e.target.value })
+                              }
+                            >
+                              <option value="">End</option>
+                              {g.lines.map((l) => (
+                                <option key={l.id} value={l.id}>
+                                  {display(l)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {target ? (
+                            <button
+                              className="game-outline"
+                              onClick={() => open(target)}
+                            >
+                              Open reply
+                              <ArrowRight />
+                            </button>
+                          ) : (
+                            <button
+                              className="game-outline"
+                              disabled={!!c.target}
+                              onClick={() => follow(c)}
+                            >
+                              <MessagesSquare />
+                              Create reply
+                            </button>
+                          )}
+                        </div>
+                        <div className="twins">
+                          <label>
+                            Consequence
+                            <input
+                              value={c.consequence}
+                              onChange={(e) =>
+                                change({ consequence: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Complete quest
+                            <select
+                              value={c.quest}
+                              onChange={(e) =>
+                                change({ quest: e.target.value })
+                              }
+                            >
+                              <option value="">None</option>
+                              {g.quests.map((q) => (
+                                <option key={q.id} value={q.id}>
+                                  {q.title}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <Logic g={g} data={c} change={change} />
+                      </div>
+                    );
+                  })}
+                  <div className="line-options">
+                    <Sequence
+                      key={current.id}
+                      s={s}
+                      g={g}
+                      line={current}
+                      patch={patch}
+                    />
+                    <Director
+                      key={"d" + current.id}
+                      line={current}
+                      patch={patch}
+                    />
+                    <Voice key={current.id} line={current} patch={patch} />
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Delete this dialogue and its choices? Incoming branches will end here.",
+                          )
+                        )
+                          edit((g) => {
+                            g.lines = g.lines.filter(
+                              (l) => l.id !== current.id,
+                            );
+                            for (const l of g.lines)
+                              for (const c of l.choices)
+                                if (c.target === current.id) c.target = "";
+                          });
+                      }}
+                    >
+                      Delete line
+                    </button>
+                    <small>Line ID · {current.id}</small>
+                  </div>
+                </>
+              )}
             </section>
           ) : (
-            <section>
+            <section className="line-empty">
+              <MessagesSquare />
               <h2>Start a conversation</h2>
               <p>
-                Choose New dialogue, pick a character and write the opening
-                line. Use Add next line for each reply. After two speakers, the
-                editor suggests whose turn comes next. Use Play from start to
-                try the exchange.
+                Choose New dialogue to write a line in {title(s.row.scene.id)}.
+                Use Add next line for a reply or Add choice for a decision.
               </p>
+              <button
+                className="game-outline"
+                onClick={() => navigate("Cutscenes")}
+              >
+                <Clapperboard />
+                Open Cutscenes
+              </button>
             </section>
           )}
         </div>
@@ -995,22 +1273,59 @@ export function GameStudio({ s }: { s: Studio }) {
       )}
       {["Flowchart", "Play"].includes(page) &&
         (!current ? (
-          <button onClick={add}>New dialogue</button>
+          <section className="line-empty">
+            <MessagesSquare />
+            <h2>
+              {page === "Play" ? "Play a conversation" : "Map a conversation"}
+            </h2>
+            <p>Write a line and connect a reply to get started.</p>
+            <button
+              className="primary"
+              onClick={add}
+              disabled={s.user.role === "viewer"}
+            >
+              <Plus />
+              New dialogue
+            </button>
+          </section>
         ) : (
           <>
-            <label>
-              Start at
-              <select
-                value={current.id}
-                onChange={(e) => select(e.target.value)}
-              >
-                {g.lines.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {display(l)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="game-start flow">
+              <label>
+                Start at
+                <select
+                  value={current.id}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {g.lines.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {display(l)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="game-outline" onClick={() => open(current)}>
+                <MessagesSquare />
+                Edit start line
+              </button>
+              {page === "Flowchart" ? (
+                <button
+                  className="game-outline"
+                  onClick={() => navigate("Play")}
+                >
+                  <Play />
+                  Play from here
+                </button>
+              ) : (
+                <button
+                  className="game-outline"
+                  onClick={() => navigate("Flowchart")}
+                >
+                  <Waypoints />
+                  Show flowchart
+                </button>
+              )}
+            </div>
             {page === "Play" ? (
               <Simulation s={s} key={current.id} first={current.id} g={g} />
             ) : (
@@ -1019,39 +1334,106 @@ export function GameStudio({ s }: { s: Studio }) {
           </>
         ))}
       {page === "Localization" && (
-        <div className="stack">
-          <label>
-            Language code
-            <input
-              list="languages"
-              value={lang}
-              onChange={(e) => locale(e.target.value)}
-            />
-          </label>
-          <datalist id="languages">
-            {[
-              ...new Set(
-                translations.flatMap((l) => Object.keys(l.translations)),
-              ),
-            ].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </datalist>
-          <small>
+        <div className="stack translations">
+          <div className="translation-controls">
+            <label>
+              Language code
+              <input
+                list="languages"
+                value={lang}
+                onChange={(e) => locale(e.target.value)}
+              />
+            </label>
+            <datalist id="languages">
+              {[
+                ...new Set(
+                  translations.flatMap(({ item }) =>
+                    Object.keys(item.translations),
+                  ),
+                ),
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </datalist>
+            <label>
+              Find source
+              <input
+                type="search"
+                placeholder="Speaker, scene, key or line"
+                value={translationSearch}
+                onChange={(e) => searchTranslations(e.target.value)}
+              />
+            </label>
+            <label>
+              Show translations
+              <select
+                value={translationFilter}
+                onChange={(e) => showTranslations(e.target.value)}
+              >
+                <option value="All">All</option>
+                <option value="Missing">Missing</option>
+                <option value="Review">Needs review</option>
+                <option>Approved</option>
+              </select>
+            </label>
+          </div>
+          <small role="status">
             {valid
-              ? translations.filter((x) => x.translations[lang]?.trim())
-                  .length +
+              ? translations.filter(({ item }) =>
+                  item.translations[lang]?.trim(),
+                ).length +
                 " / " +
                 translations.length +
                 " translated"
               : "Use a language code such as el, en or pt-BR."}
           </small>
-          {translations.map((l) => (
+          {results.length === 0 &&
+            (translations.length ? (
+              <p>No lines match these filters.</p>
+            ) : (
+              <button onClick={add} disabled={s.user.role === "viewer"}>
+                <Plus />
+                New dialogue
+              </button>
+            ))}
+          {results.map(({ item: l, parent }) => (
             <section key={l.id}>
-              <small>
-                {l.id} · {"speaker" in l ? l.speaker : "Player"}
-              </small>
+              <div className="flow">
+                <strong>
+                  {"speaker" in l ? l.speaker || "Narration" : "Player"}
+                </strong>
+                <small className="grow">
+                  {title(parent.scene)} {parent.entry && " · " + parent.entry}
+                </small>
+                <button onClick={() => open(parent)}>
+                  Edit source
+                  <ArrowRight />
+                </button>
+              </div>
               <p>{l.text}</p>
+              <div className="flow">
+                <small>{review(l, lang)}</small>
+                <button
+                  disabled={
+                    s.user.role === "viewer" ||
+                    !valid ||
+                    !l.text.trim() ||
+                    review(l, lang) !== "Review"
+                  }
+                  onClick={() =>
+                    edit((game) =>
+                      approve(
+                        game.lines
+                          .flatMap((n) => [n, ...n.choices])
+                          .find((x) => x.id === l.id)!,
+                        lang,
+                      ),
+                    )
+                  }
+                >
+                  Approve translation
+                </button>
+              </div>
               {l.translations[lang] && l.translatedFrom?.[lang] !== l.text && (
                 <small role="status">
                   {l.translatedFrom?.[lang] === undefined
@@ -1063,10 +1445,6 @@ export function GameStudio({ s }: { s: Studio }) {
               <button
                 disabled={!valid || !l.text.trim()}
                 onClick={() => {
-                  const parent = g.lines.find(
-                    (n) =>
-                      n.id === l.id || n.choices.some((c) => c.id === l.id),
-                  )!;
                   const find = (game?: Game) =>
                     game?.lines
                       .flatMap((n) => [n, ...n.choices])
@@ -1109,6 +1487,8 @@ export function GameStudio({ s }: { s: Studio }) {
               <textarea
                 disabled={!valid}
                 aria-label={"Translation " + l.id}
+                onFocus={() => focusTranslation(l.id)}
+                onBlur={() => focusTranslation("")}
                 value={l.translations[lang] || ""}
                 onChange={(e) =>
                   edit((g) => {
@@ -1182,6 +1562,18 @@ export function GameStudio({ s }: { s: Studio }) {
             </div>
           </section>
           <section>
+            <h2>Cutscenes</h2>
+            <p>
+              Turn a scene or conversation into a storyboard, or update dialogue
+              in an existing storyboard. Download JSON for a compatible editor
+              or copy a linear script.
+            </p>
+            <button onClick={() => navigate("Cutscenes")}>
+              <Clapperboard />
+              Open Cutscenes
+            </button>
+          </section>
+          <section>
             <h2>Godot 4</h2>
             <p>
               The plugin and runtime use the{" "}
@@ -1203,6 +1595,8 @@ export function GameStudio({ s }: { s: Studio }) {
                     const zip = zipSync({
                       "addons/script_orchard/SCRIPT_ORCHARD-LICENSE.txt":
                         strToU8(godotLicense),
+                      "addons/script_orchard/storyboard.gd":
+                        strToU8(storyboard),
                       "addons/script_orchard/player.gd": strToU8(player),
                       "addons/script_orchard/plugin.gd": strToU8(plugin),
                       "addons/script_orchard/plugin.cfg": strToU8(config),

@@ -1,0 +1,250 @@
+import { useState } from "react";
+import type { Studio } from "./store";
+import type { Game, Line } from "../server/model";
+import { saveTake, sheet, statuses, take } from "../server/production";
+import { Download } from "lucide-react";
+
+export function Production({
+  g,
+  s,
+  open,
+  edit,
+}: {
+  g: Game;
+  s: Studio;
+  open: (l: Line) => void;
+  edit: (fn: (game: Game) => void) => void;
+}) {
+  const [code, language] = useState(""),
+    [search, find] = useState(""),
+    [status, show] = useState("All"),
+    [error, fail] = useState("");
+  const languages = new Set(
+    g.lines
+      .flatMap((l) => [
+        ...Object.keys(l.translations),
+        ...Object.keys(l.takes || {}),
+      ])
+      .filter(Boolean),
+  );
+  const lines = g.lines.filter((l) => {
+    const t = take(l, code);
+    return (
+      [l.speaker, l.entry, l.text, t.script, l.id]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()) &&
+      (status === "All" ||
+        (status === "Script changed"
+          ? t.stale
+          : status === "Missing audio"
+            ? !t.audio
+            : status === "Translation pending"
+              ? !!code && t.approval !== "Approved"
+              : status === t.status && !t.stale))
+    );
+  });
+  const locked = s.user.role === "viewer";
+  function change(l: Line, patch: Parameters<typeof saveTake>[2]) {
+    const project = s.latest.current,
+      live = project.game?.lines.find((n) => n.id === l.id);
+    if (
+      !live ||
+      live.speaker !== l.speaker ||
+      JSON.stringify(take(live, code)) !== JSON.stringify(take(l, code))
+    )
+      return fail("This take or line changed. Review it and try again.");
+    if (
+      patch.audio &&
+      new Blob([JSON.stringify(project)]).size -
+        (take(l, code).audio?.length || 0) +
+        patch.audio.length >
+        30 * 1024 * 1024
+    )
+      return fail(
+        "Remove other takes or use a shorter recording to leave room for edits in this 32 MiB project.",
+      );
+    fail("");
+    edit((game) =>
+      saveTake(
+        game.lines.find((n) => n.id === l.id)!,
+        code,
+        patch,
+      ),
+    );
+  }
+  function attach(l: Line, file: File) {
+    if (
+      !file.size ||
+      file.size > 2097152 ||
+      !/^audio\/(wav|x-wav|mpeg|ogg|webm|mp4)$/.test(file.type)
+    )
+      return fail("Choose a WAV, MP3, OGG, WebM or MP4 up to 2 MiB.");
+    if (take(l, code).audio && !confirm("Replace this take?")) return;
+    const reader = new FileReader();
+    reader.onerror = () => fail("Unable to read the recording.");
+    reader.onload = () =>
+      change(l, { audio: String(reader.result), status: "Recorded" });
+    reader.readAsDataURL(file);
+  }
+  return (
+    <div className="stack translations production">
+      <div className="flow">
+        <h2 className="grow">Recording queue</h2>
+        <button
+          disabled={!lines.length}
+          onClick={() => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(
+              new Blob([sheet(lines, code)], {
+                type: "text/csv;charset=utf-8",
+              }),
+            );
+            a.download = "recording-" + (code || "source") + ".csv";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          }}
+        >
+          <Download />
+          Recording sheet
+        </button>
+      </div>
+      <div className="translation-controls">
+        <label>
+          Recording language
+          <select
+            value={code}
+            onChange={(e) => {
+              language(e.target.value);
+              show("All");
+            }}
+          >
+            <option value="">Source</option>
+            {[...languages].sort().map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Find recordings
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => find(e.target.value)}
+            placeholder="Speaker, key or wording"
+          />
+        </label>
+        <label>
+          Show takes
+          <select value={status} onChange={(e) => show(e.target.value)}>
+            {[
+              "All",
+              "Missing audio",
+              "Script changed",
+              ...(code ? ["Translation pending"] : []),
+              ...statuses,
+            ].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small role="status">
+        {lines.length} of {g.lines.length} lines · Takes are included in Game
+        JSON and backups. Add languages in Localization.
+      </small>
+      {error && <p role="alert">{error}</p>}
+      {!lines.length && (
+        <p>
+          {g.lines.length
+            ? "No matching recordings."
+            : "Write a line in Dialogue to start recording."}
+        </p>
+      )}
+      {lines.map((l) => {
+        const t = take(l, code);
+        return (
+          <section key={JSON.stringify([l.id, code])}>
+            <div className="flow">
+              <strong>{l.speaker || "Narration"}</strong>
+              <small className="grow">
+                {[l.entry, l.emotion, t.approval].filter(Boolean).join(" · ")}
+              </small>
+              <button onClick={() => open(l)}>Edit source</button>
+            </div>
+            {code && <small>{l.text}</small>}
+            <p>{t.script || "No script yet"}</p>
+            {l.direction && <small>{l.direction}</small>}
+            {t.stale && (
+              <p role="status">
+                Script changed or unverified · Check the take before delivery.
+              </p>
+            )}
+            <div className="take-fields">
+              <label>
+                Take status
+                <select
+                  value={t.status}
+                  disabled={locked || !t.script.trim()}
+                  onChange={(e) => change(l, { status: e.target.value })}
+                >
+                  {statuses.map((k) => (
+                    <option
+                      disabled={k === "Approved" && t.stale && !!t.audio}
+                      key={k}
+                    >
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Seconds
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="600"
+                  disabled={locked}
+                  value={t.seconds ?? ""}
+                  onChange={(e) => {
+                    const n = e.target.valueAsNumber;
+                    if (!e.target.value || (n >= 0 && n <= 600))
+                      change(l, { seconds: e.target.value ? n : undefined });
+                  }}
+                />
+              </label>
+              <label>
+                Attach take (2 MiB maximum)
+                <input
+                  type="file"
+                  disabled={locked || !t.script.trim()}
+                  accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) attach(l, file);
+                  }}
+                />
+              </label>
+            </div>
+            {t.audio && (
+              <div className="flow">
+                <audio controls preload="metadata" src={t.audio} />
+                <button
+                  disabled={locked}
+                  onClick={() => {
+                    if (confirm("Remove this recording?"))
+                      change(l, { audio: undefined, status: "Unrecorded" });
+                  }}
+                >
+                  Remove take
+                </button>
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

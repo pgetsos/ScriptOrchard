@@ -579,4 +579,9 @@ function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
     </details>
   );
 }
+// Use resize-on-keyboard where the browser exposes virtual keyboard control.
+const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+if (viewport && "virtualKeyboard" in navigator)
+  viewport.content += ", interactive-widget=resizes-content";
+
 createRoot(document.getElementById("root")!).render(<App />);

@@ -1,3 +1,5 @@
+import { Staging } from "./Staging";
+import { directions } from "../server/screenplay";
 import { useState, useEffect } from "react";
 import {
   type Game,
@@ -138,10 +140,12 @@ export function Objectives({
   );
 }
 export function Sequence({
+  s,
   g,
   line,
   patch,
 }: {
+  s: Studio;
   g: Game;
   line: Line;
   patch: (x: Partial<Line>) => void;
@@ -164,6 +168,7 @@ export function Sequence({
         set={(requirements) => patch({ requirements })}
       />
       <h3>Timed cues</h3>
+      <Staging s={s} line={line} patch={patch} />
       <small>
         Times in seconds from when the line appears. Keys are interpreted by the
         game.
@@ -189,14 +194,7 @@ export function Sequence({
               value={t.kind}
               onChange={(e) => set({ kind: e.target.value })}
             >
-              {[
-                "Camera",
-                "Animation",
-                "Music",
-                "Sound effect",
-                "Dialogue",
-                "Event",
-              ].map((k) => (
+              {directions.map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>

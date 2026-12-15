@@ -15,7 +15,7 @@ func prepare(entry: String, state := {}, path := "res://script_orchard_generated
     if not story.load_game(path): return false
     if not state.is_empty() and not story.restore(state): return false
     if not story.entry_points.has(entry) or not story.enter(entry): return false
-    locale = TranslationServer.get_locale().get_slice("_", 0)
+    locale = TranslationServer.get_locale()
     return true
 
 func _ready():

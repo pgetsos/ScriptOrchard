@@ -1,3 +1,4 @@
+import { NarrativeTests } from "./NarrativeTests";
 import { line, choice } from "../server/game";
 import { useState, useRef, useEffect } from "react";
 import type { Line, Game } from "../server/model";
@@ -142,10 +143,15 @@ export function Director({
 }
 type Props = { s: Studio; g: Game; open: (l: Line) => void };
 export function Audit({ g, s, open }: Props) {
-  const [report, set] = useState<ReturnType<typeof simulate>>();
+  const [last, set] = useState<{
+    g: Game;
+    data: ReturnType<typeof simulate>;
+  }>();
+  const report = last?.g === g ? last.data : undefined;
   const starts = g.lines.filter((l) => l.entry);
   return (
     <section className="stack">
+      <NarrativeTests g={g} s={s} open={open} />
       <h2>Route explorer</h2>
       <p>
         Start from{" "}
@@ -158,7 +164,7 @@ export function Audit({ g, s, open }: Props) {
       <button
         disabled={!g.lines.length}
         className="primary"
-        onClick={() => set(simulate(g))}
+        onClick={() => set({ g, data: simulate(g) })}
       >
         Simulate routes
       </button>
@@ -406,7 +412,7 @@ export function SyncGame({ s }: { s: Studio }) {
   async function sync() {
     if (
       !confirm(
-        "Replace game.json, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder? The export includes all dialogue, translations and any attached audio.",
+        "Replace game.json, storyboard.gd, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder? The export includes all dialogue, translations and any attached audio.",
       )
     )
       return;
@@ -452,8 +458,8 @@ export function SyncGame({ s }: { s: Studio }) {
             On the computer running the bridge, put the path to the folder
             containing <code>project.godot</code> in{" "}
             <code>private/godot-path.txt</code>. Open Export again through the
-            bridge as the workspace owner. Only the Desktop Bridge writes to your
-            game folder.
+            bridge as the workspace owner. Only the Desktop Bridge writes to
+            your game folder.
           </p>
         </details>
       ) : (
