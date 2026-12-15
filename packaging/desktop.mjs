@@ -87,10 +87,11 @@ export async function manage(root, selection, args) {
   let status = "Connecting…",
     notice = "Checking for updates…",
     error = "";
+  let pairing = "";
   function show() {
     const data = [
       "Script Orchard " + installed,
-      status,
+      pairing && info?.online ? status + " · " + pairing : status,
       info ? "ChatGPT · " + info.codex : "ChatGPT · unchecked",
       info ? "Claude · " + info.claude : "Claude · unchecked",
       info?.insecure ? "Unencrypted HTTP connection" : info ? compatibility(installed, info.remote) : "",
@@ -144,6 +145,7 @@ export async function manage(root, selection, args) {
       },
     );
     worker = child;
+    pairing = "";
     child.stdout.resume();
     let errors = "";
     child.stderr.on(
@@ -160,6 +162,11 @@ export async function manage(root, selection, args) {
         reject(e);
       });
       child.on("message", (m) => {
+        if (worker === child && m.type === "relay") {
+          pairing = m.text;
+          if (!switching) show();
+          return;
+        }
         if (worker !== child || m.type !== "status") return;
         info = m;
         status = m.online ? "Connected · " + m.url : "Server unavailable";

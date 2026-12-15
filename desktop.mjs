@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { pairSubscriptions } from "./packaging/pairing.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { models, completeLocal } from "./server/ai.ts";
 import { recall, useIndex } from "./server/memory.ts";
@@ -15,14 +16,29 @@ import { providers, generate, options } from "./providers.mjs";
 import pkg from "./package.json" with { type: "json" };
 const exec = promisify(execFile);
 export function connectDesktop(base) {
-  const subscriptions = existsSync("private/subscriptions.key");
+  if (base !== "http://127.0.0.1:3018") return;
+  let subscriptions = existsSync("private/subscriptions.key");
   const local = existsSync("private/compute.key");
-  if (base !== "http://127.0.0.1:3018" || (!local && !subscriptions)) return;
-  const token = readFileSync(
-    subscriptions ? "private/subscriptions.key" : "private/compute.key",
-    "utf8",
-  ).trim();
-  if (!/^[a-f0-9]{64}$/.test(token)) return;
+  let token = "",
+    message = "",
+    pairing = false;
+  function report(text) {
+    if (text === message) return;
+    message = text;
+    process.send?.({ type: "relay", text });
+  }
+  if (subscriptions || local) {
+    try {
+      token = readFileSync(
+        subscriptions ? "private/subscriptions.key" : "private/compute.key",
+        "utf8",
+      ).trim();
+    } catch {}
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      token = "";
+      report("Invalid pairing file. Check permissions and re-pair.");
+    } else report("Checking website pairing…");
+  } else report("Website unpaired. Open Connect AI in the bridge.");
   if (local) useIndex("private/memory.sqlite");
   let status,
     refreshAt = 0,
@@ -38,13 +54,13 @@ export function connectDesktop(base) {
       status = undefined;
     }
   }
-  async function send(op, data) {
+  async function send(op, data, credential = token) {
     const r = await fetch(base + "/api/compute/" + op, {
       method: "POST",
       redirect: "error",
       headers: {
         "X-Writer": "1",
-        "X-Compute": token,
+        "X-Compute": credential,
         ...(process.env.WRITER_APP_TOKEN
           ? { Authorization: "Bearer " + process.env.WRITER_APP_TOKEN }
           : {}),
@@ -53,13 +69,24 @@ export function connectDesktop(base) {
       body: JSON.stringify(data),
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) throw Error("Staging unavailable");
+    if (op === "check") return r.status === 204;
+    if (!r.ok) {
+      if (op === "pull" && (r.status === 403 || r.status === 401)) {
+        report(
+          r.status === 403
+            ? "Pairing key rejected. Review the saved key."
+            : "Check server token and DESKTOP_COMPUTE=1.",
+        );
+        return undefined;
+      }
+      throw Error("Website relay unavailable.");
+    }
     return r.json();
   }
   let busy = false,
     polling = false;
   async function poll() {
-    if (polling) return;
+    if (polling || !token || pairing) return;
     polling = true;
     try {
       void refresh();
@@ -71,6 +98,16 @@ export function connectDesktop(base) {
         local,
         active: active?.id,
       });
+      if (job === undefined) return;
+      report(
+        !subscriptions
+          ? "Ollama only. Pair subscriptions in Connect AI."
+          : !status
+            ? "Checking provider logins…"
+            : !status.models.length
+              ? "Paired. Sign in to Codex or Claude."
+              : "Website paired",
+      );
       if (!job) return;
       if (job.cancel) {
         if (active?.id === job.cancel) active.ctl.abort();
@@ -84,6 +121,7 @@ export function connectDesktop(base) {
           active = undefined;
         });
     } catch {
+      report("Website relay unavailable. Check SSH and the server.");
     } finally {
       polling = false;
     }
@@ -154,7 +192,32 @@ export function connectDesktop(base) {
   }
   setInterval(poll, 1500).unref();
   void poll();
-  const isBusy = () => busy;
+  const isBusy = () => busy || pairing;
+  isBusy.info = () => ({ message, canPair: !subscriptions && !pairing });
+  isBusy.pair = async () => {
+    if (subscriptions || pairing || busy)
+      throw Error("Already paired or busy.");
+    pairing = true;
+    report("Pairing website…");
+    try {
+      token = await pairSubscriptions({
+        dir: "private",
+        host: process.env.SCRIPT_ORCHARD_SSH_HOST,
+        port: process.env.WRITER_PORT,
+        verify: async (key) => send("check", {}, key).catch(() => false),
+      });
+      subscriptions = true;
+      await refresh();
+    } catch (err) {
+      report(err.message);
+      throw err;
+    } finally {
+      pairing = false;
+    }
+    await poll();
+  };
+  if (!subscriptions && process.env.SCRIPT_ORCHARD_AUTO_PAIR === "1")
+    void isBusy.pair().catch(() => {});
   if (!local) return isBusy;
   const source = process.env.SCRIPT_ORCHARD_SSH_HOST;
   const remoteDir =

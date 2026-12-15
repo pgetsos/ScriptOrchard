@@ -84,6 +84,7 @@ async function start() {
     "claudePath",
     "codexPath",
     "ssh",
+    "autoPairSubscriptions",
     "port",
     "bridgePort",
     "ollamaPort",
@@ -102,6 +103,12 @@ async function start() {
   const server = port(args.port ?? settings.port ?? 3017),
     local = port(args["bridge-port"] ?? settings.bridgePort ?? 3019);
   const ssh = args.ssh ?? settings.ssh ?? "";
+  delete process.env.SCRIPT_ORCHARD_AUTO_PAIR;
+  if (settings.autoPairSubscriptions === true && !args.check) {
+    if (!settings.ssh || settings.ssh !== ssh || args.port)
+      throw Error("Automatic pairing needs the saved SSH host and port.");
+    process.env.SCRIPT_ORCHARD_AUTO_PAIR = "1";
+  }
   if (
     typeof ssh !== "string" ||
     (ssh && !/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(ssh))

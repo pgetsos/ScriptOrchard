@@ -568,8 +568,8 @@ app.get("/api/godot-status", (_req, res) =>
   res.json({ bridge: false, configured: false }),
 );
 app.get("/api/providers", (_req, res) => {
-  const info = res.locals.user.role === "owner" && relay.providers();
-  res.json(info ? { ...info, serverVersion: pkg.version } : { bridge: false });
+  if (res.locals.user.role !== "owner") return res.json({ bridge: false });
+  res.json({ bridge: false, ...relay.diagnostics(), ...relay.providers(), serverVersion: pkg.version });
 });
 app.get("/api/models", async (_req, res) => {
   try {

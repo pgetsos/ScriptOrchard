@@ -86,8 +86,13 @@ The server creates `compute.key` in its data directory, normally `/data/compute.
 #### 2. Configure the computer
 
 1. Install the provider CLI and sign in on the computer that will run it. Choose **SSH** in [Desktop Bridge](packaging/BRIDGE.md#choose-a-server). Use the trusted SSH alias and the workspace port on that host, typically 3017 for Docker. Leave `appUrl` empty.
-2. Quit the tray before running a separate check. In the installation folder run `.\ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. SSH needs local port 3018 free. **Local data folder** already points to the server-specific `private` directory.
-3. Transfer the key over SSH into that exact folder. Choose its **local filename** below. Use a private file transfer tool or the example that follows. Do not put it beside the launcher or in the repository.
+2. For Docker, open the tray workspace as owner and choose **Settings → Connect AI → Pair subscriptions**. The SSH user must already have Docker access. The bridge checks for one container publishing the configured port on IPv4 loopback or all IPv4 interfaces. It verifies the credential through the SSH tunnel before creating the file. Skip to step 3 below once paired.
+3. For unattended pairing, optionally set `"autoPairSubscriptions": true` in the trusted SSH workspace’s `bridge.json`. This authorizes subscription access on startup whenever the local subscription key is missing. Leave it off for manual control. A rejected or malformed key requires manual review.
+
+**Manual fallback for source installations, older builds and restricted SSH accounts**
+
+1. Quit the tray before running a separate check. In the installation folder run `.\ScriptOrchard-DesktopBridge.cmd --check` on Windows or `./script-orchard-desktop-bridge.sh --check` on Linux. SSH needs local port 3018 free. **Local data folder** already points to the server-specific `private` directory.
+2. Transfer the key over SSH into that exact folder. Choose its **local filename** below. On Windows, packaged tools may redirect AppData writes. Use the bridge pairing button or a normal terminal in your desktop account. Do not put the key beside the launcher or in the repository.
 
 | Local filename | What the bridge enables |
 | --- | --- |
@@ -120,7 +125,7 @@ Open the regular server website as owner. In **Settings → Connect AI → Reche
 | Provider is connected but generation fails | Check CLI sign-in, model access and plan limits. Allow long requests and streamed responses through the reverse proxy. |
 | A queued result seems missing | Check the queue at the address where you submitted the job. The bridge and website keep separate queues. |
 
-To disable one mode, remove its local pairing file and restart the bridge. To revoke a compromised key, stop the server, remove its `compute.key`, restart with the relay enabled and pair again. Both filenames use the same secret.
+To disable one mode, turn off automatic pairing, remove its local pairing file and restart the bridge. To revoke a compromised key, stop the server, remove its `compute.key`, restart with the relay enabled and pair again. Both filenames use the same secret.
 
 #### Optional local inference and backup
 

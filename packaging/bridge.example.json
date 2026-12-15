@@ -6,6 +6,7 @@
   "claudePath": "",
   "codexPath": "",
   "ssh": "",
+  "autoPairSubscriptions": false,
   "port": 3017,
   "bridgePort": 3019,
   "ollamaPort": 11434,

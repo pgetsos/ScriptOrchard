@@ -139,7 +139,31 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     await expect(
       page.getByRole("dialog", { name: "Connect AI" }),
     ).toContainText("ScriptOrchard.exe");
+    const connections = page.getByRole("dialog", { name: "Connect AI" });
+    await expect(connections).toContainText("Website pairing is off");
+    await expect(button("Pair subscriptions")).toHaveCount(0);
     await audit("Bridge setup");
+    await page.route("**/api/providers", (route) =>
+      route.fulfill({
+        json: {
+          bridge: true,
+          local: [],
+          pairing: { canPair: true, message: "Website unpaired" },
+        },
+      }),
+    );
+    await page.route("**/api/pair-subscriptions", (route) => {
+      expect(route.request().method()).toBe("POST");
+      return route.fulfill({
+        json: { message: "Website paired", canPair: false },
+      });
+    });
+    await button("Recheck").click();
+    await button("Pair subscriptions").click();
+    await expect(connections).toContainText("Website paired");
+    await expect(button("Pair subscriptions")).toHaveCount(0);
+    await page.unroute("**/api/providers");
+    await page.unroute("**/api/pair-subscriptions");
     await page.keyboard.press("Escape");
     for (const name of [
       "Codex",

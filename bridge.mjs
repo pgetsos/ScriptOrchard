@@ -19,7 +19,7 @@ const sessionName = process.env.WRITER_APP_ID
 const base =
   process.env.WRITER_APP_URL ||
   "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
-const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST && connectDesktop(base);
+const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST ? connectDesktop(base) : undefined;
 const host = "127.0.0.1:" + port;
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
@@ -124,6 +124,19 @@ app.use(
       else res.end();
     };
     try {
+      if (req.path === "/pair-subscriptions") {
+        if (req.method !== "POST" || !relayBusy || req.get("origin") !== "http://" + host)
+          return res.sendStatus(403);
+        const auth = await upstream("/workspace");
+        if (!auth.ok || (await auth.json()).user?.role !== "owner")
+          return res.sendStatus(403);
+        try {
+          await relayBusy.pair();
+          return res.json(relayBusy.info());
+        } catch (error) {
+          return res.status(409).json({ error: error.message });
+        }
+      }
       if (req.path === "/jobs") {
         if (req.get("X-Writer") !== "1") return res.sendStatus(403);
         const r = await upstream("/workspace");
@@ -199,6 +212,7 @@ app.use(
                 ...status,
                 local,
                 address: base,
+                pairing: relayBusy?.info(),
                 version: pkg.version,
                 serverVersion: process.env.WRITER_SERVER_VERSION || "",
               },

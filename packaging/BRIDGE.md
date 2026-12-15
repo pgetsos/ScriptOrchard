@@ -55,11 +55,11 @@ Use `--check` to verify the server without starting a browser. Use `--help` for 
 For the local workspace alone, choose **Open workspace** and sign in as owner. To use the same subscription from the server website or an installed web app, pair the bridge once.
 
 1. Use version 0.8.1 or later on both ends. Ask the server administrator to enable `DESKTOP_COMPUTE=1`. Use a trusted SSH connection with `appUrl` empty. The browser port can be changed independently of the SSH tunnel on port 3018.
-2. Quit the tray, then run [the provider check](#check-provider-sign-ins) in the installation folder. Note the **Local data folder**. It already ends in `private`.
-3. Copy the server’s `compute.key` over SSH to that folder with the local name **subscriptions.key**. This enables subscription requests from the server. Naming it **compute.key** locally enables Ollama, search and the backup helper instead. Protect the file like a password.
+2. With the latest matching server and bridge builds, choose **Open workspace** from the tray, sign in as owner and open **Settings → Connect AI → Pair subscriptions**. The bridge finds the Docker container by its published port over SSH, verifies its key and saves `subscriptions.key` in its own data folder. The SSH account needs existing Docker access. For other setups use the manual instructions in OPERATIONS.md.
+3. For unattended setup on a trusted host, set `"autoPairSubscriptions": true` in `bridge.json` alongside the saved SSH host and port. Restart the bridge. This option defaults to off and runs only when the subscriptions file is absent. Existing keys are never replaced. Ollama and backups stay separate.
 4. Start the bridge and keep the computer awake. On the website, sign in as owner. Open **Settings → Connect AI → Recheck** and look for **Paired computer via SSH**. In **Assistant**, refresh models and try a short prompt. Other writers cannot use your subscriptions.
 
-The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Never expose the local bridge port. To stop sharing, remove the local `subscriptions.key` and restart the bridge.
+The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Never expose the local bridge port. To stop sharing, turn off automatic pairing, quit the bridge, remove the local `subscriptions.key` and restart the bridge.
 
 See [server setup and troubleshooting](https://github.com/pgetsos/ScriptOrchard/blob/master/OPERATIONS.md#pair-a-computer-for-remote-ai) or open `OPERATIONS.md` in the bundled `source.zip`.
 

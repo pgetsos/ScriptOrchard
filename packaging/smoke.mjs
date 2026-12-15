@@ -88,6 +88,7 @@ try {
     "runtime/LICENSE",
     "THIRD-PARTY-NOTICES.txt",
     "app/dist/index.html",
+    "app/packaging/pairing.mjs",
     "bridge.example.json",
   ])
     assert.ok(existsSync(join(root, path)), path);

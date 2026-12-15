@@ -5,6 +5,36 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
+import { readFileSync, existsSync } from "node:fs";
+import { pairSubscriptions } from "./pairing.mjs";
+
+test("SSH pairing verifies one matching Docker port and saves only subscriptions", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-pair-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const key = "a".repeat(64);
+  const file = join(dir, "subscriptions.key");
+  const row = "abc123abc123 127.0.0.1:3017->3000/tcp, 10.1.1.1:3017->3000/tcp";
+  const options = {
+    dir,
+    host: "trusted",
+    port: "3017",
+    run: async (cmd) => (cmd.startsWith("docker ps") ? row : key),
+    verify: async (candidate) => candidate === key,
+  };
+  await assert.rejects(pairSubscriptions({ ...options, host: "-bad" }));
+  await assert.rejects(
+    pairSubscriptions({ ...options, run: async () => row + "\n" + row }),
+  );
+  await assert.rejects(pairSubscriptions({ ...options, port: "301" }));
+  await assert.rejects(
+    pairSubscriptions({ ...options, verify: async () => false }),
+  );
+  assert.equal(existsSync(file), false);
+  await pairSubscriptions(options);
+  assert.equal(readFileSync(file, "utf8"), key);
+  assert.equal(existsSync(join(dir, "compute.key")), false);
+  await assert.rejects(pairSubscriptions(options));
+});
 import {
   newer,
   compatibility,
@@ -116,10 +146,19 @@ test("remote HTTP requires explicit consent and never allows credentials or path
     assert.throws(() => workspaceOrigin(url, value), /limited to loopback/);
   }
   assert.equal(workspaceOrigin(url, true).origin, url);
-  for (const safe of ["http://localhost:3017", "http://[::1]", "https://example.org"]) {
+  for (const safe of [
+    "http://localhost:3017",
+    "http://[::1]",
+    "https://example.org",
+  ]) {
     assert.equal(workspaceOrigin(safe).origin, safe);
   }
-  for (const bad of [url + "/path", url + "?query", "http://a:b@example.org", "ftp://example.org"]) {
+  for (const bad of [
+    url + "/path",
+    url + "?query",
+    "http://a:b@example.org",
+    "ftp://example.org",
+  ]) {
     assert.throws(() => workspaceOrigin(bad, true));
   }
 });

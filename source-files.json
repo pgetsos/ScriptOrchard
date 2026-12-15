@@ -41,6 +41,7 @@
   "packaging/installer.ps1",
   "packaging/launcher.mjs",
   "packaging/origin.mjs",
+  "packaging/pairing.mjs",
   "packaging/script-orchard-desktop-bridge.sh",
   "packaging/smoke.mjs",
   "packaging/tray.py",

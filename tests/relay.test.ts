@@ -89,6 +89,11 @@ test("only an owner can discover and use paired subscription models", async () =
         .get("set-cookie")!
         .split(";")[0];
     const owner = await login("owner");
+    assert.equal((await request("compute/check", "", {})).status, 204);
+    assert.equal(
+      ((await (await request("providers", owner)).json()) as any).relay,
+      "waiting",
+    );
     assert.ok(
       (
         await request("accounts", owner, {
@@ -159,6 +164,10 @@ test("only an owner can discover and use paired subscription models", async () =
       });
     }
     await request("compute/pull", "", { models: [] });
+    assert.equal(
+      ((await (await request("providers", owner)).json()) as any).relay,
+      "local-only",
+    );
     assert.deepEqual(await (await request("models", owner)).json(), []);
   } finally {
     child.kill();

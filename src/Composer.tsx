@@ -42,8 +42,33 @@ export type Task = {
   accept?: (result: string) => void;
 };
 type Reply = { model: string; text?: string; error?: string };
-export function ProviderInfo() {
+const relayHelp: Record<string, string> = {
+  disabled:
+    "Website pairing is off. Enable DESKTOP_COMPUTE=1 on the server and restart it.",
+  waiting:
+    "Waiting for Desktop Bridge. On your computer, open the tray workspace over SSH and pair subscriptions in Connect AI.",
+  offline:
+    "Desktop Bridge stopped checking in. Wake the computer and check the SSH connection in the tray.",
+  "local-only":
+    "Local compute is connected. Pair subscriptions in the bridge workspace to share ChatGPT and Claude.",
+  checking: "The bridge is checking provider logins. Recheck in a few seconds.",
+};
+export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
   const [info, set] = useState<any>();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  async function pair() {
+    setBusy(true);
+    setFailure("");
+    try {
+      const pairing = await api("pair-subscriptions", "POST", {});
+      set((current: any) => ({ ...current, pairing }));
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : "Pairing failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     api("providers")
       .then(set)
@@ -59,15 +84,11 @@ export function ProviderInfo() {
   if (!info.bridge)
     return (
       <small>
-        Use local models, ChatGPT or Claude in the{" "}
-        <a
-          href={"http://127.0.0.1:3019/" + location.search}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Desktop Bridge workspace
-        </a>{" "}
-        on this computer.
+        {relayHelp[info.relay] ||
+          "Sign in as owner to check Desktop Bridge subscriptions."}
+        {info.lastSeen && (
+          <> Last contact {new Date(info.lastSeen).toLocaleString()}.</>
+        )}
       </small>
     );
   return (
@@ -76,6 +97,32 @@ export function ProviderInfo() {
       {info.remote
         ? "Paired computer via SSH"
         : info.address || "local workspace"}
+      {info.lastSeen && (
+        <> · Last contact {new Date(info.lastSeen).toLocaleTimeString()}</>
+      )}
+      {info.pairing && (
+        <>
+          <br />
+          {info.pairing.message}
+        </>
+      )}
+      {!info.remote && !info.pairing && (
+        <>
+          <br />
+          Local workspace only. Use SSH to share subscriptions with the website.
+        </>
+      )}
+      {allowPair && info.pairing?.canPair && (
+        <span className="stack">
+          Only pair a trusted Docker server. Its owner can send prompts using
+          your ChatGPT and Claude subscriptions while this computer is
+          connected.
+          <button type="button" disabled={busy} onClick={pair}>
+            {busy ? "Pairing…" : "Pair subscriptions"}
+          </button>
+          {failure && <span role="alert">{failure}</span>}
+        </span>
+      )}
       {info.version && info.serverVersion !== info.version && (
         <span role="status">
           <br />
@@ -101,7 +148,9 @@ export function ProviderInfo() {
       {info.claudeStatus ??
         (info.anthropic ? "connected" : "sign in on the bridge computer")}
       <br />
-      Ollama · {info.local.join(", ") || "offline"}
+      Ollama ·{" "}
+      {info.local.join(", ") ||
+        (info.remote ? "no shared models" : "no models available")}
       <br />
       Check your provider account for any unavailable limits.{" "}
       {Object.entries(info.usage || {}).map(([m, n]) => (

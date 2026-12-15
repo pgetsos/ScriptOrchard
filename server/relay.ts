@@ -44,6 +44,7 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
       },
       express.json({ limit: "4mb" }),
       (req, res) => {
+        if (req.params.op === "check") return res.sendStatus(204);
         if (req.params.op === "pull") {
           seen = Date.now();
           local = req.body.local !== false;
@@ -115,6 +116,20 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
   }
   return {
     online,
+    diagnostics: () => ({
+      relay: !enabled
+        ? "disabled"
+        : !seen
+          ? "waiting"
+          : !online()
+            ? "offline"
+            : subscriptions
+              ? "paired"
+              : local
+                ? "local-only"
+                : "checking",
+      lastSeen: seen || null,
+    }),
     local: () => online() && local,
     providers: () =>
       online() && subscriptions

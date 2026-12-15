@@ -122,6 +122,7 @@ function copyApp(root) {
     "desktop.mjs",
     "packaging/launcher.mjs",
     "packaging/origin.mjs",
+    "packaging/pairing.mjs",
     "packaging/desktop.mjs",
     "packaging/updates.mjs",
     "packaging/entry.mjs",
