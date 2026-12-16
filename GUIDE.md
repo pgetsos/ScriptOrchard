@@ -20,24 +20,46 @@ For example, give Mira Vale the alias *Scout* in Codex. Type `@sco` and choose *
 
 For automatic highlighting of names you type normally, enable **Settings → Highlight Codex references in scenes**. Explicit links made with @ work with that setting off.
 
+## Game workspace
+
+Open **Game** from the main toolbar or **More → Game** on a phone. Choose an activity, then a tool. Switching activities remembers the last tool during this visit. Narrow windows use a section picker. Ctrl+K or Cmd+K can open each tool directly.
+
+| Activity | Tools |
+| --- | --- |
+| Write | Dialogue, Cutscenes, Scene overview |
+| Design | Flowchart, Story map, State, Quests, Schedules |
+| Playtest | Routes, Play |
+| Deliver | Readiness, Localization, Production, Export |
+
+The top **Project export** button handles manuscripts and backups. **Deliver → Export** handles game files and Godot. Opening a tool never sends your story to an external editor.
+
 ## Write a conversation
 
-Open **Game → Dialogue** (on a phone, start in **More → Game**). Use **New dialogue** once per conversation.
+Open **Write → Dialogue**. Use **New dialogue** once per conversation.
 
-1. In **Speaker**, start typing a name or alias from Codex Characters, or enter a new name. Pick Nell and put “Did you bring the key?” in **Spoken line**.
-2. Select **Add next line**. Enter Ivo as the speaker and “Which one?” as the line.
-3. Select **Add next line** again. The editor suggests Nell for the return turn. Keep or change the speaker and enter “The one from the harbour.”
+1. In Conversation, type a character name or alias and pick a suggestion, or enter a free-text speaker. For example, enter Nell and write “Did you bring the key?”
+2. Select **Next turn** or press Ctrl+Enter (Cmd+Enter on Mac). Enter Ivo and “Which one?”
+3. Add another turn. Keep or change the suggested speaker and enter “The one from the harbour.”
 4. Choose **Play from start**, then **Continue** to step through the exchange.
 
 **Play** and **Flowchart** trace the selected line back to the conversation opening, even when two branches rejoin. If several openings lead there or the conversation is a closed loop, the selected line is the starting point. Use **Start at** to preview a particular branch.
 
-**Add next line** creates a **Continue** link. If the current line already has a destination, follow its link to reach the next line. At a decision point, choose **Add choice**, enter a **Player response** and choose **Create reply** beside its destination. Write the reply, then return to the decision point to add an alternative. Leave a line without a destination to end that path.
+Use **Add answer** or Ctrl+Shift+Enter (Cmd+Shift+Enter on Mac) for a decision, then **Reply** to create its destination. Fold a branch to concentrate on a different choice. A shared reply remains visible if another open path reaches it. Follow the numbered links to move between turns. Each reachable line appears once, including in loops. Leave a line without a destination to end that path.
 
-Choose **Conversation** above the spoken line to edit the connected exchange in one place. Use **Next turn** or Ctrl+Enter at the end of a path. Use **Add answer** and **Reply** for a decision. A numbered destination takes you to the reply, including a return to an earlier turn. **Inspect** opens the full controls for a line. Each reachable line appears once. Choose a different starting line from the index to work on another exchange.
+**Script** emphasizes speaker and prose. Both views edit the same lines. Open **/ Commands** or type a slash at the start of a turn to insert a choice, camera direction or wait, or to inspect a condition. Cancel with Escape. Reading times are estimates. **Inspect** or **Details** opens the selected line’s full controls, including **Spoken line**, **Add next line**, **Add choice**, **Create reply**, direction, triggers and recordings. Close the panel to resume writing. On narrow screens details replace the writing pane.
+
+Use **Line navigator**, **Compact spacing** and **Focus on writing** to adjust the workspace. Drag a divider or focus it and use the arrow keys, Home or End. Widths, panel visibility and spacing are saved locally. **Reset workspace layout** restores defaults.
 
 Choose a character from Codex in either editor to track its ID through renames. Typing a free-text speaker detaches that link. If you delete a character, the speaker name stays available until you relink it. Check **Export** for missing references.
 
-The line list groups dialogue by manuscript scene. Search for a speaker, phrase, line ID or Start name. Choose a scene or interaction to narrow the results. On a phone, use **Browse** to show the list. Choose **Open reply** to follow a branch and the back arrow to return to its parent.
+The navigator groups lines by manuscript scene and conversation. Search by speaker, phrase, ID or Start name. Choose a scene or interaction to narrow the results. On a phone, use **Browse**. In Details, choose **Open reply** to follow a branch and the back arrow to return to its parent.
+
+## Review a scene and play a route
+
+- Open **Scene overview** from the manuscript or **Write**. Follow links to cast, place, dialogue, storyboard, quests and open work. Reorder beats with the move buttons and record scene dependencies. In Board, compare pacing with scene length, dialogue time or choices and give setups a **Due by** scene. Use timeline filters to isolate a cast member, location or storyline. Codex links dialogue and voice work. Under **Relationship history**, save explicit snapshots at different scenes to compare links. Earlier relationships are never inferred from the current cast.
+- In **Design → Flowchart**, drag a response to a destination or activate the response and then the destination by keyboard. Double-click to edit. Select multiple nodes to move or duplicate them together. Duplicated links within the selection point to the copies, and copies have fresh IDs and no duplicate Start names. Use **Fit**, the minimap or **Fullscreen** to find your way. Folding hides nodes temporarily. **Reset layout** clears manual placement.
+- In **Playtest → Play**, choose **Player** for scene art, voices and optional typewriter text. Choose **Developer** for history, IDs, rule explanations and temporary state changes. **Step back** restores a previous step. **Edit this line** and **Resume playtest** let you revise text during a run. In Flowchart, **Find playhead** shows your last position. **Replay path** tries the same choices from initial state. **Save path as test** records a reproducible route and expectation under Routes. Temporary overrides are excluded. Save the test before leaving Game.
+- In **Deliver → Readiness**, filter blockers, review items and unverified checks. Select a finding to open the affected item. Check again after changes. A disconnected bridge or missing comparison file means the external copy cannot be verified. Readiness does not replace export validation or a playthrough in Godot.
 
 ## Cutscene storyboards
 
@@ -50,7 +72,9 @@ Open **Game → Cutscenes** to plan a sequence and review its shot list. You can
 
 To bring new keyed lines into your project, choose a destination scene and select **Import**. This adds independent dialogue lines to the project. If multiple shots share a key, the first nonempty one supplies the text. Connect branches in Dialogue if needed. The storyboard itself stays on your device.
 
-After editing, return to **Update storyboard** and check the matched count. Open **Previous dialogue** to compare rewritten lines. Unmatched shots keep their existing text. Download a new copy, then review it in your editor. Shot order, camera work, assets, timing and route destinations stay as staged. To change the branch structure, edit it in the receiving tool or generate a new storyboard.
+After editing, return to **Update storyboard** and load the most recent staged file. Compare the incoming words with the project side by side. **Keep project wording** dismisses a difference for this review. **Use storyboard wording** changes the project. **Apply safe edits** asks before applying only changes with a known, matching baseline and unchanged speaker. Review conflicting, repeated and unversioned lines individually. Check new and unmatched shots and the outgoing preview before sharing. Unmatched shots retain their text. **Exchange history** shows recent actions during this session. Undo restores project edits while available. It cannot reverse a download or a write to Godot.
+
+Download a new copy and review it in your editor. Shot order, camera work, assets, timing and route destinations stay as staged. To change the branch structure, edit it in the receiving tool or generate a new storyboard.
 
 Choose **Use embedded dialogue only** to remove runtime keys from matched shots in the downloaded copy. Exported line IDs still allow later updates. Use **Game → Localization** to search by speaker, scene, Start name or text. Filter for **Missing** or **Needs review** before exporting.
 
@@ -58,7 +82,7 @@ For conditions, state changes or quest completion, use **Game → Export → Gam
 
 ### Screenplay conversion
 
-In **Cutscenes → Manuscript**, choose **Draft screenplay**. Edit the working text and review the numbered preview. **Create conversation** adds a new path in the chosen scene. It leaves the manuscript intact. Until you apply it, the draft is temporary.
+In **Cutscenes → Manuscript**, choose **Draft screenplay**. Use the speaker, emotion and cue controls or type directly. Select a preview beat to find its draft, or move the caret in the draft to check the corresponding beat. Resolve invalid directions before choosing **Create conversation**. This adds a new path in the chosen scene and leaves the manuscript intact. Until you apply it, the draft is temporary.
 
 ```text
 SCENE: Platform
@@ -193,7 +217,7 @@ The bridge writes `storyboard.gd`, `game.json`, `script_orchard.gd` and `SCRIPT_
 
 ### First playable branch
 
-1. In **Game → Dialogue**, write an opening line and give it the entry name `intro` under **Direction and entry point**.
+1. In **Game → Write → Dialogue**, write an opening line and choose **Inspect**. Give it the entry name `intro` under **Direction and entry point**.
 2. Add a second line. Return to the first, choose **Add choice** and set its destination to the second line.
 3. Select **Play** to try the response. In **Routes**, run the simulator to inspect endings and trapped states.
 4. Choose **Export → Game JSON** to download the data. Use the plugin for editor imports or the standalone runtime for your own UI.

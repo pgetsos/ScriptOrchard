@@ -20,6 +20,7 @@ import {
 import { api, book, type Studio } from "./store";
 import { FilePicker, Menu, sceneLabel, notify } from "./ui";
 import { EntryRelations } from "./Relations";
+import { speakerMatches } from "./scenes";
 import { discard } from "./Workspace";
 import DOMPurify from "dompurify";
 
@@ -86,14 +87,7 @@ export function useAppearances(s: Studio) {
   }, [s.rows, names]);
 }
 const lineMatches = (p: Project, e: Entry) =>
-  (p.game?.lines || []).filter(
-    (l) =>
-      l.character === e.id ||
-      (!!l.speaker.trim() &&
-        [e.title, ...e.aliases].some(
-          (n) => n.trim().toLowerCase() === l.speaker.trim().toLowerCase(),
-        )),
-  );
+  (p.game?.lines || []).filter(l => speakerMatches(l,e));
 
 function Avatar({ e, size = 36 }: { e: Entry; size?: number }) {
   return e.portrait ? (
@@ -526,6 +520,7 @@ export function CodexEditor({
   const setTab = (t: string) => s.setView("Codex:tab", t);
   const [error, fail] = useState("");
   const seen = useAppearances(s).get(key) || [];
+  const [dialogueQuery, findDialogue] = useState("");
   const viewer = s.user.role === "viewer";
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   if (!e)
@@ -834,6 +829,7 @@ export function CodexEditor({
               </p>
             )}
             <h3>Dialogue</h3>
+            {e.voice && <p className="preserve"><strong>Voice profile</strong> · {e.voice}</p>}
             {lines.length ? (
               <div className="flow">
                 <span>
@@ -850,6 +846,19 @@ export function CodexEditor({
             ) : (
               <small>No dialogue lines use this entry as the speaker.</small>
             )}
+            {!!lines.length && <>
+              <input type="search" aria-label="Search character dialogue" placeholder="Search dialogue, emotion or direction"
+                 value={dialogueQuery} onChange={ev=>findDialogue(ev.target.value)} />
+              <ul className="appearances">
+                {lines.filter(l=>[l.text,l.emotion,l.direction,l.cue].join(" ").toLowerCase().includes(dialogueQuery.toLowerCase().trim())).map(l=>{
+                  const row = s.rows.find(r=>r.scene.id===l.scene);
+                  return <li key={l.id}>
+                    <button onClick={()=>s.showLine(l.id)}>{l.text || "Visual beat"}</button>
+                    <small>{[row ? sceneLabel(row) : "Missing scene", l.emotion, l.direction].filter(Boolean).join(" · ")}</small>
+                  </li>;
+                })}
+              </ul>
+            </>}
             {pins.length > 0 && (
               <>
                 <h3>Maps</h3>

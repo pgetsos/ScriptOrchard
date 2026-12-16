@@ -366,9 +366,9 @@ function Workspace({ initial }: { initial: Snapshot }) {
               <span>Search</span>
               <kbd aria-hidden="true">Ctrl K</kbd>
             </button>
-            <button onClick={() => open("Export")} aria-label="Export">
+            <button onClick={() => open("Export")} aria-label={s.page==="Game"?"Project export":"Export"} title="Project export">
               <Download />
-              <span>Export</span>
+              <span>{s.page==="Game"?"Project export":"Export"}</span>
             </button>
             <button
               className="primary"

@@ -1,0 +1,270 @@
+.game .author {
+  container: author / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  --author-space: clamp(10px, 2cqi, 18px);
+}
+.author-summary,
+.author-scene,
+.author-join,
+.author-voices,
+.author-speaker,
+.author-command,
+.author-actions,
+.author-answer,
+.author-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.author-summary,
+.author-scene,
+.author-count,
+.author-time {
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.author-summary {
+  justify-content: space-between;
+  padding-block: 4px 10px;
+}
+.author-summary details {
+  min-width: 0;
+}
+.author-summary details[open] {
+  flex-basis: 100%;
+}
+.author-summary summary {
+  color: var(--accent);
+}
+.game .author .author-turn {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  border: 0;
+  border-block-start: 1px solid var(--edge-soft);
+  border-inline-start: 3px solid transparent;
+  background: transparent;
+  border-radius: 0;
+  padding: var(--author-space);
+  scroll-margin-block: 70px;
+}
+.game .author-turn[aria-current="true"] {
+  border-inline-start-color: var(--voice);
+  background: color-mix(in srgb, var(--voice) 5%, var(--base));
+}
+.author-scene {
+  font-weight: 550;
+  margin-bottom: 4px;
+}
+.author-count {
+  min-width: 1.65rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.author-speaker img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.game .author-speaker .speaker-field {
+  min-width: min(100%, 125px);
+  flex: 1 1 145px;
+  max-width: 280px;
+}
+.game .author .speaker-field input {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 650;
+  padding-block: 3px;
+  padding-inline-start: 6px;
+}
+.author-speaker .speaker-field,
+.author-speaker b {
+  border-inline-start: 3px solid var(--voice);
+  padding-inline-start: 4px;
+}
+.author-time {
+  margin-inline-start: auto;
+}
+.game
+  .author
+  :is(
+    .author-join,
+    .author-link,
+    .author-actions,
+    .author-speaker,
+    .author-answer,
+    .author-voices
+  )
+  > button {
+  min-width: 0;
+  max-width: 100%;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 8px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+.game .author .author-speaker .author-mood {
+  color: var(--dim);
+  font-style: italic;
+}
+.author .author-join,
+.author .author-note,
+.author .author-link {
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.author-note {
+  padding: 3px 8px;
+  font-style: italic;
+}
+.author-note span {
+  color: var(--accent);
+  margin-right: 7px;
+  font-style: normal;
+}
+.game .author .author-turn > textarea {
+  field-sizing: content;
+  font: var(--fs-lg)/1.55 var(--serif);
+  min-height: 46px;
+  max-height: 45vh;
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 80px;
+}
+.game .author[data-script="true"] .author-turn {
+  border-block-start-color: transparent;
+  padding-block: 8px;
+}
+.game .author[data-script="true"] .author-speaker input:not(:focus) {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: var(--fs-sm);
+}
+.game .author[data-script="true"] .author-turn:not([aria-current]) .author-link {
+  display: none;
+}
+.game .author[data-script="true"] .author-turn:focus-within .author-link {
+  display: flex;
+}
+@container author (min-width: 640px) {
+  .game .author[data-script="true"] .author-turn {
+    padding-inline: clamp(24px, 9cqi, 132px);
+  }
+}
+.game .author[data-script="true"] .author-turn > textarea,
+.game .author[data-script="true"] .author-answer > input {
+  background: transparent;
+  border-color: transparent;
+}
+.game .author[data-script="true"] .author-answer {
+  padding-inline-start: var(--author-space);
+  border-inline-start: 2px solid var(--link-line);
+}
+.game .author[data-script="true"] .author-link {
+  justify-self: end;
+  margin-top: -5px;
+}
+.game .author :is(input, textarea):not([readonly]):is(:hover, :focus) {
+  border-color: var(--edge);
+  background: var(--field);
+}
+.game .author :is(input, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.game .author-answer > input,
+.game .author-command > label {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.game .author-answer > input {
+  font-size: var(--fs-ui);
+}
+.game .author .author-answer .author-error {
+  color: var(--danger);
+}
+.author-menu {
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  padding: var(--author-space);
+}
+.author-command {
+  align-items: end;
+  gap: 10px;
+}
+.author-menu .author-actions {
+  margin-top: 8px;
+}
+.author-menu .author-actions button {
+  background: var(--hover);
+}
+.author-command input {
+  width: 100%;
+}
+.author-voices:empty {
+  display: none;
+}
+@container author (max-width: 490px) {
+  .game .author-turn .author-speaker {
+    gap: 3px;
+  }
+  .game .author-turn .author-speaker .author-mood {
+    order: 2;
+  }
+  .author-speaker .author-time {
+    display: none;
+  }
+  .game
+    .author
+    :is(
+      .author-join,
+      .author-link,
+      .author-actions,
+      .author-speaker,
+      .author-answer,
+      .author-voices
+    )
+    > button {
+    min-height: 40px;
+  }
+  .game .author .author-turn > textarea {
+    font-size: var(--fs-md);
+  }
+  .author-answer,
+  .author-link,
+  .author-actions {
+    gap: 2px 4px;
+  }
+  .game .author .author-speaker .speaker-field {
+    flex-basis: 100px;
+  }
+}
+@media (pointer: coarse) {
+  .game
+    .author
+    :is(
+      .author-join,
+      .author-link,
+      .author-actions,
+      .author-speaker,
+      .author-answer,
+      .author-voices
+    )
+    > button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

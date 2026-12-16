@@ -104,6 +104,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
       "The train had gone.\nThe platform was empty.",
     );
     await btn("Game").click();
+    await btn("Deliver").click();
     await page.locator(".tabs").getByText("Export", { exact: true }).click();
     await expect(
       page
@@ -125,6 +126,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     );
     await btn("Dialogue").click();
     await btn("New dialogue").click();
+    await btn("Line details").click();
     await field("Speaker").fill("Elara");
     await field("Spoken line").fill("I thought the last train had left.");
     await btn("Add choice").click();
@@ -135,7 +137,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await field("Find speaker or line").fill("Elara");
     await expect(page.locator(".line-list button")).toHaveCount(1);
     await btn("Clear filters").click();
-    await btn("Elara · I thought the last train had left.").click();
+    await btn("Elara I thought the last train had left.").click();
     await shot("dialogue");
     await btn("Preview conversation in Cutscenes").click();
     await shot("cutscenes");
@@ -172,7 +174,9 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await shot("refresh");
     await page.getByText("Previous dialogue").click();
     await expect(
-      page.locator("p").filter({ hasText: "Rowan · Look!" }),
+      page
+        .locator(".cut-preview details small")
+        .filter({ hasText: "Rowan · Look!" }),
     ).toBeVisible();
     const staged = await download();
     expect(staged.shots[0]).toMatchObject({
@@ -184,6 +188,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await field("Use embedded dialogue only").check();
     expect((await download()).shots[0].key).toBe("");
     await btn("Conversation").click();
+    await btn("Deliver").click();
     await btn("Localization").click();
     await field("Find source").fill("station.arrival");
     await page
@@ -268,12 +273,15 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await page.setViewportSize({ width: 390, height: 844 });
     await shot("cuts-mobile");
     await field("Game section").selectOption("Dialogue");
+    await btn("Close line details").click();
     await shot("dialogue-mobile");
     await btn("Browse 3 lines").click();
-    await btn("Elara · I thought the last train had left.").click();
+    await btn("Elara I thought the last train had left.").click();
+    await btn("Line details").click();
     await expect(field("Spoken line")).toHaveValue(
       "I thought the last train had left.",
     );
+    await btn("Close line details").click();
     await btn("Conversation").click();
     await expect(field("Turn 2")).toHaveValue("Then why are you still here?");
     await field("Turn 2").press("Control+Enter");
@@ -316,7 +324,9 @@ test("scene, dialogue and staged cutscene round trip", async ({
     expect(converted.shots[1].orchardDirection).toMatchObject({
       cues: [{ kind: "Camera", value: "Wide" }],
     });
+    await btn("Deliver").click();
     await page.locator(".tabs").getByText("Export", { exact: true }).click();
+    await btn("Playtest").click();
     await btn("Routes").click();
     await btn("New test").click();
     await field("Test name").fill("Reach a reply");
@@ -342,6 +352,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
       JSON.parse(readFileSync(await (await result).path(), "utf8"))
         .scenarios[0],
     ).toMatchObject({ passed: true, step: 2 });
+    await btn("Write").click();
     await btn("Dialogue").click();
     await btn("Inspect turn 1").click();
     await page.getByText("Triggers and cutscene timeline").click();
@@ -359,8 +370,10 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await expect(btn("Saved")).toBeVisible();
     await page.reload();
     await btn("Game").click();
+    await btn("Playtest").click();
     await btn("Routes").click();
     await expect(field("Test name")).toHaveValue("Reach a reply");
+    await btn("Deliver").click();
     await page.locator(".tabs").getByText("Export", { exact: true }).click();
     await btn("Production").click();
     await page

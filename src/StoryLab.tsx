@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
 import { id, outline, type Entry, type Project } from "../server/model";
 import { ask, FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
+import { linesByScene, measures, payoffStatus, scenePlace, speakerMatches, threadNames } from "./scenes";
+import "./scenes.css";
 
 type Event = NonNullable<Project["events"]>[number];
 
@@ -39,7 +41,31 @@ function shift(p: Project, key: string, by: -1 | 1) {
 
 export function Timeline({ s }: { s: Studio }) {
   const { p, update } = s;
-  const events = sortEvents(p.events || []);
+  const allEvents = sortEvents(p.events || []);
+  const [cast, byCast] = useState("");
+  const [place, byPlace] = useState("");
+  const [thread, byThread] = useState("");
+  const filtered = !!(cast || place || thread);
+  const actor = p.entries.find(x=>x.id===cast);
+  const indexByScene = linesByScene(p);
+  const locations = new Map<string,string>();
+  const storylines = new Set<string>();
+  const matches = new Set<string>();
+  for (const {scene} of s.rows) {
+    const entry = scenePlace(p,scene);
+    const location = entry?.id || scene.location;
+    if (location) locations.set(location,entry?.title || location);
+    const names = threadNames(scene.threads);
+    names.forEach(t=>storylines.add(t));
+    if (place && location !== place) continue;
+    if (thread && !names.includes(thread)) continue;
+    if (cast && !scene.cast?.includes(cast) &&
+      !actor?.progression?.some(a=>a.scene===scene.id) &&
+      !indexByScene.get(scene.id)?.some(l=>actor && speakerMatches(l,actor))) continue;
+    matches.add(scene.id);
+  }
+  const events = filtered ? allEvents.filter(e=>matches.has(e.scene)) : allEvents;
+  const clear = () => { byCast(""); byPlace(""); byThread(""); };
   const [active, select] = useState("");
   const [newTrack, setNewTrack] = useState(false);
   const event = events.find((e) => e.id === active);
@@ -58,8 +84,9 @@ export function Timeline({ s }: { s: Studio }) {
     update((p) => Object.assign(p.events!.find((x) => x.id === event!.id)!, fields));
   }
   function add(track?: string) {
+    clear();
     const key = id();
-    const ordered = events.length > 0 && events.every((e) => e.order != null);
+    const ordered = allEvents.length > 0 && allEvents.every((e) => e.order != null);
     update((p) =>
       (p.events ??= []).push({
         id: key,
@@ -68,7 +95,7 @@ export function Timeline({ s }: { s: Studio }) {
         track: track ?? event?.track,
         scene: s.row.scene.id,
         body: "",
-        ...(ordered ? { order: Math.max(...events.map((e) => e.order!)) + 1 } : {}),
+        ...(ordered ? { order: Math.max(...allEvents.map((e) => e.order!)) + 1 } : {}),
       }),
     );
     select(key);
@@ -77,7 +104,7 @@ export function Timeline({ s }: { s: Studio }) {
     p.entries.flatMap(
       (e) =>
         e.progression
-          ?.filter((x) => x.scene === r.scene.id)
+          ?.filter((x) => x.scene === r.scene.id && matches.has(x.scene) && (!cast || cast === e.id))
           .map((x) => ({ r, e, x })) || [],
     ),
   );
@@ -91,7 +118,30 @@ export function Timeline({ s }: { s: Studio }) {
             <Plus /> Add event
           </button>
         </div>
-        {!events.length ? (
+        {(allEvents.length > 0 || filtered || turning.length > 0) && (
+          <div className="scene-filters">
+            <label>Cast member
+              <select value={cast} onChange={e=>byCast(e.target.value)}>
+                <option value="">All characters</option>
+                {p.entries.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
+              </select>
+            </label>
+            <label>Location
+              <select value={place} onChange={e=>byPlace(e.target.value)}>
+                <option value="">All locations</option>
+                {[...locations].map(([key,title])=><option key={key} value={key}>{title}</option>)}
+              </select>
+            </label>
+            <label>Storyline
+              <select value={thread} onChange={e=>byThread(e.target.value)}>
+                <option value="">All threads</option>
+                {[...storylines].map(t=><option key={t}>{t}</option>)}
+              </select>
+            </label>
+            {filtered && <button onClick={clear}>Clear filters</button>}
+          </div>
+        )}
+        {filtered && !events.length ? <p role="status">No linked events match these filters.</p> : !events.length ? (
           <div className="empty-state">
             <h3>Plot what happens when</h3>
             <p>
@@ -185,7 +235,7 @@ export function Timeline({ s }: { s: Studio }) {
               className="icon"
               title="Move earlier"
               aria-label="Move earlier"
-              disabled={index <= 0 || viewer}
+              disabled={index <= 0 || viewer || filtered}
               onClick={() => update((p) => shift(p, event.id, -1))}
             >
               <ArrowUp />
@@ -194,7 +244,7 @@ export function Timeline({ s }: { s: Studio }) {
               className="icon"
               title="Move later"
               aria-label="Move later"
-              disabled={index >= events.length - 1 || viewer}
+              disabled={index >= events.length - 1 || viewer || filtered}
               onClick={() => update((p) => shift(p, event.id, 1))}
             >
               <ArrowDown />
@@ -668,7 +718,17 @@ const series = [
 ] as const;
 export function Pacing({ s }: { s: Studio }) {
   const { rows, update } = s;
-  const [key, set] = useState(s.row.scene.id);
+  const key = s.view("Pacing scene",s.row.scene.id);
+  const set = (id:string)=>s.setView("Pacing scene",id);
+  const metrics = [
+    {key:"seconds",label:"Dialogue seconds"},
+    {key:"branches",label:"Branch points"},
+    {key:"words",label:"Manuscript words"},
+  ] as const;
+  const [metric, show] = useState<"seconds"|"branches"|"words"|"">("");
+  const byScene = linesByScene(s.p);
+  const values = rows.map(r => measures(r.scene,byScene.get(r.scene.id) || []));
+  const peak = metric ? values.reduce((n, m)=>Math.max(n,m[metric]),0) : 0;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   useEffect(() => {
@@ -710,6 +770,18 @@ export function Pacing({ s }: { s: Studio }) {
           chart, and set its tension and tone.
         </p>
       )}
+      <div className="scene-filters">
+        <label>Pacing overlay
+          <select value={metric} onChange={e=>show(e.target.value as typeof metric)}>
+            <option value="">Ratings only</option>
+            {metrics.map(m=><option key={m.key} value={m.key}>{m.label}</option>)}
+          </select>
+        </label>
+        {metric && <small>Bars use a separate scale from 0 to {peak}.</small>}
+        <small role="status">
+          {metrics.map(m=>m.label + " · " + values[rows.indexOf(row)][m.key]).join(" / ")}
+        </small>
+      </div>
       <div ref={box} className="pace-box">
         <svg width={width} height={height} role="img" aria-label={"Tension and tone across " + rows.length + " scenes"}>
           {[0, 5, 10].map((v) => (
@@ -743,9 +815,14 @@ export function Pacing({ s }: { s: Studio }) {
               className={"pace-col" + (r === row ? " active" : "")}
               onClick={() => set(r.scene.id)}
             >
-              <title>{sceneLabel(r)}</title>
+              <title>{sceneLabel(r)}{metric ? " · " + values[i][metric] + " " + metrics.find(m=>m.key===metric)?.label : ""}</title>
             </rect>
           ))}
+          {metric && peak > 0 && values.map((m,i)=>{
+            const height = plot * m[metric] / peak;
+            const w = Math.min(20, (width-left-right)/values.length*0.6);
+            return <rect key={rows[i].scene.id} x={x(i)-w/2} y={top+plot-height} width={w} height={height} fill="var(--series-3)" opacity=".34" pointerEvents="none"/>;
+          })}
           {series.map((sr, j) => {
             // Break the line at unrated scenes instead of drawing them at 5.
             const parts: string[][] = [[]];
@@ -878,11 +955,7 @@ export function Pacing({ s }: { s: Studio }) {
 
 /* ────────────────────────── Board › Threads ───────────────────────── */
 
-const names = (v?: string) =>
-  (v || "")
-    .split(/[,\n]/)
-    .map((x) => x.trim())
-    .filter(Boolean);
+const names = threadNames;
 export function Threads({ s }: { s: Studio }) {
   const { p, rows, update } = s;
   const viewer = s.user.role === "viewer";
@@ -1028,14 +1101,7 @@ export function Threads({ s }: { s: Studio }) {
         {p.promises?.map((t) => {
           const edit = (fields: object) =>
             update((p) => Object.assign(p.promises!.find((x) => x.id === t.id)!, fields));
-          const state =
-            pos(t.setup) < 0
-              ? ["Missing setup", "warn"]
-              : pos(t.payoff) < 0
-                ? ["Unresolved", "warn"]
-                : pos(t.payoff) <= pos(t.setup)
-                  ? ["Payoff comes before setup", "bad"]
-                  : ["Paid off", "ok"];
+          const state = payoffStatus(t,pos,pos(s.row.scene.id));
           return (
             <div key={t.id} className="promise">
               <input
@@ -1045,11 +1111,11 @@ export function Threads({ s }: { s: Studio }) {
                 disabled={viewer}
                 onChange={(e) => edit({ title: e.target.value })}
               />
-              {(["setup", "payoff"] as const).map((k) => (
+              {(["setup", "due", "payoff"] as const).map((k) => (
                 <label key={k} className="inline-label">
-                  {k === "setup" ? "Set up in" : "Paid off in"}
-                  <select value={t[k]} disabled={viewer} onChange={(e) => edit({ [k]: e.target.value })}>
-                    <option value="">Not yet</option>
+                  {k === "setup" ? "Set up in" : k === "due" ? "Due by" : "Paid off in"}
+                  <select value={t[k] || ""} disabled={viewer} onChange={(e) => edit({ [k]: e.target.value })}>
+                    <option value="">{k==="due" ? "No deadline" : "Not yet"}</option>
                     {options}
                   </select>
                 </label>

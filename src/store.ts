@@ -1,3 +1,4 @@
+import type { CutSource } from "./Cutscenes";
 import { updateCast } from "../server/conversations";
 import type { Editor } from "@tiptap/core";
 import { cacheDraft, isUnlocked } from "./offline";
@@ -412,6 +413,10 @@ export function useStudio(initial: Snapshot) {
     status: "",
   });
   const [page, setPage] = useState("Manuscript");
+  const [source, setSource] = useState<CutSource>(()=>({
+    mode: p.game?.lines.length ? "Conversation" : "Manuscript",
+    first: p.game?.lines[0]?.id || "", scene: row.scene.id
+  }));
   const [modal, show] = useState("");
   const entryDirty = useRef(false);
   const modalDirty = useRef(false);
@@ -433,6 +438,7 @@ export function useStudio(initial: Snapshot) {
   } | null>(null);
   const [ai, toggleAI] = useState(false);
   const [focus, setFocus] = useState(false);
+  useEffect(() => setFocus(false), [page]);
   const [chat, setChat] = useState("");
   const [note, setNote] = useState("");
   const [epoch, remount] = useState(0);
@@ -458,7 +464,7 @@ export function useStudio(initial: Snapshot) {
     if (key !== entry) leaveDraft(entryDirty, () => selectEntry(key));
   }
   // The dialogue line selected in Game, plus an optional speaker filter.
-  const [game, setGame] = useState<{ line?: string; speaker?: string }>({});
+  const [game, setGame] = useState<{ line?: string; speaker?: string; quest?:string }>({});
   function open(name: string, key = "") {
     if (name === "Codex entry" && page === "Codex") {
       setEntry(key || "new");
@@ -498,6 +504,7 @@ export function useStudio(initial: Snapshot) {
       delete copy.maps;
       delete copy.promises;
       delete copy.connections;
+      delete copy.relationshipHistory;
       delete copy.game;
       delete copy.templates;
       delete copy.events;
@@ -509,6 +516,7 @@ export function useStudio(initial: Snapshot) {
       delete copy.glossary;
       Object.assign(copy, project);
     });
+    setSource({mode:project.game?.lines.length?"Conversation":"Manuscript",first:project.game?.lines[0]?.id||"",scene:outline(project)[0].scene.id});
     setNote("");
     setChat("");
     toggleAI(false);
@@ -539,6 +547,8 @@ export function useStudio(initial: Snapshot) {
     modalDirty,
     setEntry,
     showEntry,
+    source,
+    setSource,
     game,
     setGame,
     showLine,

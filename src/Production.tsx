@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ask } from "./ui";
 import type { Studio } from "./store";
 import type { Game, Line } from "../server/model";
@@ -16,14 +16,20 @@ export function Production({
   open: (l: Line) => void;
   edit: (fn: (game: Game) => void) => void;
 }) {
-  const [code, language] = useState(""),
-    [search, find] = useState(""),
+  const [code, language] = useState(() => s.view("Production:language", "")),
+    [search, find] = useState(() => s.view("Production:focus", "")),
     [status, show] = useState("All"),
     [error, fail] = useState("");
+  useEffect(() => {
+    if (!s.view("Production:focus", "")) return;
+    s.setView("Production:focus", "");
+    s.setView("Production:language", "");
+  }, []);
   const languages = new Set(
     g.lines
       .flatMap((l) => [
         ...Object.keys(l.translations),
+        ...l.choices.flatMap((c) => Object.keys(c.translations)),
         ...Object.keys(l.takes || {}),
       ])
       .filter(Boolean),

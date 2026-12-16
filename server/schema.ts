@@ -158,6 +158,7 @@ const scene = record.extend({
   location: text.optional(),
   threads: text.optional(),
   beats: text.optional(),
+  dependsOn: z.array(text.min(1)).optional(),
   comments: z.array(note).optional(),
   html: z.boolean().default(false),
 });
@@ -230,7 +231,20 @@ export const schema = z
         }),
       )
       .optional(),
-    promises: z.array(record.extend({ setup: text, payoff: text })).optional(),
+    promises: z.array(record.extend({ setup: text, payoff: text, due: text.optional() })).optional(),
+    relationshipHistory: z.array(z.object({
+      id: text.min(1),
+      scene: text.min(1),
+      links: z.array(z.object({
+        key: text,
+        id: text,
+        source: text,
+        target: text,
+        kind: text,
+        note: text,
+        store: z.enum(["relation", "connection", "parent"]),
+      })),
+    })).optional(),
     acts: z.array(act).min(1),
     entries: z.array(entry),
     snippets: z.array(snippet),
@@ -278,7 +292,40 @@ export const schema = z
       ...p.acts.flatMap((a) => a.chapters.flatMap((c) => [c, ...c.scenes])),
     ];
     return new Set(rows.map((r) => r.id)).size === rows.length;
-  }, "Duplicate identifiers");
+  }, "Duplicate identifiers")
+  .refine((p) => {
+    const history = p.relationshipHistory || [];
+    return new Set(history.map((h) => h.id)).size === history.length &&
+      new Set(history.map((h) => h.scene)).size === history.length;
+  }, "Duplicate relationship snapshots")
+  .refine((p) => {
+    // Missing references can be repaired after a deletion. Reject cycles
+    // among live scenes, without recursive calls on long manuscripts.
+    const scenes = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes));
+    if (!scenes.some(s => s.dependsOn?.length)) return true;
+    const degree = new Map(scenes.map(s => [s.id, 0]));
+    const next = new Map<string, string[]>();
+    for (const scene of scenes) {
+      const dependencies = scene.dependsOn || [];
+      if (new Set(dependencies).size !== dependencies.length) return false;
+      for (const key of dependencies) {
+        if (!degree.has(key)) continue;
+        const out = next.get(key) || [];
+        out.push(scene.id);
+        next.set(key, out);
+        degree.set(scene.id, degree.get(scene.id)! + 1);
+      }
+    }
+    const queue = scenes.filter(s => !degree.get(s.id)).map(s => s.id);
+    for (const key of queue) {
+      for (const target of next.get(key) || []) {
+        const left = degree.get(target)! - 1;
+        degree.set(target, left);
+        if (!left) queue.push(target);
+      }
+    }
+    return queue.length === scenes.length;
+  }, "Duplicate or circular scene dependencies");
 export type Project = z.infer<typeof schema>;
 export type Act = Project["acts"][number];
 export type Chapter = Act["chapters"][number];

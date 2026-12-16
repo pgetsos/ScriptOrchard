@@ -1,3 +1,10 @@
+/* Keep native pickers legible at large text sizes, including before Game loads. */
+.shell select:not([multiple]):not([size]) {
+  line-height: normal;
+  padding-block: 4px;
+  min-height: max(38px, 2.45em);
+  text-overflow: ellipsis;
+}
 /* Shared controls: button variants, notices, confirm, file picker, menus. */
 button.secondary,
 .file-picker > span {

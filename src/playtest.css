@@ -1,0 +1,214 @@
+.game .playtest {
+  min-width: 0;
+  padding-bottom: 30px;
+}
+.playtest .play-actions,
+.playtest .play-preferences {
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.playtest .play-actions button,
+.playtest .play-preferences button {
+  min-height: 38px;
+  gap: 6px;
+  justify-content: center;
+}
+.play-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  padding: 3px;
+}
+.play-mode button[aria-pressed="true"],
+.play-preferences button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.playtest .play-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(265px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.playtest .play-layout[data-player] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 900px;
+  margin-inline: auto;
+  width: 100%;
+}
+.playtest .play-layout .play-body,
+.playtest .play-layout .play-debug {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 14px;
+}
+.playtest .play-layout .play-body {
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+.play-preferences select {
+  max-width: min(100%, 180px);
+}
+.play-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.play-stage {
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  gap: 14px;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(16px, 2.4vw, 36px);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--edge);
+  background: var(--card);
+  min-height: clamp(190px, 32vh, 460px);
+}
+.play-stage[data-art] {
+  min-height: clamp(250px, 40vh, 530px);
+}
+.game .playtest .play-stage .play-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  z-index: -1;
+}
+.game .play-stage .play-portrait {
+  width: min(27%, 160px);
+  object-fit: cover;
+  aspect-ratio: 3/4;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+.play-caption {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.play-stage[data-art] .play-caption {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.play-caption strong {
+  color: var(--accent);
+}
+.play-caption h2 {
+  white-space: pre-wrap;
+  font: 500 clamp(20px, 2.1vw, 30px)/1.4 var(--serif);
+  margin: 0;
+}
+.play-caption button {
+  justify-self: start;
+}
+.playtest .play-replies {
+  display: grid;
+  gap: 9px;
+}
+.playtest .play-replies button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  min-height: 44px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  padding: 11px 15px;
+}
+.playtest .play-replies button:hover:not(:disabled) {
+  background: var(--active);
+  color: var(--active-ink);
+  border-color: var(--accent);
+}
+.playtest .play-replies small {
+  display: block;
+  margin: 4px 0;
+}
+.playtest .play-audio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.playtest audio {
+  max-width: 100%;
+  flex: 1;
+  min-width: min(220px, 100%);
+}
+.playtest .play-debug > h2,
+.playtest .play-debug p {
+  margin: 0;
+}
+.playtest .play-delta {
+  border-inline-start: 3px solid var(--accent);
+  display: grid;
+  gap: 3px;
+  padding-inline-start: 12px;
+}
+.playtest .play-history li {
+  overflow-wrap: anywhere;
+  padding-block: 5px;
+}
+.playtest .play-history li button {
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  margin-inline-start: 6px;
+}
+.playtest .save-play-path summary svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.playtest summary,
+.playtest label {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1040px) {
+  .playtest .play-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 590px) {
+  .playtest .play-actions,
+  .playtest .play-preferences {
+    gap: 4px;
+  }
+  .playtest .play-actions button,
+  .playtest .play-preferences button {
+    min-height: 42px;
+  }
+  .playtest .play-stage {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    padding: 14px;
+    min-height: 160px;
+  }
+  .game .play-stage .play-portrait {
+    width: 62px;
+    aspect-ratio: 1;
+  }
+  .playtest .play-layout[data-player] .play-stage {
+    min-height: 230px;
+  }
+  .playtest .play-stage[data-art] {
+    padding-top: 74px;
+  }
+  .playtest .play-caption {
+    flex: 0 1 auto;
+  }
+}

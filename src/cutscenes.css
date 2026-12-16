@@ -1,0 +1,305 @@
+.cut-work {
+  container: cuts / inline-size;
+}
+.cut-work
+  :is(
+    .cut-preview,
+    .cut-source,
+    .screenplay-desk,
+    .desk-body > *,
+    .insert-tools form,
+    .cut-comparison > *
+  ) {
+  min-width: 0;
+}
+.cut-work .cut-preview li {
+  scroll-margin-block: 9rem 5rem;
+}
+.cut-work .cut-preview li:focus {
+  outline: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+.cut-preview li .shot-links button,
+.cut-preview li .flow button + button {
+  margin-left: 0;
+}
+.cut-work .shot-links {
+  gap: 0.35rem;
+}
+.cut-work .shot-state,
+.cut-work .shot-cue {
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.cut-work .shot-cue {
+  display: block;
+}
+.cut-work .cut-history ol {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+}
+.cut-work .cut-history li {
+  margin-block: 0.5rem;
+}
+.cut-work .cut-history time {
+  font-variant-numeric: tabular-nums;
+}
+.game .cut-work .review-lines {
+  margin-bottom: 1.75rem;
+  padding: clamp(12px, 2cqi, 24px);
+}
+.review-lines > details {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+.cut-work .cut-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-block: 1rem;
+}
+.cut-comparison > div {
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius);
+  background: var(--field);
+}
+.cut-comparison span {
+  display: block;
+  white-space: pre-wrap;
+  font: var(--fs-lg)/1.5 var(--serif);
+  margin-top: 0.5rem;
+}
+.cut-comparison del,
+.cut-comparison ins {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.17em;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.cut-comparison del {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.cut-work[data-drafting="true"] .cut-columns {
+  display: block;
+}
+.cut-work[data-drafting="true"] .cut-source {
+  flex-flow: row wrap;
+  align-items: end;
+  border: none;
+  padding: 0 0 1rem;
+  border-bottom: 1px solid var(--edge);
+}
+.cut-work[data-drafting="true"] .cut-source [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-end: auto;
+}
+.cut-work[data-drafting="true"] .cut-source label {
+  flex: 1 1 13rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+.screenplay-desk {
+  --desk-height: clamp(240px, 39dvh, 640px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.desk-tools,
+.screenplay-desk .sync-scroll {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+.desk-tools h3 {
+  margin-right: auto;
+}
+.screenplay-desk .sync-scroll input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+}
+.desk-body,
+.insert-tools {
+  display: grid;
+  gap: 1.2rem;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.screenplay-desk .insert-tools form {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+}
+.screenplay-desk .insert-tools :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.screenplay-desk .insert-tools :is(button, input, select) {
+  min-height: 42px;
+}
+.desk-paper {
+  position: relative;
+}
+.game .desk-paper textarea,
+.desk-paper .desk-mirror {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--desk-height);
+  min-height: 0;
+  font: var(--fs-lg)/1.6 var(--serif);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  letter-spacing: normal;
+  padding: 1rem;
+  resize: none;
+  margin: 0;
+  display: block;
+  tab-size: 4;
+}
+.desk-paper .desk-mirror {
+  position: absolute;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  border: none;
+}
+.desk-preview {
+  background: var(--card);
+  border-radius: var(--radius);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+.game .desk-preview h3 {
+  font-size: var(--fs-body);
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--edge);
+  margin: 0;
+}
+.desk-preview ol {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: calc(var(--desk-height) - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.desk-preview > small {
+  display: block;
+  padding: 1rem;
+}
+.desk-preview li + li {
+  border-top: 1px solid var(--edge);
+}
+.desk-preview li button {
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  width: 100%;
+  white-space: normal;
+  padding: 0.75rem 1rem;
+}
+.desk-preview button:focus-visible {
+  outline-offset: -3px;
+}
+.desk-preview button span {
+  font: var(--fs-lg)/1.4 var(--serif);
+  white-space: pre-wrap;
+}
+.desk-preview button[aria-current="step"] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  border-left-color: var(--accent);
+}
+.desk-preview button strong,
+.desk-page #script-errors button {
+  color: var(--accent);
+}
+.desk-page #script-errors button {
+  display: flex;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+}
+.desk-page #script-errors .script-error {
+  color: var(--danger);
+}
+.desk-page #script-help {
+  display: block;
+  margin-top: 8px;
+}
+.desk-actions {
+  padding-bottom: 1rem;
+}
+.desk-actions .danger {
+  margin-left: auto;
+  color: var(--danger);
+}
+@container cuts (max-width: 970px) {
+  .insert-tools {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .cut-work .cut-comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container cuts (max-width: 740px) {
+  .cut-work .cut-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .cut-work .cut-source {
+    border-right: none;
+    padding-right: 0;
+  }
+  .desk-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cut-work[data-drafting="true"] .cut-source [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .cut-work[data-drafting="true"] .cut-source label {
+    max-width: none;
+  }
+  .desk-actions .danger {
+    margin-left: 0;
+  }
+  .screenplay-desk .insert-tools form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(85px, 0.75fr);
+  }
+  .screenplay-desk .insert-tools button {
+    white-space: normal;
+    padding-inline: 5px;
+  }
+  .screenplay-desk .insert-tools button svg {
+    display: none;
+  }
+  .screenplay-desk .insert-tools :is(input, select),
+  .game .desk-paper textarea {
+    font-size: max(16px, var(--fs-md));
+  }
+  .desk-paper .desk-mirror {
+    font-size: max(16px, var(--fs-md));
+  }
+  .cut-work .cut-preview li button {
+    margin-left: 0;
+  }
+  .cut-work .cut-source [role="group"] button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+}

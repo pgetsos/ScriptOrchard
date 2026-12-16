@@ -1,0 +1,392 @@
+/* Game workspace. Keep a single reading column when the inspector is closed. */
+.detail-controls {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.shell header [aria-label="Project export"] {
+  white-space: nowrap;
+}
+@media (max-width: 940px) {
+  .shell header [aria-label="Project export"] span {
+    display: none;
+  }
+}
+.game-workspace {
+  --keyboard-inset: 0px;
+  --panel-height: calc(100dvh - 190px);
+  --editor-gap: 18px;
+}
+.game-workspace[data-compact="true"] {
+  --gutter: 14px;
+  --editor-gap: 10px;
+}
+.game-workspace .activity-switch,
+.activity-tools,
+.game-layout-tools,
+.writing-actions,
+.writing-actions [role="group"],
+.detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.game-workspace .activity-switch,
+.writing-actions [role="group"] {
+  padding: 3px;
+  background: var(--field);
+  border-radius: 9px;
+  border: var(--divider);
+}
+.game-workspace .activity-switch button,
+.writing-actions [role="group"] button {
+  min-height: 32px;
+  font-size: var(--fs-ui);
+  font-weight: 550;
+  padding: 5px 12px;
+  color: var(--dim);
+  border-radius: 6px;
+}
+.game-workspace .activity-switch button[aria-pressed="true"],
+.writing-actions [role="group"] button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 17%, var(--card));
+  color: var(--accent);
+  box-shadow: none;
+}
+.game-workspace .activity-tools button {
+  padding-inline: 10px;
+}
+.game-workspace .section-list {
+  gap: 12px;
+  min-height: 60px;
+}
+.game-workspace .section-list button::before {
+  display: none;
+}
+.game-workspace .dialogues {
+  --left: min(var(--nav-width), 27cqw);
+  --right: min(var(--detail-width), 33cqw);
+  grid-template-columns: var(--left) 12px minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+.game-workspace .dialogues[data-details="true"] {
+  grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right);
+}
+.game-workspace .dialogues[data-nav="false"] {
+  --left: 0px;
+}
+.game-workspace .dialogues[data-nav="false"] .line-index,
+.dialogues[data-nav="false"] .grip-left {
+  display: none;
+}
+.game-workspace .line-index,
+.game-workspace .orchard-inspector,
+.panel-grip {
+  position: sticky;
+  top: 60px;
+  max-height: var(--panel-height);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.game-workspace .line-index {
+  grid-column: 1;
+  padding-right: 10px;
+  border: 0;
+}
+.game-workspace .line-index .line-list {
+  min-height: 110px;
+}
+.panel-grip {
+  height: var(--panel-height);
+  width: 12px;
+  touch-action: none;
+  cursor: col-resize;
+  outline-offset: -2px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(
+    to right,
+    transparent 5px,
+    var(--edge) 5px 6px,
+    transparent 6px
+  );
+}
+.panel-grip::after {
+  content: "";
+  width: 3px;
+  height: 40px;
+  background: var(--edge);
+  border-radius: 2px;
+}
+.panel-grip:hover::after,
+.panel-grip:focus-visible::after {
+  background: var(--accent);
+}
+.panel-grip:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.grip-left {
+  grid-column: 2;
+}
+.grip-right {
+  grid-column: 4;
+}
+.game-workspace section.writing-pane {
+  grid-column: 3;
+  max-width: 980px;
+  width: 100%;
+  margin-inline: auto;
+  padding: var(--editor-gap) clamp(10px, 1.5cqw, 26px);
+  gap: var(--editor-gap);
+}
+.game-workspace .turn-trail,
+.detail-heading,
+.writing-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.game-workspace .turn-trail {
+  padding-bottom: 10px;
+}
+.game-workspace .turn-trail h2 {
+  flex: 1 1 190px;
+  font-size: clamp(18px, 1.6cqw, 24px);
+}
+.game-layout-tools button {
+  min-width: 34px;
+  min-height: 36px;
+  padding: 5px;
+  gap: 5px;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.game-layout-tools button[aria-pressed="true"],
+.game-layout-tools button:hover {
+  color: var(--accent);
+}
+.orchard-inspector {
+  grid-column: 5;
+  padding: 0 6px 24px 12px;
+  min-width: 0;
+  gap: 14px;
+  scroll-padding-top: 64px;
+}
+.detail-heading {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+  z-index: 3;
+  min-height: 60px;
+  border-bottom: var(--divider);
+}
+.detail-heading h3 {
+  margin: 0;
+  font: 600 1.12rem var(--serif);
+}
+.game-workspace .orchard-inspector .line-meta,
+.game-workspace .orchard-inspector .twins,
+.orchard-inspector .next-turn {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.orchard-inspector .line-meta > * {
+  grid-column: 1;
+}
+.game-workspace .orchard-inspector .choice {
+  padding: 10px;
+}
+.orchard-inspector .line-options,
+.orchard-inspector .line-options * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.orchard-inspector :is(label, small) {
+  overflow-wrap: anywhere;
+}
+.orchard-inspector .flow,
+.orchard-inspector .next-turn {
+  flex-wrap: wrap;
+}
+.game-workspace
+  .orchard-inspector
+  .flow
+  > :is(input, select):not([type="checkbox"]) {
+  flex: 1 1 125px;
+  width: auto;
+  min-width: 0;
+}
+.game-workspace :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.game-workspace[data-compact="true"] .stack {
+  gap: 8px;
+}
+.game-workspace[data-compact="true"] .line-list button {
+  padding-block: 5px;
+}
+.game-workspace[data-compact="true"] .conversation fieldset {
+  margin-block: 4px;
+  padding-block: 6px;
+}
+.game-workspace[data-compact="true"] .conversation textarea {
+  font-size: 1.04rem;
+  line-height: 1.4;
+}
+.game-workspace .line-index .line-start {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+  padding: 10px 0 4px;
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.shell.focused .game-workspace .dialogues {
+  --left: 0px;
+}
+.shell.focused
+  .game-workspace
+  :is(.grip-left, .nav-toggle, .line-index, .section-picker, .section-list) {
+  display: none;
+}
+.shell.focused .game-workspace :is(.orchard-inspector, .panel-grip) {
+  top: 0;
+  --panel-height: calc(100dvh - 60px);
+}
+.shell.focused main:has(.game-workspace) > .toolbar {
+  display: none;
+}
+.shell.focused .game-workspace .writing-pane {
+  max-width: 880px;
+}
+@container (max-width:1100px) {
+  .game-workspace .activity-tools button {
+    font-size: var(--fs-sm);
+    padding-inline: 6px;
+  }
+  .game-workspace .dialogues[data-details="true"] {
+    --left: 0px;
+    --right: min(var(--detail-width), 43cqw);
+  }
+  .game-workspace .dialogues[data-details="true"] :is(.line-index, .grip-left) {
+    display: none;
+  }
+  .game-workspace .dialogues[data-details="true"] .nav-toggle {
+    display: none;
+  }
+}
+@container (max-width:940px) {
+  .game-workspace .section-picker {
+    margin-bottom: 14px;
+  }
+  .game-workspace .dialogues {
+    --left: 235px;
+  }
+  .game-workspace .writing-actions [role="group"] button {
+    padding-inline: 9px;
+  }
+}
+@container (max-width:760px) {
+  .game-workspace .dialogues,
+  .game-workspace .dialogues[data-details="true"] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .game-workspace .line-index,
+  .game-workspace .orchard-inspector {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding-inline: 0;
+  }
+  .game-workspace .dialogues[data-nav="false"] .line-index {
+    display: flex;
+  }
+  .game-workspace
+    .dialogues[data-nav="false"][data-details="false"]
+    .line-index:has(.line-list) {
+    display: grid;
+  }
+  .game-workspace .dialogues .panel-grip,
+  .game-workspace .game-layout-tools .nav-toggle {
+    display: none;
+  }
+  .game-workspace section.writing-pane {
+    padding: 10px 0;
+    gap: 12px;
+  }
+  .game-workspace
+    .dialogues[data-details="true"]
+    :is(.writing-pane, .line-index) {
+    display: none;
+  }
+  .orchard-inspector {
+    padding-bottom: calc(
+      76px + env(safe-area-inset-bottom) + var(--keyboard-inset)
+    );
+  }
+  .detail-heading {
+    top: 58px;
+    min-height: 50px;
+  }
+  .game-workspace
+    .orchard-inspector
+    :is(input, textarea, select, button, summary) {
+    scroll-margin-top: 114px;
+  }
+  .shell.focused .game-workspace .detail-heading {
+    top: 0;
+  }
+  .game-workspace .game-layout-tools button {
+    min-width: 38px;
+    min-height: 40px;
+  }
+  .game-workspace .turn-trail h2 {
+    font-size: 18px;
+    flex: 1 1 100px;
+  }
+  .game-workspace .turn-trail h2 svg,
+  .game-layout-tools button span {
+    display: none;
+  }
+  .game-workspace .writing-actions [role="group"] {
+    flex: 1 1 auto;
+  }
+  .game-workspace .writing-actions [role="group"] button {
+    flex: 1;
+    padding: 6px;
+    min-height: 36px;
+  }
+  .game-workspace .writing-actions > .game-outline {
+    min-height: 40px;
+  }
+  .game-workspace .writing-pane {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+  .game-workspace {
+    scroll-padding-bottom: calc(76px + var(--keyboard-inset));
+    padding-bottom: calc(76px + var(--keyboard-inset));
+  }
+  .game-workspace[data-typing] .section-picker {
+    position: static;
+  }
+  .game-workspace[data-typing] .detail-heading {
+    top: 0;
+  }
+}
+@media (max-width: 700px) {
+  .shell:has(.game-workspace[data-typing]) .thumb-nav {
+    display: none;
+  }
+  .game-workspace.scroll[data-typing] {
+    scroll-padding-top: 20px;
+  }
+}

@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -69,6 +70,250 @@ async function snapshot(
   expect(response.ok()).toBe(true);
   return response.json();
 }
+
+test("write in both views, use commands, restore panels and inspect on a phone", async ({
+  workspace: page,
+  browserName,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const input = (name: string) => page.getByLabel(name, { exact: true });
+  const capture = async (name: string) => {
+    if (process.env.QA_SHOTS)
+      await page.screenshot({
+        path: join(process.env.QA_SHOTS, name + ".png"),
+      });
+  };
+  await button("Game").click();
+  await button("New dialogue").click();
+  await expect(button("Conversation")).toHaveAttribute("aria-pressed", "true");
+  await input("Speaker 1").fill("Anna");
+  const turn = input("Turn 1");
+  await turn.fill("The light is still on.");
+  await turn.press("Home");
+  await turn.press("/");
+  await input("Insert").fill("camera");
+  await input("Insert").press("Enter");
+  await input("Camera").fill("Window");
+  await button("Add cue").click();
+  await expect(turn).toHaveValue("The light is still on.");
+  await turn.press("Control+Enter");
+  await input("Speaker 2").fill("Jon");
+  await input("Turn 2").fill("Then who is inside?");
+  await input("Turn 2").press("Control+Shift+Enter");
+  await input("Turn 2 answer 1").fill("Knock");
+  await button("Reply to 2.1").click();
+  await expect(input("Speaker 3")).toHaveValue("Anna");
+  await input("Turn 3").fill("Wait.");
+  await button("Collapse branch to turn 3").click();
+  await expect(input("Turn 3")).toHaveCount(0);
+  await button("Expand branch to turn 3").click();
+  await button("Script").click();
+  await input("Turn 3").fill("Wait for me.");
+  await button("Focus on writing").click();
+  await expect(input("Find speaker or line")).toBeHidden();
+  await capture("focused-script");
+  await button("Exit focus").click();
+  await button("Conversation").click();
+  await expect(input("Turn 3")).toHaveValue("Wait for me.");
+  await turn.focus();
+  await turn.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 9));
+  await button("Inspect turn 1").click();
+  await expect(input("Spoken line")).toHaveValue("The light is still on.");
+  if (browserName === "chromium") {
+    const report = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(
+      report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
+  }
+  await button("Close line details").click();
+  await expect(turn).toBeFocused();
+  expect(
+    await turn.evaluate((el: HTMLTextAreaElement) => [
+      el.selectionStart,
+      el.selectionEnd,
+    ]),
+  ).toEqual([4, 9]);
+  await button("Line details").click();
+  const grip = page.getByRole("separator", { name: "Resize navigator" });
+  await grip.press("Home");
+  await grip.press("ArrowRight");
+  await expect(grip).toHaveAttribute("aria-valuenow", "226");
+  await button("Compact spacing").click();
+  await expect(button("Saved")).toBeVisible();
+  await reloadWorkspace(page);
+  await button("Game").click();
+  await expect(grip).toHaveAttribute("aria-valuenow", "226");
+  await expect(button("Compact spacing")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(input("Spoken line")).toBeVisible();
+  expect(
+    (await snapshot(page)).project.game!.lines[0].sequence?.[0].value,
+  ).toBe("Window");
+  await button("Reset workspace layout").click();
+  await expect(grip).toHaveAttribute("aria-valuenow", "268");
+  await expect(input("Spoken line")).toBeHidden();
+  await input("Turn 2").focus();
+  await button("Commands for turn 2").click();
+  await button("/condition").click();
+  await expect(
+    page.locator(".orchard-inspector details.rules summary").first(),
+  ).toBeFocused();
+  const fieldId = await input("Player response").getAttribute("id");
+  await expect(page.locator('[id="' + fieldId + '"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(input("Turn 2")).toBeFocused();
+  await input("Turn 2").press("Home");
+  await input("Turn 2").press("/");
+  await input("Insert").press("Escape");
+  await expect(input("Turn 2")).toHaveValue("Then who is inside?");
+  await button("Design").click();
+  await button("Quests").click();
+  await button("Write").click();
+  await button("Design").click();
+  await expect(button("Quests")).toHaveAttribute("aria-pressed", "true");
+  await button("Write").click();
+  for (const width of [1024, 768, 390, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(input("Turn 2")).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator(".game-workspace")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      )
+      .toBeLessThanOrEqual(1);
+    await button("Inspect turn 2").click();
+    await expect(input("Spoken line")).toHaveValue("Then who is inside?");
+    await expect
+      .poll(() =>
+        page
+          .locator(".orchard-inspector")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      )
+      .toBeLessThanOrEqual(1);
+    await capture("inspector-" + width);
+    await button("Close line details").click();
+    await expect(input("Turn 2")).toBeFocused();
+  }
+  await capture("writing-375");
+});
+
+test("viewers can explore a long graph and preview dialogue without changing the source", async ({
+  workspace: owner,
+  browser,
+}) => {
+  const { project, rev } = await snapshot(owner);
+  const scene = project.acts[0].chapters[0].scenes[0].id;
+  const lines = Array.from({ length: 80 }, (_, i) => ({
+    ...line(scene),
+    speaker: "Guide",
+    text: "Step " + (i + 1) + " · Από εδώ.",
+  }));
+  lines[0].entry = "trail";
+  for (let i = 0; i < lines.length - 1; i++)
+    lines[i].choices.push({
+      ...choice(),
+      text: "Go ahead",
+      target: lines[i + 1].id,
+    });
+  lines[2].speaker = "Α".repeat(90);
+  project.game = { ...freshGame(), lines };
+  const headers = { "X-Writer": "1" };
+  expect(
+    (
+      await owner.request.put(url + "api/project", {
+        headers,
+        data: { project, rev },
+      })
+    ).ok(),
+  ).toBe(true);
+  const user = {
+    name: "reader",
+    role: "viewer",
+    password: crypto.randomUUID(),
+  };
+  expect(
+    (
+      await owner.request.post(url + "api/accounts", { headers, data: user })
+    ).ok(),
+  ).toBe(true);
+  const before = await snapshot(owner);
+  const viewer = await browser.newContext({
+    viewport: { width: 1366, height: 840 },
+    reducedMotion: "reduce",
+  });
+  try {
+    expect(
+      (
+        await viewer.request.post(url + "api/login", { headers, data: user })
+      ).ok(),
+    ).toBe(true);
+    const page = await viewer.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto(url);
+    await command(page, "Flowchart");
+    await expect(page.locator("[data-card-id]")).toHaveCount(80);
+    await expect(button("Duplicate")).toHaveCount(0);
+    await expect(page.locator(".chart-grip").first()).toBeDisabled();
+    await button("Zoom in").click();
+    await expect(page.getByLabel("Zoom level")).toHaveText("125%");
+    await button("Fullscreen").click();
+    await expect(button("Exit fullscreen")).toBeVisible();
+    if ((await button("Minimap").getAttribute("aria-pressed")) === "false")
+      await button("Minimap").click();
+    const map = page.locator(".chart-minimap");
+    await map.press("ArrowRight");
+    await map.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(button("Fullscreen")).toBeVisible();
+    await button("Back to Conversation").click();
+    await expect(page.getByLabel("Turn 1", { exact: true })).toHaveJSProperty(
+      "readOnly",
+      true,
+    );
+    await button("Inspect turn 1").click();
+    await expect(page.locator("#line-text")).toHaveJSProperty("readOnly", true);
+    await expect(button("Add choice")).toBeDisabled();
+    await expect(button("Remove choice")).toBeDisabled();
+    await button("Open reply").click();
+    await expect(page.locator("#line-text")).toHaveValue(lines[1].text);
+    await button("Close line details").click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(
+      () => (document.documentElement.style.fontSize = "125%"),
+    );
+    await expect
+      .poll(() =>
+        page
+          .locator(".game-workspace")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      )
+      .toBeLessThanOrEqual(1);
+    await button("Play from start").click();
+    await expect(button("Typewriter")).toBeDisabled();
+    await button("Player").click();
+    await button("Go ahead").click();
+    await expect(
+      page.getByRole("heading", { name: lines[1].text }),
+    ).toBeVisible();
+    await button("Step back").click();
+    await expect(
+      page.getByRole("heading", { name: lines[0].text }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+    expect(await snapshot(owner)).toEqual(before);
+  } finally {
+    await viewer.close();
+  }
+});
 
 test("an interrupted autosave recovers without duplicating a committed write", async ({
   workspace: page,

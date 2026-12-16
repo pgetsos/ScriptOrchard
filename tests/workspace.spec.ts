@@ -79,6 +79,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
       .toBeLessThanOrEqual(1);
     await shot("desktop");
     await btn("Game").click();
+    await btn("Deliver").click();
     await page.locator(".tabs").getByText("Export", { exact: true }).click();
     await expect(btn("Sync to Godot")).toHaveCount(0);
     await expect(btn("Game JSON")).toBeDisabled();

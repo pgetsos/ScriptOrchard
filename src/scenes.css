@@ -1,0 +1,130 @@
+.scene-overview {
+  max-width: 1280px;
+  margin-inline: auto;
+  container: overview / inline-size;
+}
+.scene-columns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.scene-columns > *,
+.scene-columns :is(.panel, .stack, .flow, select),
+.scene-beats :is(label, select, textarea),
+.scene-overview > div > select {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scene-overview h3,
+.scene-overview h4 {
+  margin: 0;
+}
+.scene-overview h3 {
+  font: 650 var(--fs-xl)/1.3 var(--serif);
+}
+.scene-warning {
+  color: var(--danger);
+}
+.scene-overview .panel,
+.scene-beats {
+  gap: 12px;
+}
+.scene-beats ol {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.scene-beats li,
+.scene-line,
+.scene-filters,
+.scene-history .flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.scene-beats li,
+.scene-line {
+  padding-block: 4px;
+  border-bottom: 1px solid var(--edge-soft);
+}
+.scene-beats li span {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex: 1 1 110px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scene-beats li span[draggable="true"] {
+  cursor: grab;
+}
+.scene-beats li span:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.scene-line > button:first-child {
+  text-align: left;
+  min-width: 0;
+  flex: 1 1 200px;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.scene-line > button:first-child b {
+  display: block;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+.scene-links {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0 auto 12px;
+}
+.scene-links button {
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.scene-filters {
+  gap: 10px;
+}
+.scene-filters label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.scene-filters select,
+.scene-history select {
+  max-width: 100%;
+}
+.scene-history {
+  padding-block: 6px;
+}
+.scene-history li {
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+.scene-history .flow {
+  gap: 10px;
+}
+.scene-history label {
+  min-width: 0;
+  flex: 1 1 190px;
+}
+.scene-history summary {
+  font-weight: 600;
+}
+@container overview (max-width: 740px) {
+  .scene-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (pointer: coarse) {
+  .scene-beats li button,
+  .scene-links button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

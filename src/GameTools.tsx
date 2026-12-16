@@ -1,91 +1,62 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, GripHorizontal, Link2 } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  ChevronDown,
+  GripHorizontal,
+  Link2,
+  Maximize,
+  Minimize,
+  Pencil,
+  Copy,
+  FoldHorizontal,
+  UnfoldHorizontal,
+  CornerDownRight,
+} from "lucide-react";
 import { id as newId, type Entry, type Game, type Line } from "../server/model";
 import { analyze } from "../server/graph";
 import { book, type Studio } from "./store";
 import { notify } from "./ui";
-type Point = { x: number; y: number };
+import {
+  CARD,
+  GRIP,
+  ROW,
+  PAD,
+  clamp,
+  connectTo,
+  duplicateLines,
+  foldedIds,
+  layout,
+  shift,
+  trace,
+  walk,
+  type Box,
+  type Item,
+  type Link,
+  type Point,
+} from "./chart";
+import "./canvas.css";
 type Props = {
   g: Game;
   edit: (change: (g: Game) => void) => void;
   first?: string;
   open?: (l: Line) => void;
   quests?: boolean;
+  readOnly?: boolean;
+  current?: string;
+  path?: string[];
+  pathChoices?: string[];
 };
-type Item = {
-  id: string;
-  label: string;
-  sub: string;
-  position?: Point;
-  links: { id: string; text: string; target: string }[];
-};
-// Card geometry, matching .node in studio.css: a grip row, a title row and
-// one row per outgoing link.
-const CARD = 270,
-  GRIP = 36,
-  ROW = 72,
-  GAP_X = 130,
-  GAP_Y = 40,
-  PAD = 40,
-  LIMIT = 100000,
-  ZOOM_MIN = 0.25,
+const ZOOM_MIN = 0.05,
   ZOOM_MAX = 2;
-const clamp = (n: number, low: number, high: number) =>
-  Math.min(high, Math.max(low, n));
-const cardHeight = (links: number) => GRIP + ROW + links * ROW;
-
-/**
- * Left-to-right layered layout. The BFS depth from the start picks the
- * column; cards in a column stack downwards, level with their parent when
- * there is room. Anything the start cannot reach begins in a trailing column,
- * one group below the other, so separate conversations never mix with the
- * reachable graph.
- */
-function layered(items: Item[], starts: string[]) {
-  const byId = new Map(items.map((n) => [n.id, n]));
-  const placed = new Map<string, Point>();
-  const free: number[] = [];
-  function band(roots: string[], column: number, top: number) {
-    const queued = new Set<string>();
-    const queue: { id: string; column: number; level: number }[] = [];
-    for (const id of roots)
-      if (byId.has(id) && !placed.has(id) && !queued.has(id)) {
-        queued.add(id);
-        queue.push({ id, column, level: top });
-      }
-    for (const step of queue) {
-      const item = byId.get(step.id)!;
-      const y = Math.max(free[step.column] ?? top, step.level);
-      placed.set(step.id, {
-        x: clamp(PAD + step.column * (CARD + GAP_X), 0, LIMIT),
-        y: clamp(y, 0, LIMIT),
-      });
-      free[step.column] = y + cardHeight(item.links.length) + GAP_Y;
-      for (const { target } of item.links)
-        if (
-          target &&
-          byId.has(target) &&
-          !placed.has(target) &&
-          !queued.has(target)
-        ) {
-          queued.add(target);
-          queue.push({ id: target, column: step.column + 1, level: y });
-        }
-    }
-  }
-  band(starts, 0, PAD);
-  const trailing = free.length;
-  const bottom = () => Math.max(PAD, ...free.slice(trailing).filter(Boolean));
-  const pending = items.filter((n) => !placed.has(n.id));
-  const pointed = new Set(pending.flatMap((n) => n.links.map((l) => l.target)));
-  // Start each remaining group at a card nothing else unplaced points to,
-  // then sweep up pure cycles.
-  for (const n of pending)
-    if (!pointed.has(n.id)) band([n.id], trailing, bottom());
-  for (const n of pending)
-    if (!placed.has(n.id)) band([n.id], trailing, bottom());
-  return placed;
-}
+type Drag = { x: number; y: number; boxes: Box[] };
+type Wire = { start: Point; end: Point; target?: string; link: Link };
+const edgeKey = (from: string, to: string) => JSON.stringify([from, to]);
 
 /** Edge path from a link row on a's right side to b's left side. */
 function route(
@@ -110,13 +81,35 @@ function route(
   );
 }
 
-export function Canvas({ g, edit, first, open, quests }: Props) {
-  const { issues } = analyze(g, first);
-  const [link, connect] = useState<{ from: string; choice?: string }>();
-  const [moving, move] = useState<{ id: string; point: Point }>();
-  const drag = useRef({ x: 0, y: 0, left: 0, top: 0 });
-  const [zoom, setZoom] = useState(1),
-    [room, setRoom] = useState(0);
+export function Canvas({
+  g,
+  edit,
+  first,
+  open,
+  quests,
+  readOnly = false,
+  current,
+  path = [],
+  pathChoices = [],
+}: Props) {
+  const [link, connect] = useState<Link>();
+  const [wire, draw] = useState<Wire>();
+  const [moving, move] = useState<Map<string, Point>>();
+  const drag = useRef<Drag | undefined>(undefined);
+  const pan = useRef<{ x: number; y: number } | undefined>(undefined);
+  const [editing, scribe] = useState<string>();
+  const [active, focus] = useState(current || first || "");
+  const [picked, pick] = useState<string[]>([]);
+  const [folds, fold] = useState(new Set<string>());
+  const [full, expand] = useState(false);
+  const [showMap, toggleMap] = useState(true);
+  const [scroll, scrollTo] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [room, setRoom] = useState({ w: 0, h: 0 });
+  const chart = useRef<HTMLDivElement>(null);
+  const nodes = useRef(new Map<string, HTMLDivElement>());
+  const [heightAvailable, resize] = useState(500);
+  const skipClick = useRef(false);
   const viewport = useRef<HTMLDivElement>(null);
   const scale = useRef(zoom);
   scale.current = zoom;
@@ -159,7 +152,7 @@ export function Canvas({ g, edit, first, open, quests }: Props) {
     };
     el.addEventListener("wheel", wheel, { passive: false });
     const size = new ResizeObserver(([entry]) =>
-      setRoom(entry.contentRect.width),
+      setRoom({ w: entry.contentRect.width, h: entry.contentRect.height }),
     );
     size.observe(el);
     return () => {
@@ -167,298 +160,926 @@ export function Canvas({ g, edit, first, open, quests }: Props) {
       size.disconnect();
     };
   }, []);
-  const questName = (id: string) =>
-    g.quests.find((q) => q.id === id)?.title || "Untitled quest";
-  const items: Item[] = quests
-    ? g.quests.map((q) => ({
-        id: q.id,
-        label: questName(q.id),
-        sub: q.objectives,
-        position: q.position,
-        links: [
-          ...q.dependencies.map((id) => ({
-            text: "Requires " + questName(id),
-            target: id,
-            id,
-          })),
-          { text: "Add prerequisite", target: "", id: "" },
-        ],
-      }))
-    : g.lines.map((l) => ({
-        id: l.id,
-        label: l.speaker || l.kind,
-        sub: l.text,
-        position: l.position,
-        links: l.choices,
-      }));
-  // Quests flow from the ones nothing requires towards their prerequisites.
-  const starts = quests
-    ? g.quests
-        .filter((q) => !g.quests.some((x) => x.dependencies.includes(q.id)))
-        .map((q) => q.id)
-    : [first || g.lines[0]?.id || ""];
-  const auto = layered(items, starts);
-  const boxes = items.map((item) => {
-    const point =
-      moving?.id === item.id
-        ? moving.point
-        : item.position || auto.get(item.id) || { x: PAD, y: PAD };
-    return { ...item, ...point, h: cardHeight(item.links.length) };
-  });
-  const width = Math.max(
-      CARD + 2 * PAD,
-      room / zoom,
-      ...boxes.map((b) => b.x + CARD + 60),
-    ),
-    height = Math.max(220, ...boxes.map((b) => b.y + b.h + PAD));
+
+  useLayoutEffect(() => {
+    function measure() {
+      if (!viewport.current || full) return;
+      resize(
+        Math.max(
+          310,
+          innerHeight - viewport.current.getBoundingClientRect().top - 50,
+        ),
+      );
+    }
+    const observer = new ResizeObserver(measure);
+    const toolbar = chart.current?.querySelector(".chart-tools");
+    if (toolbar) observer.observe(toolbar);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [full]);
+  useEffect(() => {
+    if (!full) return;
+    const previouslyFocused = document.activeElement;
+    const container = chart.current!;
+    const siblings: HTMLElement[] = [];
+    for (
+      let child: HTMLElement | null = container;
+      child?.parentElement && child !== document.body;
+      child = child.parentElement
+    ) {
+      for (const sibling of child.parentElement.children)
+        if (
+          sibling instanceof HTMLElement &&
+          sibling !== child &&
+          !sibling.inert &&
+          !sibling.matches(".toasts,dialog,[role=status]")
+        ) {
+          sibling.inert = true;
+          siblings.push(sibling);
+        }
+    }
+    function exit(e: KeyboardEvent) {
+      if (e.key === "Escape" && !e.defaultPrevented) expand(false);
+    }
+    window.addEventListener("keydown", exit);
+    return () => {
+      siblings.forEach((s) => (s.inert = false));
+      window.removeEventListener("keydown", exit);
+      if (
+        previouslyFocused instanceof HTMLElement &&
+        previouslyFocused.isConnected
+      )
+        previouslyFocused.focus({ preventScroll: true });
+    };
+  }, [full]);
+  const { depth, issues } = useMemo(() => analyze(g, first), [g, first]);
+  const lines = useMemo(
+    () => new Map(g.lines.map((l) => [l.id, l])),
+    [g.lines],
+  );
+  const { items, starts } = useMemo(() => {
+    const questName = (id: string) =>
+      g.quests.find((q) => q.id === id)?.title || "Untitled quest";
+    const items: Item[] = quests
+      ? g.quests.map((q) => ({
+          id: q.id,
+          label: questName(q.id),
+          sub: q.objectives,
+          position: q.position,
+          links: [
+            ...q.dependencies.map((id) => ({
+              text: "Requires " + questName(id),
+              target: id,
+              id,
+            })),
+            { text: "Add prerequisite", target: "", id: "" },
+          ],
+        }))
+      : g.lines.map((l) => ({
+          id: l.id,
+          label: l.speaker || l.kind,
+          sub: l.text,
+          position: l.position,
+          links: l.choices,
+        }));
+    // Quests flow from the ones nothing requires towards their prerequisites.
+    const starts = quests
+      ? g.quests
+          .filter((q) => !g.quests.some((x) => x.dependencies.includes(q.id)))
+          .map((q) => q.id)
+      : [first || g.lines[0]?.id || ""];
+
+    return { items, starts };
+  }, [g.lines, g.quests, first, quests]);
+  const { parents, children } = useMemo(() => trace(items), [items]);
+  const all = useMemo(() => new Map(items.map((n) => [n.id, n])), [items]);
+  const hidden = useMemo(
+    () => foldedIds(items, starts, folds),
+    [items, starts, folds],
+  );
+  const visible = useMemo(
+    () =>
+      layout(
+        items.filter((n) => !hidden.has(n.id)),
+        starts,
+      ),
+    [items, hidden, starts],
+  );
+  const boxes = moving
+    ? visible.map((b) => ({ ...b, ...moving.get(b.id) }))
+    : visible;
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+  const selected = boxes.filter((b) => picked.includes(b.id));
+  const cursor = byId.get(active) ?? boxes[0];
+  const before = useMemo(
+    () => walk(parents, [cursor?.id ?? ""]),
+    [parents, cursor?.id],
+  );
+  const after = useMemo(
+    () => walk(children, [cursor?.id ?? ""]),
+    [children, cursor?.id],
+  );
+  const played = new Set(path);
+  const playedEdges = new Set(
+    path.slice(1).map((id, i) => edgeKey(path[i], id)),
+  );
+  const playedChoices = new Set(pathChoices);
+  const width = Math.max(CARD + PAD * 2, ...boxes.map((b) => b.x + CARD + 60));
+  const height = Math.max(220, ...boxes.map((b) => b.y + b.h + PAD));
+  const overflow = width * zoom > room.w + 1 || height * zoom > room.h + 1;
+  const showBroken = (b: Item) =>
+    b.links.some((c) => c.target && !all.has(c.target));
+  const broken = items.filter(showBroken);
   function fit() {
     const el = viewport.current;
     if (!el) return;
-    const tall =
-      parseFloat(getComputedStyle(el).maxHeight) || el.clientHeight || height;
-    const content = Math.max(
-      CARD + 2 * PAD,
-      ...boxes.map((b) => b.x + CARD + 60),
-    );
-    const z = clamp(
-      Math.min(el.clientWidth / content, tall / height, 1),
+    const next = clamp(
+      Math.min(el.clientWidth / width, el.clientHeight / height, 1),
       ZOOM_MIN,
       ZOOM_MAX,
     );
-    if (z === zoom) return el.scrollTo(0, 0);
+    if (next === zoom) return el.scrollTo(0, 0);
     anchor.current = { ox: 0, oy: 0, cx: 0, cy: 0 };
-    setZoom(z);
+    setZoom(next);
   }
-  function position(id: string, point?: Point) {
-    edit((g) => {
-      const row = (quests ? g.quests : g.lines).find((l) => l.id === id);
-      if (row) row.position = point;
+  function reveal(id: string, interact = true) {
+    focus(id);
+    if (hidden.has(id)) fold(new Set());
+    requestAnimationFrame(() => {
+      const el = nodes.current.get(id);
+      el?.scrollIntoView({ block: "nearest", inline: "center" });
+      if (interact)
+        el?.querySelector<HTMLButtonElement>(".chart-title")?.focus({
+          preventScroll: true,
+        });
     });
   }
-  function finish(target: string) {
-    if (!link) return;
-    edit((g) => {
-      if (quests) {
-        const q = g.quests.find((q) => q.id === link.from);
-        if (q && target && q.id !== target && !q.dependencies.includes(target))
-          q.dependencies.push(target);
-      } else {
-        const c = g.lines
-          .find((l) => l.id === link.from)
-          ?.choices.find((c) => c.id === link.choice);
-        if (c) c.target = target;
+  useEffect(() => {
+    if (current && !quests) reveal(current, false);
+  }, [current, quests]);
+  function toggle(id: string) {
+    focus(id);
+    pick((old) =>
+      old.includes(id) ? old.filter((x) => x !== id) : [...old, id],
+    );
+  }
+  function collapse(id: string) {
+    fold((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function group(b: Box) {
+    return picked.includes(b.id) ? selected : [b];
+  }
+  function place(points: Map<string, Point>) {
+    if (readOnly || !points.size) return;
+    edit((game) => {
+      for (const line of quests ? game.quests : game.lines) {
+        const point = points.get(line.id);
+        if (point) line.position = point;
       }
     });
-    connect(undefined);
   }
-  const nudge = (b: Point, dx: number, dy: number) => ({
-    x: clamp(b.x + dx, 20, LIMIT),
-    y: clamp(b.y + dy, 20, LIMIT),
-  });
+  function duplicate() {
+    if (readOnly || quests || !cursor) return;
+    let ids: string[] = [];
+    edit((game) => {
+      ids = duplicateLines(game, selected.length ? selected : [cursor]);
+    });
+    if (!ids.length) return;
+    pick(ids);
+    reveal(ids[0]);
+    notify(
+      "Duplicated " + ids.length + (ids.length === 1 ? " line" : " lines"),
+    );
+  }
+  function finish(source: Link, target: string) {
+    if (readOnly) return;
+    edit((game) => {
+      if (!connectTo(game, source, target, quests))
+        notify("Cannot connect those cards.", { tone: "error" });
+    });
+    connect(undefined);
+    focus(target || source.from);
+  }
+  function wirePoint(e: ReactPointerEvent) {
+    const el = viewport.current!;
+    const rect = el.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left + el.scrollLeft) / zoom,
+      y: (e.clientY - rect.top + el.scrollTop) / zoom,
+    };
+  }
+  function wireTarget(e: ReactPointerEvent) {
+    const card = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-card-id]");
+    return card && viewport.current?.contains(card)
+      ? card.dataset.cardId
+      : undefined;
+  }
+  function beginEdit(id: string) {
+    if (readOnly || quests) return;
+    focus(id);
+    scribe(id);
+  }
+  function inspect(id: string) {
+    const line = lines.get(id);
+    if (line && open) {
+      expand(false);
+      open(line);
+    }
+  }
+  function center(x: number, y: number) {
+    const el = viewport.current;
+    if (el)
+      el.scrollTo(
+        x * zoom - el.clientWidth / 2,
+        y * zoom - el.clientHeight / 2,
+      );
+  }
+  const peers = cursor
+    ? new Set([
+        ...(parents.get(cursor.id) ?? []),
+        ...(children.get(cursor.id) ?? []),
+      ])
+    : new Set<string>();
+  const markers = (b: Box) => {
+    const l = lines.get(b.id);
+    return [
+      b.id === first && "Start",
+      b.id === path.at(-1) ? "Playing" : played.has(b.id) ? "Played" : "",
+      showBroken(b) && "Broken link",
+      !quests && !depth.has(b.id) && "Unreachable",
+      (parents.get(b.id)?.size ?? 0) > 1 && "Join",
+      l?.requirements?.length ||
+      l?.choices.some((c) => c.conditions.length || c.effects.length || c.quest)
+        ? "Rules"
+        : "",
+      l?.sequence?.length || l?.trigger ? "Event" : "",
+      l && l.choices.length > 1 && "Choice",
+      l && !l.choices.length && "End",
+      b.id !== cursor?.id && before.has(b.id) && "Incoming",
+      b.id !== cursor?.id && after.has(b.id) && "Outgoing",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   return (
-    <div className="stack flow-canvas">
-      <div className="flow">
-        <small className="grow">
-          {link
-            ? "Select a destination card."
-            : quests
-              ? "Arrows point to required quests. Select a requirement to remove it."
-              : "Drag the grip to move a line. Click a response, then its destination."}
-        </small>
-        {link ? (
-          <>
-            <button onClick={() => connect(undefined)}>Cancel link</button>
-            {!quests && <button onClick={() => finish("")}>End here</button>}
-          </>
-        ) : (
-          <button
-            title="Arrange cards left to right from the start"
-            onClick={() =>
-              edit((g) =>
-                (quests ? g.quests : g.lines).forEach((n) => delete n.position),
-              )
-            }
-          >
-            Reset layout
-          </button>
-        )}
-        <div className="flow zoom-controls" role="group" aria-label="Zoom">
-          <button
-            className="icon"
-            aria-label="Zoom out"
-            title="Zoom out (Ctrl + wheel)"
-            disabled={zoom <= ZOOM_MIN}
-            onClick={() => zoomTo(zoom / 1.25)}
-          >
-            −
-          </button>
-          <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
-          <button
-            className="icon"
-            aria-label="Zoom in"
-            title="Zoom in (Ctrl + wheel)"
-            disabled={zoom >= ZOOM_MAX}
-            onClick={() => zoomTo(zoom * 1.25)}
-          >
-            +
-          </button>
-          <button title="Fit the whole chart in view" onClick={fit}>
-            Fit
-          </button>
-        </div>
-      </div>
-      <div className="scroll flow-viewport" ref={viewport}>
-        <div
-          className="flow-stage"
-          style={{ width: width * zoom, height: height * zoom }}
-        >
-          <div
-            className="map"
-            style={{ width, height, transform: `scale(${zoom})` }}
-          >
-            <svg>
-              <defs>
-                <marker
-                  id="tip"
-                  markerWidth="7"
-                  markerHeight="7"
-                  refX="6"
-                  refY="3"
-                  orient="auto"
-                >
-                  <path d="M0,0 L6,3 L0,6" fill="var(--accent)" />
-                </marker>
-              </defs>
-              {boxes.map((a) =>
-                a.links.map((c, i) => {
-                  const b = boxes.find((n) => n.id === c.target);
-                  if (!b) return null;
-                  return (
-                    <path
-                      key={c.id}
-                      d={route(a, i, b)}
-                      stroke="var(--accent)"
-                      fill="none"
-                      strokeWidth="2"
-                      markerEnd="url(#tip)"
-                    />
-                  );
-                }),
-              )}
-            </svg>
-            {boxes.map((b) => (
-              <div
-                key={b.id}
-                className="node"
-                data-start={b.id === first || undefined}
-                style={{ left: b.x, top: b.y }}
+    <div
+      className="stack flow-canvas story-chart"
+      ref={chart}
+      data-full={full || undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && (editing || link || picked.length)) {
+          e.preventDefault();
+          if (editing) {
+            reveal(editing);
+            scribe(undefined);
+          } else if (link) connect(undefined);
+          else pick([]);
+        }
+      }}
+    >
+      <div className="chart-tools">
+        <div className="flow">
+          {link ? (
+            <>
+              <button onClick={() => connect(undefined)}>Cancel link</button>
+              <select
+                aria-label="Connect to"
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) finish(link, e.target.value);
+                }}
               >
-                <button
-                  style={{
-                    height: GRIP,
-                    cursor: "grab",
-                    touchAction: "none",
-                    justifyContent: "center",
-                  }}
-                  aria-label={"Move " + b.label}
-                  onPointerDown={(e) => {
-                    drag.current = {
-                      x: e.clientX,
-                      y: e.clientY,
-                      left: b.x,
-                      top: b.y,
-                    };
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  }}
-                  onPointerMove={(e) => {
-                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                    const d = drag.current;
-                    // Pointer deltas are in screen pixels; cards live in
-                    // unscaled chart units.
-                    move({
-                      id: b.id,
-                      point: nudge(
-                        { x: d.left, y: d.top },
-                        (e.clientX - d.x) / zoom,
-                        (e.clientY - d.y) / zoom,
-                      ),
-                    });
-                  }}
-                  onPointerCancel={() => move(undefined)}
-                  onPointerUp={() => {
-                    if (moving?.id === b.id) position(b.id, moving.point);
-                    move(undefined);
-                  }}
-                  onKeyDown={(e) => {
-                    if (!e.key.startsWith("Arrow")) return;
-                    e.preventDefault();
-                    const step: Record<string, [number, number]> = {
-                      ArrowLeft: [-20, 0],
-                      ArrowRight: [20, 0],
-                      ArrowUp: [0, -20],
-                      ArrowDown: [0, 20],
-                    };
-                    const [dx, dy] = step[e.key] ?? [0, 0];
-                    position(b.id, nudge(b, dx, dy));
-                  }}
-                >
-                  <GripHorizontal />
+                <option value="">Select a destination…</option>
+                {items.map((n, i) => (
+                  <option
+                    key={n.id}
+                    value={n.id}
+                    disabled={quests && n.id === link.from}
+                  >
+                    {i + 1} · {n.label} · {n.sub.slice(0, 40)}
+                  </option>
+                ))}
+              </select>
+              {!quests && (
+                <button onClick={() => finish(link, "")}>End here</button>
+              )}
+            </>
+          ) : (
+            <>
+              {selected.length > 0 && (
+                <button onClick={() => pick([])}>
+                  Clear selection ({selected.length})
                 </button>
+              )}
+              {!quests && !readOnly && (
+                <button disabled={!cursor} onClick={duplicate}>
+                  <Copy />
+                  Duplicate{selected.length > 1 ? " " + selected.length : ""}
+                </button>
+              )}
+              {folds.size > 0 && (
+                <button onClick={() => fold(new Set())}>
+                  Expand all ({hidden.size} hidden)
+                </button>
+              )}
+              {!readOnly && (
                 <button
-                  disabled={quests && (!link || link.from === b.id)}
+                  title="Remove all pinned positions"
                   onClick={() =>
-                    link
-                      ? finish(b.id)
-                      : open?.(g.lines.find((l) => l.id === b.id)!)
+                    edit((game) =>
+                      (quests ? game.quests : game.lines).forEach(
+                        (n) => delete n.position,
+                      ),
+                    )
                   }
                 >
-                  <span>
-                    <strong>{b.label}</strong>
-                    <small>{b.sub}</small>
-                  </span>
-                  {link && <Link2 />}
+                  Reset layout
                 </button>
-                {b.links.map((c) => (
-                  <button
-                    key={c.id}
-                    aria-pressed={link?.from === b.id && link?.choice === c.id}
-                    onClick={() => {
-                      if (quests && c.id)
-                        edit((g) => {
-                          const q = g.quests.find((q) => q.id === b.id)!;
-                          q.dependencies = q.dependencies.filter(
-                            (id) => id !== c.id,
-                          );
-                        });
-                      else connect({ from: b.id, choice: c.id });
-                    }}
-                  >
-                    <span>
-                      {c.text || "Continue"}
-                      {!quests && (
-                        <small>
-                          {c.target
-                            ? boxes.find((n) => n.id === c.target)?.label ||
-                              "Missing"
-                            : "End"}
-                        </small>
-                      )}
-                    </span>
-                    <Link2 />
-                  </button>
-                ))}
-              </div>
-            ))}
+              )}
+              {cursor?.position && !readOnly && (
+                <button
+                  title="Auto arrange the selected cards and keep all other pins"
+                  onClick={() =>
+                    edit((game) => {
+                      const ids = new Set(
+                        (selected.length ? selected : [cursor]).map(
+                          (b) => b.id,
+                        ),
+                      );
+                      for (const n of quests ? game.quests : game.lines)
+                        if (ids.has(n.id)) delete n.position;
+                    })
+                  }
+                >
+                  Unpin
+                </button>
+              )}
+            </>
+          )}
+          <div className="grow" />
+          <div className="flow zoom-controls" role="group" aria-label="Zoom">
+            <button
+              className="icon"
+              aria-label="Zoom out"
+              title="Zoom out (Ctrl + wheel)"
+              disabled={zoom <= ZOOM_MIN}
+              onClick={() => zoomTo(zoom / 1.25)}
+            >
+              −
+            </button>
+            <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
+            <button
+              className="icon"
+              aria-label="Zoom in"
+              title="Zoom in (Ctrl + wheel)"
+              disabled={zoom >= ZOOM_MAX}
+              onClick={() => zoomTo(zoom * 1.25)}
+            >
+              +
+            </button>
+            <button title="Fit the whole chart in view" onClick={fit}>
+              Fit
+            </button>
           </div>
+
+          {overflow && (
+            <button aria-pressed={showMap} onClick={() => toggleMap(!showMap)}>
+              Minimap
+            </button>
+          )}
+          <button
+            title={full ? "Exit fullscreen" : "Fullscreen"}
+            aria-label={full ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => expand(!full)}
+          >
+            {full ? <Minimize /> : <Maximize />}
+          </button>
+        </div>
+        <div className="flow chart-context">
+          {cursor && (
+            <strong title={markers(cursor)}>
+              {cursor.label} · {markers(cursor) || "Dialogue"}
+            </strong>
+          )}
+          {cursor && !quests && (
+            <button onClick={() => inspect(cursor.id)}>Inspect line</button>
+          )}
+          {!!peers.size && cursor && (
+            <select
+              value=""
+              aria-label="Follow connection"
+              onChange={(e) => {
+                if (e.target.value) reveal(e.target.value);
+              }}
+            >
+              <option value="">Follow connection…</option>
+              {[...peers].map((id) => (
+                <option key={id} value={id}>
+                  {parents.get(cursor.id)?.has(id) ? "From" : "To"} ·{" "}
+                  {all.get(id)?.label} · {all.get(id)?.sub.slice(0, 52)}
+                </option>
+              ))}
+            </select>
+          )}
+          {!!path.length && !quests && (
+            <button onClick={() => reveal(path.at(-1)!)}>Find playhead</button>
+          )}
+          <small className="grow" role="status">
+            {link
+              ? "Choose a card or a destination."
+              : quests
+                ? "Arrows point to prerequisites."
+                : readOnly
+                  ? "Read-only view."
+                  : "Drag a grip to move. Select or drag a reply to link."}
+          </small>
         </div>
       </div>
+      <div className="chart-frame">
+        <div
+          className="scroll flow-viewport"
+          role="region"
+          aria-label={quests ? "Quest graph" : "Conversation graph"}
+          tabIndex={0}
+          ref={viewport}
+          style={{ height: full ? "100%" : heightAvailable }}
+          onScroll={(e) =>
+            scrollTo({
+              x: e.currentTarget.scrollLeft,
+              y: e.currentTarget.scrollTop,
+            })
+          }
+          onPointerDown={(e) => {
+            if (
+              e.button !== 0 ||
+              e.pointerType === "touch" ||
+              (e.target as Element).closest(".node")
+            )
+              return;
+            pan.current = {
+              x: e.clientX + e.currentTarget.scrollLeft,
+              y: e.clientY + e.currentTarget.scrollTop,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!pan.current || !e.currentTarget.hasPointerCapture(e.pointerId))
+              return;
+            e.currentTarget.scrollTo(
+              pan.current.x - e.clientX,
+              pan.current.y - e.clientY,
+            );
+          }}
+          onLostPointerCapture={(e) => {
+            if (e.target === e.currentTarget) pan.current = undefined;
+          }}
+        >
+          <div
+            className="flow-stage"
+            style={{
+              width: Math.max(room.w, width * zoom),
+              height: Math.max(room.h, height * zoom),
+            }}
+          >
+            <div
+              className="map"
+              style={{
+                width: Math.max(room.w / zoom, width),
+                height: Math.max(room.h / zoom, height),
+                transform: `scale(${zoom})`,
+              }}
+            >
+              <svg aria-hidden="true">
+                <defs>
+                  <marker
+                    id="tip"
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="6"
+                    refY="3"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L6,3 L0,6" fill="var(--accent)" />
+                  </marker>
+                </defs>
+                {boxes.map((a) =>
+                  a.links.map((c, i) => {
+                    const b = byId.get(c.target);
+                    if (!b || folds.has(a.id)) return null;
+                    const playedEdge = pathChoices.length
+                      ? playedChoices.has(c.id)
+                      : playedEdges.has(edgeKey(a.id, b.id));
+                    const traced =
+                      (before.has(a.id) && before.has(b.id)) ||
+                      (after.has(a.id) && after.has(b.id));
+                    return (
+                      <path
+                        key={c.id}
+                        d={route(a, i, b)}
+                        stroke={
+                          playedEdge
+                            ? "var(--series-2)"
+                            : traced
+                              ? "var(--accent)"
+                              : "var(--dim)"
+                        }
+                        fill="none"
+                        strokeWidth={playedEdge ? 4 : traced ? 2.5 : 1.5}
+                        markerEnd="url(#tip)"
+                      />
+                    );
+                  }),
+                )}
+                {wire && (
+                  <line
+                    x1={wire.start.x}
+                    y1={wire.start.y}
+                    x2={wire.end.x}
+                    y2={wire.end.y}
+                    stroke="var(--accent)"
+                    strokeDasharray="5 6"
+                    strokeWidth="3"
+                  />
+                )}
+              </svg>
+              {boxes.map((b) => {
+                const muted = !before.has(b.id) && !after.has(b.id);
+                const heading = markers(b);
+                const item = lines.get(b.id);
+                const label = b.label + " · " + (b.sub || "Untitled");
+                return (
+                  <div
+                    key={b.id}
+                    className="node"
+                    data-card-id={b.id}
+                    ref={(el) => {
+                      if (el) nodes.current.set(b.id, el);
+                      else nodes.current.delete(b.id);
+                    }}
+                    data-start={b.id === first || undefined}
+                    data-pick={picked.includes(b.id) || undefined}
+                    data-trace={
+                      muted ? "other" : b.id === cursor?.id ? "active" : "path"
+                    }
+                    data-played={played.has(b.id) || undefined}
+                    data-target={wire?.target === b.id || undefined}
+                    data-alert={
+                      showBroken(b) ||
+                      (!quests && !depth.has(b.id)) ||
+                      undefined
+                    }
+                    style={{ left: b.x, top: b.y }}
+                    onFocus={() => focus(b.id)}
+                  >
+                    <button
+                      className="chart-grip"
+                      title={heading || "Move with arrow keys"}
+                      aria-label={
+                        "Move " +
+                        b.label +
+                        " · " +
+                        (heading || (quests ? "Quest" : "Dialogue"))
+                      }
+                      disabled={readOnly}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        drag.current = {
+                          x: e.clientX,
+                          y: e.clientY,
+                          boxes: group(b),
+                        };
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      }}
+                      onPointerMove={(e) => {
+                        const d = drag.current;
+                        if (
+                          !d ||
+                          !e.currentTarget.hasPointerCapture(e.pointerId)
+                        )
+                          return;
+                        move(
+                          shift(
+                            d.boxes,
+                            (e.clientX - d.x) / zoom,
+                            (e.clientY - d.y) / zoom,
+                          ),
+                        );
+                      }}
+                      onPointerCancel={() => {
+                        move(undefined);
+                        drag.current = undefined;
+                      }}
+                      onPointerUp={(e) => {
+                        const d = drag.current;
+                        if (
+                          d &&
+                          e.currentTarget.hasPointerCapture(e.pointerId) &&
+                          (e.clientX !== d.x || e.clientY !== d.y)
+                        )
+                          place(
+                            shift(
+                              d.boxes,
+                              (e.clientX - d.x) / zoom,
+                              (e.clientY - d.y) / zoom,
+                            ),
+                          );
+                        drag.current = undefined;
+                        move(undefined);
+                      }}
+                      onKeyDown={(e) => {
+                        const direction: Record<string, [number, number]> = {
+                          ArrowLeft: [-1, 0],
+                          ArrowRight: [1, 0],
+                          ArrowUp: [0, -1],
+                          ArrowDown: [0, 1],
+                        };
+                        if (!e.key.startsWith("Arrow")) return;
+                        e.preventDefault();
+                        const [dx, dy] = direction[e.key],
+                          distance = e.shiftKey ? 80 : 20;
+                        place(shift(group(b), dx * distance, dy * distance));
+                      }}
+                    >
+                      <GripHorizontal />
+                      <span>{heading || (quests ? "Quest" : "Dialogue")}</span>
+                    </button>
+                    {editing === b.id && !readOnly ? (
+                      <textarea
+                        autoFocus
+                        aria-label={"Edit text for " + b.label}
+                        value={b.sub}
+                        onChange={(e) => {
+                          const text = e.currentTarget.value;
+                          edit((game) => {
+                            const l = game.lines.find((l) => l.id === b.id);
+                            if (l) l.text = text;
+                          });
+                        }}
+                        onBlur={() => scribe(undefined)}
+                        onKeyDown={(e) => {
+                          if (
+                            e.key === "Enter" &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing
+                          ) {
+                            e.preventDefault();
+                            scribe(undefined);
+                            reveal(b.id);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <button
+                        className="chart-title"
+                        aria-description={
+                          link ? "Connect to this destination" : undefined
+                        }
+                        title={label}
+                        disabled={quests && link?.from === b.id}
+                        onClick={(e) => {
+                          if (link) finish(link, b.id);
+                          else if (e.ctrlKey || e.metaKey || e.shiftKey)
+                            toggle(b.id);
+                          else focus(b.id);
+                        }}
+                        onDoubleClick={() => beginEdit(b.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "F2") beginEdit(b.id);
+                        }}
+                      >
+                        <span>
+                          <strong>{b.label}</strong>
+                          <small>{b.sub || "Empty line"}</small>
+                        </span>
+                        {link && <Link2 />}
+                      </button>
+                    )}
+                    <div className="chart-controls">
+                      {!readOnly && (
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(b.id)}
+                          aria-label={"Select " + label}
+                          onChange={() => toggle(b.id)}
+                        />
+                      )}
+                      {!quests && !readOnly && (
+                        <button
+                          title="Edit text"
+                          aria-label={"Edit text for " + label}
+                          onClick={() => beginEdit(b.id)}
+                        >
+                          <Pencil />
+                        </button>
+                      )}
+                      {!!children.get(b.id)?.size && (
+                        <button
+                          title={
+                            folds.has(b.id) ? "Expand branch" : "Fold branch"
+                          }
+                          aria-expanded={!folds.has(b.id)}
+                          aria-label={
+                            (folds.has(b.id) ? "Expand " : "Fold ") + label
+                          }
+                          onClick={() => collapse(b.id)}
+                        >
+                          {folds.has(b.id) ? (
+                            <UnfoldHorizontal />
+                          ) : (
+                            <FoldHorizontal />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    {b.links.map((c, i) => {
+                      const source = { from: b.id, choice: c.id };
+                      const target = all.get(c.target);
+                      const rules = item?.choices[i];
+                      const isJump =
+                        target &&
+                        (lines.get(c.target)?.scene !== item?.scene ||
+                          (depth.get(c.target) ?? Infinity) <=
+                            (depth.get(b.id) ?? -1));
+                      const hint = !c.target
+                        ? "End"
+                        : !target
+                          ? "Missing destination"
+                          : (rules?.conditions.length ? "Rule · " : "") +
+                            (folds.has(b.id)
+                              ? "Folded · "
+                              : isJump
+                                ? "Jump · "
+                                : "") +
+                            target.label +
+                            " · " +
+                            target.sub;
+                      return (
+                        <button
+                          className="chart-edge"
+                          key={c.id}
+                          title={hint}
+                          disabled={readOnly}
+                          aria-pressed={
+                            link?.from === b.id && link?.choice === c.id
+                          }
+                          onPointerDown={(e) => {
+                            if (e.button !== 0 || (quests && c.id)) return;
+                            skipClick.current = false;
+                            const start = wirePoint(e);
+                            draw({ start, end: start, link: source });
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          }}
+                          onPointerMove={(e) => {
+                            if (
+                              !wire ||
+                              !e.currentTarget.hasPointerCapture(e.pointerId)
+                            )
+                              return;
+                            draw({
+                              ...wire,
+                              end: wirePoint(e),
+                              target: wireTarget(e),
+                            });
+                          }}
+                          onPointerCancel={() => draw(undefined)}
+                          onPointerUp={(e) => {
+                            if (
+                              !wire ||
+                              !e.currentTarget.hasPointerCapture(e.pointerId)
+                            )
+                              return;
+                            const end = wirePoint(e);
+                            if (
+                              Math.hypot(
+                                wire.start.x - end.x,
+                                wire.start.y - end.y,
+                              ) *
+                                zoom >
+                              5
+                            ) {
+                              skipClick.current = true;
+                              const target = wireTarget(e);
+                              if (target) finish(wire.link, target);
+                            }
+                            draw(undefined);
+                          }}
+                          onClick={(e) => {
+                            if (e.detail && skipClick.current) {
+                              skipClick.current = false;
+                              return;
+                            }
+                            if (quests && c.id)
+                              edit((game) => {
+                                const q = game.quests.find(
+                                  (q) => q.id === b.id,
+                                );
+                                if (q)
+                                  q.dependencies = q.dependencies.filter(
+                                    (id) => id !== c.id,
+                                  );
+                              });
+                            else if (
+                              link?.choice === c.id &&
+                              link.from === b.id
+                            )
+                              connect(undefined);
+                            else connect(source);
+                          }}
+                        >
+                          <span>
+                            {c.text || "Continue"}
+                            {!quests && <small>{hint}</small>}
+                          </span>
+                          {isJump ? <CornerDownRight /> : <Link2 />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        {overflow && showMap && (
+          <button
+            className="chart-minimap"
+            aria-label="Minimap, arrow keys to pan or Enter to centre selection"
+            onKeyDown={(e) => {
+              if (!e.key.startsWith("Arrow")) return;
+              e.preventDefault();
+              viewport.current?.scrollBy(
+                e.key === "ArrowLeft" ? -120 : e.key === "ArrowRight" ? 120 : 0,
+                e.key === "ArrowUp" ? -120 : e.key === "ArrowDown" ? 120 : 0,
+              );
+            }}
+            onClick={(e) => {
+              if (!e.detail && cursor)
+                return center(cursor.x + CARD / 2, cursor.y + cursor.h / 2);
+              const rect = e.currentTarget.getBoundingClientRect();
+              center(
+                ((e.clientX - rect.left) * width) / rect.width,
+                ((e.clientY - rect.top) * height) / rect.height,
+              );
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox={`0 0 ${width} ${height}`}
+              preserveAspectRatio="none"
+            >
+              {boxes.map((b) => (
+                <rect
+                  key={b.id}
+                  x={b.x}
+                  y={b.y}
+                  width={CARD}
+                  height={b.h}
+                  fill={
+                    b.id === cursor?.id
+                      ? "var(--accent)"
+                      : played.has(b.id)
+                        ? "var(--series-2)"
+                        : "var(--edge)"
+                  }
+                />
+              ))}
+              <rect
+                x={scroll.x / zoom}
+                y={scroll.y / zoom}
+                width={Math.min(width, room.w / zoom)}
+                height={Math.min(height, room.h / zoom)}
+                fill="var(--hover)"
+                stroke="var(--ink)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </button>
+        )}
+      </div>
       {!quests && (
-        <details open={issues.length > 0}>
-          <summary>Branch checks · {issues.length}</summary>
+        <details open={issues.length + broken.length > 0}>
+          <summary>Branch checks · {issues.length + broken.length}</summary>
           <small>
-            These checks follow links from the start line chosen above and flag
-            conflicting ranges. A loop can be intentional.
+            Reachability starts at the selected opening. A loop can be
+            intentional.
           </small>
+          {broken.map((n) => (
+            <button key={n.id} onClick={() => reveal(n.id)}>
+              Broken link · {n.label} · {n.sub}
+            </button>
+          ))}
           {issues.map((x) => (
             <p key={x}>{x}</p>
           ))}
@@ -579,6 +1200,7 @@ export function Speaker({
         <input
           id={id}
           aria-label={hideLabel ? label : undefined}
+          disabled={s.user.role === "viewer"}
           role="combobox"
           aria-controls={show ? list : undefined}
           aria-expanded={show}
@@ -871,6 +1493,7 @@ export function useCoverage(g: Game, first: string) {
   );
   return {
     report,
+    record,
     restart: () => record([first]),
     step: (choice: string, target: string) =>
       record([...path.current, choice, ...(target ? [target] : [])]),

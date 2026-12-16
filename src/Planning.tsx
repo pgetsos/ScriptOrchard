@@ -1,5 +1,7 @@
 import { Summary } from "./Summary";
 import { sceneLabel } from "./ui";
+import { BeatEditor, openOverview } from "./SceneOverview";
+import { scenePlace } from "./scenes";
 import { Analysis } from "./Reading";
 import { Cork } from "./Cork";
 import { Insights } from "./World";
@@ -41,6 +43,7 @@ const appearances = (r: Position, entries: Entry[]) =>
   );
 export function Board({ s }: { s: Studio }) {
   const { board, setBoard } = s;
+  const [arranging, arrange] = useState(new Set<string>());
   const needle = board.search.trim().toLowerCase();
   const indexed = useMemo(
     () =>
@@ -65,7 +68,7 @@ export function Board({ s }: { s: Studio }) {
             body,
             x.labels,
             x.threads,
-            x.location,
+            scenePlace(s.p,x)?.title || x.location,
             ...cast.flatMap((e) => [e.title, ...e.aliases]),
           ]
             .join(" ")
@@ -85,7 +88,7 @@ export function Board({ s }: { s: Studio }) {
   const statuses = ["Planned", "Draft", "Review", "Complete"];
   const chapters = s.p.acts.flatMap((a) => a.chapters);
   function move(key: string, to: string, before = "") {
-    if (key === before) return;
+    if (key === before || s.user.role === "viewer") return;
     s.update((p) => {
       const src = outline(p).find((r) => r.scene.id === key),
         dest = p.acts.flatMap((a) => a.chapters).find((c) => c.id === to);
@@ -237,7 +240,7 @@ export function Board({ s }: { s: Studio }) {
                   return (
                     <section
                       key={x.id}
-                      draggable
+                      draggable={s.user.role !== "viewer"}
                       onDragStart={(e) =>
                         e.dataTransfer.setData("text/plain", x.id)
                       }
@@ -274,11 +277,24 @@ export function Board({ s }: { s: Studio }) {
                       />
                       <small>
                         {words.toLocaleString()} words
-                        {[x.location, ...cast.map((e) => e.title), x.labels]
+                        {[scenePlace(s.p,x)?.title || x.location, ...cast.map((e) => e.title), x.labels]
                           .filter(Boolean)
                           .map((v) => " · " + v)
                           .join("")}
                       </small>
+                      <button className="link-entry" onClick={()=>openOverview(s,x.id)}>Open scene overview</button>
+                      <details onToggle={ev=>{
+                        const open=ev.currentTarget.open;
+                        arrange(previous=>{
+                          const next=new Set(previous);
+                          if(open) next.add(x.id);
+                          else next.delete(x.id);
+                          return next;
+                        });
+                      }}>
+                        <summary>Arrange beats and prerequisites</summary>
+                        {arranging.has(x.id) && <BeatEditor s={s} scene={x} />}
+                      </details>
                       <details data-remember={"details:" + x.id}>
                         <summary>Scene details</summary>
                         {(
@@ -302,7 +318,8 @@ export function Board({ s }: { s: Studio }) {
                             }
                             <textarea
                               rows={k === "beats" ? 4 : 1}
-                              value={x[k] || ""}
+                              value={k==="location" ? scenePlace(s.p,x)?.title || x.location || "" : x[k] || ""}
+                              readOnly={s.user.role === "viewer"}
                               onChange={(e) => edit({ [k]: e.target.value })}
                             />
                           </label>

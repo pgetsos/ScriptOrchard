@@ -191,6 +191,7 @@ test("selection stays fixed and mobile writing works", async ({
       await b("More").click();
       await b("Game").click();
       await b("New dialogue").click();
+      await b("Line details").click();
       const speaker = page.getByLabel("Speaker", { exact: true }),
         line = page.getByLabel("Spoken line", { exact: true });
       await speaker.fill("Ne");
@@ -204,6 +205,7 @@ test("selection stays fixed and mobile writing works", async ({
       await expect(speaker).toHaveValue("Nell");
       await line.fill("The one from the harbour.");
       await snap("turns");
+      await b("Close line details").click();
       await b("Play from start").click();
       await expect(
         page.getByText("Did you bring the key?", { exact: true }).first(),

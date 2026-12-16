@@ -108,8 +108,25 @@ function words(l: Line) {
   };
 }
 
-function duration(text: string) {
+export function duration(text: string) {
   return Math.min(600, Math.max(3, Math.ceil(text.length / 16)));
+}
+
+export function estimateShot(
+  text: string,
+  cues: { kind: string; at: number; value: string }[],
+) {
+  return cues.reduce(
+    (seconds, c) =>
+      Math.max(
+        seconds,
+        c.at +
+          (c.kind === "Pause" && Number.isFinite(Number(c.value))
+            ? Math.max(0.1, Number(c.value))
+            : 0.1),
+      ),
+    duration(text),
+  );
 }
 
 export function narration(
@@ -204,16 +221,7 @@ export function conversation(
       notes.add(
         "Timed cues become timeline markers. Stage the actions in your cutscene editor.",
       );
-    const seconds = clips.reduce(
-      (n, c) => Math.max(n, c.at + c.span),
-      (l.sequence || []).reduce(
-        (n, c) =>
-          c.kind === "Pause" && Number.isFinite(Number(c.value))
-            ? Math.max(n, c.at + Number(c.value))
-            : n,
-        duration(l.text),
-      ),
-    );
+    const seconds = estimateShot(l.text, l.sequence || []);
     if (seconds > 600)
       issues.push(prefix + "Move timed cues before 600 seconds.");
     shots.push({

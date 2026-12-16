@@ -13,6 +13,7 @@ export const boardViews = [
 export const gameTabs = [
   "Dialogue",
   "Cutscenes",
+  "Scene overview",
   "Flowchart",
   "Story map",
   "State",
@@ -20,6 +21,7 @@ export const gameTabs = [
   "Schedules",
   "Routes",
   "Play",
+  "Readiness",
   "Localization",
   "Production",
   "Export",

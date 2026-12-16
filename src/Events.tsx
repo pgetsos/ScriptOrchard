@@ -266,7 +266,7 @@ export function Schedule({
           );
         }
         return (
-          <section key={t.id}>
+          <section key={t.id} id={"record-"+t.id}>
             <strong>{active ? "On location" : "Away"}</strong>
             <div className="twins">
               <label>

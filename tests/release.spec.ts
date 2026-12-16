@@ -205,6 +205,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     );
     await btn("Game").click();
     await btn("New dialogue").click();
+    await btn("Line details").click();
     await input("Speaker").fill("Vi");
     await input("Spoken line").fill("Look up");
     await page.getByText(/Voice acting ·/).click();
@@ -213,10 +214,11 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Add choice").click();
     await input("Player response").fill("Watch");
     await btn("Flowchart").click();
-    await btn("Move Vi").press("ArrowRight");
+    await page.getByRole("button", { name: /^Move Vi · / }).press("ArrowRight");
     await page.locator(".node button").last().click();
     await page.locator(".node button").nth(1).click();
     await expect(page.getByText(/Loop returns to/)).toBeVisible();
+    await btn("Deliver").click();
     await page.locator(".tabs").getByText("Export").click();
     await btn("Sync to Godot").click();
     await btn("Replace files").click();
@@ -233,6 +235,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
         ),
       ).lines[0].text,
     ).toBe("Look up");
+    await btn("Write").click();
     await btn("Cutscenes").click();
     await btn("Conversation").click();
     await btn("Send to Godot").click();
@@ -244,14 +247,16 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     external.shots[0].zoom = 2;
     writeFileSync(storyboard, JSON.stringify(external));
     await btn("Load from Godot").click();
-    await expect(page.getByText(/External edit/)).toBeVisible();
+    await expect(
+      page.locator("summary").filter({ hasText: /External edit/ }),
+    ).toBeVisible();
     writeFileSync(storyboard, JSON.stringify(external, null, 2));
     await btn("Send to Godot").click();
     await btn("Write storyboard").click();
     await expect(page.getByText(/Storyboard changed/)).toBeVisible();
     await btn("Load from Godot").click();
     await expect(page.getByText(/Loaded the staged copy/)).toBeVisible();
-    await btn("Use incoming line 1").click();
+    await btn("Use storyboard wording").click();
     await expect(btn("Saved")).toBeVisible();
     await btn("Send to Godot").click();
     await btn("Write storyboard").click();
@@ -260,11 +265,14 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     expect(
       JSON.parse(readFileSync(storyboard + ".previous", "utf8")).shots[0].text,
     ).toBe("Look outside");
+    await btn("Playtest").click();
     await btn("Routes").click();
     await btn("Simulate routes").click();
     await expect(page.getByText(/1 trapped states/)).toBeVisible();
+    await btn("Design").click();
     await btn("Story map").click();
     await expect(btn("Edit line")).toBeVisible();
+    await btn("Playtest").click();
     await btn("Play").click();
     await btn("Watch").click();
     await expect(page.getByText(/1 \/ 1 choices/)).toBeVisible();
@@ -298,7 +306,9 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     const phrase = crypto.randomUUID();
     await input("Offline passphrase").fill(phrase);
     await btn("Enable offline writing").click();
-    await expect(page.getByText(/enabled in this tab/)).toBeVisible({timeout:15000});
+    await expect(page.getByText(/enabled in this tab/)).toBeVisible({
+      timeout: 15000,
+    });
     await title("Close").click();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;

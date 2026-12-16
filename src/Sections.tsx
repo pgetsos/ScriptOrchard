@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, Play, type LucideIcon } from "lucide-react";
 
 export function Sections({
@@ -22,6 +23,11 @@ export function Sections({
       blocks.push({ name: groups?.[item] || "", items: [] });
     blocks.at(-1)!.items.push(item);
   }
+  const last = useRef<Record<string, string>>({});
+  const active = blocks.find((b) => b.items.includes(value));
+  useEffect(() => {
+    if (active) last.current[active.name] = value;
+  }, [value, active?.name]);
   function tab(t: string) {
     const Icon = icons?.[t] ?? (t === "Play" ? Play : null);
     return (
@@ -39,19 +45,34 @@ export function Sections({
         role="group"
         aria-label={name + " sections"}
       >
-        {groups
-          ? blocks.map((b) => (
-              <div
-                key={b.name}
-                className="game-group"
-                role="group"
-                aria-label={b.name}
-              >
-                <small>{b.name}</small>
-                {b.items.map(tab)}
-              </div>
-            ))
-          : items.map(tab)}
+        {groups && active ? (
+          <>
+            <div
+              className="activity-switch"
+              role="group"
+              aria-label="Game activity"
+            >
+              {blocks.map((b) => (
+                <button
+                  key={b.name}
+                  aria-pressed={b === active}
+                  onClick={() => select(last.current[b.name] || b.items[0])}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+            <div
+              className="activity-tools"
+              role="group"
+              aria-label={active.name + " tools"}
+            >
+              {active.items.map(tab)}
+            </div>
+          </>
+        ) : (
+          items.map(tab)
+        )}
       </div>
       <div className="section-picker">
         <button

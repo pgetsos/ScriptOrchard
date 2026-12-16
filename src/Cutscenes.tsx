@@ -21,9 +21,21 @@ import {
   refresh,
   missingLines,
   missingShots,
+  duration,
   type Book,
 } from "../server/storyboard";
-import { changes, acceptIncoming } from "../server/exchange";
+import {
+  changes,
+  acceptIncoming,
+  decisionKey,
+  safeChanges,
+  canAccept,
+  reviewShots,
+  type Incoming,
+} from "../server/exchange";
+import { diffWords } from "diff";
+import { ScreenplayDesk } from "./ScreenplayDesk";
+import "./cutscenes.css";
 import { parseScript, materialize } from "../server/screenplay";
 import { api, type Studio } from "./store";
 
@@ -61,12 +73,77 @@ function download(book: Book, name: string) {
 }
 
 export type CutSource = {
+  focusShot?: number;
   mode: "Conversation" | "Manuscript" | "Update storyboard";
   scene: string;
   first: string;
-  file?: { book: Book; name: string; token?: string };
+  file?: { book: Book; name: string; token?: string; kept?: string[] };
+  history?: { at: string; action: string }[];
   script?: { scene: string; text: string };
 };
+
+function reviewHistory(source: CutSource, action: string) {
+  return [
+    { at: new Date().toLocaleTimeString(), action },
+    ...(source.history || []),
+  ].slice(0, 40);
+}
+
+function CompareWords({ item }: { item: Incoming }) {
+  const [speaker, text]: [string, string] = JSON.parse(item.before);
+  const old = [speaker, text].filter(Boolean).join(" · ");
+  const incoming = [item.speaker, item.text].filter(Boolean).join(" · ");
+  const words = diffWords(old, incoming, { timeout: 50, maxEditLength: 1000 });
+  return (
+    <div className="cut-comparison">
+      <div>
+        <small>Project</small>
+        <span>
+          {words
+            ? words.map((w, j) =>
+                w.removed ? <del key={j}>{w.value}</del> : !w.added && w.value,
+              )
+            : old}
+        </span>
+      </div>
+      <div>
+        <small>Storyboard</small>
+        <span>
+          {words
+            ? words.map((w, j) =>
+                w.added ? <ins key={j}>{w.value}</ins> : !w.removed && w.value,
+              )
+            : incoming}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function shotTime(shot: Book["shots"][number]) {
+  const value = shot.duration;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : duration(shot.text || "");
+}
+
+function stagingStatus(shot: Book["shots"][number]) {
+  const clips = Array.isArray(shot.clips) ? shot.clips : [];
+  if (
+    clips.some(
+      (c) => c && typeof c === "object" && c.kind && c.kind !== "Marker",
+    )
+  )
+    return "Timeline staged";
+  if (
+    shot.background ||
+    shot.visual ||
+    shot.image ||
+    (Array.isArray(shot.actors) && shot.actors.length)
+  )
+    return "Visuals staged";
+  return "Awaiting staging";
+}
 
 export function Cutscenes({
   s,
@@ -86,6 +163,13 @@ export function Cutscenes({
   write: () => void;
 }) {
   const { mode, first, file } = source;
+  useEffect(() => {
+    if (source.focusShot === undefined || mode !== "Update storyboard") return;
+    const target = document.getElementById("cut-shot-" + source.focusShot);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+    set({ ...source, focusShot: undefined });
+  }, [source.focusShot, mode]);
   const picker = useRef<HTMLInputElement>(null);
   const [embedded, embed] = useState(false);
   const [error, fail] = useState("");
@@ -111,7 +195,73 @@ export function Cutscenes({
     mode === "Manuscript" && scriptText !== undefined
       ? parseScript(scriptText)
       : null;
-  const incoming = updating && file ? changes(file.book, g) : [];
+  const viewer = s.user.role === "viewer";
+  const recent = useRef({ source, project: s.p });
+  recent.current = { source, project: s.p };
+  const incoming = useMemo(
+    () => (updating && file ? changes(file.book, g) : []),
+    [updating, file, g],
+  );
+  const kept = new Set(file?.kept);
+  const pending = incoming.filter((c) => !kept.has(decisionKey(c)));
+  const safe = safeChanges(pending);
+  const review = updating && file ? reviewShots(file.book, g, incoming) : [];
+  function keep(c: Incoming) {
+    if (!file) return;
+    const key = decisionKey(c);
+    const restore = kept.has(key);
+    if (restore) kept.delete(key);
+    else kept.add(key);
+    set({
+      ...source,
+      file: { ...file, kept: [...kept] },
+      history: reviewHistory(
+        source,
+        (restore ? "Reopened shot " : "Kept project wording for shot ") +
+          c.shot +
+          " · " +
+          file.name,
+      ),
+    });
+  }
+  async function accept(edits: Incoming[], batch = false) {
+    if (viewer || !file || !edits.length) return;
+    if (
+      batch &&
+      !(await ask({
+        title: "Apply safe edits?",
+        body:
+          "Update " +
+          edits.length +
+          " lines with a known baseline and unchanged speaker. Review conflicts and repeated shots separately.",
+        confirm: "Apply edits",
+      }))
+    )
+      return;
+    const live = s.latest.current.game;
+    if (
+      !live ||
+      recent.current.source.file !== file ||
+      !canAccept(live, file.book, edits)
+    ) {
+      fail(
+        "Dialogue changed. Review the current comparison before applying edits.",
+      );
+      return;
+    }
+    const label =
+      edits.length === 1
+        ? "Updated shot " + edits[0].shot
+        : "Updated " + edits.length + " dialogue lines";
+    s.undoable(label, (project) => {
+      if (project.game) acceptIncoming(project.game, edits);
+    });
+    fail("");
+    set({
+      ...source,
+      history: reviewHistory(source, label + " · " + file.name),
+    });
+  }
   const draft = useMemo(() => {
     if (updating) return file ? refresh(file.book, g) : null;
     if (dialogue)
@@ -134,6 +284,13 @@ export function Cutscenes({
   }, [updating, dialogue, first, file, g, s.rows, title, scene]);
   const additions = updating && file ? missingShots(file.book, g) : [];
   const count = draft?.book.shots.length || 0;
+  const total = Math.ceil(
+    draft?.book.shots.reduce((seconds, shot) => seconds + shotTime(shot), 0) ||
+      0,
+  );
+  const shotNumbers = new Map(
+    draft?.book.shots.map((shot, i) => [shot.uid, i + 1]),
+  );
   const ready =
     !parsed &&
     !!draft &&
@@ -141,9 +298,6 @@ export function Cutscenes({
     !draft.issues.length &&
     (!updating || draft.matched > 0);
   const index = new Map(g.lines.map((l) => [l.id, l]));
-  const positions = new Map(
-    draft?.book.shots.map((s, i) => [s.orchardLine, i + 1]),
-  );
   const keyed = draft?.book.shots.some(
     (s) => s.key && s.orchardLine && index.has(s.orchardLine),
   );
@@ -173,9 +327,9 @@ export function Cutscenes({
     status("");
     try {
       if (write) {
-        const project = s.latest.current,
+        const project = s.p,
           rev = await s.save();
-        if (project !== s.latest.current)
+        if (project !== s.latest.current || recent.current.source !== source)
           throw Error("Project changed. Review the preview again.");
         const result = await api("storyboard", "POST", {
           action: "write",
@@ -186,6 +340,7 @@ export function Cutscenes({
         set({
           ...source,
           file: { book: output!, token: result.token, name: "storyboard.json" },
+          history: reviewHistory(source, "Sent storyboard.json to Godot"),
         });
         status("Saved storyboard.json in the configured project.");
       } else {
@@ -198,6 +353,7 @@ export function Cutscenes({
         set({
           ...source,
           mode: "Update storyboard",
+          history: reviewHistory(source, "Loaded storyboard.json from Godot"),
           file: {
             book: result.book,
             token: result.token,
@@ -230,31 +386,44 @@ export function Cutscenes({
     </label>
   );
   return (
-    <div className="cut-work">
+    <div className="cut-work" data-drafting={!!parsed} aria-busy={busy}>
       <div className="turn-trail">
         <h2>
           <Clapperboard />
           Cutscene storyboard
         </h2>
-        <button
-          className="primary"
-          disabled={!ready}
-          onClick={() =>
-            draft &&
-            download(
-              output!,
-              updating
-                ? file!.name.replace(/\.json$/i, "") + "-updated"
-                : dialogue
-                  ? index.get(first)?.entry || "conversation"
-                  : title,
-            )
-          }
-        >
-          <Download />
-          Download storyboard
-        </button>
+        {!parsed && (
+          <button
+            className="primary"
+            disabled={!ready || busy}
+            onClick={() => {
+              if (!draft) return;
+              download(
+                output!,
+                updating
+                  ? file!.name.replace(/\.json$/i, "") + "-updated"
+                  : dialogue
+                    ? index.get(first)?.entry || "conversation"
+                    : title,
+              );
+              set({
+                ...source,
+                history: reviewHistory(
+                  source,
+                  "Downloaded " +
+                    count +
+                    " shots" +
+                    (updating ? " · " + file!.name : ""),
+                ),
+              });
+            }}
+          >
+            <Download />
+            Download storyboard
+          </button>
+        )}
       </div>
+      {error && <p role="alert">{error}</p>}
       <div className="cut-columns">
         <div className="stack cut-source">
           <div role="group" aria-label="Storyboard source">
@@ -270,6 +439,7 @@ export function Cutscenes({
                 aria-pressed={mode === m}
                 onClick={() => {
                   fail("");
+                  status("");
                   set({ ...source, mode: m });
                 }}
               >
@@ -330,14 +500,18 @@ export function Cutscenes({
                       throw Error("Choose a storyboard under 32 MiB.");
                     const book = parseBook(await f.text());
                     if (input.isConnected && input.files?.[0] === f)
-                      set({ ...source, file: { book, name: f.name } });
+                      set({
+                        ...source,
+                        file: { book, name: f.name },
+                        history: reviewHistory(source, "Opened " + f.name),
+                      });
                   } catch (err) {
                     if (input.isConnected && input.files?.[0] === f)
                       fail((err as Error).message);
                   }
                 }}
               />
-              {error && <p role="alert">{error}</p>}
+
               {file && <strong role="status">{file.name}</strong>}
               <small>
                 Match by Script Orchard line ID or dialogue key. Update
@@ -350,10 +524,27 @@ export function Cutscenes({
                   <button
                     disabled={s.user.role === "viewer"}
                     onClick={() => {
-                      edit((game) => {
-                        game.lines.push(
-                          ...missingLines(file!.book, game, scene.id),
+                      if (s.latest.current !== s.p) {
+                        fail(
+                          "The project changed. Review the new lines before importing.",
                         );
+                        return;
+                      }
+                      const imported = missingLines(file!.book, g, scene.id);
+                      s.undoable("Imported storyboard dialogue", (project) => {
+                        (project.game ??= structuredClone(g)).lines.push(
+                          ...imported,
+                        );
+                      });
+                      set({
+                        ...source,
+                        history: reviewHistory(
+                          source,
+                          "Imported " +
+                            imported.length +
+                            " lines · " +
+                            file!.name,
+                        ),
                       });
                     }}
                   >
@@ -373,106 +564,43 @@ export function Cutscenes({
           ) : (
             <>
               {scenePicker}
-              <small>
-                Each nonempty paragraph or line becomes a narration shot. Review
-                the text before sharing.
-              </small>
+              <button onClick={() => s.go(scene.id)}>
+                <FileText /> Open manuscript
+              </button>
+              {!parsed && (
+                <small>
+                  Each nonempty paragraph or line becomes a narration shot.
+                  Review the text before sharing.
+                </small>
+              )}
             </>
           )}
-          {mode === "Manuscript" &&
-            (parsed ? (
-              <div className="stack">
-                <label>
-                  Screenplay draft
-                  <textarea
-                    aria-label="Screenplay draft"
-                    rows={10}
-                    value={scriptText}
-                    onChange={(e) =>
-                      set({
-                        ...source,
-                        script: { scene: scene.id, text: e.target.value },
-                      })
-                    }
-                  />
-                </label>
-                <small>
-                  Use SCENE, ENTER or ACTION, CAMERA, MUSIC, SFX, WAIT and
-                  TRANSITION followed by a colon. Write a speaker and optional
-                  [emotion] before each spoken line.
-                </small>
-                <button
-                  disabled={!scriptText?.trim() || s.user.role === "viewer"}
-                  onClick={() =>
-                    s.compose({
-                      title: "Draft dialogue",
-                      scope: "None",
-                      scene: scene.id,
-                      original: scriptText,
-                      instruction:
-                        "Turn the supplied passage into a screenplay. Keep facts, speaker intent, names, order and wording faithful. Never invent speakers for unclear narration. Use one line per beat, either Speaker [emotion]: speech or NARRATE: prose. Optional direction labels are SCENE, ENTER, ACTION, CAMERA, MUSIC, SFX, TRANSITION and WAIT (positive seconds), each followed by a colon and value. Return only the script, without Markdown.",
-                      accept: (raw) => {
-                        const live = outline(s.latest.current).find(
-                          (r) => r.scene.id === scene.id,
-                        )?.scene;
-                        if (!live || live.body !== scene.body)
-                          throw Error(
-                            "Manuscript changed. Review the current scene first.",
-                          );
-                        const check = parseScript(raw);
-                        if (check.issues.length) throw Error(check.issues[0]);
-                        set({
-                          ...source,
-                          script: { scene: scene.id, text: raw },
-                        });
-                      },
-                    })
-                  }
-                >
-                  Draft dialogue with AI
-                </button>
-                <button
-                  className="primary"
-                  disabled={!!parsed.issues.length || s.user.role === "viewer"}
-                  onClick={() => {
-                    const lines = materialize(
-                      parsed.beats,
-                      scene.id,
-                      s.p.entries,
-                    );
-                    edit((game) => {
-                      for (const l of lines) game.lines.push(l);
-                    });
-                    set({
-                      ...source,
-                      mode: "Conversation",
-                      first: lines[0].id,
-                      script: undefined,
-                    });
-                  }}
-                >
-                  Create conversation
-                </button>
-                <button onClick={() => set({ ...source, script: undefined })}>
-                  Discard draft
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() =>
-                  set({
-                    ...source,
-                    script: {
-                      scene: scene.id,
-                      text: paragraphs(scene).join("\n"),
-                    },
-                  })
-                }
-              >
-                Draft screenplay
-              </button>
-            ))}
-          {connected && (
+          {mode === "Manuscript" && !parsed && (
+            <button
+              onClick={async () => {
+                if (
+                  source.script &&
+                  !(await ask({
+                    title: "Replace the other scene’s screenplay draft?",
+                    body: "Return to the previous scene to finish it, or discard that draft to start this one.",
+                    confirm: "Discard and start",
+                    danger: true,
+                  }))
+                )
+                  return;
+                set({
+                  ...source,
+                  script: {
+                    scene: scene.id,
+                    text: paragraphs(scene).join("\n"),
+                  },
+                });
+              }}
+            >
+              Draft screenplay
+            </button>
+          )}
+          {connected && !parsed && (
             <div className="game-sync">
               <b>Desktop Bridge</b>
               <button disabled={busy} onClick={() => exchange(false)}>
@@ -484,7 +612,7 @@ export function Cutscenes({
               <small role="status">{message}</small>
             </div>
           )}
-          {keyed && (
+          {keyed && !parsed && (
             <div>
               <label>
                 <input
@@ -516,87 +644,215 @@ export function Cutscenes({
               />
             </details>
           )}
-          <details open>
-            <summary>About this export</summary>
-            Storyboard JSON v1 contains shot text and timing for a compatible
-            editor. Add visuals and audio there. For gameplay rules, use Game →
-            Export → Game JSON.
-          </details>
+          {!!source.history?.length && !parsed && (
+            <details className="cut-history">
+              <summary>Exchange history</summary>
+              <small>
+                Recent actions in this workspace session. Undo changes the
+                project, not files already saved.
+              </small>
+              <ol>
+                {source.history.map(({ at, action }, i) => (
+                  <li key={i}>
+                    <time>{at}</time> · {action}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+          {!parsed && (
+            <details>
+              <summary>About this export</summary>
+              Storyboard JSON v1 contains shot text and timing for a compatible
+              editor. Add visuals and audio there. For gameplay rules, use Game
+              → Deliver → Export → Game JSON.
+            </details>
+          )}
         </div>
         {parsed ? (
-          <div className="cut-preview">
-            <h3>Screenplay preview</h3>
-            <small>
-              Creating a conversation adds a new path and keeps the original
-              manuscript.
-            </small>
-            {parsed.issues.map((x) => (
-              <p key={x} role="alert">
-                {x}
-              </p>
-            ))}
-            {parsed.warnings.map((x) => (
-              <p key={x}>{x}</p>
-            ))}
-            <ol>
-              {parsed.beats.map((b, i) => (
-                <li key={i}>
-                  {b.cues.map((c, j) => (
-                    <div key={j}>
-                      <small>
-                        {c.at}s · {c.kind} · {c.value}
-                      </small>
-                    </div>
-                  ))}
-                  <b>
-                    {b.speaker || (b.text ? "Narration" : "Visual beat")}{" "}
-                    {b.emotion}
-                  </b>
-                  <p>{b.text}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
+          <ScreenplayDesk
+            key={scene.id}
+            text={scriptText!}
+            parsed={parsed}
+            viewer={viewer}
+            speakers={[
+              ...new Set(
+                [
+                  ...s.p.entries
+                    .filter((e) => /^characters?$/i.test(e.category.trim()))
+                    .map((e) => e.title),
+                  ...g.lines.map((l) => l.speaker),
+                ].filter(Boolean),
+              ),
+            ].sort()}
+            change={(text) =>
+              set({ ...source, script: { scene: scene.id, text } })
+            }
+          >
+            <button
+              disabled={!scriptText?.trim() || s.user.role === "viewer"}
+              onClick={() =>
+                s.compose({
+                  title: "Draft dialogue",
+                  scope: "None",
+                  scene: scene.id,
+                  original: scriptText,
+                  instruction:
+                    "Turn the supplied passage into a screenplay. Keep facts, speaker intent, names, order and wording faithful. Never invent speakers for unclear narration. Use one line per beat, either Speaker [emotion]: speech or NARRATE: prose. Optional direction labels are SCENE, ENTER, ACTION, CAMERA, MUSIC, SFX, TRANSITION and WAIT (positive seconds), each followed by a colon and value. Return only the script, without Markdown.",
+                  accept: (raw) => {
+                    const live = outline(s.latest.current).find(
+                      (r) => r.scene.id === scene.id,
+                    )?.scene;
+                    if (
+                      !live ||
+                      live.body !== scene.body ||
+                      recent.current.source.script?.text !== scriptText
+                    )
+                      throw Error(
+                        "Manuscript changed. Review the current scene first.",
+                      );
+                    const check = parseScript(raw);
+                    if (check.issues.length) throw Error(check.issues[0]);
+                    set({
+                      ...source,
+                      script: { scene: scene.id, text: raw },
+                    });
+                  },
+                })
+              }
+            >
+              Draft dialogue with AI
+            </button>
+            <button
+              className="primary"
+              disabled={!!parsed.issues.length || s.user.role === "viewer"}
+              onClick={() => {
+                if (
+                  !s.latest.current.acts.some((a) =>
+                    a.chapters.some((c) =>
+                      c.scenes.some((x) => x.id === scene.id),
+                    ),
+                  )
+                ) {
+                  fail("The source scene was removed. Select another scene.");
+                  return;
+                }
+                const lines = materialize(parsed.beats, scene.id, s.p.entries);
+                edit((game) => {
+                  for (const l of lines) game.lines.push(l);
+                });
+                set({
+                  ...source,
+                  mode: "Conversation",
+                  first: lines[0].id,
+                  script: undefined,
+                });
+              }}
+            >
+              Create conversation
+            </button>
+            <button
+              className="danger"
+              onClick={async () => {
+                if (
+                  scriptText?.trim() &&
+                  !(await ask({
+                    title: "Discard screenplay draft?",
+                    body: "Your original manuscript stays intact.",
+                    confirm: "Discard draft",
+                    danger: true,
+                  }))
+                )
+                  return;
+                set({ ...source, script: undefined });
+              }}
+            >
+              Discard draft
+            </button>
+          </ScreenplayDesk>
         ) : (
           <div className="cut-preview">
             {incoming.length > 0 && (
-              <section>
-                <h3>Incoming dialogue</h3>
-                <small>
-                  Apply individual changes to the project. Export uses your
-                  current project wording for all matched shots.
-                </small>
-                {incoming.map((c) => (
-                  <details key={c.shot} open>
-                    <summary>
-                      {c.status} · Shot {c.shot}
-                    </summary>
-                    <small>Project</small>
-                    <p>{JSON.parse(c.before).join(" · ")}</p>
-                    <small>Storyboard</small>
-                    <p>
-                      {c.speaker} · {c.text}
-                    </p>
+              <section className="review-lines">
+                <div className="flow">
+                  <h3>Incoming dialogue</h3>
+                  <small role="status">{pending.length} to review</small>
+                  {safe.length > 0 && (
                     <button
-                      className="game-outline"
-                      disabled={s.user.role === "viewer"}
-                      onClick={() =>
-                        edit((game) => {
-                          if (!acceptIncoming(game, [c]))
-                            fail("This line changed. Review it again.");
-                        })
-                      }
+                      className="secondary"
+                      disabled={viewer || busy}
+                      onClick={() => void accept(safe, true)}
                     >
-                      Use incoming line {c.shot}
+                      Apply safe edits ({safe.length})
                     </button>
-                  </details>
-                ))}
+                  )}
+                </div>
+                <small>
+                  The outgoing preview uses the project copy. Accept an edit to
+                  update both. Staging and routes stay in the storyboard.
+                </small>
+                {incoming.map((c) => {
+                  const keptHere = kept.has(decisionKey(c));
+                  return (
+                    <details key={decisionKey(c)} open={!keptHere}>
+                      <summary>
+                        {keptHere ? "Kept project wording" : c.status} · Shot{" "}
+                        {c.shot}
+                      </summary>
+                      {c.status === "Conflict" && (
+                        <small>
+                          Both copies changed since the last exchange. Review
+                          the wording before choosing.
+                        </small>
+                      )}
+                      {c.status === "Unversioned" && (
+                        <small>
+                          No reliable shared revision. Check the two versions
+                          manually.
+                        </small>
+                      )}
+                      {c.status === "Repeated line" && (
+                        <small>
+                          Several shots share one source. A change will update
+                          every matching shot.
+                        </small>
+                      )}
+                      {index.get(c.id)?.character &&
+                        index.get(c.id)?.speaker !== c.speaker && (
+                          <small>
+                            Changing the speaker will unlink the current Codex
+                            character.
+                          </small>
+                        )}
+                      <CompareWords item={c} />
+                      <div className="flow">
+                        <button
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() => keep(c)}
+                        >
+                          {keptHere ? "Review again" : "Keep project wording"}
+                        </button>
+                        {!keptHere && (
+                          <button
+                            className="game-outline"
+                            disabled={viewer || busy}
+                            onClick={() => void accept([c])}
+                          >
+                            Use storyboard wording
+                          </button>
+                        )}
+                      </div>
+                    </details>
+                  );
+                })}
               </section>
             )}
             <div className="flow">
-              <h3>Shot list</h3>
+              <h3>{updating && count ? "Outgoing preview" : "Shot list"}</h3>
               <small role="status">
                 {count} {count === 1 ? "shot" : "shots"}
+                {count > 0 && " · about " + total + "s across all shots"}
                 {updating && draft ? " · " + draft.matched + " matched" : ""}
               </small>
             </div>
@@ -630,7 +886,7 @@ export function Cutscenes({
                   ? index.get(shot.orchardLine)
                   : undefined;
                 return (
-                  <li key={i}>
+                  <li key={i} id={"cut-shot-" + i} tabIndex={-1}>
                     <div className="flow">
                       <b>{shot.speaker || "Narration"}</b>
                       <small>
@@ -640,8 +896,36 @@ export function Cutscenes({
                                 .title
                             : shot.title)}
                       </small>
+                      <small>
+                        {Number(shotTime(shot).toFixed(1))}s ·{" "}
+                        {stagingStatus(shot)}
+                      </small>
                       {l && <button onClick={() => open(l)}>Edit line</button>}
+                      {shot.orchardScene &&
+                        s.rows.some(
+                          (r) => r.scene.id === shot.orchardScene,
+                        ) && (
+                          <button onClick={() => s.go(shot.orchardScene!)}>
+                            View scene
+                          </button>
+                        )}
                     </div>
+                    {review[i] && (
+                      <small className="shot-state">
+                        {review[i]}
+                        {incoming.some(
+                          (c) => c.shot === i + 1 && kept.has(decisionKey(c)),
+                        )
+                          ? " · Kept project wording"
+                          : ""}
+                      </small>
+                    )}
+                    {l?.emotion && <small> · {l.emotion}</small>}
+                    {l?.sequence?.map((c) => (
+                      <small className="shot-cue" key={c.id}>
+                        {c.at}s · {c.kind} · {c.value}
+                      </small>
+                    ))}
                     <p>{shot.text || "Visual beat"}</p>
                     {before &&
                       (before.speaker !== shot.speaker ||
@@ -658,20 +942,36 @@ export function Cutscenes({
                     {before && !l && (shot.orchardLine || shot.key) && (
                       <small>Unmatched · kept as written</small>
                     )}
-                    {dialogue && l && l.choices.length > 0 && (
-                      <small>
-                        {l.choices
-                          .map(
-                            (c) =>
-                              (c.text || "Continue") +
-                              " → " +
-                              (c.target
-                                ? "Shot " +
-                                  (positions.get(c.target) ?? "missing")
-                                : "End"),
-                          )
-                          .join("  /  ")}
-                      </small>
+                    {(dialogue || updating) && (
+                      <div className="flow shot-links">
+                        {(shot.routes?.length
+                          ? shot.routes
+                          : typeof shot.go === "string" && shot.go
+                            ? [{ label: "Continue", dest: shot.go }]
+                            : []
+                        ).map(({ label, dest }, j) => {
+                          const number = shotNumbers.get(dest);
+                          return !number || dest === "END" ? (
+                            <small key={j}>
+                              {label} →{" "}
+                              {dest === "END" ? "End" : "Missing destination"}
+                            </small>
+                          ) : (
+                            <button
+                              key={j}
+                              onClick={() => {
+                                const target = document.getElementById(
+                                  "cut-shot-" + (number - 1),
+                                );
+                                target?.focus({ preventScroll: true });
+                                target?.scrollIntoView({ block: "center" });
+                              }}
+                            >
+                              {label} → Shot {number}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </li>
                 );

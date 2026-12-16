@@ -13,7 +13,7 @@ export function NarrativeTests({
   g: Game;
   open: (l: Line) => void;
 }) {
-  const [active, pick] = useState("");
+  const [active, pick] = useState(s.view("Routes:test", ""));
   const [last, record] = useState<{
     game: Game;
     report: ReturnType<typeof narrativeReport>;
@@ -204,6 +204,7 @@ export function NarrativeTests({
       )}
       {report && (
         <>
+          <h3>Story logic</h3>
           <div className="flow">
             <strong role="status" className="grow">
               {report.partial
@@ -231,16 +232,19 @@ export function NarrativeTests({
             </button>
           </div>
           {report.scenarios.map((t) => (
-            <details key={t.id}>
+            <details key={t.id} open={!t.passed}>
               <summary>
                 {t.title} ·{" "}
                 {t.passed ? "Passed" : "Step " + t.step + " · " + t.error}
               </summary>
-              {lines.has(t.state.at) && (
-                <button onClick={() => open(lines.get(t.state.at)!)}>
-                  Inspect line
-                </button>
-              )}
+              <div className="flow">
+                <button onClick={() => pick(t.id)}>Review test</button>
+                {lines.has(t.state.at) && (
+                  <button onClick={() => open(lines.get(t.state.at)!)}>
+                    {t.passed ? "Inspect line" : "Edit failing line"}
+                  </button>
+                )}
+              </div>
               <pre>{JSON.stringify(t.state, null, 2)}</pre>
             </details>
           ))}
@@ -256,6 +260,15 @@ export function NarrativeTests({
               <p key={i}>{x}</p>
             ))}
           </details>
+          <h3>Recording and translation readiness</h3>
+          <div className="flow">
+            <button onClick={() => s.jump("Game", "Production")}>
+              Review recordings
+            </button>
+            <button onClick={() => s.jump("Game", "Localization")}>
+              Review translations
+            </button>
+          </div>
           {report.production.map((p) => (
             <small key={p.locale}>
               {p.locale} · {p.pending} pending translations · {p.missingAudio}{" "}

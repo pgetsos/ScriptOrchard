@@ -178,6 +178,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
       page.locator(".toast").getByText("Replaced 1 match"),
     ).toBeVisible();
     await btn("Game").click();
+    await btn("Design").click();
     await btn("State").click();
     await btn("New variable").click();
     await input("Variable name").fill("Trust");
@@ -185,14 +186,16 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Quests").click();
     await btn("New quest").click();
     await input("Quest title").fill("Arrival");
+    await btn("Write").click();
     await btn("Dialogue").click();
     await btn("New dialogue").click();
+    await btn("Line details").click();
     await input("Speaker").fill("Mira");
     await input("Spoken line").fill("Welcome");
     await btn("New dialogue").click();
     await input("Speaker").fill("Rowan");
     await input("Spoken line").fill("Come in");
-    await btn("Mira · Welcome").click();
+    await btn("Mira Welcome").click();
     await btn("Add choice").click();
     await input("Player response").fill("Thank you");
     await page
@@ -208,9 +211,11 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
       (await page.locator(".node button svg").first().boundingBox())!.width,
     ).toBeLessThan(30);
     await shot("flow");
+    await btn("Playtest").click();
     await btn("Play").click();
     await btn("Thank you").click();
     await expect(page.getByText("Arrival · Complete")).toBeVisible();
+    await btn("Deliver").click();
     await btn("Localization").click();
     await page
       .getByLabel(/^Translation /)

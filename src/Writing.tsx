@@ -1,5 +1,6 @@
 import { TableKit } from "@tiptap/extension-table";
 import { sceneLabel, sceneTitle } from "./ui";
+import { openOverview, previewScene } from "./SceneOverview";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
 import TextAlign from "@tiptap/extension-text-align";
@@ -894,6 +895,14 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
               )}
             </div>
           )}
+          {!focus && <div className="scene-links">
+            <button onClick={()=>openOverview(s,scene.id)}>Scene overview</button>
+            {s.p.game?.lines.some(l=>l.scene===scene.id) && <button onClick={()=>{
+              const first = s.p.game?.lines.find(l=>l.scene===scene.id);
+              if (first) s.showLine(first.id);
+            }}>Scene dialogue</button>}
+            <button onClick={()=>previewScene(s,scene.id)}>Scene storyboard</button>
+          </div>}
           <div className="prose" style={{ fontSize: s.size }}>
             <EditorContent editor={editor} />
             <CodexPicker editor={editor} entries={s.p.entries} />

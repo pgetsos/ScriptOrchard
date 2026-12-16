@@ -30,6 +30,10 @@ export type Beat = {
   cues: Cue[];
 };
 export function parseScript(raw: string) {
+  // Zero-based source rows belong to the editor only, never the materialized lines.
+  const spans: { start: number; end: number }[] = [];
+  let first = -1,
+    last = -1;
   const beats: Beat[] = [],
     issues: string[] = [],
     warnings: string[] = [];
@@ -37,6 +41,8 @@ export function parseScript(raw: string) {
     time = 0;
   function emit(text: string, speaker = "", emotion = "") {
     beats.push({ speaker, text, emotion, cues });
+    spans.push({ start: first, end: last });
+    first = -1;
     cues = [];
     time = 0;
   }
@@ -44,6 +50,8 @@ export function parseScript(raw: string) {
     const row = source.trim(),
       prefix = "Line " + (i + 1) + " · ";
     if (!row) continue;
+    if (first < 0) first = i;
+    last = i;
     const heading = /^(?:INT\.|EXT\.|SCENE\s+[—–-])\s*(.+)$/i.exec(row);
     const entrance =
       /^(.+?) enters(?: from .+)?$/i.test(row) && !row.includes(":");
@@ -104,7 +112,7 @@ export function parseScript(raw: string) {
   if (cues.length) emit("");
   if (!beats.length && !issues.length)
     issues.push("Add a line to the screenplay.");
-  return { beats, issues, warnings };
+  return { beats, spans, issues, warnings };
 }
 export function materialize(beats: Beat[], scene: string, entries: Entry[]) {
   const rows = beats.map((b) => {

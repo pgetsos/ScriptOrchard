@@ -1,0 +1,369 @@
+import { outline, type Game, type Project, type Line } from "./model.ts";
+import { review, take } from "./production.ts";
+import { impossible } from "./graph.ts";
+import { replay } from "./narrative.ts";
+import { changes, reviewShots } from "./exchange.ts";
+import { refresh, type Book } from "./storyboard.ts";
+import { meets, start } from "./game.ts";
+
+export const areas = [
+  "Unfinished dialogue",
+  "Broken branches",
+  "Unreachable lines",
+  "Translations",
+  "Recordings",
+  "Storyboard",
+  "Godot references",
+  "Narrative tests",
+] as const;
+type Area = (typeof areas)[number];
+export type Severity = "Blocker" | "Review" | "Unverified";
+export type Destination =
+  | "Dialogue"
+  | "Localization"
+  | "Production"
+  | "Cutscenes"
+  | "Routes"
+  | "Export"
+  | "Quests"
+  | "Schedules"
+  | "State";
+export type CheckItem = {
+  area: Area;
+  severity: Severity;
+  subject: string;
+  detail: string;
+  page: Destination;
+  id?: string;
+  language?: string;
+};
+export type BridgeStatus =
+  | "Checking"
+  | "Connected"
+  | "Disconnected"
+  | "Unconfigured"
+  | "Unavailable"
+  | "Owner only";
+
+// Check structural reachability from the runtime's actual entry points.
+// Triggers and schedules can enter a graph even when it has no incoming edge.
+// Dynamic eligibility and state exploration belong to Routes.
+function reachable(game: Game) {
+  const index = new Map(game.lines.map((l) => [l.id, l]));
+  const roots = game.lines.filter((l) => l.entry?.trim());
+  if (!roots.length && game.lines.length) roots.push(game.lines[0]);
+  const seen = new Set(roots.map((l) => l.id));
+  for (const l of game.lines) if (l.trigger?.trim()) seen.add(l.id);
+  for (const item of game.schedule || []) if (item.line) seen.add(item.line);
+  const quests = new Map(game.quests.map((q) => [q.id, q]));
+  for (const id of seen) {
+    for (const c of index.get(id)?.choices || []) {
+      const q = quests.get(c.quest);
+      if (
+        c.target &&
+        (!c.quest || q) &&
+        !impossible([...c.conditions, ...(q?.conditions || [])])
+      )
+        seen.add(c.target);
+    }
+  }
+  return { seen, roots };
+}
+
+export function readiness(
+  project: Project,
+  game: Game,
+  book: Book | undefined,
+  bridge: BridgeStatus,
+) {
+  const issues: CheckItem[] = [];
+  function add(
+    area: Area,
+    severity: Severity,
+    subject: string,
+    detail: string,
+    page: Destination,
+    id?: string,
+    language?: string,
+  ) {
+    issues.push({ area, severity, subject, detail, page, id, language });
+  }
+  const lines = new Set(game.lines.map((l) => l.id));
+  const names = new Set<string>();
+  const scenes = new Set(outline(project).map((r) => r.scene.id));
+  const entries = new Set(project.entries.map((e) => e.id));
+  const variables = new Set(game.variables.map((v) => v.id));
+  const quests = new Set(game.quests.map((q) => q.id));
+  const { seen, roots } = reachable(game);
+  const languages = new Set<string>();
+  function reference(
+    subject: string,
+    detail: string,
+    page: Destination,
+    id: string,
+  ) {
+    add("Godot references", "Blocker", subject, detail, page, id);
+  }
+  const missing = (rules: { variable: string }[]) =>
+    rules.some((r) => !variables.has(r.variable));
+  const label = (l: Line) =>
+    [l.speaker, l.text.slice(0, 68)].filter(Boolean).join(" · ") ||
+    l.entry ||
+    l.id;
+  for (const l of game.lines) {
+    for (const row of [l, ...l.choices])
+      for (const locale of Object.keys(row.translations))
+        if (locale) languages.add(locale);
+    for (const locale of Object.keys(l.takes || {}))
+      if (locale) languages.add(locale);
+  }
+  if (!game.lines.length)
+    add(
+      "Unfinished dialogue",
+      "Blocker",
+      "No dialogue yet",
+      "Create a conversation before exporting a playable game.",
+      "Dialogue",
+    );
+  for (const l of game.lines) {
+    const subject = label(l);
+    if (!l.text.trim() && !l.sequence?.length)
+      add(
+        "Unfinished dialogue",
+        "Blocker",
+        subject,
+        "Write the line or add a visual cue.",
+        "Dialogue",
+        l.id,
+      );
+    if (!seen.has(l.id))
+      add(
+        "Unreachable lines",
+        "Review",
+        subject,
+        "No path from a start, trigger or schedule. Link this line or name its entry.",
+        "Dialogue",
+        l.id,
+      );
+    const key = l.entry?.trim();
+    if (key) {
+      if (names.has(key))
+        reference(subject, "Repeated start name · " + key, "Dialogue", l.id);
+      if (lines.has(key) && key !== l.id)
+        reference(
+          subject,
+          "Start name shadows another line ID.",
+          "Dialogue",
+          l.id,
+        );
+      names.add(key);
+    }
+    if (l.scene && !scenes.has(l.scene))
+      reference(subject, "Missing manuscript scene.", "Dialogue", l.id);
+    if (l.character && !entries.has(l.character))
+      reference(subject, "Broken Codex speaker link.", "Dialogue", l.id);
+    if (missing(l.requirements || []))
+      reference(
+        subject,
+        "Unknown variable in line conditions.",
+        "Dialogue",
+        l.id,
+      );
+    for (const c of l.choices) {
+      if (c.target && !lines.has(c.target))
+        add(
+          "Broken branches",
+          "Blocker",
+          subject,
+          (c.text || "Continue") + " leads to a missing line.",
+          "Dialogue",
+          l.id,
+        );
+      if (!c.text.trim() && l.choices.length > 1)
+        add(
+          "Unfinished dialogue",
+          "Review",
+          subject,
+          "A response has no label.",
+          "Dialogue",
+          l.id,
+        );
+      if (c.quest && !quests.has(c.quest))
+        reference(
+          subject,
+          (c.text || "Continue") + " refers to a missing quest.",
+          "Dialogue",
+          l.id,
+        );
+      if (missing([...c.conditions, ...c.effects]))
+        reference(
+          subject,
+          "Unknown variable on " + (c.text || "Continue") + ".",
+          "Dialogue",
+          l.id,
+        );
+    }
+    for (const language of languages) {
+      for (const item of [l, ...l.choices]) {
+        if (!item.text.trim()) continue;
+        const state = review(item, language);
+        if (state !== "Approved")
+          add(
+            "Translations",
+            "Review",
+            item === l ? subject : "Choice · " + item.text.slice(0, 70),
+            state === "Missing"
+              ? "Translation missing."
+              : "Translation needs approval.",
+            "Localization",
+            item.id,
+            language,
+          );
+      }
+    }
+    if (!l.text.trim()) continue;
+    for (const code of ["", ...languages]) {
+      const t = take(l, code);
+      if (!t.script.trim()) continue;
+      const detail = t.stale
+        ? "Recording is stale or unverified."
+        : t.status === "Retake"
+          ? "Retake requested."
+          : !t.audio
+            ? "No audio attached."
+            : "";
+      if (detail)
+        add("Recordings", "Review", subject, detail, "Production", l.id, code);
+    }
+  }
+  for (const root of roots) {
+    if (!meets(start(game, root.id), root.requirements || []))
+      add(
+        "Unreachable lines",
+        "Review",
+        label(root),
+        "Initial state blocks this opening.",
+        "Dialogue",
+        root.id,
+      );
+  }
+  for (const q of game.quests) {
+    if (q.dependencies.some((id) => !quests.has(id)))
+      reference(q.title, "Missing prerequisite quest.", "Quests", q.id);
+    if (
+      missing([
+        ...q.effects,
+        ...q.conditions,
+        ...(q.failure || []),
+        ...(q.steps || []).flatMap((t) => t.conditions),
+      ])
+    )
+      reference(q.title, "Unknown variable in quest rules.", "Quests", q.id);
+  }
+  for (const item of game.schedule || [])
+    if (item.line && !lines.has(item.line))
+      reference(
+        item.npc,
+        "Missing schedule interaction.",
+        "Schedules",
+        item.id,
+      );
+  for (const item of game.variables)
+    if (item.character && !entries.has(item.character))
+      reference(item.title, "Missing Codex character.", "State", item.id);
+  if (bridge !== "Connected")
+    add(
+      "Godot references",
+      "Unverified",
+      "Godot project",
+      {
+        Checking: "Checking the desktop bridge…",
+        Disconnected: "No desktop bridge. File export remains available.",
+        Unconfigured: "Choose a Godot project in the desktop bridge.",
+        Unavailable: "Could not check the desktop bridge. Try again.",
+        "Owner only": "Only the workspace owner can check the desktop bridge.",
+      }[bridge],
+      "Export",
+    );
+  if (!book) {
+    add(
+      "Storyboard",
+      "Unverified",
+      "No storyboard loaded",
+      "Open a storyboard to compare it with this project.",
+      "Cutscenes",
+    );
+  } else {
+    const statuses = reviewShots(book, game, changes(book, game));
+    const updated = refresh(book, game);
+    const uids = new Set(book.shots.map((s) => s.uid).filter(Boolean));
+    const map = new Map(game.lines.map((l) => [l.id, l]));
+    for (const [i, shot] of book.shots.entries()) {
+      const next = updated.book.shots[i];
+      const subject =
+        "Shot " +
+        (i + 1) +
+        " · " +
+        (shot.title || shot.speaker || shot.key || "Visual beat");
+      const status = statuses[i];
+      const details: string[] = [];
+      const linked = next.orchardLine ? map.get(next.orchardLine) : undefined;
+      if (status !== "In sync" && status !== "Visual beat")
+        details.push(status);
+      if (linked && !linked.text.trim() && !linked.sequence?.length)
+        details.push("Source is empty");
+      if (linked && shot.key && shot.key !== next.key)
+        details.push("Runtime key changed");
+      if (
+        linked &&
+        ["translations", "routes", "orchardDirection", "orchardTiming"].some(
+          (k) =>
+            JSON.stringify(shot[k] ?? {}) !== JSON.stringify(next[k] ?? {}),
+        )
+      )
+        details.push("Refresh production data");
+      if (details.length)
+        add(
+          "Storyboard",
+          status === "Unversioned" ? "Unverified" : "Review",
+          subject,
+          details.join(" · "),
+          "Cutscenes",
+          String(i),
+        );
+      const destinations = [...(shot.routes || []).map((r) => r.dest), shot.go];
+      if (
+        destinations.some(
+          (d) => typeof d === "string" && d && d !== "END" && !uids.has(d),
+        )
+      )
+        reference(
+          subject,
+          "Missing storyboard destination.",
+          "Cutscenes",
+          String(i),
+        );
+    }
+  }
+  if (!game.scenarios?.length)
+    add(
+      "Narrative tests",
+      "Unverified",
+      "No saved tests",
+      "Save a route to check an expected ending.",
+      "Routes",
+    );
+  for (const scenario of game.scenarios || []) {
+    const result = replay(game, scenario);
+    if (!result.passed)
+      add(
+        "Narrative tests",
+        "Blocker",
+        scenario.title || "Untitled test",
+        "Step " + result.step + " · " + result.error,
+        "Routes",
+        scenario.id,
+      );
+  }
+  return issues;
+}

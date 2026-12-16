@@ -1,0 +1,174 @@
+.delivery-review {
+  container: delivery / inline-size;
+  max-width: 1220px;
+  margin-inline: auto;
+  padding-bottom: 2rem;
+  overflow-wrap: anywhere;
+}
+.delivery-review
+  :is(h2, .review-summary button, ol small, ol button > span:last-child) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.delivery-review :is(p, small, .review-label) {
+  color: var(--dim);
+  margin-block: 0.55rem;
+  font-size: var(--fs-ui);
+}
+.delivery-review > small {
+  display: block;
+  line-height: 1.55;
+  padding-top: 1rem;
+  max-width: 92ch;
+}
+.review-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--edge);
+  padding-block: 0.6rem;
+  margin-block: 1rem 1.5rem;
+  gap: 0.5rem;
+}
+.delivery-review button {
+  white-space: normal;
+  min-height: 44px;
+}
+.delivery-review button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.review-summary strong {
+  font-size: var(--fs-xl);
+  font-variant-numeric: tabular-nums;
+}
+.delivery-review [data-kind="Blocker"] svg:first-child {
+  color: var(--danger);
+}
+.delivery-review [data-kind="Review"] svg:first-child {
+  color: var(--series-4);
+}
+.delivery-review [data-kind="Unverified"] svg:first-child {
+  color: var(--dim);
+}
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 25%) minmax(0, 1fr);
+  gap: clamp(1rem, 3cqi, 3rem);
+  align-items: start;
+}
+.delivery-review nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.18rem;
+  padding: 0;
+}
+.delivery-review nav button {
+  justify-content: space-between;
+  text-align: left;
+  padding-inline: 0.8rem;
+}
+.delivery-review nav button > span {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+}
+.delivery-review nav button[aria-pressed="true"] > span {
+  color: inherit;
+}
+.review-filter {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.review-filter label {
+  flex: 1 1 14rem;
+  min-width: 0;
+  position: relative;
+}
+.review-filter label svg {
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.game .review-filter input {
+  width: 100%;
+  min-width: 0;
+  padding-inline-start: 2.6rem;
+  min-height: 44px;
+}
+.delivery-review ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+.delivery-review li {
+  padding: 0;
+  margin: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.delivery-review li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  width: 100%;
+  gap: 0.8rem;
+  padding: 0.8rem;
+}
+.delivery-review li button > span:first-child {
+  display: grid;
+  gap: 0.22rem;
+}
+.delivery-review li button > span:first-child > span {
+  color: var(--dim);
+}
+.delivery-review li button > span:last-child {
+  color: var(--accent);
+  justify-self: end;
+}
+.delivery-review li small {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.delivery-review li strong {
+  font-size: var(--fs-md);
+}
+.delivery-review li svg {
+  flex-shrink: 0;
+}
+@container delivery (max-width:740px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .delivery-review nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .delivery-review nav button:first-child {
+    grid-column: 1/-1;
+  }
+  .delivery-review nav button {
+    padding: 0.5rem;
+    font-size: var(--fs-sm);
+  }
+  .delivery-review .review-summary button {
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.5rem 0.15rem;
+    font-size: var(--fs-sm);
+  }
+  .delivery-review .review-summary {
+    margin-block: 0.6rem;
+  }
+}
+@container delivery (max-width:540px) {
+  .delivery-review li button {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+  .delivery-review li button > span:last-child {
+    justify-self: start;
+  }
+}

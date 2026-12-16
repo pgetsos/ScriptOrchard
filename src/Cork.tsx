@@ -39,6 +39,21 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
           <section key={scene.id} style={{ left: x, top: y }}>
             <button
               className="handle"
+              disabled={s.user.role === "viewer"}
+              title="Drag or press arrow keys to move. Hold Shift for larger steps."
+              onKeyDown={(e) => {
+                if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) return;
+                e.preventDefault();
+                const step = e.shiftKey ? 40 : 10;
+                const clamp = (n: number) => Math.min(99000,Math.max(0,n));
+                s.update(p => {
+                  const target = outline(p).find(r=>r.scene.id===scene.id);
+                  if (target) target.scene.pin = {
+                    x:clamp(x+(e.key==="ArrowLeft"?-step:e.key==="ArrowRight"?step:0)),
+                    y:clamp(y+(e.key==="ArrowUp"?-step:e.key==="ArrowDown"?step:0)),
+                  };
+                });
+              }}
               aria-label={"Move card " + n + "." + (si + 1)}
               onPointerDown={(e) => {
                 ref.current = { x: e.clientX - x, y: e.clientY - y };
