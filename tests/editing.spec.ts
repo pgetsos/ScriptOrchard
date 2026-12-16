@@ -71,6 +71,162 @@ async function snapshot(
   return response.json();
 }
 
+test("sidebar labels stay put and the outline has its own pane", async ({
+  workspace: page,
+  browserName,
+}) => {
+  const sidebar = page.locator("#navigation");
+  const button = (name: string) =>
+    sidebar.getByRole("button", { name, exact: true });
+  const nav = sidebar.getByRole("navigation", { name: "Sections" });
+  const pane = sidebar.locator("#outline-pane");
+  const toggle = page.getByTitle("Toggle sidebar", { exact: true });
+  async function capture(name: string) {
+    if (process.env.QA_SHOTS)
+      await page.screenshot({
+        path: join(process.env.QA_SHOTS, name + ".png"),
+      });
+  }
+  async function labels() {
+    const visible = await nav
+      .locator("button > span")
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((el) => el.clientWidth && el.scrollWidth <= el.clientWidth)
+          .map((el) => el.textContent),
+      );
+    expect(visible).toEqual(
+      expect.arrayContaining([
+        "Manuscript",
+        "Codex",
+        "Snippets",
+        "Chats",
+        "Board",
+        "World",
+        "Game",
+        "Workshop",
+        "Review",
+        "Projects",
+      ]),
+    );
+  }
+  const bounds = async () => {
+    const rect = await nav.boundingBox();
+    if (!rect) throw Error("Navigation is hidden");
+    return [rect.x, rect.y, rect.width];
+  };
+  const initial = await bounds();
+  await labels();
+  const outline = await pane.boundingBox();
+  expect(outline!.x).toBeGreaterThanOrEqual(initial[0] + initial[2]);
+  expect(outline!.height).toBeGreaterThan(800);
+  await capture("sidebar-manuscript");
+  await button("References").click();
+  await page.getByLabel("Search references").fill("note");
+  await button("Collapse sidebar").press("Enter");
+  await expect(button("Expand sidebar")).toBeFocused();
+  await expect(page.getByLabel("Search references")).toHaveValue("note");
+  await expect(button("Game").locator("span")).toBeHidden();
+  await button("Outline").click();
+  await button("Outline panel").click();
+  await expect(pane).toBeHidden();
+  await button("Game").click();
+  await expect(button("Game")).toHaveAttribute("aria-current", "page");
+  await expect(button("Game").locator("span")).toBeHidden();
+  await toggle.click();
+  await expect(sidebar).toBeHidden();
+  await toggle.click();
+  await expect(button("Expand sidebar")).toBeVisible();
+  await reloadWorkspace(page);
+  await expect(button("Expand sidebar")).toBeVisible();
+  await expect(pane).toBeHidden();
+  await page.getByTitle("Open another scene").click();
+  await expect(pane).toBeVisible();
+  await expect(button("Expand sidebar")).toBeVisible();
+  await capture("sidebar-icons");
+  await button("Expand sidebar").click();
+  for (const name of [
+    "Game",
+    "Codex",
+    "Snippets",
+    "Chats",
+    "World",
+    "Workshop",
+    "Review",
+    "Board",
+    "Manuscript",
+  ]) {
+    await button(name).click();
+    await expect(button(name)).toHaveAttribute("aria-current", "page");
+    await labels();
+    expect(await bounds()).toEqual(initial);
+    await expect(pane).toHaveCount(
+      ["Manuscript", "Board"].includes(name) ? 1 : 0,
+    );
+    if (name === "Game") {
+      await page.locator(".game-workspace").waitFor();
+      expect(
+        (await page.locator(".dialogues .line-empty").boundingBox())!.width,
+      ).toBeGreaterThan(400);
+      await capture("sidebar-game");
+    }
+  }
+  await button("Switch sidebar side").click();
+  expect((await pane.boundingBox())!.x).toBeLessThan((await bounds())[0]);
+  const handle = sidebar.getByRole("separator");
+  const rect = await handle.boundingBox();
+  await page.mouse.move(rect!.x + 4, rect!.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(rect!.x + 44, rect!.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await pane.boundingBox())!.width)
+    .toBeLessThan(outline!.width - 25);
+  await capture("sidebar-right");
+  await button("Switch sidebar side").click();
+  await button("Collapse sidebar").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await labels();
+  await expect(pane).toBeVisible();
+  await expect(button("Expand sidebar")).toHaveCount(0);
+  await button("Game").click();
+  await toggle.click();
+  await labels();
+  await capture("sidebar-phone");
+  await button("Snippets").click();
+  await expect(sidebar).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(button("Expand sidebar")).toBeVisible();
+  await button("Settings").click();
+  await page.getByText("Layout, theme and shortcuts", { exact: true }).click();
+  await page.getByRole("button", { name: "Reset layout", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await labels();
+  await reloadWorkspace(page);
+  await labels();
+  await expect(pane).toBeVisible();
+  await expect
+    .poll(async () =>
+      page
+        .locator(".paper .toolbar")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().height),
+    )
+    .toBeLessThan(65);
+  await capture("sidebar-laptop");
+  if (browserName === "chromium") {
+    await button("Collapse sidebar").click();
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(
+      scan.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
+  }
+});
+
 test("write in both views, use commands, restore panels and inspect on a phone", async ({
   workspace: page,
   browserName,

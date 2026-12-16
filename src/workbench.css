@@ -134,6 +134,9 @@
 .grip-right {
   grid-column: 4;
 }
+.game-workspace .dialogues > .line-empty {
+  grid-column: 3;
+}
 .game-workspace section.writing-pane {
   grid-column: 3;
   max-width: 980px;

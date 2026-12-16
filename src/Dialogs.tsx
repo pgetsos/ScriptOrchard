@@ -360,7 +360,7 @@ export function Dialogs({ s }: { s: Studio }) {
               Source code
             </a>
           </small>
-          <Preferences />
+          <Preferences s={s} />
           {s.user.role === "owner" && (
             <button onClick={() => show("Connect AI")}>Connect AI</button>
           )}

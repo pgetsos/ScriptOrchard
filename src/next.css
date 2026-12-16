@@ -654,6 +654,18 @@
     padding: 4px 21px 4px 5px;
   }
 }
+@container (min-width:741px) and (max-width:850px) {
+  .paper .toolbar {
+    gap: 1px;
+    padding-inline: 5px;
+  }
+  .paper .toolbar button {
+    padding-inline: 5px;
+  }
+  .paper .toolbar i {
+    margin-inline: 1px;
+  }
+}
 @container (max-width:740px) {
   .toolbar:not(:has([title="Undo"])) {
     justify-content: flex-start;

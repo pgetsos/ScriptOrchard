@@ -4,6 +4,10 @@
 
 ## Find your way and protect drafts
 
+The desktop sidebar keeps the same destinations in every workspace. Use the double arrow beside **Workspace** to switch between names and icons. Use the toolbar’s sidebar button to hide or restore the whole sidebar. On phones the drawer always shows destination names.
+
+In Manuscript and Board, **Outline panel** shows or hides a separate pane beside the destinations. Switch between **Outline** and **References** in that pane. Drag its outer edge to resize it, or use **Settings → Layout, theme and shortcuts**. The browser remembers the pane and navigation choices independently. On small screens the pane sits below the destinations in the drawer.
+
 Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line or action. Type a few words and press **Enter** to open the result. Press **Escape** to close search.
 
 Use **Codex → New entry** and choose **Create entry** to save the first version. If you leave an unfinished entry or snippet, **Keep editing** preserves what you typed and **Discard** abandons the draft. This also applies when you choose a new destination through search.

@@ -1,6 +1,6 @@
 import { Mobile, useTextSizes, incoming } from "./Mobile";
 import { Workshop } from "./Workshop";
-import { Tabs } from "./Workspace";
+import { SidebarToggle, Tabs } from "./Workspace";
 import { Composer } from "./Composer";
 import { createRoot } from "react-dom/client";
 import {
@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   useEffect,
+  useLayoutEffect,
   type ReactNode,
 } from "react";
 import {
@@ -23,9 +24,7 @@ import {
   Download,
   Sparkles,
   ChevronDown,
-  Menu,
   X,
-  PanelLeft,
   RotateCw,
   Search,
 } from "lucide-react";
@@ -257,7 +256,8 @@ function Workspace({ initial }: { initial: Snapshot }) {
   const [compact, setCompact] = useState(innerWidth <= 940);
   const [unsent, notice] = useState(false);
   const [palette, showPalette] = useState(false);
-  useEffect(() => {
+  // The keyboard shortcut must be ready on the first frame showing Search.
+  useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
       if (
         (e.ctrlKey || e.metaKey) &&
@@ -456,7 +456,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 aria-label="Dismiss navigation"
                 onClick={() => s.toggleSide(false)}
               />
-              <Sidebar s={s} />
+              <Sidebar s={s} drawer={drawer} />
             </>
           )}
           <main
@@ -473,14 +473,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
               ) : (
                 <>
                   <div className="toolbar">
-                    <button
-                      title="Toggle sidebar"
-                      aria-expanded={side}
-                      aria-controls={side ? "navigation" : undefined}
-                      onClick={() => s.toggleSide(!side)}
-                    >
-                      {side ? <PanelLeft /> : <Menu />}
-                    </button>
+                    <SidebarToggle s={s} />
                     <strong>{s.page}</strong>
                   </div>
                   {s.page === "World" ? (

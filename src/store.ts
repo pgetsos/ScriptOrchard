@@ -431,6 +431,22 @@ export function useStudio(initial: Snapshot) {
   }, []);
   const [target, setTarget] = useState("");
   const [side, toggleSide] = useState(innerWidth > 940);
+  // Visibility is temporary (drawer, focus mode, assistant). Density is a
+  // desktop preference shared by all sections and projects in this browser.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("sidebar-collapsed") === "true",
+  );
+  const [outlineVisible, setOutlineVisible] = useState(
+    () => localStorage.getItem("outline-hidden") !== "true",
+  );
+  function showOutline(value: boolean) {
+    setOutlineVisible(value);
+    localStorage.setItem("outline-hidden", String(!value));
+  }
+  function collapseSidebar(value: boolean) {
+    setSidebarCollapsed(value);
+    localStorage.setItem("sidebar-collapsed", String(value));
+  }
   const [replyTarget, setReplyTarget] = useState<{
     editor: Editor;
     scene: string;
@@ -558,6 +574,10 @@ export function useStudio(initial: Snapshot) {
     target,
     side,
     toggleSide,
+    sidebarCollapsed,
+    collapseSidebar,
+    outlineVisible,
+    showOutline,
     ai,
     toggleAI,
     replyTarget,

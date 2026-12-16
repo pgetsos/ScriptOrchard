@@ -11,7 +11,7 @@ import {
   type Project,
 } from "../server/model";
 import { diffWords } from "diff";
-import { X, Plus } from "lucide-react";
+import { X, Plus, Menu, PanelLeft } from "lucide-react";
 import DOMPurify from "dompurify";
 const defaults = {
   theme: "Midnight",
@@ -54,7 +54,7 @@ function apply(c: typeof defaults) {
   root.dataset.tabs = String(c.tabs);
 }
 apply(config());
-export function Preferences() {
+export function Preferences({ s }: { s: Studio }) {
   const [c, set] = useState(config);
   function change(p: Partial<typeof defaults>) {
     const value = { ...c, ...p };
@@ -104,7 +104,15 @@ export function Preferences() {
           />
         </label>
         <label>
-          Sidebar width
+          <input
+            type="checkbox"
+            checked={!s.sidebarCollapsed}
+            onChange={(e) => s.collapseSidebar(!e.target.checked)}
+          />
+          Show destination names in the desktop sidebar
+        </label>
+        <label>
+          Outline width
           <input
             type="range"
             min="230"
@@ -141,9 +149,30 @@ export function Preferences() {
             />
           </label>
         ))}
-        <button onClick={() => change(defaults)}>Reset layout</button>
+        <button
+          onClick={() => {
+            change(defaults);
+            s.collapseSidebar(false);
+            s.showOutline(true);
+          }}
+        >
+          Reset layout
+        </button>
       </div>
     </details>
+  );
+}
+export function SidebarToggle({ s }: { s: Studio }) {
+  return (
+    <button
+      title="Toggle sidebar"
+      aria-label={s.side ? "Hide sidebar" : "Show sidebar"}
+      aria-expanded={s.side}
+      aria-controls={s.side ? "navigation" : undefined}
+      onClick={() => s.toggleSide(!s.side)}
+    >
+      {s.side ? <PanelLeft /> : <Menu />}
+    </button>
   );
 }
 export function Tabs({ s }: { s: Studio }) {
@@ -225,7 +254,14 @@ export function Tabs({ s }: { s: Studio }) {
           )}
         </div>
       ))}
-      <button title="Open another scene" onClick={() => s.toggleSide(true)}>
+      <button
+        title="Open another scene"
+        onClick={() => {
+          s.setView("Sidebar", "Outline");
+          if (innerWidth > 940) s.showOutline(true);
+          s.toggleSide(true);
+        }}
+      >
         <Plus />
       </button>
       <button onClick={() => s.open("Drafts")}>
@@ -673,7 +709,10 @@ export function Handle({ chat = false }: { chat?: boolean }) {
         title="Drag to resize"
         onPointerDown={(e) => {
           const grip = e.currentTarget,
-            box = grip.closest("aside")!.getBoundingClientRect(),
+            panel = grip.closest("aside")!,
+            box = (
+              chat ? panel : panel.querySelector(".outline-pane")!
+            ).getBoundingClientRect(),
             initial = e.clientX;
           const c = config(),
             direction = c[chat ? "panel" : "rail"] === "Right" ? -1 : 1;
@@ -683,7 +722,7 @@ export function Handle({ chat = false }: { chat?: boolean }) {
               Math.max(
                 chat ? 280 : 230,
                 Math.min(
-                  innerWidth * 0.36,
+                  chat ? innerWidth * 0.36 : Math.min(460, innerWidth * 0.28),
                   box.width + direction * (ev.clientX - initial),
                 ),
               ),

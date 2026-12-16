@@ -205,8 +205,7 @@ dialog.ask .buttons {
   font-size: var(--fs-md);
 }
 
-/* Sidebar: two even columns that never overflow, and a rail on pages
-   where the manuscript outline is not useful. */
+/* Use a single destination list on desktop and a two-column drawer on phones. */
 nav {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -220,31 +219,147 @@ nav button > span {
   white-space: nowrap;
 }
 @media (min-width: 941px) {
-  .workspace > .sidebar.rail {
-    width: 68px;
-    padding-inline: 8px;
+  .workspace > .sidebar {
+    --menu-width: 174px;
+    display: grid;
+    grid-template-columns: var(--menu-width) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: auto;
+    padding: 0;
+    overflow: hidden;
   }
-  .sidebar.rail nav {
+  .workspace > .sidebar.rail {
+    --menu-width: 64px;
+  }
+  .sidebar-heading {
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 4px;
+    color: var(--dim);
+    font-size: var(--fs-ui);
+  }
+  .sidebar-heading strong {
+    margin-right: auto;
+    font-weight: 550;
+  }
+  .sidebar-heading > button {
+    padding: 6px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .sidebar .outline-pane {
+    grid-area: 1 / 2 / -1 / 3;
+    width: min(var(--sidebar-size), 28vw);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px 12px;
+    border-left: 1px solid var(--edge);
+    background: color-mix(in srgb, var(--rail) 55%, var(--base));
+  }
+  .sidebar .outline-title {
+    margin: 0 0 8px;
+    padding-block: 9px;
+    border-top: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .sidebar nav {
+    grid-area: 2 / 1;
     grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    align-content: start;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0 10px 8px;
     max-height: none;
   }
-  .sidebar.rail nav button {
+  .sidebar nav button,
+  .sidebar .settings button {
+    min-height: 40px;
+    padding: 8px 10px;
+    gap: 10px;
+    width: 100%;
+    font-size: var(--fs-md);
+  }
+  .sidebar .outline-toggle {
+    margin-top: 12px;
+    color: var(--dim);
+  }
+  .sidebar .outline-toggle[aria-expanded="true"] {
+    color: var(--accent);
+    background: var(--field);
+  }
+  .sidebar .settings {
+    grid-area: 3 / 1;
+    align-items: stretch;
+    flex-direction: column;
+    margin: 0 10px;
+    gap: 0;
+    padding: 8px 0;
+  }
+  .sidebar .settings a {
+    padding-left: 10px;
+  }
+  .sidebar.rail .sidebar-heading,
+  .sidebar.rail nav button,
+  .sidebar.rail .settings button {
     justify-content: center;
-    padding: 10px 0;
   }
   .sidebar.rail nav button > span,
   .sidebar.rail .settings a,
   .sidebar.rail .settings button > span,
-  .sidebar.rail .grip {
+  .sidebar.rail .grip > button,
+  .sidebar:not(:has(.outline-pane)) .grip > [role="separator"] {
     display: none;
   }
-  .sidebar.rail .settings {
-    margin-inline: 0;
+}
+@media (min-width: 1151px) {
+  .sidebar .grip {
+    display: contents;
+  }
+  .sidebar .grip > button {
+    position: static;
+    padding-inline: 3px;
+  }
+  .sidebar .grip > [role="separator"] {
+    top: 0;
+    z-index: 1;
+  }
+  :root[data-rail="Right"] .workspace > .sidebar {
+    grid-template-columns: auto var(--menu-width);
+    border-right: 0;
+    border-left: 1px solid var(--edge-soft);
+  }
+  :root[data-rail="Right"] .sidebar :is(.sidebar-heading, nav, .settings) {
+    grid-column: 2;
+  }
+  :root[data-rail="Right"] .sidebar .outline-pane {
+    grid-column: 1;
+    border-left: 0;
+    border-right: 1px solid var(--edge);
+  }
+  :root[data-rail="Right"] .sidebar-heading > button svg,
+  :root[data-rail="Right"] .toolbar [title="Toggle sidebar"] svg {
+    transform: scaleX(-1);
+  }
+}
+@media (max-width: 940px) {
+  /* Sticky controls in a tool must stay below the open navigation drawer. */
+  .workspace > main[inert] {
+    isolation: isolate;
+  }
+  .sidebar .outline-pane {
+    display: contents;
+  }
+  .sidebar:not(:has(.outline-pane)) .settings {
     margin-top: auto;
   }
-  .sidebar.rail .settings button {
-    justify-content: center;
-    padding: 10px 0;
+  .sidebar nav button {
+    padding-inline: 5px;
+    gap: 6px;
   }
 }
 

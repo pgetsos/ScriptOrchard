@@ -3,6 +3,7 @@ import { sceneLabel, sceneTitle } from "./ui";
 import { openOverview, previewScene } from "./SceneOverview";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
+import { SidebarToggle } from "./Workspace";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
 import Superscript from "@tiptap/extension-superscript";
@@ -21,7 +22,6 @@ import {
   Sparkles,
   Columns2,
   MessageSquare,
-  Menu,
   Undo2,
   Redo2,
   Bold,
@@ -253,8 +253,6 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     go,
     update,
     open,
-    side,
-    toggleSide,
     focus,
     setFocus,
   } = s;
@@ -603,14 +601,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       <div className="toolbar" data-expanded={tools}>
         {!focus && (
           <>
-            <button
-              title="Toggle sidebar"
-              aria-expanded={side}
-              aria-controls={side ? "navigation" : undefined}
-              onClick={() => toggleSide(!side)}
-            >
-              <Menu />
-            </button>
+            <SidebarToggle s={s} />
             <i />
           </>
         )}

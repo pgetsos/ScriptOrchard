@@ -15,6 +15,9 @@ import {
   Settings,
   ChevronDown,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ListTree,
   Plus,
   Ellipsis,
   Search,
@@ -175,19 +178,34 @@ function Lookup({ s }: { s: Studio }) {
     </div>
   );
 }
-export function Sidebar({ s }: { s: Studio }) {
+export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
   const { p, open, row } = s;
-  const [lookup, setLookup] = useState(false);
+  const lookup = s.view("Sidebar", "Outline") === "References";
   let n = 0;
-  // The outline belongs to writing and planning; elsewhere fold to a rail.
-  const rail = !["Manuscript", "Board"].includes(s.page);
+  const rail = !drawer && s.sidebarCollapsed;
+  const hasOutline = s.page === "Manuscript" || s.page === "Board";
+  const paneOpen = hasOutline && (drawer || s.outlineVisible);
+  const toggleLabel = rail ? "Expand sidebar" : "Collapse sidebar";
   return (
     <aside
       className={"sidebar" + (rail ? " rail" : "")}
       id="navigation"
       aria-label="Workspace navigation"
     >
-      <Handle />
+      {!drawer && (
+        <div className="sidebar-heading">
+          <Handle />
+          {!rail && <strong>Workspace</strong>}
+          <button
+            title={toggleLabel}
+            aria-label={toggleLabel}
+            aria-expanded={!rail}
+            onClick={() => s.collapseSidebar(!rail)}
+          >
+            {rail ? <ChevronsRight /> : <ChevronsLeft />}
+          </button>
+        </div>
+      )}
       <nav aria-label="Sections">
         {[
           { title: "Manuscript", Icon: File },
@@ -202,6 +220,7 @@ export function Sidebar({ s }: { s: Studio }) {
         ].map(({ title, Icon }) => (
           <button
             key={title}
+            aria-label={title}
             aria-current={title === s.page ? "page" : undefined}
             className={title === s.page ? "active" : ""}
             onClick={() => s.jump(title)}
@@ -213,68 +232,96 @@ export function Sidebar({ s }: { s: Studio }) {
         ))}
         <button
           onClick={() => s.open("Projects")}
+          aria-label="Projects"
           title={rail ? "Projects" : undefined}
         >
           <FolderOpen aria-hidden="true" />
           <span>Projects</span>
         </button>
+        {hasOutline && !drawer && (
+          <button
+            className="outline-toggle"
+            title={
+              paneOpen
+                ? "Hide outline and references"
+                : "Show outline and references"
+            }
+            aria-label="Outline panel"
+            aria-expanded={paneOpen}
+            aria-controls={paneOpen ? "outline-pane" : undefined}
+            onClick={() => s.showOutline(!paneOpen)}
+          >
+            <ListTree aria-hidden="true" />
+            <span>Outline panel</span>
+          </button>
+        )}
       </nav>
-      {!rail && (
-      <>
-      <div className="outline-title">
-        <button aria-pressed={!lookup} onClick={() => setLookup(false)}>
-          Outline
-        </button>
-        <button aria-pressed={lookup} onClick={() => setLookup(true)}>
-          References
-        </button>
-        <button title="Add to outline" onClick={() => open("Add to outline")}>
-          <Plus />
-        </button>
-      </div>
-      {lookup ? (
-        <Lookup s={s} />
-      ) : (
-        <div className="scroll outline">
-          {p.acts.map((a, i) => (
-            <TreeRow
-              key={a.id}
-              s={s}
-              item={a}
-              title={"Act " + (i + 1) + (a.title ? " — " + a.title : "")}
-              kind="Act"
-              expanded
+      {paneOpen && (
+        <div className="outline-pane" id="outline-pane">
+          <div className="outline-title">
+            <button
+              aria-pressed={!lookup}
+              onClick={() => s.setView("Sidebar", "Outline")}
             >
-              {a.chapters.map((c) => (
+              Outline
+            </button>
+            <button
+              aria-pressed={lookup}
+              onClick={() => s.setView("Sidebar", "References")}
+            >
+              References
+            </button>
+            <button
+              title="Add to outline"
+              onClick={() => open("Add to outline")}
+            >
+              <Plus />
+            </button>
+          </div>
+          {lookup ? (
+            <Lookup s={s} />
+          ) : (
+            <div className="scroll outline">
+              {p.acts.map((a, i) => (
                 <TreeRow
-                  key={c.id}
+                  key={a.id}
                   s={s}
-                  item={c}
-                  title={"Chapter " + ++n + (c.title ? ": " + c.title : "")}
-                  kind="Chapter"
-                  expanded={row.chapter === c || n === 1}
+                  item={a}
+                  title={"Act " + (i + 1) + (a.title ? " — " + a.title : "")}
+                  kind="Act"
+                  expanded
                 >
-                  {c.scenes.map((sc, j) => (
+                  {a.chapters.map((c) => (
                     <TreeRow
-                      key={sc.id}
+                      key={c.id}
                       s={s}
-                      item={sc}
-                      title={sceneTitle(sc)}
-                      kind="Scene"
-                      active={s.page === "Manuscript" && row.scene === sc}
-                    />
+                      item={c}
+                      title={"Chapter " + ++n + (c.title ? ": " + c.title : "")}
+                      kind="Chapter"
+                      expanded={row.chapter === c || n === 1}
+                    >
+                      {c.scenes.map((sc, j) => (
+                        <TreeRow
+                          key={sc.id}
+                          s={s}
+                          item={sc}
+                          title={sceneTitle(sc)}
+                          kind="Scene"
+                          active={s.page === "Manuscript" && row.scene === sc}
+                        />
+                      ))}
+                    </TreeRow>
                   ))}
                 </TreeRow>
               ))}
-            </TreeRow>
-          ))}
+            </div>
+          )}
         </div>
-      )}
-      </>
       )}
       <div className="settings">
         <button
           onClick={() => open("Settings")}
+          aria-label="Settings"
           title={rail ? "Settings" : undefined}
         >
           <Settings aria-hidden="true" />
@@ -389,7 +436,9 @@ function Collection({ s }: { s: Studio }) {
         ) : (
           <div className="library-empty">
             {isSnip ? <CodeXml /> : <MessageCircle />}
-            <h2>{isSnip ? "Keep an idea for later" : "Start a conversation"}</h2>
+            <h2>
+              {isSnip ? "Keep an idea for later" : "Start a conversation"}
+            </h2>
             <p>
               {isSnip
                 ? "Save alternate dialogue, scene ideas or a passage you cut. You can compare a snippet with your draft while you write."
