@@ -46,7 +46,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.9.0
+    image: pgetsos/script-orchard:0.9.1
     restart: unless-stopped
     env_file: .env
     ports:
@@ -75,7 +75,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.0
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.1
 ```
 
 ### Sign in

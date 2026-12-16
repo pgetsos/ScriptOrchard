@@ -33,8 +33,8 @@ For offline installation, download the Docker tarball and `SHA256SUMS` from the 
 Run these commands from the download directory. Replace the example version with the one you downloaded.
 
 ```sh
-docker load -i ScriptOrchard-0.9.0-docker-linux-amd64.tar.gz
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.9.0
+docker load -i ScriptOrchard-0.9.1-docker-linux-amd64.tar.gz
+docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.9.1
 ```
 
 Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
