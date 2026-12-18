@@ -43,6 +43,16 @@ export function ScreenplayDesk({
   const [value, setValue] = useState("");
   const sourceRows = text.split("\n");
   const lastScroll = useRef(new WeakMap<HTMLElement, number>());
+  // Where to put the caret once an inserted line is on screen.
+  const caret = useRef<{ at: number; text: string } | null>(null);
+  useLayoutEffect(() => {
+    const pending = caret.current,
+      field = draft.current;
+    caret.current = null;
+    if (!pending || !field || pending.text !== text) return;
+    field.focus();
+    field.setSelectionRange(pending.at, pending.at);
+  }, [text]);
   const totals = parsed.beats.map((b) => estimateShot(b.text, b.cues));
   const duration = Math.ceil(totals.reduce((a, b) => a + b, 0));
   const active = Math.min(selected, parsed.beats.length - 1);
@@ -129,11 +139,11 @@ export function ScreenplayDesk({
     const prefix = text.slice(0, at);
     const inserted =
       prefix + (prefix && !prefix.endsWith("\n") ? "\n" : "") + line;
-    change(inserted + text.slice(at));
-    requestAnimationFrame(() => {
-      field.focus();
-      field.setSelectionRange(inserted.length, inserted.length);
-    });
+    // Place the caret in the same render as the new text. A later frame
+    // would move it after the writer has already started typing.
+    const next = inserted + text.slice(at);
+    caret.current = { at: inserted.length, text: next };
+    change(next);
   }
   const who = speaker.trim(),
     feeling = emotion.trim();
