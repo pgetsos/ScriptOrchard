@@ -1,7 +1,7 @@
 import { migrate, audit, changes } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { blank, type Project } from "./model.ts";
 import { importArchive } from "./import.ts";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -62,6 +62,14 @@ export function openStore(path: string, seed?: string) {
       "SELECT id,book,body FROM revisions WHERE typeof(body)='text' ORDER BY id LIMIT 25",
     );
     const update = db.prepare("UPDATE revisions SET body=? WHERE id=?");
+    // Older releases can't read compressed revisions, so keep a copy of the
+    // database as it was, as numbered upgrades do.
+    if (path !== ":memory:" && batch.get()) {
+      const copy = path + ".pre-compression-" + Date.now() + ".sqlite";
+      db.prepare("VACUUM INTO ?").run(copy);
+      chmodSync(copy, 0o600);
+      log("info", "Saved a copy before compressing revisions", { copy });
+    }
     let total = 0;
     for (;;) {
       const rows = batch.all() as { id: number; book: string; body: string }[];

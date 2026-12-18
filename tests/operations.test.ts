@@ -22,6 +22,7 @@ import { graceful } from "../server/shutdown.ts";
 import { accounts, schedule } from "../server/accounts.ts";
 import { createQueue } from "../server/jobs.ts";
 import { blank, outline } from "../server/model.ts";
+import { readRevision } from "../server/storage.ts";
 function exitCode() {
   let resolve!: (code: number) => void;
   const promise = new Promise<number>((r) => (resolve = r));
@@ -563,13 +564,14 @@ test(
         readOnly: true,
       });
       try {
-        assert.match(
-          String(
+        // Revisions are stored compressed, so decode before checking.
+        assert.equal(
+          readRevision(
             db
               .prepare("SELECT body FROM revisions ORDER BY id DESC LIMIT 1")
               .get()?.body,
-          ),
-          /Checkpoint/,
+          ).title,
+          "Checkpoint",
         );
       } finally {
         db.close();

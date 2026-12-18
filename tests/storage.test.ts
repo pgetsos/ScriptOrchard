@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -150,6 +150,22 @@ test("revisions are compressed, legacy rows are compacted and history thins by a
     const stored = readRevision(row.body);
     assert.match(stored.game.lines[0].audio, /^media:/);
     assert.equal(store.load()!.project.title, "Legacy");
+    // A copy of the database as it was is kept, once.
+    const copies = readdirSync(dir).filter((f) =>
+      f.startsWith("test.sqlite.pre-compression-"),
+    );
+    assert.equal(copies.length, 1);
+    const old = new DatabaseSync(join(dir, copies[0]), { readOnly: true });
+    try {
+      assert.equal(
+        old
+          .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='text'")
+          .get()!.n,
+        1,
+      );
+    } finally {
+      old.close();
+    }
 
     // Old autosaves: many in one hour two days ago and one per day for months.
     const insert = store.db.prepare(
