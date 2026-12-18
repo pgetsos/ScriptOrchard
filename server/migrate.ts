@@ -75,24 +75,34 @@ function checksum(path: string) {
 
 // Track the original snapshot in the live database, outside the transactions
 // that may roll back. Restoring the original copy starts a fresh upgrade.
-function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
+export function pendingUpgrade(db: DatabaseSync, path: string) {
   if (
-    db.prepare("SELECT 1 FROM sqlite_master WHERE name='pending_upgrade'").get()
-  ) {
-    const pending = db
-      .prepare("SELECT suffix, digest FROM pending_upgrade")
-      .get();
-    const suffix = String(pending?.suffix);
-    if (!/^\.(v\d+|pre-compression)-\d+\.sqlite$/.test(suffix))
-      throw Error("Invalid pre-upgrade copy filename in pending_upgrade");
-    const copy = path + suffix;
-    if (!existsSync(copy) || checksum(copy) !== pending?.digest)
-      throw Error(
-        `Pre-upgrade copy missing or changed. Restore ${copy} before retrying.`,
-      );
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='pending_upgrade'")
+      .get()
+  )
     return;
-  }
+  const pending = db
+    .prepare("SELECT suffix, digest FROM pending_upgrade")
+    .get();
+  const suffix = String(pending?.suffix);
+  const match = /^\.(?:v\d+|pre-compression)-(\d+)\.sqlite$/.exec(suffix);
+  if (!match)
+    throw Error("Invalid pre-upgrade copy filename in pending_upgrade");
+  const copy = path + suffix;
+  return {
+    copy,
+    time: Number(match[1]),
+    verify(file = copy) {
+      if (!existsSync(file) || checksum(file) !== pending?.digest)
+        throw Error(
+          `Pre-upgrade copy missing or changed. Restore ${copy} before retrying.`,
+        );
+    },
+  };
+}
 
+function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
   const suffix = "." + label + "-" + Date.now() + ".sqlite";
   const copy = path + suffix;
   closeSync(openSync(copy, "wx", 0o600));
@@ -119,17 +129,26 @@ export function migrate(
   db: DatabaseSync,
   path: string,
   steps: Upgrade[] = upgrades,
+  { deployment = false } = {},
 ) {
   const n = version(db);
   if (n > steps.length) throw Error("Newer database. Use a matching release.");
-  if (n < steps.length) {
-    if (
-      path !== ":memory:" &&
-      db.prepare("SELECT 1 FROM sqlite_master WHERE name='revisions'").get()
-    )
-      saveUpgradeCopy(db, path, "v" + n);
-    applySteps(db, n, steps);
-  }
+  // Opening the candidate server must not finalize a deployment. Jenkins
+  // still needs the original snapshot until the health check has passed.
+  if (n === steps.length && !deployment) return;
+  const pending = pendingUpgrade(db, path);
+  if (pending) pending.verify();
+  else if (
+    n < steps.length &&
+    path !== ":memory:" &&
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name='revisions'").get()
+  )
+    saveUpgradeCopy(db, path, "v" + n);
+  applySteps(db, n, steps);
+  if (!deployment) finishUpgrade(db);
+}
+
+export function finishUpgrade(db: DatabaseSync) {
   db.exec("DROP TABLE IF EXISTS pending_upgrade");
 }
 
@@ -240,7 +259,7 @@ export function auditSave(
 }
 /** Entries about writing rather than accounts, sign-ins and backups. */
 const edits =
-  "(action LIKE '% #%' OR action IN ('Uploaded','Shared draft','Closed shared draft'))";
+  "(action LIKE '% #%' OR action IN ('Universe','Uploaded','Shared draft','Closed shared draft'))";
 export function auditLog(
   db: DatabaseSync,
   book: string,

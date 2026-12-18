@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { openStore, readRevision } from "../server/storage.ts";
 import { migrate, version } from "../server/migrate.ts";
-import { restore } from "../server/database.ts";
+import { restore, status } from "../server/database.ts";
 import { apply, diff } from "../server/patch.ts";
 import { externalize, internalize, referenced } from "../server/media.ts";
 import { withVoiceFiles, readInline } from "../server/voice.ts";
@@ -344,6 +344,31 @@ for (const from of [0, 1] as const) {
   });
 }
 
+test("rollback refuses the same changed snapshot that blocked migration", () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "so-changed-copy-"));
+  const file = join(dir.path, "writer.sqlite");
+  legacy(file, 1, ["invalid"]);
+  assert.throws(() => openStore(file), SyntaxError);
+  const before = status(file);
+  const copy = file + ".v1-" + before[1] + ".sqlite";
+  {
+    using changed = new DatabaseSync(copy);
+    changed.exec("UPDATE revisions SET label='changed'");
+    assert.equal(
+      changed.prepare("PRAGMA quick_check").get()!.quick_check,
+      "ok",
+    );
+  }
+  assert.throws(() => openStore(file), /missing or changed/);
+  assert.throws(() => restore(file, ...before), /missing or changed/);
+  using live = new DatabaseSync(file);
+  assert.ok(version(live) > 1);
+  assert.equal(
+    live.prepare("SELECT label FROM revisions").get()!.label,
+    "Autosave",
+  );
+});
+
 test("a rolled back deployment gets its database from before the upgrade", () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), "so-rollback-"));
   const file = join(dir.path, "writer.sqlite");
@@ -353,7 +378,13 @@ test("a rolled back deployment gets its database from before the upgrade", () =>
   // Nothing ran yet, so there is nothing to undo.
   assert.equal(restore(file, 1, since), undefined);
   openStore(file).close();
-  const result = restore(file, 1, since)!;
+  // A finished upgrade has no automatic rollback. The manual command takes
+  // the exact timestamp from the operator's chosen filename.
+  assert.equal(restore(file), undefined);
+  const copy = readdirSync(dir.path).find((f) =>
+    f.startsWith("writer.sqlite.v1-"),
+  )!;
+  const result = restore(file, 1, Number(copy.split("-")[1].split(".")[0]))!;
   {
     using db = new DatabaseSync(file);
     assert.equal(version(db), 1);

@@ -129,6 +129,20 @@ export function useDocument(initial: Snapshot) {
     saved = useRef(initial.base || initial.project),
     rev = useRef(initial.rev);
   const running = useRef<Promise<number> | null>(null);
+  // A restored database can reuse revision IDs. Block writes synchronously,
+  // including queued timers and visibility changes, until the writer decides.
+  // When opened offline, wait for the first live poll to fetch the comparison.
+  const restored = useRef<Snapshot | "offline" | undefined>(
+    initial.restored ? "offline" : undefined,
+  );
+  function showRestore(snapshot: Snapshot) {
+    const first = !restored.current;
+    restored.current = { ...snapshot, restored: true };
+    setConflict(restored.current);
+    setStatus("Unsaved");
+    setError("Compare the restored version before saving.");
+    if (first) local(true);
+  }
   const timer = useRef<number>(0);
   // Editors commit their text after a short pause instead of on every
   // keystroke, so typing doesn't re-render the whole studio. Anything that
@@ -151,6 +165,7 @@ export function useDocument(initial: Snapshot) {
       rev: rev.current,
       user,
       base: current.current === saved.current ? undefined : saved.current,
+      restored: !!restored.current,
     });
   }
   /** Opens the encrypted copy in this browser and keeps it current again. */
@@ -169,6 +184,15 @@ export function useDocument(initial: Snapshot) {
     resume();
     const { base, project, rev: from } = snapshot;
     if (!base) return cache();
+    if (snapshot.restored) {
+      const server = { project: saved.current, rev: rev.current };
+      current.current = project;
+      saved.current = base;
+      rev.current = from;
+      setP(project);
+      showRestore(server);
+      return;
+    }
     try {
       current.current = reconcile(base, project, current.current);
     } catch {
@@ -205,6 +229,10 @@ export function useDocument(initial: Snapshot) {
     if (localTimer.current) local(true);
   }
   function acceptRemote(snapshot: Snapshot, discard = false) {
+    if (!discard && restored.current) {
+      showRestore(snapshot);
+      return;
+    }
     if (!discard && snapshot.rev <= rev.current) return;
     flushEdits();
     try {
@@ -232,6 +260,10 @@ export function useDocument(initial: Snapshot) {
     clearTimeout(timer.current);
     if (running.current) await running.current;
     if (running.current) return save(label);
+    if (restored.current) {
+      setStatus("Unsaved");
+      throw Error("Compare the restored version before saving.");
+    }
     if (saved.current === current.current && label === "Autosave")
       return rev.current;
     const project = current.current;
@@ -297,14 +329,17 @@ export function useDocument(initial: Snapshot) {
         return result.rev;
       })
       .catch(async (e) => {
-        if (e.status === 409 && label === "Autosave") {
+        if (e.status === 409) {
           const latest = await api<Snapshot>("project");
-          if (latest.rev < data.rev) {
+          if (latest.rev <= data.rev) {
             // An earlier database was put back. What this tab shows is no
             // longer on the server, so neither side can be merged safely.
-            setConflict({ ...latest, restored: true });
-            setStatus("Unsaved");
+            showRestore(latest);
+            throw e;
+          }
+          if (label !== "Autosave") {
             setError(e.message);
+            setStatus("Unsaved");
             throw e;
           }
           acceptRemote(latest);
@@ -418,6 +453,7 @@ export function useDocument(initial: Snapshot) {
       if (busy || running.current) return;
       busy = true;
       try {
+        const comparing = restored.current;
         const data = await api<
           Snapshot & { names: string[]; cursors: Cursor[] }
         >(
@@ -428,10 +464,13 @@ export function useDocument(initial: Snapshot) {
               scene: cursor.current.scene,
               from: String(cursor.current.from),
               to: String(cursor.current.to),
-              rev: String(rev.current),
+              rev: String(
+                comparing === "offline" ? 0 : (comparing?.rev ?? rev.current),
+              ),
             }),
         );
-        if (disposed || running.current) return;
+        if (disposed || running.current || comparing !== restored.current)
+          return;
         // A cancelled or partial poll must never erase the last valid presence.
         if (
           !Array.isArray(data?.names) ||
@@ -448,6 +487,7 @@ export function useDocument(initial: Snapshot) {
           store.cursors.set(data.cursors);
         if (data.project) receive(data);
         if (
+          !restored.current &&
           isUnlocked() &&
           saved.current !== current.current &&
           Date.now() > retry
@@ -516,13 +556,40 @@ export function useDocument(initial: Snapshot) {
     conflict,
     resolve: async (keep: boolean) => {
       if (!conflict) return;
+      let target = conflict;
+      if (conflict.restored) {
+        try {
+          target = await api<Snapshot>("project");
+        } catch {
+          notify(
+            "Could not check the restored version. Try again when connected.",
+            { tone: "error" },
+          );
+          return;
+        }
+        if (!restored.current) return;
+        if (
+          keep &&
+          (target.rev !== conflict.rev ||
+            projectJSON(target.project) !== projectJSON(conflict.project))
+        ) {
+          showRestore(target);
+          notify(
+            "The server changed again. Compare the updated version before replacing it.",
+            { tone: "error" },
+          );
+          return;
+        }
+        restored.current = undefined;
+      }
+      flushEdits();
       if (keep) {
         const local = current.current;
-        acceptRemote(conflict, true);
+        acceptRemote(target, true);
         current.current = local;
         setP(local);
         await save("Snapshot");
-      } else acceptRemote(conflict, true);
+      } else acceptRemote(target, true);
     },
   };
 }

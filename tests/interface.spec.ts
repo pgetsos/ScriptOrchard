@@ -356,6 +356,57 @@ test("an open tab reports that the server went back to an earlier version", asyn
   expect(firstScene(await stored(page)).body).toContain("Third.");
 });
 
+test("an unlocked offline tab waits for a decision when restored revision IDs are reused", async ({
+  workspace: page,
+  data,
+}) => {
+  const phrase = crypto.randomUUID();
+  await enableOffline(page, phrase);
+  const base = await stored(page);
+  await scene(page).fill("Before rollback.");
+  await expect
+    .poll(async () => (await stored(page)).rev)
+    .toBeGreaterThan(base.rev);
+  await expect(button(page, "Saved")).toBeVisible();
+  {
+    using db = new DatabaseSync(join(data, "writer.sqlite"));
+    db.prepare("DELETE FROM revisions WHERE id>?").run(base.rev);
+  }
+  await scene(page).fill("My unsaved draft.");
+  const warning = page.getByRole("alert");
+  await expect(warning).toContainText("restored to an earlier version");
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT") writes.push(r.url());
+  });
+  firstScene(base).body = "<p>Other writer.</p>";
+  const response = await page.request.put(url + "api/project", {
+    headers: { "X-Writer": "1" },
+    data: { rev: base.rev, project: base.project },
+  });
+  expect(response.ok()).toBe(true);
+  // Exercise both the tab visibility flush and the five-second offline retry.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await page.waitForTimeout(6500);
+  expect(writes).toEqual([]);
+  await expect(warning).toBeVisible();
+  await expect(scene(page)).toHaveText("My unsaved draft.");
+  expect(firstScene(await stored(page)).body).toContain("Other writer.");
+  await page.reload();
+  const field = page.getByLabel("Passphrase to unlock the offline copy");
+  await field.fill(phrase);
+  await field.press("Enter");
+  await expect(warning).toContainText("restored to an earlier version");
+  await expect(scene(page)).toHaveText("My unsaved draft.");
+  expect(writes).toEqual([]);
+  await warning.getByRole("button", { name: "Use latest" }).click();
+  await button(page, "Discard my draft").click();
+  await expect(scene(page)).toHaveText("Other writer.");
+  await expect(warning).toHaveCount(0);
+});
+
 test("the audit log separates account events from edits", async ({
   workspace: page,
 }) => {

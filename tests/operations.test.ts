@@ -182,6 +182,19 @@ test("autosaves share an hourly entry and never crowd out account events", () =>
   );
   assert.equal(auditLog(db, "main", "edits").length, 3);
   assert.equal(auditLog(db, "main", "", Number(list[1].id)).length, 2);
+  // Before grouped saves, shared Codex edits had no revision number.
+  db.prepare("INSERT INTO audit VALUES(?,?,?,?,?)").run(
+    start,
+    "main",
+    "mara",
+    "Universe",
+    "Shared Codex update",
+  );
+  assert.equal(auditLog(db, "main", "edits")[0].action, "Universe");
+  assert.deepEqual(
+    auditLog(db, "main", "account").map((x) => x.action),
+    ["Sign in"],
+  );
 });
 
 test("wrong two-step codes lock the account, whatever address they come from", () => {

@@ -43,13 +43,13 @@ docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-
   --mount type=bind,source="$root/runtime.env",target=/run/writer.env,readonly \
   --mount type=bind,source="$root/data",target=/data \
   "$image" node --env-file=/run/writer.env -e 'const fs=require("node:fs");fs.accessSync("/data/writer.sqlite",6);if((process.env.WRITER_PASSWORD||"").length<16)process.exit(1)'
-# Database steps run in the new image while no server uses the workspace.
+# Only the pending check and health confirmation run alongside a server.
 database(){
   docker run --rm --init --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
     --mount type=bind,source="$root/data",target=/data "$image" node server/database.ts "$@"
 }
 old=
-before=
+upgrading=
 rollback(){
   trap - EXIT
   # A second signal must not cut the rollback short.
@@ -59,10 +59,10 @@ rollback(){
   fi
   if [ -n "$old" ]; then
     # The previous release refuses a database upgraded by this one, so put the
-    # copy from before the upgrade back first. $before is two numbers.
-    # shellcheck disable=SC2086
-    if [ -n "$before" ] && ! database restore $before; then
+    # exact verified copy from before the upgrade back first.
+    if [ -n "$upgrading" ] && ! database rollback; then
       echo 'Could not restore the database. Follow "Storage and access" in OPERATIONS.md.' >&2
+      exit 1
     fi
     docker rename "$old" "$current"
     docker start "$current"
@@ -71,9 +71,25 @@ rollback(){
 }
 if docker container inspect "$current" >/dev/null 2>&1; then
   test "$(docker inspect -f "{{index .Config.Labels \"$label\"}}" "$current")" = staging
-  previous="$name-previous-$(date +%s)"
-  docker rename "$current" "$previous"
-  old=$previous
+  # A host restart can also leave the unconfirmed candidate under the normal
+  # name. Keep the matching previous container for its original database.
+  previous=$(docker inspect -f '{{index .Config.Labels "script-orchard.previous"}}' "$current")
+  case "$previous" in
+    "$name-previous-"*)
+      if docker container inspect "$previous" >/dev/null 2>&1; then
+        pending=$(database pending)
+        if [ "$pending" = yes ]; then
+          test "$(docker inspect -f '{{index .Config.Labels "script-orchard.managed"}}' "$previous")" = staging
+          old=$previous
+          docker rm -f "$current" >/dev/null
+        fi
+      fi ;;
+  esac
+  if [ -z "$old" ]; then
+    previous="$name-previous-$(date +%s)"
+    docker rename "$current" "$previous"
+    old=$previous
+  fi
 fi
 # From here $name is free, so rollback never removes the running release.
 trap rollback EXIT
@@ -82,9 +98,10 @@ trap 'exit 1' HUP INT TERM
 if [ -n "$old" ]; then docker stop -t 25 "$old" >/dev/null; fi
 # Upgrade before starting the server, so converting a large workspace can't run
 # into the health check's time limit.
-before=$(database status)
+upgrading=yes
 database upgrade
 docker run -d --init --name "$name" --label script-orchard.managed=staging --restart unless-stopped \
+ --label "script-orchard.previous=$old" \
  --publish 127.0.0.1:3017:3000 "$@" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
  --mount type=bind,source="$root/runtime.env",target=/run/writer.env,readonly \
  --mount type=bind,source="$root/data",target=/data \
@@ -104,6 +121,9 @@ while :; do
   fi
   sleep 2
 done
+# Once healthy, never restart an old image against a finalized database,
+# even if Jenkins loses the reply to the final command.
 trap - EXIT HUP INT TERM
+database finish
 if [ -n "$old" ]; then docker rm "$old"; fi
 docker ps --filter name="^/$name$" --format '{{.Names}} {{.Image}} {{.Status}}'
