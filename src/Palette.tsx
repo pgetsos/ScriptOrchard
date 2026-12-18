@@ -202,8 +202,11 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const all = useMemo(() => items(s), [s.p, s.rows, s.user.role]);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = useMemo(() => items(s), [s]);
+  const words = useMemo(
+    () => query.toLowerCase().split(/\s+/).filter(Boolean),
+    [query],
+  );
   const results = useMemo(() => {
     if (!words.length)
       return all
@@ -220,7 +223,7 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
         (x) => (count[x.item.group] = (count[x.item.group] || 0) + 1) <= 8,
       )
       .map((x) => x.item);
-  }, [all, query]);
+  }, [all, words]);
   const groups = [...new Set(results.map((r) => r.group))];
   const ordered = groups.flatMap((g) => results.filter((r) => r.group === g));
   useEffect(() => {

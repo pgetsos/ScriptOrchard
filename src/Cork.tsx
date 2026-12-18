@@ -1,6 +1,6 @@
 import { Summary } from "./Summary";
 import { sceneTitle } from "./ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { outline } from "../server/model";
 import { excerpt } from "./text";
 import type { Studio } from "./store";
@@ -20,13 +20,14 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
     .filter((c) => visible.has(c.scene.id));
   const scroller = useRef<HTMLDivElement>(null);
   const first = cards[0];
-  useEffect(() => {
+  const showFirst = useEffectEvent(() => {
     const box = scroller.current;
     if (box && first && visible.size < s.rows.length) {
       box.scrollLeft = first.x - 20;
       box.scrollTop = first.y - 20;
     }
-  }, [first?.scene.id, visible.size, s.rows.length]);
+  });
+  useEffect(() => showFirst(), [first?.scene.id, visible.size, s.rows.length]);
   return (
     <div className="scroll" ref={scroller}>
       <div

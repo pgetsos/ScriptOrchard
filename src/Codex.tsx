@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { mediaSrc, uploadMedia } from "./media";
 import {
   ArrowLeft,
@@ -42,17 +42,16 @@ export function useAppearances(s: Studio) {
   // body, so other edits only look up unchanged scenes.
   const names = namesKey(s.p.entries);
   const [settled, settle] = useState({ names, entries: s.p.entries });
+  const refresh = useEffectEvent(() => settle({ names, entries: s.p.entries }));
   useEffect(() => {
     if (names === settled.names) return;
-    const timer = setTimeout(
-      () => settle({ names, entries: s.p.entries }),
-      350,
-    );
+    const timer = setTimeout(() => refresh(), 350);
     return () => clearTimeout(timer);
-  }, [names]);
+  }, [names, settled.names]);
   const matcher = nameMatcher(settled.entries);
+  const { entries } = s.p;
   return useMemo(() => {
-    const map = new Map<string, Position[]>(s.p.entries.map((e) => [e.id, []]));
+    const map = new Map<string, Position[]>(entries.map((e) => [e.id, []]));
     for (const r of s.rows) {
       const { scene } = r;
       const hits = new Set([
@@ -63,7 +62,7 @@ export function useAppearances(s: Studio) {
       for (const key of hits) map.get(key)?.push(r);
     }
     return map;
-  }, [s.rows, matcher]);
+  }, [entries, s.rows, matcher]);
 }
 const lineMatches = (p: Project, e: Entry) =>
   (p.game?.lines || []).filter((l) => speakerMatches(l, e));
@@ -481,10 +480,12 @@ function ListField({
   disabled?: boolean;
 }) {
   const [text, setText] = useState(value.join(", "));
-  useEffect(() => {
+  const follow = useEffectEvent(() => {
     if (JSON.stringify(split(text)) !== JSON.stringify(value))
       setText(value.join(", "));
-  }, [value.join("\u0000")]);
+  });
+  const items = value.join("\u0000");
+  useEffect(() => follow(), [items]);
   return (
     <label>
       {label}

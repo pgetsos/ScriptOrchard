@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
-import { activate, forget, isUnlocked, unlock } from "./offline";
+import { activate, forget, isUnlocked } from "./offline";
 import { ResetPassword } from "./Account";
 export function LocalCopy({ s }: { s: Studio }) {
   const [phrase, set] = useState(""),
@@ -51,12 +51,10 @@ export function LocalCopy({ s }: { s: Studio }) {
           <button
             onClick={async () => {
               try {
-                await s.save();
-                const data = await unlock(phrase, s.user.name);
-                s.resume(data);
+                await s.reopenOffline(phrase);
                 s.show("");
-              } catch {
-                info("Check your passphrase and account.");
+              } catch (e: any) {
+                info(e.message);
               }
             }}
           >

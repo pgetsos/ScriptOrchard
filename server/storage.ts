@@ -1,23 +1,13 @@
-import { migrate, finishUpgrade, audit, changes } from "./migrate.ts";
+import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { blank, type Project } from "./model.ts";
 import { importArchive } from "./import.ts";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { encodeRevision, readRevision } from "./revisions.ts";
 import { externalize, copyMedia, referenced } from "./media.ts";
-import { log } from "./log.ts";
 
-/** Revisions are stored gzip-compressed. Older rows hold plain JSON text. */
-export function readRevision(body: unknown) {
-  return JSON.parse(
-    body instanceof Uint8Array
-      ? gunzipSync(body).toString("utf8")
-      : String(body),
-  );
-}
-const encode = (project: Project) =>
-  gzipSync(JSON.stringify(project), { level: 6 });
+export { readRevision };
 const HOUR = 3600000,
   DAY = 24 * HOUR;
 
@@ -32,70 +22,16 @@ export function openStore(path: string, seed?: string) {
 }
 
 function initializeStore(db: DatabaseSync, path: string, seed?: string) {
-  const needsCompression = migrate(db, path);
-  db.exec(
-    "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY, created TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL)",
-  );
-  if (
-    !db
-      .prepare("PRAGMA table_info(revisions)")
-      .all()
-      .some((c) => c.name === "book")
-  )
-    db.exec(
-      "ALTER TABLE revisions ADD COLUMN book TEXT NOT NULL DEFAULT 'main'",
-    );
-  db.exec(
-    "CREATE INDEX IF NOT EXISTS rev_book ON revisions(book,id); CREATE TABLE IF NOT EXISTS books(id TEXT PRIMARY KEY, universe TEXT NOT NULL)",
-  );
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS activity(book TEXT,day TEXT,words INTEGER,PRIMARY KEY(book,day))",
-  );
+  migrate(db, path);
+  db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL");
   const write = db.prepare(
     "INSERT INTO revisions(created,label,body,book) VALUES(?,?,?,?)",
   );
   function insert(project: Project, label: string, book = "main") {
     return Number(
-      write.run(new Date().toISOString(), label, encode(project), book)
+      write.run(new Date().toISOString(), label, encodeRevision(project), book)
         .lastInsertRowid,
     );
-  }
-  if (needsCompression) {
-    compact();
-    finishUpgrade(db);
-  }
-  /**
-   * One-time upgrade of revisions written before compression and media
-   * storage: moves embedded recordings and portraits into media and stores
-   * the JSON compressed. Runs in small batches so each transaction is short.
-   */
-  function compact() {
-    const batch = db.prepare(
-      "SELECT id,book,body FROM revisions WHERE typeof(body)='text' ORDER BY id LIMIT 25",
-    );
-    const update = db.prepare("UPDATE revisions SET body=? WHERE id=?");
-    let total = 0;
-    for (;;) {
-      const rows = batch.all() as { id: number; book: string; body: string }[];
-      if (!rows.length) break;
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        for (const row of rows) {
-          const project = JSON.parse(row.body);
-          externalize(db, row.book, project);
-          update.run(encode(project), row.id);
-        }
-        db.exec("COMMIT");
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw e;
-      }
-      total += rows.length;
-    }
-    if (total)
-      log("info", "Compressed stored revisions and moved embedded media", {
-        revisions: total,
-      });
   }
   const pruned = new Map<string, number>();
   /**
@@ -232,8 +168,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
               };
             else throw Error("Conflicting private entry");
           }
-          insert(schema.parse(sibling), "Universe", other.id);
-          audit(db, other.id, actor, "Universe", "Shared Codex update");
+          const copy = insert(schema.parse(sibling), "Universe", other.id);
+          auditSave(db, other.id, actor, "Universe", copy, [
+            "Shared Codex update",
+          ]);
         }
       }
       if (!sharing) {
@@ -269,7 +207,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
           ).run(book, new Date().toISOString().slice(0, 10), change);
       }
       const rev = insert(schema.parse(p), label, book);
-      audit(db, book, actor, label + " #" + rev, changes(before, p));
+      auditSave(db, book, actor, label, rev, changes(before, p));
       if (Date.now() - (pruned.get(book) || 0) > 10 * 60000) prune(book);
       db.exec("COMMIT");
       return rev;
@@ -340,14 +278,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         "measurements",
         "holds",
       ])
-        if (
-          db
-            .prepare(
-              "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-            )
-            .get(table)
-        )
-          db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
+        db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
       db.prepare("DELETE FROM books WHERE id=?").run(book);
       audit(db, "*", actor, "Deleted project", detail);
       db.exec("COMMIT");

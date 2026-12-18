@@ -11,6 +11,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useEffectEvent,
 } from "react";
 import { clipboardHTML, replyHTML } from "./markdown";
 import {
@@ -178,12 +179,15 @@ export function Assistant({ s }: { s: Studio }) {
     notify("");
     input.current?.focus();
   }
+  const focusInput = useEffectEvent(() => {
+    if (ai && !pending && window.innerWidth > 940)
+      input.current?.focus({ preventScroll: true });
+  });
   useLayoutEffect(() => {
     if (!ai) return;
     const dialog = windowRef.current;
     if (wide) dialog?.showModal();
-    if (!pending && window.innerWidth > 940)
-      input.current?.focus({ preventScroll: true });
+    focusInput();
     return () => dialog?.close();
   }, [ai, wide]);
 
@@ -254,13 +258,7 @@ export function Assistant({ s }: { s: Studio }) {
     } else el.scrollTop = el.scrollHeight;
   }, [ai, chat, wide, current?.messages.length, stream, pending, status]);
   useLayoutEffect(() => {
-    if (
-      !pending &&
-      ai &&
-      window.innerWidth > 940 &&
-      document.activeElement === document.body
-    )
-      input.current?.focus({ preventScroll: true });
+    if (!pending && document.activeElement === document.body) focusInput();
   }, [pending]);
   useEffect(() => () => ctl.current?.abort(), []);
   useEffect(() => {

@@ -9,8 +9,9 @@ import {
   ollamaContext,
 } from "./generation";
 import { ContextMeter } from "./ContextMeter";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { Sparkles, X, RefreshCw, Plus } from "lucide-react";
+import { ask, onEscape } from "./ui";
 import { api, today, type Studio } from "./store";
 import { id } from "../server/model";
 export const presets: Record<string, string> = {
@@ -210,12 +211,33 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       fail(e.message);
     }
   }
+  const load = useEffectEvent(() => void refresh());
   useEffect(() => {
     ref.current?.showModal();
-    refresh();
+    load();
     return () => ctl.current?.abort();
   }, []);
   const close = () => s.compose(null);
+  // Replies cost time or money to produce, so only Accept and Reject end the
+  // task without asking while one is unused.
+  const kept = useRef(new Set<string>());
+  const unused =
+    busy || replies.some((r) => r.text && !kept.current.has(r.text));
+  async function leave() {
+    if (
+      !unused ||
+      (await ask({
+        title: busy ? "Stop generating?" : "Discard these suggestions?",
+        body: busy
+          ? "The reply is still being written. Closing loses it."
+          : "They haven’t been used or saved, and generating them again may cost another request.",
+        confirm: busy ? "Stop and close" : "Discard",
+        cancel: "Keep open",
+        danger: true,
+      }))
+    )
+      close();
+  }
   const selected = [
     model,
     ...(compare ? others.filter((x) => x !== model && models.includes(x)) : []),
@@ -329,12 +351,24 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     }
   }
   return (
-    <dialog className="wide compose" ref={ref} onCancel={close}>
+    <dialog
+      className="wide compose"
+      ref={ref}
+      onKeyDown={onEscape(() => void leave())}
+      onCancel={(e) => {
+        e.preventDefault();
+        void leave();
+      }}
+      onClose={() => {
+        if (unused) ref.current?.showModal();
+        void leave();
+      }}
+    >
       <div className="flow">
         <Sparkles />
         <h2>Writing assistant</h2>
         <div className="grow" />
-        <button title="Close suggestions" onClick={close}>
+        <button title="Close suggestions" onClick={() => void leave()}>
           <X />
         </button>
       </div>
@@ -708,12 +742,21 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                             pinned: false,
                           }),
                         );
+                        kept.current.add(r.text!);
                         notify("Saved to Snippets");
                       }}
                     >
                       Save as snippet
                     </button>
-                    <button onClick={close}>Reject</button>
+                    <button
+                      onClick={() => {
+                        const rest = replies.filter((x) => x !== r);
+                        if (busy || rest.some((x) => x.text)) show(rest);
+                        else close();
+                      }}
+                    >
+                      Reject
+                    </button>
                   </div>
                 </>
               ) : (

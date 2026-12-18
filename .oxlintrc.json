@@ -5,7 +5,7 @@
   "env": { "browser": true, "node": true, "es2024": true },
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/exhaustive-deps": "warn",
+    "react/exhaustive-deps": "error",
     "react/jsx-key": "error",
 
     "no-unused-vars": [

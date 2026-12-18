@@ -1,7 +1,7 @@
 import { TableKit } from "@tiptap/extension-table";
-import { ask } from "./ui";
+import { ask, sceneTitle } from "./ui";
 import { CodexLink, CodexPicker } from "./Mentions";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { api, book, type Studio } from "./store";
 import { EditorContent, useEditor } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
@@ -20,17 +20,21 @@ const encode = (a: Uint8Array) => {
   return btoa(b);
 };
 const decode = (a: string) => Uint8Array.from(atob(a), (c) => c.charCodeAt(0));
+const deleted = "This scene was deleted. Copy your text before closing.";
 export function Shared({ s }: { s: Studio }) {
   const [doc] = useState(() => new Y.Doc()),
     [status, set] = useState("Joining…"),
     [ready, allow] = useState(false),
     [busy, wait] = useState(true),
     [author, who] = useState("");
-  const scene = s.row.scene,
-    path = "room/" + encodeURIComponent(scene.id),
+  // The draft belongs to one scene, even if that is deleted meanwhile.
+  const [sceneId] = useState(s.row.scene.id);
+  const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene,
+    path = "room/" + encodeURIComponent(sceneId),
     version = useRef(""),
     base = useRef("");
-  const editor = useEditor({
+  // Kept for every render: new options would put back an earlier selection.
+  const [options] = useState(() => ({
     // Create the view after React commits the lazy-loaded screen.
     immediatelyRender: false,
     extensions: [
@@ -50,7 +54,10 @@ export function Shared({ s }: { s: Studio }) {
     editorProps: {
       attributes: { "aria-label": "Shared scene", role: "textbox" },
     },
-  });
+  }));
+  const editor = useEditor(options);
+  const save = useEffectEvent(() => s.save());
+  const manuscript = useEffectEvent(() => scene);
   useEffect(() => {
     if (!editor) return;
     const ed = editor;
@@ -68,7 +75,7 @@ export function Shared({ s }: { s: Studio }) {
       set(message);
     }
     function receive(data: any) {
-      if (!online || data.scene !== scene.id) return;
+      if (!online || data.scene !== sceneId) return;
       if (data.closed || String(data.base) !== base.current)
         return freeze("Draft closed or replaced. Reopen to start again.");
       Y.applyUpdate(doc, decode(data.update), "server");
@@ -109,13 +116,15 @@ export function Shared({ s }: { s: Studio }) {
         });
     }
     async function join() {
-      const rev = await s.save();
+      const rev = await save();
       const item = await api(path);
       if (stop) return;
       if (item) {
         base.current = item.base;
         Y.applyUpdate(doc, decode(item.state), "server");
       } else {
+        const scene = manuscript();
+        if (!scene) throw Error(deleted);
         ed.commands.setContent(safeBody(scene));
         doc.getMap("meta").set("original", scene.body);
         base.current = String(rev);
@@ -145,9 +154,10 @@ export function Shared({ s }: { s: Studio }) {
       doc.off("update", publish);
       events.close();
     };
-  }, [editor]);
+  }, [editor, doc, path, sceneId]);
   async function apply() {
     if (!ready || busy || !editor) return;
+    if (!scene) return set(deleted);
     if (
       scene.body !== doc.getMap("meta").get("original") &&
       !(await ask({
@@ -162,7 +172,7 @@ export function Shared({ s }: { s: Studio }) {
     wait(true);
     try {
       s.update((p) => {
-        const dest = outline(p).find((r) => r.scene.id === scene.id)!.scene;
+        const dest = outline(p).find((r) => r.scene.id === sceneId)!.scene;
         (dest.drafts ??= []).push({
           id: id(),
           title: "Before co-writing",
@@ -183,7 +193,7 @@ export function Shared({ s }: { s: Studio }) {
   return (
     <div className="stack">
       <strong>
-        {scene.title} · {status}
+        {scene && sceneTitle(scene)} · {status}
       </strong>
       <small>
         Editors opening Co-write on this scene share a live draft. Publish to

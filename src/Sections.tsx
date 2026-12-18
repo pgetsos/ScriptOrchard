@@ -25,9 +25,10 @@ export function Sections({
   }
   const last = useRef<Record<string, string>>({});
   const active = blocks.find((b) => b.items.includes(value));
+  const block = active?.name;
   useEffect(() => {
-    if (active) last.current[active.name] = value;
-  }, [value, active?.name]);
+    if (block !== undefined) last.current[block] = value;
+  }, [value, block]);
   function tab(t: string) {
     const Icon = icons?.[t] ?? (t === "Play" ? Play : null);
     return (

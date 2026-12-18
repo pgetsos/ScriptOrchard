@@ -12,7 +12,7 @@ import { join } from "node:path";
 import * as Y from "yjs";
 import { outline } from "./model.ts";
 import { readRevision, type openStore } from "./storage.ts";
-import { audit } from "./migrate.ts";
+import { audit, auditLog } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { proof } from "./proof.ts";
 import { rateLimit } from "express-rate-limit";
@@ -39,14 +39,15 @@ export function services(
   send: (book: string, event: string, data: unknown) => void,
 ) {
   const { db } = store;
-  app.get("/api/audit", (_, res) => {
+  app.get("/api/audit", (req, res) => {
     if (res.locals.user.role !== "owner") return res.sendStatus(403);
     res.json(
-      db
-        .prepare(
-          "SELECT * FROM audit WHERE book IN (?, '*') ORDER BY stamp DESC LIMIT 200",
-        )
-        .all(res.locals.book),
+      auditLog(
+        db,
+        res.locals.book,
+        String(req.query.show || ""),
+        Number(req.query.before) || undefined,
+      ),
     );
   });
   function copies() {

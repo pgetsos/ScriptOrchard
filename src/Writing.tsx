@@ -1,5 +1,5 @@
 import { TableKit } from "@tiptap/extension-table";
-import { sceneLabel, sceneTitle } from "./ui";
+import { Menu, sceneLabel, sceneTitle } from "./ui";
 import { openOverview, previewScene } from "./SceneOverview";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { Inline } from "./Workshop";
@@ -10,10 +10,10 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import Typography from "@tiptap/extension-typography";
 import type { Cursor } from "./store";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Extension, getHTMLFromFragment } from "@tiptap/core";
+import { Extension, getHTMLFromFragment, type Editor } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import DOMPurify from "dompurify";
@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import { outline, type Entry } from "../server/model";
 import { id, type Scene } from "../server/model";
-import { book, api, writer, type Studio } from "./store";
+import { book, api, useCursors, writer, type Studio } from "./store";
 
 export const manuscriptLinks = {
   openOnClick: false,
@@ -247,6 +247,17 @@ export function Writing({ s }: { s: Studio }) {
     </div>
   );
 }
+/** Draws highlights, comments and cursors again after their data changed. */
+function redraw(editor: Editor) {
+  if (editor.isDestroyed) return;
+  const view = editor.view as Editor["view"] & {
+    domObserver?: { flush(): void };
+  };
+  // Browsers report a new selection a moment late. Read it first, or drawing
+  // puts the previous one back and the next typed text lands there.
+  view.domObserver?.flush();
+  view.dispatch(view.state.tr);
+}
 function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const {
     rows,
@@ -296,10 +307,11 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   // seconds while typing continues). See defer() in store.ts.
   const commitTimer = useRef(0),
     typingSince = useRef(0);
+  const flush = useEffectEvent(() => s.flushEdits());
   useEffect(
     () => () => {
       clearTimeout(commitTimer.current);
-      s.flushEdits();
+      flush();
     },
     [scene.id],
   );
@@ -319,8 +331,9 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     [s.links, s.p.entries, scene.body],
   );
   terms.current = linked;
+  const peers = useCursors(s);
   const cursors = useRef<Cursor[]>([]);
-  cursors.current = s.cursors.filter((c) => c.scene === scene.id);
+  cursors.current = peers.filter((c) => c.scene === scene.id);
   const [inline, enableInline] = useState(false);
   const [typewriter, center] = useState(false);
   const [finding, find] = useState({ open: false, replace: false });
@@ -339,12 +352,10 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       );
     }
   }
-  const editor = useEditor({
-    // Create the view after React commits the lazy-loaded screen.
-    immediatelyRender: false,
-    editable: s.user.role !== "viewer",
-    onSelectionUpdate: trackSelection,
-    onFocus: trackSelection,
+  // Options that differ make the editor apply them all again, which also puts
+  // back its last known selection. Keep the same ones for every render; what
+  // changes is read through refs.
+  const [options] = useState(() => ({
     extensions: [
       StarterKit.configure({
         link: manuscriptLinks,
@@ -374,6 +385,14 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         spellcheck: "true",
       },
     },
+  }));
+  const editor = useEditor({
+    ...options,
+    // Create the view after React commits the lazy-loaded screen.
+    immediatelyRender: false,
+    editable: s.user.role !== "viewer",
+    onSelectionUpdate: trackSelection,
+    onFocus: trackSelection,
     shouldRerenderOnTransaction: true,
     onUpdate: ({ editor }) => {
       dirty.current = true;
@@ -399,10 +418,11 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       else commitTimer.current = window.setTimeout(s.flushEdits, 400);
     },
   });
+  const { setReplyTarget } = s;
   useEffect(() => {
     if (!editor || !editor.isEditable) return;
     if (!second)
-      s.setReplyTarget(
+      setReplyTarget(
         (old) =>
           old ?? {
             editor,
@@ -410,12 +430,11 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             replace: !editor.state.selection.empty,
           },
       );
-    return () =>
-      s.setReplyTarget((old) => (old?.editor === editor ? null : old));
-  }, [editor, second, scene.id, s.setReplyTarget]);
+    return () => setReplyTarget((old) => (old?.editor === editor ? null : old));
+  }, [editor, second, scene.id, setReplyTarget]);
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
-  }, [editor, s.links, s.modal]);
+    if (editor) redraw(editor);
+  }, [editor, linked, s.modal]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const node = editor.view.dom;
@@ -429,17 +448,19 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       editor.off("update", updateHint);
     };
   }, [editor, scene.body]);
+  const content = useEffectEvent(() => safeBody(scene));
   useEffect(() => {
     if (editor && !editor.isDestroyed && last.current !== scene.body) {
       last.current = scene.body;
       const pos = editor.state.selection.from;
-      editor.commands.setContent(safeBody(scene), { emitUpdate: false });
+      editor.commands.setContent(content(), { emitUpdate: false });
       editor.commands.setTextSelection(
         Math.min(pos, editor.state.doc.content.size),
       );
     }
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
-  }, [editor, scene.body, scene.comments, s.cursors]);
+    if (editor) redraw(editor);
+  }, [editor, scene.body, scene.comments, peers]);
+  const save = useEffectEvent(() => s.save());
   useEffect(() => {
     propose("");
     notify("");
@@ -448,7 +469,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     const timer = setTimeout(async () => {
       try {
         notify("Drafting a local summary…");
-        const rev = await s.save(),
+        const rev = await save(),
           models = await api<string[]>("models", "GET", undefined, ctl.signal);
         const model = models
           .filter((m) => !/^(ChatGPT|Claude|API) · /.test(m))
@@ -488,7 +509,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [scene.body, automatic]);
+  }, [scene.id, scene.body, automatic]);
   useEffect(() => {
     if (!editor || !typewriter || !focus) return;
     function align() {
@@ -688,37 +709,41 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           </button>
         ))}
         <div className="grow" />
-        <select
-          className="format-more"
-          aria-label="More writing tools"
-          value=""
-          onChange={(e) => format(e.target.value)}
-        >
-          <option value="">More</option>
-          {Object.entries({
-            continue: "Continue at cursor",
-            find: "Find and replace (Ctrl+H)",
-            drafts: "Track edits and drafts",
-            inline: inline
-              ? "Disable autocomplete"
-              : "Autocomplete with Ollama",
-            typewriter: typewriter ? "Leave typewriter" : "Typewriter mode",
-            left: "Align left",
-            center: "Center",
-            right: "Align right",
-            justify: "Justify",
-            highlight: "Highlight",
-            strike: "Strikethrough",
-            super: "Superscript",
-            sub: "Subscript",
-            rule: "Scene break",
-            clear: "Clear formatting",
-          }).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </select>
+        <Menu className="format-more" label="More writing tools" text="More">
+          {(close) =>
+            Object.entries({
+              continue: "Continue at cursor",
+              find: "Find and replace (Ctrl+H)",
+              drafts: "Track edits and drafts",
+              inline: inline
+                ? "Disable autocomplete"
+                : "Autocomplete with Ollama",
+              typewriter: typewriter ? "Leave typewriter" : "Typewriter mode",
+              left: "Align left",
+              center: "Center",
+              right: "Align right",
+              justify: "Justify",
+              highlight: "Highlight",
+              strike: "Strikethrough",
+              super: "Superscript",
+              sub: "Subscript",
+              rule: "Scene break",
+              clear: "Clear formatting",
+            }).map(([k, title]) => (
+              <button
+                key={k}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  format(k);
+                }}
+              >
+                {title}
+              </button>
+            ))
+          }
+        </Menu>
         <button
           title="Writing assistant"
           className="accent"
@@ -1012,6 +1037,9 @@ function Proof({
   const [enabled, toggle] = useState(localStorage.getItem("proof") !== "off"),
     [list, show] = useState<{ at: number; word: string; hint: string }[]>([]),
     [error, fail] = useState(false);
+  const names = useEffectEvent(() =>
+    s.p.entries.flatMap((x) => [x.title, ...x.aliases]),
+  );
   useEffect(() => {
     if (!enabled) return;
     const ctl = new AbortController();
@@ -1027,7 +1055,7 @@ function Proof({
           "POST",
           {
             text: text.slice(0, 60000),
-            ignore: s.p.entries.flatMap((x) => [x.title, ...x.aliases]),
+            ignore: names(),
           },
           ctl.signal,
         );

@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { openStore, readRevision } from "../server/storage.ts";
-import { migrate } from "../server/migrate.ts";
+import { migrate, version } from "../server/migrate.ts";
+import { restore } from "../server/database.ts";
 import { apply, diff } from "../server/patch.ts";
 import { externalize, internalize, referenced } from "../server/media.ts";
 import { withVoiceFiles, readInline } from "../server/voice.ts";
@@ -149,6 +150,8 @@ test("revisions are compressed, legacy rows are compacted and history thins by a
         JSON.stringify(legacy),
         "main",
       );
+    // 0.9.1 left the database at version 1, before compression.
+    store.db.exec("DROP TABLE lockouts; PRAGMA user_version=1");
     store.close();
     store = openStore(file);
     const row = store.db
@@ -160,7 +163,7 @@ test("revisions are compressed, legacy rows are compacted and history thins by a
     assert.equal(store.load()!.project.title, "Legacy");
     // A copy of the database as it was is kept, once.
     const copies = readdirSync(dir).filter((f) =>
-      f.startsWith("test.sqlite.pre-compression-"),
+      f.startsWith("test.sqlite.v1-"),
     );
     assert.equal(copies.length, 1);
     const old = new DatabaseSync(join(dir, copies[0]), { readOnly: true });
@@ -227,38 +230,59 @@ test("failed schema upgrades reuse the original copy and reject a changed copy",
   const file = join(dir.path, "test.sqlite");
   using db = new DatabaseSync(file);
   db.exec("CREATE TABLE revisions(id INTEGER PRIMARY KEY, body TEXT)");
-  const fail = () =>
-    migrate(db, file, ["CREATE TABLE extras(id INT)", "INVALID"]);
-  const copies = () =>
-    readdirSync(dir.path).filter((f) => f.startsWith("test.sqlite.v0-"));
+  const good = ["CREATE TABLE extras(id INT)"];
+  const fail = () => migrate(db, file, [...good, "INVALID"]);
+  const copies = (from: number) =>
+    readdirSync(dir.path).filter((f) =>
+      f.startsWith("test.sqlite.v" + from + "-"),
+    );
   assert.throws(fail, /syntax error/);
-  const originals = copies();
+  const originals = copies(0);
   assert.equal(originals.length, 1);
   assert.throws(fail, /syntax error/);
-  assert.deepEqual(copies(), originals);
+  assert.deepEqual(copies(0), originals);
   const copy = join(dir.path, originals[0]);
   const before = readFileSync(copy);
   {
     using changed = new DatabaseSync(copy);
     changed.exec("INSERT INTO revisions(body) VALUES('changed')");
   }
-  assert.throws(() => migrate(db, file), /Pre-upgrade copy missing or changed/);
+  const run = () => migrate(db, file, good);
+  assert.throws(run, /Pre-upgrade copy missing or changed/);
   rmSync(copy);
-  assert.throws(() => migrate(db, file), /Restore .*test\.sqlite\.v0-/);
-  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 0);
+  assert.throws(run, /Restore .*test\.sqlite\.v0-/);
+  assert.equal(version(db), 0);
   writeFileSync(copy, before);
-  migrate(db, file);
-  assert.deepEqual(copies(), originals);
-  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 1);
-  migrate(db, file, ["", "CREATE TABLE extras(id INT)"]);
-  assert.equal(
-    readdirSync(dir.path).filter((f) => f.startsWith("test.sqlite.v1-")).length,
-    1,
-  );
+  run();
+  assert.deepEqual(copies(0), originals);
+  assert.equal(version(db), 1);
+  migrate(db, file, [...good, "CREATE TABLE more(id INT)"]);
+  assert.equal(copies(1).length, 1);
+  // An older release refuses the database instead of misreading it.
+  assert.throws(run, /Newer database/);
 });
 
-for (const numbered of [true, false]) {
-  test(`failed compression retries keep one original copy ${numbered ? "with" : "without"} a numbered upgrade`, () => {
+/** A database as release `from` left it: 0 before numbered upgrades, 1 in 0.9.1. */
+function legacy(file: string, from: 0 | 1, bodies: string[]) {
+  using db = new DatabaseSync(file);
+  db.exec(
+    "CREATE TABLE revisions(id INTEGER PRIMARY KEY, created TEXT, label TEXT, body TEXT)",
+  );
+  if (from)
+    db.exec(`
+CREATE TABLE audit(stamp INTEGER,book TEXT,actor TEXT,action TEXT,detail TEXT);
+CREATE TABLE media(book TEXT,id TEXT,title TEXT,mime TEXT,body BLOB,PRIMARY KEY(book,id));
+CREATE TABLE writers(name TEXT PRIMARY KEY,role TEXT,salt TEXT,digest BLOB);
+INSERT INTO writers VALUES('mara','editor','','');
+PRAGMA user_version=1`);
+  const insert = db.prepare(
+    "INSERT INTO revisions(created,label,body) VALUES('now','Autosave',?)",
+  );
+  for (const body of bodies) insert.run(body);
+}
+
+for (const from of [0, 1] as const) {
+  test(`a failed conversion from version ${from} resumes from one original copy`, () => {
     using dir = mkdtempDisposableSync(join(tmpdir(), "so-compression-"));
     const file = join(dir.path, "test.sqlite");
     const copies = () =>
@@ -266,28 +290,13 @@ for (const numbered of [true, false]) {
         (f) => f.startsWith("test.sqlite.") && f.endsWith(".sqlite"),
       );
     const body = JSON.stringify(blank());
-    {
-      using db = new DatabaseSync(file);
-      if (!numbered) migrate(db, file);
-      db.exec(
-        "CREATE TABLE revisions(id INTEGER PRIMARY KEY, created TEXT, label TEXT, body TEXT)",
-      );
-      const insert = db.prepare(
-        "INSERT INTO revisions(created,label,body) VALUES('now','Autosave',?)",
-      );
-      for (let i = 0; i < 25; i++) insert.run(body);
-      insert.run("invalid");
-    }
+    legacy(file, from, [...Array(25).fill(body), "invalid"]);
 
     // The first batch commits before the malformed second batch fails.
     assert.throws(() => openStore(file), SyntaxError);
     const originals = copies();
     assert.equal(originals.length, 1);
-    assert.ok(
-      originals[0].startsWith(
-        numbered ? "test.sqlite.v0-" : "test.sqlite.pre-compression-",
-      ),
-    );
+    assert.ok(originals[0].startsWith("test.sqlite.v" + from + "-"));
     const copy = join(dir.path, originals[0]);
     const before = readFileSync(copy);
     assert.throws(() => openStore(file), SyntaxError);
@@ -295,6 +304,8 @@ for (const numbered of [true, false]) {
 
     {
       using repair = new DatabaseSync(file);
+      // Partly converted revisions are already out of reach of 0.9.1.
+      assert.ok(version(repair) > 1);
       assert.equal(
         repair
           .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='blob'")
@@ -312,6 +323,10 @@ for (const numbered of [true, false]) {
           .get()!.n,
         0,
       );
+      assert.equal(
+        store.db.prepare("SELECT count(*) n FROM writers").get()!.n,
+        from,
+      );
     } finally {
       store.close();
     }
@@ -325,12 +340,38 @@ for (const numbered of [true, false]) {
         .get()!.n,
       26,
     );
-    assert.equal(
-      original.prepare("PRAGMA user_version").get()!.user_version,
-      numbered ? 0 : 1,
-    );
+    assert.equal(version(original), from);
   });
 }
+
+test("a rolled back deployment gets its database from before the upgrade", () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "so-rollback-"));
+  const file = join(dir.path, "writer.sqlite");
+  const body = JSON.stringify(blank());
+  legacy(file, 1, [body, body]);
+  const since = Date.now();
+  // Nothing ran yet, so there is nothing to undo.
+  assert.equal(restore(file, 1, since), undefined);
+  openStore(file).close();
+  const result = restore(file, 1, since)!;
+  {
+    using db = new DatabaseSync(file);
+    assert.equal(version(db), 1);
+    assert.equal(
+      db
+        .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='text'")
+        .get()!.n,
+      2,
+    );
+    using kept = new DatabaseSync(result.aside, { readOnly: true });
+    assert.ok(version(kept) > 1, "the upgraded database is kept");
+  }
+  // A copy from an earlier deployment is never put back.
+  openStore(file).close();
+  assert.throws(() => restore(file, 1, Date.now() + 1), /copy is missing/);
+  // The next attempt upgrades normally.
+  openStore(file).close();
+});
 
 test("saving moves media out and shares portraits with linked projects", () => {
   const dir = temp();

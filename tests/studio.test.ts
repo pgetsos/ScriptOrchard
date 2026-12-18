@@ -6,6 +6,8 @@ import { reconcile } from "../server/merge.ts";
 import { context } from "../server/ai.ts";
 import { openStore } from "../server/storage.ts";
 import { word, fromWord } from "../server/word.ts";
+import { importWord } from "../server/word-import.ts";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   choice,
   line,
@@ -151,6 +153,41 @@ test("Word title, chapter structure and script text round trip", async () => {
   assert.equal(outline(result).length, 2);
   assert.equal(outline(result)[0].scene.body, r.scene.body);
   assert.equal(outline(result)[1].scene.body, "Γεια");
+});
+test("crafted Word files can't exhaust the server", async () => {
+  const p = blank();
+  p.title = "One";
+  const parts = unzipSync(await word(p));
+  // Pictures are skipped, so they don't count towards the limit.
+  const illustrated = zipSync({
+    ...parts,
+    "word/media/image1.png": new Uint8Array(45_000_000),
+  });
+  assert.equal((await importWord(Buffer.from(illustrated))).title, "One");
+
+  // The archive claims its 60 MB document has 10 bytes.
+  const bomb = Buffer.from(
+    zipSync({ ...parts, "word/document.xml": new Uint8Array(60_000_000) }),
+  );
+  let at = bomb.indexOf("PK\x01\x02", 0, "latin1");
+  for (; at >= 0; at = bomb.indexOf("PK\x01\x02", at + 4, "latin1"))
+    bomb.writeUInt32LE(10, at + 24);
+  await assert.rejects(fromWord(bomb), { code: "ERR_BUFFER_TOO_LARGE" });
+  await assert.rejects(importWord(bomb));
+
+  // A small file that needs a lot of memory only ends its own worker.
+  const body = strFromU8(parts["word/document.xml"]).replace(
+    /<w:body>[^]*<\/w:body>/,
+    "<w:body>" + "<w:p/>".repeat(500_000) + "</w:body>",
+  );
+  const dense = Buffer.from(
+    zipSync({ ...parts, "word/document.xml": strToU8(body) }),
+  );
+  await assert.rejects(importWord(dense, { maxOldGenerationSizeMb: 48 }), {
+    code: "ERR_WORKER_OUT_OF_MEMORY",
+  });
+  // The next import still works.
+  assert.equal((await importWord(await word(p))).title, "One");
 });
 test("branches, quest prerequisites, relationship rewards, localization, validation and exports", () => {
   const p = blank(),

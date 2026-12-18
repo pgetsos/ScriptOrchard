@@ -354,12 +354,6 @@ dialog.wide.compose {
 .peer-range {
   background: #82cdbf33;
 }
-.format-more {
-  width: 5em;
-  border: 0;
-  background: transparent;
-  padding: 4px;
-}
 .typewriter article {
   padding-block: 46vh 55vh;
 }

@@ -71,7 +71,7 @@ export function Readiness({
   const book = source.file?.book;
   const items = useMemo(
     () => readiness(s.p, g, book, bridge),
-    [s.p, g, book, bridge, revision],
+    [s.p, g, book, bridge],
   );
   const counts = kinds.map((k) => items.filter((x) => x.severity === k).length);
   const text = query.trim().toLocaleLowerCase();

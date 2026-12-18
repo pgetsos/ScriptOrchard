@@ -5,7 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { fromFountain, fountain } from "../server/fountain.ts";
 import { blank, newScene, outline } from "../server/model.ts";
 import { openStore } from "../server/storage.ts";
-import { createQueue } from "../server/jobs.ts";
+import { createQueue, queueTables } from "../server/jobs.ts";
 import {
   freshGame,
   advance,
@@ -63,6 +63,7 @@ test("queue resumes after interruption, holds and records model usage", async ()
   const db = new DatabaseSync(":memory:"),
     p = blank(),
     key = outline(p)[0].scene.id;
+  migrate(db, ":memory:");
   const service = async () => "Hello";
   const q = createQueue(db, service);
   q.perform("main", { action: "pause" });
@@ -145,4 +146,17 @@ test("large manuscript save and recovery with a thousand scenes", () => {
   assert.ok(rev);
   assert.equal(outline(store.load(rev)!.project).length, 1000);
   store.close();
+});
+
+test("the Desktop Bridge and the workspace have the same queue tables", () => {
+  const workspace = new DatabaseSync(":memory:"),
+    bridge = new DatabaseSync(":memory:");
+  migrate(workspace, ":memory:");
+  bridge.exec(queueTables);
+  for (const table of ["jobs", "measurements", "holds"]) {
+    const columns = (db: DatabaseSync) =>
+      db.prepare("SELECT name,type,pk FROM pragma_table_info(?)").all(table);
+    assert(columns(bridge).length > 0);
+    assert.deepEqual(columns(bridge), columns(workspace));
+  }
 });

@@ -1665,6 +1665,21 @@ dialog .reader {
 .shell .warning[data-waiting="true"] button {
   color: var(--accent);
 }
+.offline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  flex-shrink: 0;
+}
+.offline-notice input {
+  width: 15em;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
 .sync:not([data-sync="Saved"]) svg {
   color: var(--accent);
 }

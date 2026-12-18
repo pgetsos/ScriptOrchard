@@ -36,7 +36,8 @@ import { schema } from "./schema.ts";
 import { importArchive } from "./import.ts";
 import { answer, context, models, request, manuscript } from "./ai.ts";
 
-import { word, fromWord } from "./word.ts";
+import { word } from "./word.ts";
+import { importWord } from "./word-import.ts";
 import { apply } from "./patch.ts";
 import { hasInlineMedia, internalize } from "./media.ts";
 const dir = process.env.DATA_DIR || "data";
@@ -153,9 +154,6 @@ app.use(express.static("dist"));
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const { db } = store,
   users = accounts(db);
-db.exec(
-  "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, name TEXT, role TEXT, expiry INTEGER)",
-);
 const fingerprint = (token: string) =>
   createHmac("sha256", pass!).update(token).digest("hex");
 let backups: ReturnType<typeof schedule> | undefined;
@@ -224,9 +222,8 @@ app.post(
       !auth.verify(name, String(req.body.code || "").trim())
     ) {
       failed("Missing or invalid two-step code");
-      return res
-        .status(403)
-        .json({ error: "Use a fresh authenticator or recovery code." });
+      const { status, error } = auth.refusal(name);
+      return res.status(status).json({ error });
     }
     audit(db, "*", name, "Sign in", user.role);
     db.prepare("DELETE FROM sessions WHERE expiry<=?").run(Date.now());
@@ -383,6 +380,8 @@ app.post(
         .status(400)
         .json({ error: "Use 16 to 256 characters for the new password." });
     await users.setPassword(name, password);
+    // Whoever was guessing codes knew the password that just changed.
+    auth.unlock(name);
     const revoked = Number(
       db.prepare("DELETE FROM sessions WHERE name=?").run(name).changes,
     );
@@ -646,7 +645,7 @@ app.post(
       const project =
         req.body[0] === 80
           ? req.get("X-Word") === "1"
-            ? await fromWord(req.body)
+            ? await importWord(req.body)
             : importArchive(req.body)
           : schema.parse(JSON.parse(req.body.toString()));
       res.json(project);

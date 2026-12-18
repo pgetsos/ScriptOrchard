@@ -66,10 +66,11 @@ function TreeRow({
     const state = localStorage.getItem(treeKey);
     return state === null ? undefined : state === "true";
   });
+  const { act, chapter, scene } = s.row;
+  const holdsOpenScene = item.id === act.id || item.id === chapter.id;
   useEffect(() => {
-    if (item.id === s.row.act.id || item.id === s.row.chapter.id)
-      collapse(false);
-  }, [s.row.scene.id]);
+    if (holdsOpenScene) collapse(false);
+  }, [holdsOpenScene, scene.id]);
   const visible = fold === undefined ? expanded : !fold;
   const Icon = kind === "Scene" ? File : visible ? ChevronDown : ChevronRight;
   return (

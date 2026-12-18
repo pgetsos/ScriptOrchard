@@ -665,13 +665,8 @@
   height: 40px;
 }
 
-/* Line editor footer: the overflow menu opens upwards. */
 .line-footer {
   justify-content: flex-end;
-}
-.line-footer .menu [role="menu"] {
-  top: auto;
-  bottom: calc(100% + 4px);
 }
 
 /* State and Quests. */

@@ -165,6 +165,9 @@ test("selection stays fixed and mobile writing works", async ({
       await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
       });
+      // Closing a dialog on a phone goes one step back in the history. That
+      // cancels a reload started before it finishes.
+      await page.waitForFunction(() => history.state?.overlay === undefined);
       await page.reload();
       await expect(editor).toBeVisible();
       await page.evaluate(() => {

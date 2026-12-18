@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  useEffectEvent,
 } from "react";
 import {
   ChevronDown,
@@ -319,8 +320,9 @@ export function Canvas({
         });
     });
   }
+  const follow = useEffectEvent((id: string) => reveal(id, false));
   useEffect(() => {
-    if (current && !quests) reveal(current, false);
+    if (current && !quests) follow(current);
   }, [current, quests]);
   function toggle(id: string) {
     focus(id);
@@ -1505,12 +1507,13 @@ export function useCoverage(g: Game, first: string) {
       };
     });
   }
-  useEffect(() => record([first]), [first]);
+  const begin = useEffectEvent((id: string) => record([id]));
+  useEffect(() => begin(first), [first]);
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(data));
     } catch {}
-  }, [data]);
+  }, [key, data]);
   const choices = g.lines.flatMap((l) => l.choices),
     ends = [
       ...choices.filter((c) => !c.target),

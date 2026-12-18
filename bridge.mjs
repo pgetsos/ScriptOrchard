@@ -1,5 +1,5 @@
 import pkg from "./package.json" with { type: "json" };
-import { createQueue } from "./server/jobs.ts";
+import { createQueue, queueTables } from "./server/jobs.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,28 +25,25 @@ const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST
 const host = "127.0.0.1:" + port;
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
-const worker = createQueue(
-  new DatabaseSync(join(queueFolder, "assistant.sqlite")),
-  async (model, messages, signal) => {
-    if (options.includes(model))
-      return generate(
-        model,
-        messages
-          .map((m) => m.role.toUpperCase() + "\n" + m.content)
-          .join("\n\n"),
-        signal,
-      );
-    if (/^API · /.test(model))
-      throw Object.assign(
-        Error("Queue API models from the server website, not the bridge."),
-        { expose: true },
-      );
-    if (!(await models()).includes(model)) throw Error();
-    const r = await completeLocal(model, messages, [], signal);
-    if (!r.content) throw Error();
-    return r.content;
-  },
-);
+const queue = new DatabaseSync(join(queueFolder, "assistant.sqlite"));
+queue.exec(queueTables);
+const worker = createQueue(queue, async (model, messages, signal) => {
+  if (options.includes(model))
+    return generate(
+      model,
+      messages.map((m) => m.role.toUpperCase() + "\n" + m.content).join("\n\n"),
+      signal,
+    );
+  if (/^API · /.test(model))
+    throw Object.assign(
+      Error("Queue API models from the server website, not the bridge."),
+      { expose: true },
+    );
+  if (!(await models()).includes(model)) throw Error();
+  const r = await completeLocal(model, messages, [], signal);
+  if (!r.content) throw Error();
+  return r.content;
+});
 export function canRestart() {
   return !worker.busy && !relayBusy?.() && activeRequests === 0;
 }

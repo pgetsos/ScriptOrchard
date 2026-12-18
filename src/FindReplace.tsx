@@ -45,9 +45,8 @@ function useSearch(
   query: string,
   o: FindOptions,
   filter: (f: Field) => boolean,
-  scopeKey: string,
 ) {
-  const list = useMemo(() => corpus(p, filter), [p, scopeKey]);
+  const list = useMemo(() => corpus(p, filter), [p, filter]);
   const [result, setResult] = useState<Result>(empty);
   useEffect(() => {
     if (!query) return setResult(empty);
@@ -78,7 +77,7 @@ function useSearch(
       clearTimeout(timer);
       worker.terminate();
     };
-  }, [list, query, o.matchCase, o.wholeWord, o.regex]);
+  }, [list, query, o]);
   return result;
 }
 
@@ -189,7 +188,7 @@ export function FindReplace({ s }: { s: Studio }) {
     () => (f: Field) => scope === "All" || f.kind === scope,
     [scope],
   );
-  const result = useSearch(s.p, deferred, options, filter, scope);
+  const result = useSearch(s.p, deferred, options, filter);
   useEffect(() => exclude(new Set()), [deferred, options, scope]);
   const selected = result.matches.filter((m) => !excluded.has(m.id));
   const viewer = s.user.role === "viewer";
@@ -346,13 +345,7 @@ export function RenameEverywhere({
     [excluded, exclude] = useState(new Set<string>());
   const old = entry.title;
   const filter = useMemo(() => renameFilter(entry.id), [entry.id]);
-  const result = useSearch(
-    s.p,
-    old.trim() ? old : "",
-    renameOptions,
-    filter,
-    entry.id,
-  );
+  const result = useSearch(s.p, old.trim() ? old : "", renameOptions, filter);
   useEffect(() => {
     ref.current?.showModal();
   }, []);

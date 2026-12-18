@@ -11,7 +11,9 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
+  useSyncExternalStore,
   type ReactNode,
+  useEffectEvent,
 } from "react";
 import {
   BookOpen,
@@ -37,13 +39,21 @@ import "./ui.css";
 import "./pages.css";
 import { Toasts, AskHost, ask, notify } from "./ui";
 import { Palette } from "./Palette";
-import { api, download, useStudio, type Snapshot, type Studio } from "./store";
+import {
+  api,
+  download,
+  Live,
+  useSaveStatus,
+  useStudio,
+  type Snapshot,
+  type Studio,
+} from "./store";
 import { readRoute, useRouter } from "./router";
 import { format, parse, projectAddress } from "./route";
 import { Sidebar, Library } from "./Library";
 import { Assistant } from "./Assistant";
 
-import { needsSync, unlock } from "./offline";
+import { findLockedCopy, lockedCopy, unlock } from "./offline";
 const Writing = lazy(() =>
   import("./Writing").then((m) => ({ default: m.Writing })),
 );
@@ -70,7 +80,7 @@ const ProjectsPage = lazy(() =>
   import("./Planning").then((m) => ({ default: m.ProjectsPage })),
 );
 class WorkspaceRecovery extends Component<
-  { children: ReactNode; project: Snapshot["project"] },
+  { children: ReactNode; project: { current: Snapshot["project"] } },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -90,7 +100,7 @@ class WorkspaceRecovery extends Component<
           </p>
           <button
             className="primary"
-            onClick={() => download(this.props.project)}
+            onClick={() => download(this.props.project.current)}
           >
             Download project JSON
           </button>
@@ -253,17 +263,17 @@ function Workspace({ initial }: { initial: Snapshot }) {
     if ("serviceWorker" in navigator && import.meta.env.PROD)
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
+  const { p, open, focus, setFocus, side, toggleSide, ai, toggleAI } = s;
   useEffect(() => {
     const mq = matchMedia("(max-width: 940px)");
     const resize = () => {
       setCompact(mq.matches);
-      s.toggleSide(!mq.matches);
+      toggleSide(!mq.matches);
     };
     mq.addEventListener("change", resize);
     return () => mq.removeEventListener("change", resize);
-  }, [s.toggleSide]);
+  }, [toggleSide]);
   const [compact, setCompact] = useState(innerWidth <= 940);
-  const [unsent, notice] = useState(false);
   const [palette, showPalette] = useState(false);
   // The keyboard shortcut must be ready on the first frame showing Search.
   useLayoutEffect(() => {
@@ -287,13 +297,6 @@ function Workspace({ initial }: { initial: Snapshot }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  useEffect(() => {
-    if (window.isSecureContext)
-      void needsSync()
-        .then(notice)
-        .catch(() => {});
-  }, []);
-  const { p, open, focus, side, ai } = s;
   const drawer = compact && side && !focus;
   useEffect(() => {
     if (!drawer) return;
@@ -322,17 +325,26 @@ function Workspace({ initial }: { initial: Snapshot }) {
   }, [drawer]);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && !s.modal && !palette) {
-        if (focus) s.setFocus(false);
-        else if (ai) s.toggleAI(false);
-        else if (innerWidth <= 940) s.toggleSide(false);
+      // Escape in any open dialog belongs to that dialog. The text editor
+      // cancels the browser's own action on every Escape, handled or not.
+      const free =
+        !e.defaultPrevented ||
+        (e.target instanceof Element && !!e.target.closest(".ProseMirror"));
+      if (
+        e.key === "Escape" &&
+        free &&
+        !document.querySelector("dialog[open]")
+      ) {
+        if (focus) setFocus(false);
+        else if (ai) toggleAI(false);
+        else if (innerWidth <= 940) toggleSide(false);
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [focus, ai, s.modal, palette]);
+  }, [focus, ai, setFocus, toggleAI, toggleSide]);
   return (
-    <WorkspaceRecovery project={p}>
+    <WorkspaceRecovery project={s.latest}>
       <div className={"shell " + (focus ? "focused" : "")}>
         {!focus && (
           <button
@@ -361,17 +373,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 <span> online</span>
               </button>
             )}
-            <button
-              className="sync"
-              onClick={() => s.save().catch(() => {})}
-              title="Save now"
-              data-sync={s.status}
-              aria-label={s.status}
-              aria-live="polite"
-            >
-              {s.status === "Saved" ? <Check /> : <RotateCw />}
-              <span>{s.status}</span>
-            </button>
+            <SaveButton s={s} />
             <button
               className="jump"
               onClick={() => showPalette(true)}
@@ -410,37 +412,37 @@ function Workspace({ initial }: { initial: Snapshot }) {
             </button>
           </header>
         )}
-        {unsent && (
-          <div className="warning">
-            This browser has an unsynced encrypted draft.
-            <button
-              onClick={() => {
-                s.open("Settings", "Project");
-                s.setView("Settings:focus", "offline");
-                notice(false);
-              }}
-            >
-              Open offline settings
-            </button>
-            <button onClick={() => notice(false)}>Later</button>
-          </div>
-        )}
+        <SaveAnnouncer s={s} />
+        {window.isSecureContext && <OfflineNotice s={s} />}
         {s.error && (
           <div
             className="warning"
             role="alert"
             data-waiting={s.error === "Waiting to sync"}
           >
-            {s.conflict
-              ? "Your draft and the server changed in the same place. Compare them before choosing which version to keep."
-              : s.error === "Waiting to sync"
-                ? "Encrypted on this device. Waiting to sync."
-                : s.error}
-            <button onClick={() => download(p)}>Download unsaved copy</button>
+            {s.conflict?.restored
+              ? "The server was restored to an earlier version than this tab shows. Compare them before choosing which version to keep."
+              : s.conflict
+                ? "Your draft and the server changed in the same place. Compare them before choosing which version to keep."
+                : s.error === "Waiting to sync"
+                  ? "Encrypted on this device. Waiting to sync."
+                  : s.error}
+            <button
+              onClick={() => {
+                s.flushEdits();
+                void download(s.latest.current);
+              }}
+            >
+              Download unsaved copy
+            </button>
             {s.conflict ? (
               <>
                 <Suspense fallback={<Loading />}>
-                  <Compare before={s.conflict.project} after={s.p} />
+                  <Live s={s}>
+                    {(live) => (
+                      <Compare before={s.conflict!.project} after={live.p} />
+                    )}
+                  </Live>
                 </Suspense>
                 <button
                   onClick={async () => {
@@ -497,46 +499,36 @@ function Workspace({ initial }: { initial: Snapshot }) {
             tabIndex={-1}
           >
             <Tabs s={s} />
-            {s.page === "Manuscript" && <SampleOffer s={s} />}
-            <Suspense fallback={<Loading />}>
-              {s.page === "Manuscript" ? (
-                <Writing s={s} />
-              ) : (
+            <Live s={s}>
+              {(s) => (
                 <>
-                  <div className="toolbar">
-                    <SidebarToggle s={s} />
-                    <strong>{s.page}</strong>
-                  </div>
-                  {s.page === "World" ? (
-                    <World s={s} />
-                  ) : s.page === "Board" ? (
-                    <Board s={s} />
-                  ) : s.page === "Review" ? (
-                    <Desk s={s} />
-                  ) : s.page === "Game" ? (
-                    <GameStudio s={s} />
-                  ) : s.page === "Settings" ? (
-                    <SettingsPage s={s} />
-                  ) : s.page === "Projects" ? (
-                    <ProjectsPage s={s} />
-                  ) : (
-                    s.page !== "Workshop" && <Library s={s} />
-                  )}
+                  {s.page === "Manuscript" && <SampleOffer s={s} />}
+                  <Suspense fallback={<Loading />}>
+                    <Page s={s} />
+                  </Suspense>
+                  <Workshop s={s} />
                 </>
               )}
-            </Suspense>
-            <Workshop s={s} />
+            </Live>
           </main>
-          {!focus && <Assistant s={s} />}
+          {!focus && <Live s={s}>{(s) => <Assistant s={s} />}</Live>}
         </div>
         <Mobile s={s} compact={compact} />
-        {s.task && <Composer s={s} task={s.task} />}
-        {palette && <Palette s={s} close={() => showPalette(false)} />}
+        {s.task && (
+          <Live s={s}>{(s) => <Composer s={s} task={s.task!} />}</Live>
+        )}
+        {palette && (
+          <Live s={s}>
+            {(s) => <Palette s={s} close={() => showPalette(false)} />}
+          </Live>
+        )}
         {!s.modal && <Toasts />}
         <AskHost />
         {s.modal && (
           <Suspense fallback={<Loading />}>
-            <Dialogs key={s.modal + s.target} s={s} />
+            <Live key={s.modal + s.target} s={s}>
+              {(s) => <Dialogs s={s} />}
+            </Live>
           </Suspense>
         )}
         {s.error === "Sign in to continue" && (
@@ -546,6 +538,142 @@ function Workspace({ initial }: { initial: Snapshot }) {
         )}
       </div>
     </WorkspaceRecovery>
+  );
+}
+function Page({ s }: { s: Studio }) {
+  if (s.page === "Manuscript") return <Writing s={s} />;
+  return (
+    <>
+      <div className="toolbar">
+        <SidebarToggle s={s} />
+        <strong>{s.page}</strong>
+      </div>
+      {s.page === "World" ? (
+        <World s={s} />
+      ) : s.page === "Board" ? (
+        <Board s={s} />
+      ) : s.page === "Review" ? (
+        <Desk s={s} />
+      ) : s.page === "Game" ? (
+        <GameStudio s={s} />
+      ) : s.page === "Settings" ? (
+        <SettingsPage s={s} />
+      ) : s.page === "Projects" ? (
+        <ProjectsPage s={s} />
+      ) : (
+        s.page !== "Workshop" && <Library s={s} />
+      )}
+    </>
+  );
+}
+function SaveButton({ s }: { s: Studio }) {
+  const status = useSaveStatus(s);
+  return (
+    <button
+      className="sync"
+      onClick={s.saveNow}
+      title="Save now"
+      data-sync={status}
+      aria-label={status}
+    >
+      {status === "Saved" ? <Check /> : <RotateCw />}
+      <span>{status}</span>
+    </button>
+  );
+}
+/**
+ * Reads out that everything is saved after someone asks to save, or once a
+ * problem is over. The status itself changes at every typing pause, so it is
+ * not a live region. Problems have their own alert.
+ */
+function SaveAnnouncer({ s }: { s: Studio }) {
+  const status = useSaveStatus(s);
+  const { requests } = s.store;
+  const asked = useSyncExternalStore(requests.subscribe, requests.get);
+  const [count, announce] = useState(0);
+  const waiting = useRef(false),
+    answered = useRef(asked);
+  useEffect(() => {
+    if (asked !== answered.current) waiting.current = true;
+    answered.current = asked;
+    if (status === "Unsaved" || status === "Saved offline")
+      waiting.current = true;
+    if (status !== "Saved" || !waiting.current) return;
+    waiting.current = false;
+    announce((n) => n + 1);
+  }, [status, asked]);
+  return (
+    <div className="sr-only" role="status">
+      {count > 0 && <span key={count}>All changes saved</span>}
+    </div>
+  );
+}
+/**
+ * The key of the encrypted copy is never stored, so each reload needs the
+ * passphrase before the copy is kept up to date again.
+ */
+function OfflineNotice({ s }: { s: Studio }) {
+  const copy = useSyncExternalStore(lockedCopy.subscribe, lockedCopy.get);
+  const [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  useEffect(() => void findLockedCopy().catch(() => {}), []);
+  if (!copy) return null;
+  return (
+    <form
+      className="warning offline-notice"
+      aria-label="Offline copy"
+      data-waiting={copy === "paused"}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const phrase = String(new FormData(e.currentTarget).get("phrase"));
+        wait(true);
+        fail("");
+        try {
+          await s.reopenOffline(phrase);
+          notify("Offline copy unlocked. New changes are saved to it.");
+        } catch (e: any) {
+          fail(e.message);
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      <span>
+        {copy === "unsynced"
+          ? "This browser has offline changes that aren’t synced yet."
+          : "Offline saving is paused in this tab."}{" "}
+        Enter your offline passphrase to{" "}
+        {copy === "unsynced" ? "sync them." : "turn it back on."}
+      </span>
+      <input
+        name="phrase"
+        type="password"
+        required
+        autoComplete="off"
+        placeholder="Offline passphrase"
+        aria-label="Passphrase to unlock the offline copy"
+        aria-describedby={error ? "offline-notice-error" : undefined}
+      />
+      <button disabled={busy}>{busy ? "Unlocking…" : "Unlock"}</button>
+      <button
+        type="button"
+        onClick={() => {
+          lockedCopy.set("");
+          s.open("Settings", "Project");
+          s.setView("Settings:focus", "offline");
+        }}
+      >
+        Offline settings
+      </button>
+      <button type="button" onClick={() => lockedCopy.set("")}>
+        Not now
+      </button>
+      {error && (
+        <span role="alert" id="offline-notice-error">
+          {error}
+        </span>
+      )}
+    </form>
   );
 }
 // On a fresh workspace, offer the sample project once.
@@ -559,16 +687,17 @@ function SampleOffer({ s }: { s: Studio }) {
     !p.entries.length &&
     rows.length === 1 &&
     !rows[0].scene.body.replace(/<[^>]*>/g, "").trim();
-  useEffect(() => {
+  const look = useEffectEvent(() => {
     if (!pristine || localStorage.getItem("sample-offer")) return;
     api<unknown[]>("projects")
       .then((list) => setOffer(list.length === 1))
       .catch(() => {});
-  }, []);
+  });
+  useEffect(() => look(), []);
   // Retire the offer at the first keystroke. Waiting for the text to be
   // saved would remove it during a later click, moving the page under the
   // pointer so the click lands somewhere else.
-  const started = s.status === "Editing…";
+  const started = useSaveStatus(s) === "Editing…";
   useEffect(() => {
     if (!offer || !started) return;
     localStorage.setItem("sample-offer", "started");

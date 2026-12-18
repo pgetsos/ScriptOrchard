@@ -14,13 +14,15 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { describe } from "../server/log.ts";
 import { graceful } from "../server/shutdown.ts";
 import { accounts, schedule } from "../server/accounts.ts";
 import { createQueue } from "../server/jobs.ts";
+import { migrate, auditSave, auditLog } from "../server/migrate.ts";
+import { factors, totp } from "../server/factors.ts";
 import { blank, outline } from "../server/model.ts";
 import { readRevision } from "../server/storage.ts";
 function exitCode() {
@@ -120,6 +122,7 @@ test("a failing shutdown step still closes storage and exits with an error", asy
 
 test("password changes keep the account and old passwords stop working", async () => {
   const db = new DatabaseSync(":memory:");
+  migrate(db, ":memory:");
   try {
     const users = accounts(db),
       first = randomBytes(12).toString("hex"),
@@ -134,6 +137,93 @@ test("password changes keep the account and old passwords stop working", async (
   } finally {
     db.close();
   }
+});
+
+test("autosaves share an hourly entry and never crowd out account events", () => {
+  using db = new DatabaseSync(":memory:");
+  migrate(db, ":memory:");
+  const start = Date.now();
+  const save = (rev: number, changed: string[], minute: number, who = "mara") =>
+    auditSave(
+      db,
+      "main",
+      who,
+      "Autosave",
+      rev,
+      changed,
+      start + minute * 60000,
+    );
+  db.prepare("INSERT INTO audit VALUES(?,?,?,?,?)").run(
+    start,
+    "*",
+    "mara",
+    "Sign in",
+    "editor",
+  );
+  save(2, ["Scene 1.1 Dock"], 0);
+  for (let i = 3; i < 300; i++) save(i, ["Scene 1.1 Dock"], i / 10);
+  save(300, ["Scene 1.1 Dock", "Codex Nell · ab12cd"], 35);
+  save(301, [], 36);
+  save(302, ["Scene 1.2 Pier"], 36, "ivo");
+  save(303, ["Codex Nell · ab12cd"], 61);
+  const list = auditLog(db, "main");
+  assert.deepEqual(
+    list.map((x) => [x.actor, x.action, x.detail]),
+    [
+      ["mara", "Autosave #303", "Codex Nell · ab12cd"],
+      ["ivo", "Autosave #302", "Scene 1.2 Pier"],
+      ["mara", "Autosave #2–#300", "Scene 1.1 Dock · Codex Nell · ab12cd"],
+      ["mara", "Sign in", "editor"],
+    ],
+  );
+  assert.deepEqual(
+    auditLog(db, "main", "account").map((x) => x.action),
+    ["Sign in"],
+  );
+  assert.equal(auditLog(db, "main", "edits").length, 3);
+  assert.equal(auditLog(db, "main", "", Number(list[1].id)).length, 2);
+});
+
+test("wrong two-step codes lock the account, whatever address they come from", () => {
+  using db = new DatabaseSync(":memory:");
+  migrate(db, ":memory:");
+  const secret = randomBytes(20),
+    recovery = "0123456789abcdef";
+  db.prepare("INSERT INTO factors VALUES(?,?,?,?)").run(
+    "mara",
+    secret,
+    -1,
+    JSON.stringify([createHash("sha256").update(recovery).digest("hex")]),
+  );
+  const auth = factors(db);
+  const fresh = () => totp(secret, Math.floor(Date.now() / 30000));
+  const wrong = () =>
+    String((Number(fresh()) + 500000) % 1000000).padStart(6, "0");
+  // Signing in without a code asks for one and is not a guess.
+  for (let i = 0; i < 9; i++) assert.ok(!auth.verify("mara", ""));
+  for (let i = 0; i < 4; i++) assert.ok(!auth.verify("mara", wrong()));
+  assert.equal(auth.refusal("mara").status, 403);
+  assert.ok(!auth.verify("mara", wrong()));
+  assert.equal(auth.refusal("mara").status, 429);
+  assert.match(auth.refusal("mara").error, /15 minutes/);
+  assert.ok(!auth.verify("mara", fresh()), "even the right code waits");
+  // The lock is stored, so a restart does not clear it.
+  assert.equal(factors(db).refusal("mara").status, 429);
+  // Guessing on after the wait doubles the next one.
+  db.exec("UPDATE lockouts SET until=0");
+  for (let i = 0; i < 5; i++) auth.verify("mara", wrong());
+  assert.match(auth.refusal("mara").error, /30 minutes/);
+  assert.equal(
+    auditLog(db, "main", "account").filter((x) =>
+      /locked/.test(String(x.action)),
+    ).length,
+    2,
+  );
+  // A recovery code lets the writer in and clears the count.
+  assert.ok(auth.verify("mara", recovery));
+  assert.ok(!auth.verify("mara", recovery), "only once");
+  assert.ok(auth.verify("mara", fresh()));
+  assert.equal(db.prepare("SELECT count(*) n FROM lockouts").get()!.n, 0);
 });
 
 test("scheduled backups honour the retention count and stop cleanly", async () => {
@@ -161,6 +251,7 @@ test("scheduled backups honour the retention count and stop cleanly", async () =
 test("closing the queue returns an interrupted job to the queue", async () => {
   const db = new DatabaseSync(":memory:"),
     p = blank();
+  migrate(db, ":memory:");
   let started = false;
   const q = createQueue(db, (_model, _messages, signal) => {
     started = true;

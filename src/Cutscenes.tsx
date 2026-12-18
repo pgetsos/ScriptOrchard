@@ -1,6 +1,6 @@
 import { outline } from "../server/model";
 import { sceneLabel, ask } from "./ui";
-import { useMemo, useState, useRef, useEffect } from "react";
+import { useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import {
@@ -163,12 +163,13 @@ export function Cutscenes({
   write: () => void;
 }) {
   const { mode, first, file } = source;
+  const shown = useEffectEvent(() => set({ ...source, focusShot: undefined }));
   useEffect(() => {
     if (source.focusShot === undefined || mode !== "Update storyboard") return;
     const target = document.getElementById("cut-shot-" + source.focusShot);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "center" });
-    set({ ...source, focusShot: undefined });
+    shown();
   }, [source.focusShot, mode]);
   const picker = useRef<HTMLInputElement>(null);
   const [embedded, embed] = useState(false);

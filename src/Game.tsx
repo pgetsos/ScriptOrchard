@@ -56,7 +56,7 @@ import plugin from "./plugin.gd?raw";
 import config from "./plugin.cfg?raw";
 import adapter from "./adapter.gd?raw";
 import runtime from "./script_orchard.gd?raw";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 
 import { id, type Choice, type Game, type Line } from "../server/model";
 import {
@@ -421,13 +421,15 @@ export function GameStudio({ s }: { s: Studio }) {
     document.querySelector(".game.scroll")?.scrollTo(0, 0);
   }
   // Search can open a tab without navigate(); give Cutscenes a source then too.
-  useEffect(() => {
+  const opened = useEffectEvent(() => {
     if (page === "Cutscenes" && staleSource && current)
       setSource((x) => ({ ...x, first: current.id }));
-  }, [page]);
-  useEffect(() => {
+  });
+  useEffect(() => opened(), [page]);
+  const unfocus = useEffectEvent(() => {
     if ((page !== "Dialogue" || !g.lines.length) && s.focus) s.setFocus(false);
-  }, [page, g.lines.length]);
+  });
+  useEffect(() => unfocus(), [page, g.lines.length]);
   function clearFilters() {
     filter("");
     category("");
@@ -699,7 +701,7 @@ export function GameStudio({ s }: { s: Studio }) {
   }
   const request = s.game;
   const handled = useRef<typeof request>(undefined);
-  useEffect(() => {
+  const answer = useEffectEvent(() => {
     if (request.quest && handled.current !== request) {
       handled.current = request;
       drill("Quests", request.quest);
@@ -724,7 +726,8 @@ export function GameStudio({ s }: { s: Studio }) {
       browse(true);
     }
     s.setGame({});
-  }, [request]);
+  });
+  useEffect(() => answer(), [request]);
   async function save(csv = false) {
     // Recordings travel as files in vo/ beside game.json, so a game with
     // recordings downloads as a ZIP.

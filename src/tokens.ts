@@ -32,7 +32,7 @@ export type Part = { label: string; tokens: number; detail?: string };
 
 /** The script text for a scope, as the server assembles it. */
 export function scopeText(
-  p: Project,
+  p: Pick<Project, "acts">,
   q: Pick<RequestShape, "scene" | "scope" | "future">,
   text: (scene: Scene) => string,
 ) {

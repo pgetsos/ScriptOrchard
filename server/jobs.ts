@@ -16,6 +16,15 @@ const task = z.object({
   memory: z.string().optional(),
   key: z.string().optional(),
 });
+/**
+ * The tables a queue needs, for the Desktop Bridge's own queue database. In a
+ * workspace migrate.ts creates them, so a change here also needs an upgrade.
+ */
+export const queueTables = `
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,book TEXT,stamp INTEGER,model TEXT,state TEXT,task TEXT,messages TEXT,answer TEXT,problem TEXT,tag TEXT,elapsed INTEGER);
+CREATE TABLE IF NOT EXISTS measurements(book TEXT,model TEXT,stamp INTEGER,duration INTEGER,chars INTEGER,success INTEGER);
+CREATE TABLE IF NOT EXISTS holds(book TEXT PRIMARY KEY);
+`;
 export function createQueue(
   db: DatabaseSync,
   generate: (
@@ -24,10 +33,8 @@ export function createQueue(
     signal: AbortSignal,
   ) => Promise<string>,
 ) {
-  db.exec(`CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,book TEXT,stamp INTEGER,model TEXT,state TEXT,task TEXT,messages TEXT,answer TEXT,problem TEXT,tag TEXT,elapsed INTEGER);
- CREATE TABLE IF NOT EXISTS measurements(book TEXT,model TEXT,stamp INTEGER,duration INTEGER,chars INTEGER,success INTEGER);
- CREATE TABLE IF NOT EXISTS holds(book TEXT PRIMARY KEY);
- UPDATE jobs SET state='queued' WHERE state='working';`);
+  // A job cut off by a crash runs again.
+  db.exec("UPDATE jobs SET state='queued' WHERE state='working'");
   let busy = false,
     closing = false,
     active = "",

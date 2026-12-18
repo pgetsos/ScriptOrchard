@@ -50,14 +50,15 @@ export function SettingsPage({ s }: { s: Studio }) {
   const chosen = s.view("Settings", "Account");
   const section = sections.includes(chosen) ? chosen : "Account";
   const focus = s.view("Settings:focus", "");
+  const { setView } = s;
   useEffect(() => {
-    if (chosen !== section) s.setView("Settings", section);
-  }, [chosen, section]);
+    if (chosen !== section) setView("Settings", section);
+  }, [chosen, section, setView]);
   useEffect(() => {
     if (!focus) return;
-    s.setView("Settings:focus", "");
+    setView("Settings:focus", "");
     requestAnimationFrame(() => reveal(focus));
-  }, [focus]);
+  }, [focus, setView]);
   return (
     <div className="game scroll settings-page">
       <Sections

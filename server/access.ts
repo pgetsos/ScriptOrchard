@@ -1,8 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 export function permissions(db: DatabaseSync) {
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS project_access(name TEXT, book TEXT, role TEXT, PRIMARY KEY(name,book))",
-  );
   function assign(name: string, book: string, role: string) {
     if (
       !["none", "viewer", "editor"].includes(role) ||

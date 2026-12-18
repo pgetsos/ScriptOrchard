@@ -11,7 +11,7 @@ import {
   Check,
   CloudOff,
 } from "lucide-react";
-import { book, today, type Studio } from "./store";
+import { book, today, useSaveStatus, type Studio } from "./store";
 import { id } from "../server/model";
 import { isUnlocked } from "./offline";
 import { useBackClose } from "./router";
@@ -269,7 +269,8 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
     hide();
     s.open(where);
   };
-  const pending = s.status === "Saved offline";
+  const status = useSaveStatus(s);
+  const pending = status === "Saved offline";
   return (
     <>
       {offline && !pending && !s.error && (
@@ -326,7 +327,7 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
             </button>
           </div>
           <small>
-            {s.status === "Saved" ? <Check size={16} /> : null} {s.status}
+            {status === "Saved" ? <Check size={16} /> : null} {status}
           </small>
           <div className="mobile-grid">
             <button onClick={() => action("Full manuscript")}>

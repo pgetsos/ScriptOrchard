@@ -1,6 +1,7 @@
 import mammoth from "mammoth";
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-import { unzipSync } from "fflate";
+import { zipSync } from "fflate";
+import { unzip } from "./unzip.ts";
 import { blank, newAct, newChapter, newScene, type Project } from "./model.ts";
 import { prose } from "./ai.ts";
 import TurndownService from "turndown";
@@ -51,20 +52,17 @@ export async function word(p: Project) {
   );
 }
 export async function fromWord(buffer: Buffer) {
-  let size = 0,
-    files = 0,
-    found = false;
-  unzipSync(buffer, {
-    filter: (f) => {
-      if (++files > 1500 || (size += f.originalSize) > 40_000_000)
-        throw Error("Oversized document");
-      if (f.name === "word/document.xml") found = true;
-      return false;
-    },
+  // Mammoth decompresses without a limit, so it gets a fresh archive holding
+  // only the text parts already read within one. Images are not imported.
+  const parts = unzip(buffer, {
+    wanted: (name) => /\.(xml|rels)$/i.test(name),
+    maxBytes: 40_000_000,
+    maxFiles: 5000,
   });
-  if (!found) throw Error("Missing Word content");
+  if (!parts.has("word/document.xml")) throw Error("Missing Word content");
+  const checked = zipSync(Object.fromEntries(parts), { level: 0 });
   const result = await mammoth.convertToHtml(
-    { buffer },
+    { buffer: Buffer.from(checked) },
     {
       styleMap: ["p.Title => nw-title:fresh", "p.Subtitle => nw-author:fresh"],
       convertImage: mammoth.images.imgElement(async () => ({ src: "" })),

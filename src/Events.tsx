@@ -1,6 +1,6 @@
 import { Staging } from "./Staging";
 import { directions } from "../server/screenplay";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useEffectEvent } from "react";
 import { type Game, type Line, type Choice, id } from "../server/model";
 import { type State, meets, reasons } from "../server/game";
 import { book, type Studio } from "./store";
@@ -345,9 +345,10 @@ export function Debug({
   const [notice, info] = useState(""),
     [tick, set] = useState(0);
   const node = g.lines.find((l) => l.id === state.at);
+  const sequence = useEffectEvent(() => node?.sequence);
   useEffect(() => {
     set(0);
-    const timers = node?.sequence?.map((t) =>
+    const timers = sequence()?.map((t) =>
       setTimeout(() => set(t.at), t.at * 1000),
     );
     return () => timers?.forEach((t) => clearTimeout(t));

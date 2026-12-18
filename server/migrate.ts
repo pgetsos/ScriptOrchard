@@ -3,7 +3,23 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync, unlinkSync } from "node:fs";
 import { outline, type Project } from "./model.ts";
 import { log } from "./log.ts";
-const upgrades = [
+import { compressRevisions } from "./revisions.ts";
+
+/**
+ * A schema upgrade is SQL or a function. Neighbouring ones run in a single
+ * transaction. Work on every stored row is a `batch` instead: each call
+ * converts a few rows in its own transaction and returns how many, and the
+ * upgrade counts as done once a call finds none left.
+ */
+type Upgrade =
+  | string
+  | ((db: DatabaseSync) => void)
+  | { batch: (db: DatabaseSync) => number };
+
+// The position in this list is the database's user_version, and a release
+// refuses a database with a higher one. Every change to stored data that older
+// releases can't read needs an entry here, as does every new table.
+export const upgrades: Upgrade[] = [
   `
 CREATE TABLE audit(stamp INTEGER,book TEXT,actor TEXT,action TEXT,detail TEXT);
 CREATE INDEX audit_book ON audit(book,stamp);
@@ -11,6 +27,35 @@ CREATE TABLE factors(name TEXT PRIMARY KEY,secret BLOB,counter INTEGER,codes TEX
 CREATE TABLE media(book TEXT,id TEXT,title TEXT,mime TEXT,body BLOB,PRIMARY KEY(book,id));
 CREATE TABLE rooms(book TEXT,scene TEXT,base TEXT,state BLOB,PRIMARY KEY(book,scene));
 `,
+  // Up to 0.9.1 these tables were created while starting, so a database may
+  // already have any of them. New ones belong in later entries without
+  // IF NOT EXISTS.
+  (db) => {
+    db.exec(`
+CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY, created TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS books(id TEXT PRIMARY KEY, universe TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS activity(book TEXT,day TEXT,words INTEGER,PRIMARY KEY(book,day));
+CREATE TABLE IF NOT EXISTS writers(name TEXT PRIMARY KEY,role TEXT,salt TEXT,digest BLOB);
+CREATE TABLE IF NOT EXISTS project_access(name TEXT, book TEXT, role TEXT, PRIMARY KEY(name,book));
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, name TEXT, role TEXT, expiry INTEGER);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,book TEXT,stamp INTEGER,model TEXT,state TEXT,task TEXT,messages TEXT,answer TEXT,problem TEXT,tag TEXT,elapsed INTEGER);
+CREATE TABLE IF NOT EXISTS measurements(book TEXT,model TEXT,stamp INTEGER,duration INTEGER,chars INTEGER,success INTEGER);
+CREATE TABLE IF NOT EXISTS holds(book TEXT PRIMARY KEY);
+`);
+    if (
+      !db
+        .prepare("PRAGMA table_info(revisions)")
+        .all()
+        .some((c) => c.name === "book")
+    )
+      db.exec(
+        "ALTER TABLE revisions ADD COLUMN book TEXT NOT NULL DEFAULT 'main'",
+      );
+    db.exec("CREATE INDEX IF NOT EXISTS rev_book ON revisions(book,id)");
+  },
+  "CREATE TABLE lockouts(name TEXT PRIMARY KEY, failures INTEGER NOT NULL, until INTEGER NOT NULL)",
+  { batch: compressRevisions },
 ];
 
 function checksum(path: string) {
@@ -70,41 +115,71 @@ function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
   log("info", "Saved a pre-upgrade copy", { copy });
 }
 
-export function finishUpgrade(db: DatabaseSync) {
+export function migrate(
+  db: DatabaseSync,
+  path: string,
+  steps: Upgrade[] = upgrades,
+) {
+  const n = version(db);
+  if (n > steps.length) throw Error("Newer database. Use a matching release.");
+  if (n < steps.length) {
+    if (
+      path !== ":memory:" &&
+      db.prepare("SELECT 1 FROM sqlite_master WHERE name='revisions'").get()
+    )
+      saveUpgradeCopy(db, path, "v" + n);
+    applySteps(db, n, steps);
+  }
   db.exec("DROP TABLE IF EXISTS pending_upgrade");
 }
 
-export function migrate(db: DatabaseSync, path: string, steps = upgrades) {
-  const n = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (n > steps.length) throw Error("Newer database. Use a matching release.");
-  const existing = db
-    .prepare("SELECT 1 FROM sqlite_master WHERE name='revisions'")
-    .get();
-  const compress =
-    !!existing &&
-    !!db
-      .prepare("SELECT 1 FROM revisions WHERE typeof(body)='text' LIMIT 1")
-      .get();
-  if (path !== ":memory:" && existing && (n < steps.length || compress))
-    saveUpgradeCopy(db, path, n < steps.length ? "v" + n : "pre-compression");
-  if (n < steps.length) applySteps(db, n, steps);
-  if (!compress) finishUpgrade(db);
-  return compress;
-}
+export const version = (db: DatabaseSync) =>
+  Number(db.prepare("PRAGMA user_version").get()?.user_version);
 
-function applySteps(db: DatabaseSync, n: number, steps: string[]) {
+function transaction<T>(db: DatabaseSync, run: () => T) {
   db.exec("BEGIN IMMEDIATE");
   try {
-    for (let i = n; i < steps.length; i++) {
-      db.exec(steps[i]);
-      db.exec("PRAGMA user_version=" + (i + 1));
-    }
-    if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-      throw Error("Migration failed integrity check");
+    const result = run();
     db.exec("COMMIT");
+    return result;
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;
+  }
+}
+
+function applySteps(db: DatabaseSync, n: number, steps: Upgrade[]) {
+  const reached = (version: number) => {
+    if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+      throw Error("Migration failed integrity check");
+    db.exec("PRAGMA user_version=" + version);
+  };
+  while (n < steps.length) {
+    const step = steps[n];
+    if (typeof step !== "object") {
+      n = transaction(db, () => {
+        let at = n;
+        for (; at < steps.length; at++) {
+          const next = steps[at];
+          if (typeof next === "object") break;
+          if (typeof next === "string") db.exec(next);
+          else next(db);
+        }
+        reached(at);
+        return at;
+      });
+      continue;
+    }
+    let total = 0;
+    for (let rows = 1; rows; total += rows)
+      rows = transaction(db, () => {
+        const converted = step.batch(db);
+        if (!converted) reached(n + 1);
+        return converted;
+      });
+    if (total)
+      log("info", "Converted stored data", { upgrade: n + 1, rows: total });
+    n++;
   }
 }
 export function audit(
@@ -121,6 +196,68 @@ export function audit(
     action,
     detail.slice(0, 2000),
   );
+}
+const separator = " · ";
+/**
+ * Records a save as "Label #revision" with what it changed. Automatic saves by
+ * one writer share an entry per hour, so the log shows who worked on what
+ * without burying sign-ins and other account events.
+ */
+export function auditSave(
+  db: DatabaseSync,
+  book: string,
+  user: string,
+  label: string,
+  rev: number,
+  changed: string[],
+  now = Date.now(),
+) {
+  const automatic = label === "Autosave" || label === "Universe";
+  if (automatic && !changed.length) return;
+  const open = automatic
+    ? db
+        .prepare(
+          "SELECT rowid,action,detail FROM audit WHERE book=? AND actor=? AND action LIKE ? AND stamp>? ORDER BY stamp DESC,rowid DESC LIMIT 1",
+        )
+        .get(book, user, label + " #%", now - 3600000)
+    : undefined;
+  if (!open) {
+    const detail = changed.join(separator) || "No content changes";
+    return audit(db, book, user, label + " #" + rev, detail);
+  }
+  let detail = String(open.detail);
+  for (const item of changed)
+    if (
+      !(separator + detail + separator).includes(separator + item + separator)
+    )
+      detail += separator + item;
+  const first = /#\d+/.exec(String(open.action))![0];
+  db.prepare("UPDATE audit SET action=?,detail=? WHERE rowid=?").run(
+    label + " " + first + "–#" + rev,
+    detail.slice(0, 2000),
+    open.rowid,
+  );
+}
+/** Entries about writing rather than accounts, sign-ins and backups. */
+const edits =
+  "(action LIKE '% #%' OR action IN ('Uploaded','Shared draft','Closed shared draft'))";
+export function auditLog(
+  db: DatabaseSync,
+  book: string,
+  show = "",
+  before = Number.MAX_SAFE_INTEGER,
+) {
+  return db
+    .prepare(
+      "SELECT rowid AS id,* FROM audit WHERE book IN (?, '*') AND rowid<?" +
+        (show === "edits"
+          ? " AND " + edits
+          : show === "account"
+            ? " AND NOT " + edits
+            : "") +
+        " ORDER BY rowid DESC LIMIT 200",
+    )
+    .all(book, before);
 }
 export function changes(a: Project, b: Project) {
   const describe = (p: Project) =>
@@ -146,14 +283,9 @@ export function changes(a: Project, b: Project) {
     ] as [string, unknown][]);
   const left = describe(a),
     right = describe(b);
-  return (
-    [...new Set([...left.keys(), ...right.keys()])]
-      .filter(
-        (k) => JSON.stringify(left.get(k)) !== JSON.stringify(right.get(k)),
-      )
-      .map((k) =>
-        !left.has(k) ? "Added " + k : !right.has(k) ? "Removed " + k : k,
-      )
-      .join(" · ") || "No content changes"
-  );
+  return [...new Set([...left.keys(), ...right.keys()])]
+    .filter((k) => JSON.stringify(left.get(k)) !== JSON.stringify(right.get(k)))
+    .map((k) =>
+      !left.has(k) ? "Added " + k : !right.has(k) ? "Removed " + k : k,
+    );
 }

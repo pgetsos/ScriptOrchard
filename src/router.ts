@@ -119,8 +119,7 @@ export function useBackClose(
 export function useRouter(s: Studio) {
   const latest = useRef(s);
   latest.current = s;
-  const route = routeOf(s);
-  const url = format(route);
+  const url = format(routeOf(s));
   useBackClose(!!s.modal, (stay) =>
     leaveDraft(latest.current.modalDirty, () => latest.current.show(""), stay),
   );
@@ -129,7 +128,10 @@ export function useRouter(s: Studio) {
     const target = location.pathname + query() + url;
     const id = marker();
     if (id !== undefined && !owned(id)) history.replaceState(null, "", target);
-    else if (id !== undefined || !isNewDestination(readRoute() || null, route))
+    else if (
+      id !== undefined ||
+      !isNewDestination(readRoute() || null, routeOf(latest.current))
+    )
       history.replaceState(history.state, "", target);
     else history.pushState(null, "", target);
   }, [url]);

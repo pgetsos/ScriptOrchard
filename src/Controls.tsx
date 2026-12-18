@@ -21,9 +21,6 @@ export function Controls({
     }>({}),
     [error, fail] = useState(""),
     [files, list] = useState<string[]>([]),
-    [audit, logs] = useState<
-      { stamp: number; actor: string; action: string; detail: string }[]
-    >([]),
     [busy, wait] = useState(false);
   async function run(fn: () => Promise<void>) {
     wait(true);
@@ -183,26 +180,75 @@ export function Controls({
               </div>
             ))}
           </details>
-          <details
-            onToggle={(e) => {
-              if (e.currentTarget.open)
-                run(async () => logs(await api("audit")));
-            }}
-          >
-            <summary>Audit log</summary>
-            {audit.map((x, i) => (
-              <section key={i}>
-                <strong>
-                  {x.actor} · {x.action}
-                </strong>
-                <p>{x.detail}</p>
-                <small>{new Date(x.stamp).toLocaleString()}</small>
-              </section>
-            ))}
-          </details>
+          <AuditLog busy={busy} run={run} />
         </>
       )}
       {error && <p role="alert">{error}</p>}
     </>
+  );
+}
+
+type Entry = {
+  id: number;
+  stamp: number;
+  actor: string;
+  action: string;
+  detail: string;
+};
+function AuditLog({
+  busy,
+  run,
+}: {
+  busy: boolean;
+  run: (fn: () => Promise<void>) => Promise<void>;
+}) {
+  const [list, set] = useState<Entry[]>([]),
+    [show, filter] = useState(""),
+    [more, setMore] = useState(false);
+  const load = (show: string, after: Entry[] = []) =>
+    run(async () => {
+      const query = new URLSearchParams({ show });
+      if (after.length) query.set("before", String(after.at(-1)!.id));
+      const page = await api<Entry[]>("audit?" + query);
+      set([...after, ...page]);
+      setMore(page.length === 200);
+    });
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open) void load(show);
+      }}
+    >
+      <summary>Audit log</summary>
+      <label>
+        Show
+        <select
+          value={show}
+          onChange={(e) => {
+            filter(e.target.value);
+            void load(e.target.value);
+          }}
+        >
+          <option value="">Everything</option>
+          <option value="account">Sign-ins, accounts and backups</option>
+          <option value="edits">Project edits</option>
+        </select>
+      </label>
+      {list.map((x) => (
+        <section key={x.id}>
+          <strong>
+            {x.actor} · {x.action}
+          </strong>
+          <p>{x.detail}</p>
+          <small>{new Date(x.stamp).toLocaleString()}</small>
+        </section>
+      ))}
+      {!list.length && !busy && <p>No entries.</p>}
+      {more && (
+        <button disabled={busy} onClick={() => void load(show, list)}>
+          Show older entries
+        </button>
+      )}
+    </details>
   );
 }

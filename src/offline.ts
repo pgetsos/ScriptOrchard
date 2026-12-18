@@ -1,5 +1,6 @@
 import type { Snapshot } from "./store";
 import { startBook } from "./route";
+import { channel } from "./ui";
 const key = startBook();
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -58,10 +59,12 @@ export async function activate(phrase: string) {
     throw Error("Open your saved offline copy before updating it.");
   salt = crypto.getRandomValues(new Uint8Array(16));
   secret = await derive(phrase, salt);
+  lockedCopy.set("");
 }
 export const isUnlocked = () => !!secret;
 export async function forget() {
   secret = undefined;
+  lockedCopy.set("");
   await queue.catch(() => {});
   await access(null);
 }
@@ -80,26 +83,40 @@ export function cacheDraft(data: Snapshot) {
       await access({ iv, salt, bytes, pending: !!data.base });
     }));
 }
-export async function unlock(
-  phrase: string,
-  expected?: string,
-): Promise<Snapshot> {
+/** Decrypts the saved copy. It stays as it is until `resume` is called. */
+export async function openCopy(phrase: string, expected?: string) {
   const item = await access();
   if (!item) throw Error("No saved draft for this project.");
   const cipher = await derive(phrase, item.salt);
-  const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: item.iv },
-    cipher,
-    item.bytes,
-  );
-  const snapshot = JSON.parse(new TextDecoder().decode(plaintext));
+  const plaintext = await crypto.subtle
+    .decrypt({ name: "AES-GCM", iv: item.iv }, cipher, item.bytes)
+    .catch(() => {
+      throw Error("That passphrase doesn’t open the offline copy.");
+    });
+  const snapshot: Snapshot = JSON.parse(new TextDecoder().decode(plaintext));
   if (expected && expected !== snapshot.user?.name)
-    throw Error("Different account");
-  secret = cipher;
-  salt = item.salt;
+    throw Error("The offline copy belongs to another account.");
+  return {
+    snapshot,
+    resume() {
+      secret = cipher;
+      salt = item.salt;
+      lockedCopy.set("");
+    },
+  };
+}
+export async function unlock(phrase: string) {
+  const { snapshot, resume } = await openCopy(phrase);
+  resume();
   return snapshot;
 }
 
-export async function needsSync() {
-  return !secret && !!(await access())?.pending;
+/**
+ * Whether this browser holds an encrypted copy that the tab can't update. The
+ * key is only kept in memory, so this is the case after every reload.
+ */
+export const lockedCopy = channel<"" | "paused" | "unsynced">("");
+export async function findLockedCopy() {
+  const item = secret ? undefined : await access();
+  if (item && !secret) lockedCopy.set(item.pending ? "unsynced" : "paused");
 }

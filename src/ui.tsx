@@ -1,11 +1,13 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { Ellipsis, Upload, X } from "lucide-react";
+import { ChevronDown, Ellipsis, Upload, X } from "lucide-react";
 import type { Position, Scene } from "../server/model";
 
 /** The one place that decides how a scene is named in lists and pickers. */
@@ -16,12 +18,14 @@ export const sceneNumber = (r: Pick<Position, "n" | "si">) =>
 export const sceneLabel = (r: Pick<Position, "n" | "si" | "scene">) =>
   sceneNumber(r) + " " + sceneTitle(r.scene);
 
-function channel<T>(initial: T) {
+/** A value outside React state. Only components that subscribe re-render. */
+export function channel<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => value,
     set(next: T) {
+      if (Object.is(next, value)) return;
       value = next;
       listeners.forEach((l) => l());
     },
@@ -131,6 +135,17 @@ export function ask(options: Omit<Question, "resolve">): Promise<boolean> {
   questions.get()?.resolve(false);
   return new Promise((resolve) => questions.set({ ...options, resolve }));
 }
+/**
+ * Handles Escape in a dialog that may stay open. Browsers close a dialog, and
+ * the one behind it, without a cancel event when Escape is pressed twice.
+ */
+export const onEscape =
+  (leave: () => void) => (e: ReactKeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing)
+      return;
+    e.preventDefault();
+    leave();
+  };
 export function AskHost() {
   const q = useSyncExternalStore(questions.subscribe, questions.get);
   const ref = useRef<HTMLDialogElement>(null);
@@ -147,7 +162,7 @@ export function AskHost() {
   }, [q]);
   if (!q) return null;
   const answer = (ok: boolean) => {
-    questions.set(null);
+    if (questions.get() === q) questions.set(null);
     q.resolve(ok);
   };
   return (
@@ -155,9 +170,13 @@ export function AskHost() {
       ref={ref}
       className="ask"
       aria-label={q.title}
+      onKeyDown={onEscape(() => answer(false))}
       onCancel={(e) => {
         e.preventDefault();
         answer(false);
+      }}
+      onClose={(e) => {
+        if (!e.currentTarget.open) answer(false);
       }}
     >
       <h2>{q.title}</h2>
@@ -216,66 +235,134 @@ export function FilePicker({
   );
 }
 
-/** A small overflow menu for secondary and destructive actions. */
+/**
+ * A menu of secondary or destructive actions. `text` replaces the dots on the
+ * button. Items are children with role="menuitem", which call close() first.
+ */
 export function Menu({
   label,
+  text,
+  className = "",
   children,
 }: {
   label: string;
+  text?: string;
+  className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
+  const button = useRef<HTMLButtonElement>(null),
+    list = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    const menu = list.current,
+      opener = button.current;
+    if (!open || !menu || !opener) return;
+    // The top layer keeps the menu whole inside scrolling toolbars and dialogs.
+    menu.showPopover?.();
+    function place() {
+      const at = opener!.getBoundingClientRect(),
+        { width, height } = menu!.getBoundingClientRect();
+      const below = at.bottom + 4,
+        above = at.top - height - 4;
+      const top =
+        below + height <= innerHeight - 8 || above < 8 ? below : above;
+      const fit = (v: number, size: number, room: number) =>
+        Math.max(8, Math.min(v, room - size - 8)) + "px";
+      menu!.style.top = fit(top, height, innerHeight);
+      menu!.style.left = fit(at.right - width, width, innerWidth);
+    }
+    place();
+    menu
+      .querySelector<HTMLElement>('[role="menuitem"]:enabled')
+      ?.focus({ preventScroll: true });
     const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!menu.contains(target) && !opener.contains(target)) setOpen(false);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         e.stopPropagation();
-        setOpen(false);
-        root.current?.querySelector<HTMLElement>("button")?.focus();
+        close();
       }
+    };
+    const scroll = (e: Event) => {
+      if (e.target !== menu) place();
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", key, true);
-    root.current?.querySelector<HTMLElement>('[role="menu"] button')?.focus();
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", place);
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", key, true);
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", place);
     };
   }, [open]);
   return (
-    <div className="menu" ref={root}>
+    <div className={"menu " + className}>
       <button
+        ref={button}
+        type="button"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Ellipsis />
+        {text ? (
+          <>
+            {text} <ChevronDown />
+          </>
+        ) : (
+          <Ellipsis />
+        )}
       </button>
       {open && (
         <div
+          ref={list}
           role="menu"
+          aria-label={label}
+          popover="manual"
+          tabIndex={-1}
           onKeyDown={(e) => {
-            if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-            e.preventDefault();
+            // Tab leaves the menu from its button.
+            if (e.key === "Tab") return close();
             const items = [
-              ...e.currentTarget.querySelectorAll<HTMLElement>("button"),
+              ...e.currentTarget.querySelectorAll<HTMLElement>(
+                '[role="menuitem"]:enabled',
+              ),
             ];
             const i = items.indexOf(document.activeElement as HTMLElement);
-            const next =
-              items[
-                (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                  items.length
-              ];
+            let next: HTMLElement | undefined;
+            if (e.key === "ArrowDown") next = items[(i + 1) % items.length];
+            else if (e.key === "ArrowUp") next = items.at(Math.max(i, 0) - 1);
+            else if (e.key === "Home") next = items[0];
+            else if (e.key === "End") next = items.at(-1);
+            else if (
+              /^\S$/u.test(e.key) &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey
+            )
+              next = [...items.slice(i + 1), ...items.slice(0, i + 1)].find(
+                (x) =>
+                  x
+                    .textContent!.trim()
+                    .toLowerCase()
+                    .startsWith(e.key.toLowerCase()),
+              );
+            else return;
+            e.preventDefault();
             next?.focus();
           }}
         >
-          {children(() => setOpen(false))}
+          {children(close)}
         </div>
       )}
     </div>

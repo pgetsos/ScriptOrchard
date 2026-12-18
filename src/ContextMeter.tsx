@@ -28,27 +28,57 @@ function useSettled<T>(value: T, ms: number) {
 export function useEstimate(s: Studio, q: RequestShape) {
   const prompt = useDeferredValue(q.prompt);
   const acts = useSettled(s.p.acts, 700);
+  const {
+    scene,
+    scope,
+    auto,
+    chat,
+    characters,
+    lore,
+    previous,
+    future,
+    memory,
+  } = q;
+  // Callers build the request while rendering, so compare its contents.
+  const extra = q.extra.join(",");
   const script = useMemo(
-    () => scopeText({ ...s.p, acts }, q, sceneText),
-    [acts, q.scope, q.scene, q.future],
+    () => scopeText({ acts }, { scene, scope, future }, sceneText),
+    [acts, scene, scope, future],
   );
   const matcher = nameMatcher(s.p.entries);
   const inScript = useMemo(() => matcher.find(script), [matcher, script]);
   return useMemo(() => {
     const mentioned = new Set([...inScript, ...matcher.find(prompt)]);
-    return requestParts(s.p, { ...q, prompt }, script, mentioned);
+    const request = {
+      scene,
+      scope,
+      prompt,
+      extra: extra ? extra.split(",") : [],
+      auto,
+      chat,
+      characters,
+      lore,
+      previous,
+      future,
+      memory,
+    };
+    return requestParts(s.p, request, script, mentioned);
   }, [
     s.p,
     script,
     inScript,
+    matcher,
     prompt,
-    q.extra.join(","),
-    q.auto,
-    q.chat,
-    q.characters,
-    q.lore,
-    q.previous,
-    q.memory,
+    scene,
+    scope,
+    extra,
+    auto,
+    chat,
+    characters,
+    lore,
+    previous,
+    future,
+    memory,
   ]);
 }
 

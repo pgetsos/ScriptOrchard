@@ -7,6 +7,7 @@ import {
   outline,
   type Entry,
   type Project,
+  type Scene,
 } from "../server/model.ts";
 import { schema } from "../server/schema.ts";
 import { choice, freshGame, line } from "../server/game.ts";
@@ -19,6 +20,7 @@ import {
   sceneText,
   wordCount,
 } from "../src/text.ts";
+import { sameFrame } from "../src/frame.ts";
 import { measures } from "../src/scenes.ts";
 import { NameMatcher, nameMatcher, wikiLinked } from "../src/names.ts";
 import {
@@ -593,4 +595,34 @@ test("a revision keeps unchanged paragraphs' markup and applies chosen changes",
     wrapPhrases('<p><a href="x">Mara</a> Mara</p>', phrases(original)),
     '<p><a href="x">Mara</a> <span data-codex="e1" class="reference" data-entry="e1">Mara</span></p>',
   );
+});
+
+test("only edits outside scene text redraw the workspace frame", () => {
+  const p = blank();
+  p.acts[0].chapters[0].scenes.push(newScene());
+  // The shape of an edit to one scene: everything else keeps its identity.
+  const edit = (change: Partial<Scene>): Project => ({
+    ...p,
+    acts: p.acts.map((a) => ({
+      ...a,
+      chapters: a.chapters.map((c) => ({
+        ...c,
+        scenes: c.scenes.map((x, i) => (i ? x : { ...x, ...change })),
+      })),
+    })),
+  });
+  assert(sameFrame(p, p));
+  assert(sameFrame(p, edit({ body: "The tide came in.", html: true })));
+  assert(!sameFrame(p, edit({ title: "Harbour" })));
+  assert(
+    !sameFrame(
+      p,
+      edit({ tracking: { author: "", date: "", body: "", html: true } }),
+    ),
+  );
+  assert(!sameFrame(p, { ...p, title: "Tides" }));
+  assert(!sameFrame(p, { ...p, goal: 500 }));
+  const fewer = structuredClone(p);
+  fewer.acts[0].chapters[0].scenes.pop();
+  assert(!sameFrame(p, fewer));
 });

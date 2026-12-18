@@ -1,5 +1,5 @@
 import { schema } from "./schema.ts";
-import { unzipSync, strFromU8 } from "fflate";
+import { unzip } from "./unzip.ts";
 import { parse } from "yaml";
 import { blank, id, newScene, type Project, type Message } from "./model.ts";
 
@@ -13,26 +13,22 @@ function frontmatter(source: string) {
 }
 
 export function importArchive(buffer: Buffer): Project {
-  let size = 0;
-  const files = unzipSync(buffer, {
-    filter(f) {
-      if (
-        !/^(novel\.md|(?:chats|snippets)\/[^/]+\.md|[^/]+\/[^/]+\/(?:entry\.md|metadata\.json))$/.test(
-          f.name,
-        )
-      )
-        return false;
-      size += f.originalSize;
-      if (size > 8_000_000) throw Error("Archive too large");
-      return true;
-    },
+  const files = unzip(buffer, {
+    wanted: (name) =>
+      /^(novel\.md|(?:chats|snippets)\/[^/]+\.md|[^/]+\/[^/]+\/(?:entry\.md|metadata\.json))$/.test(
+        name,
+      ),
+    maxBytes: 8_000_000,
+    maxFiles: 20_000,
   });
-  const read = (name: string) =>
-    strFromU8(files[name])
+  const read = (name: string) => {
+    const file = files.get(name);
+    if (!file) throw Error("Choose a full NovelCrafter Markdown ZIP");
+    return file
+      .toString("utf8")
       .replace(/\r\n?/g, "\n")
       .replace(/^\uFEFF/, "");
-  if (!files["novel.md"])
-    throw Error("Choose a full NovelCrafter Markdown ZIP");
+  };
   const p = blank();
   const [intro, ...acts] = read("novel.md").split(/^## /m);
   const [title, author] = intro.split("\n");
@@ -67,7 +63,7 @@ export function importArchive(buffer: Buffer): Project {
       }),
     };
   });
-  for (const path of Object.keys(files)) {
+  for (const path of files.keys()) {
     if (path.endsWith("/metadata.json")) {
       const { id, attributes: a } = JSON.parse(read(path));
       const { body } = frontmatter(

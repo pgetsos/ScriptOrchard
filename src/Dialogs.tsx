@@ -1,7 +1,7 @@
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
 import { ApiEndpoint } from "./ApiEndpoint";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffectEvent } from "react";
 import { version } from "../package.json";
 const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
@@ -344,9 +344,10 @@ function Transfer({ s }: { s: Studio }) {
     await s.save(label);
     list(await api("history"));
   }
-  useEffect(() => {
+  const load = useEffectEvent(() => {
     if (!importing) void run(() => refresh());
-  }, []);
+  });
+  useEffect(() => load(), []);
   return (
     <div className="stack">
       {error && <p role="alert">{error}</p>}

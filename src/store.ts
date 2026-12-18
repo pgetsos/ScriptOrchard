@@ -1,13 +1,23 @@
 import type { CutSource } from "./Cutscenes";
 import { updateCast } from "../server/conversations";
 import type { Editor } from "@tiptap/core";
-import { cacheDraft, isUnlocked } from "./offline";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { cacheDraft, isUnlocked, openCopy } from "./offline";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+  useEffectEvent,
+  useCallback,
+} from "react";
 import { id, outline, type Project } from "../server/model.ts";
 import { reconcile } from "../server/merge.ts";
 import { diff } from "../server/patch.ts";
 import { inlineMedia } from "./media";
-import { leaveDraft, notify } from "./ui";
+import { sameFrame } from "./frame";
+import { channel, leaveDraft, notify } from "./ui";
 import { startBook, type Route } from "./route";
 export const book = startBook();
 export const writer = () => localStorage.getItem("writer") || "Writer";
@@ -30,8 +40,10 @@ export async function api<T = any>(
     body: binary ? data : JSON.stringify(data),
   });
   if (r.status === 401) throw Error("Sign in to continue");
-  if (r.status === 429)
-    throw Error("Too many attempts. Try again in a minute.");
+  if (r.status === 429) {
+    const reason = await r.json().catch(() => null);
+    throw Error(reason?.error || "Too many attempts. Try again in a minute.");
+  }
   const result = await r.json().catch(() => {
     if (r.ok) throw Error("The server response was incomplete. Please retry.");
     return { error: "Request failed" };
@@ -67,6 +79,8 @@ export type Snapshot = {
   project: Project;
   base?: Project;
   user?: { name: string; role: string };
+  /** The server went back to this revision from a later one. */
+  restored?: boolean;
 };
 // The server validates projects and can return object keys in schema order.
 // Compare the JSON payload, preserving array order and ignoring key order.
@@ -81,19 +95,38 @@ function projectJSON(project: Project) {
       : value,
   );
 }
+// Typing changes the document and the save status several times a minute. Both
+// live outside React state, so only the components that show them re-render:
+// the open page through <Live>, the status through useSaveStatus.
+function createDocument(initial: Snapshot) {
+  const project = channel(initial.project);
+  let frame = initial.project;
+  return {
+    project,
+    // The project for navigation, header and tabs. It stays the same object
+    // while only scene text changes.
+    frame() {
+      if (!sameFrame(frame, project.get())) frame = project.get();
+      return frame;
+    },
+    status: channel(initial.base ? "Saved offline" : "Saved"),
+    cursors: channel<Cursor[]>([]),
+    // Counts requests to save, for which the result is read out.
+    requests: channel(0),
+  };
+}
 export function useDocument(initial: Snapshot) {
-  const [p, setP] = useState(initial.project);
-  const [status, setStatus] = useState(
-    initial.base ? "Saved offline" : "Saved",
-  );
+  const [store] = useState(() => createDocument(initial));
+  const setP = store.project.set,
+    setStatus = store.status.set;
+  const p = useSyncExternalStore(store.project.subscribe, store.frame);
   const [error, setError] = useState("");
   const [peers, setPeers] = useState<string[]>([]),
     [conflict, setConflict] = useState<Snapshot>();
   const user = initial.user || { name: "owner", role: "owner" },
-    [cursors, setCursors] = useState<Cursor[]>([]),
     cursor = useRef({ scene: "", from: 0, to: 0 });
-  const current = useRef(p),
-    saved = useRef(initial.base || p),
+  const current = useRef(initial.project),
+    saved = useRef(initial.base || initial.project),
     rev = useRef(initial.rev);
   const running = useRef<Promise<number> | null>(null);
   const timer = useRef<number>(0);
@@ -120,14 +153,38 @@ export function useDocument(initial: Snapshot) {
       base: current.current === saved.current ? undefined : saved.current,
     });
   }
-  function resume(data: Snapshot) {
-    if (data.base) {
-      current.current = data.project;
-      saved.current = data.base;
-      rev.current = data.rev;
-      setP(data.project);
-      void save().catch(() => {});
-    } else void cache();
+  /** Opens the encrypted copy in this browser and keeps it current again. */
+  async function reopenOffline(phrase: string) {
+    const { snapshot, resume } = await openCopy(phrase, user.name);
+    // Everything typed here goes to the server before the copy is opened, so
+    // the text on both sides survives if they overlap. Until then the copy on
+    // this device stays as it is.
+    try {
+      do await save();
+      while (running.current || pending.current.size);
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      throw Error("Connect to the server first to save this tab’s changes.");
+    }
+    resume();
+    const { base, project, rev: from } = snapshot;
+    if (!base) return cache();
+    try {
+      current.current = reconcile(base, project, current.current);
+    } catch {
+      // The server refuses a draft of an older revision, so the writer gets to
+      // compare it with the saved text.
+      current.current = project;
+      saved.current = base;
+      rev.current = from;
+    }
+    setP(current.current);
+    void save().catch(() => {});
+  }
+  function saveNow() {
+    store.requests.set(store.requests.get() + 1);
+    flushLocal();
+    void save().catch(() => {});
   }
   // Encrypting the offline copy is costly on large projects: write only the
   // latest state once edits pause.
@@ -148,7 +205,7 @@ export function useDocument(initial: Snapshot) {
     if (localTimer.current) local(true);
   }
   function acceptRemote(snapshot: Snapshot, discard = false) {
-    if (snapshot.rev <= rev.current) return;
+    if (!discard && snapshot.rev <= rev.current) return;
     flushEdits();
     try {
       const project =
@@ -227,6 +284,8 @@ export function useDocument(initial: Snapshot) {
       .then((result) => {
         rev.current = result.rev;
         saved.current = result.project || project;
+        // Text still waiting to be committed must not be replaced below.
+        if (result.project) flushEdits();
         if (result.project && current.current === project) {
           current.current = result.project;
           setP(result.project);
@@ -240,6 +299,14 @@ export function useDocument(initial: Snapshot) {
       .catch(async (e) => {
         if (e.status === 409 && label === "Autosave") {
           const latest = await api<Snapshot>("project");
+          if (latest.rev < data.rev) {
+            // An earlier database was put back. What this tab shows is no
+            // longer on the server, so neither side can be merged safely.
+            setConflict({ ...latest, restored: true });
+            setStatus("Unsaved");
+            setError(e.message);
+            throw e;
+          }
           acceptRemote(latest);
           return latest.rev;
         }
@@ -327,6 +394,13 @@ export function useDocument(initial: Snapshot) {
       },
     });
   }
+  const write = useEffectEvent(() => void save().catch(() => {}));
+  const receive = useEffectEvent(acceptRemote);
+  const commit = useEffectEvent(() => {
+    flushEdits();
+    flushLocal();
+  });
+  const request = useEffectEvent(saveNow);
   useEffect(() => {
     let disposed = false,
       busy = false;
@@ -368,19 +442,18 @@ export function useDocument(initial: Snapshot) {
         setPeers((old) =>
           JSON.stringify(old) === JSON.stringify(data.names) ? old : data.names,
         );
-        setCursors((old) =>
-          JSON.stringify(old) === JSON.stringify(data.cursors)
-            ? old
-            : data.cursors || [],
-        );
-        if (data.project) acceptRemote(data);
+        if (
+          JSON.stringify(store.cursors.get()) !== JSON.stringify(data.cursors)
+        )
+          store.cursors.set(data.cursors);
+        if (data.project) receive(data);
         if (
           isUnlocked() &&
           saved.current !== current.current &&
           Date.now() > retry
         ) {
           retry = Date.now() + 5000;
-          void save().catch(() => {});
+          write();
         }
       } catch {
       } finally {
@@ -394,13 +467,11 @@ export function useDocument(initial: Snapshot) {
     const watch = setInterval(sync, 1000);
     window.addEventListener("online", sync);
     const flush = () => {
-      flushEdits();
-      flushLocal();
-      void save().catch(() => {});
+      commit();
+      write();
     };
     function before(e: BeforeUnloadEvent) {
-      flushEdits();
-      flushLocal();
+      commit();
       if (current.current !== saved.current) {
         e.preventDefault();
         e.returnValue = true;
@@ -409,7 +480,7 @@ export function useDocument(initial: Snapshot) {
     function key(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        flush();
+        request();
       }
     }
     window.addEventListener("beforeunload", before);
@@ -425,21 +496,22 @@ export function useDocument(initial: Snapshot) {
       window.removeEventListener("keydown", key);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, []);
+  }, [store]);
   return {
     p,
-    status,
+    store,
+    latest: current,
     error,
     save,
+    saveNow,
     update,
     undoable,
     defer,
     flushEdits,
     peers,
-    cursors,
     cursor,
     user,
-    resume,
+    reopenOffline,
     cache,
     conflict,
     resolve: async (keep: boolean) => {
@@ -467,17 +539,30 @@ function routeViews(r?: Route): Record<string, string> {
   if (r?.page === "Settings") return { Settings: r.sub || "Account" };
   return {};
 }
+const outlines = new WeakMap<Project, ReturnType<typeof outline>>();
+/** The outline of a project version, shared by everything that shows it. */
+function rowsOf(p: Project) {
+  let rows = outlines.get(p);
+  if (!rows) outlines.set(p, (rows = outline(p)));
+  return rows;
+}
+function position(p: Project, selected: string) {
+  const rows = rowsOf(p);
+  const index = Math.max(
+    0,
+    rows.findIndex((r) => r.scene.id === selected),
+  );
+  return { rows, index, row: rows[index] };
+}
 export function useStudio(initial: Snapshot, start?: Route) {
   const [task, compose] = useState<Task | null>(null);
   const [split, splitWith] = useState(
     () => sessionStorage.getItem("split:" + book) || "",
   );
   useEffect(() => sessionStorage.setItem("split:" + book, split), [split]);
-  const latest = useRef<Project>(initial.project);
   const doc = useDocument(initial);
   const { p, update } = doc;
-  latest.current = p;
-  const rows = useMemo(() => outline(p), [p]);
+  const rows = rowsOf(p);
   const [selected, select] = useState(
     () =>
       (start?.page === "Manuscript" &&
@@ -487,11 +572,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
       rows.find((r) => r.scene.body.length > 400)?.scene.id ||
       rows[0].scene.id,
   );
-  const index = Math.max(
-    0,
-    rows.findIndex((r) => r.scene.id === selected),
-  );
-  const row = rows[index];
+  const { index, row } = position(p, selected);
   const [board, setBoard] = useState({
     view: (start?.page === "Board" && start.sub) || "Chapters",
     search: "",
@@ -560,8 +641,11 @@ export function useStudio(initial: Snapshot, start?: Route) {
   );
   const view = (section: string, fallback: string) =>
     views[section] || fallback;
-  const setView = (section: string, value: string) =>
-    setViews((v) => (v[section] === value ? v : { ...v, [section]: value }));
+  const setView = useCallback(
+    (section: string, value: string) =>
+      setViews((v) => (v[section] === value ? v : { ...v, [section]: value })),
+    [],
+  );
   // The Codex entry shown in the Codex page editor ("new" for a draft).
   const [entry, selectEntry] = useState(
     start?.page === "Codex" ? start.item || "" : "",
@@ -675,7 +759,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
     compose,
     split,
     splitWith,
-    latest,
+    selected,
     rows,
     index,
     row,
@@ -727,3 +811,27 @@ export function useStudio(initial: Snapshot, start?: Route) {
   };
 }
 export type Studio = ReturnType<typeof useStudio>;
+/**
+ * Renders part of the workspace with the current document. Outside it, the
+ * text of scenes in s.p and s.rows can be out of date: the workspace itself
+ * doesn't re-render while someone types. s.latest is current everywhere.
+ */
+export function Live({
+  s,
+  children,
+}: {
+  s: Studio;
+  children: (s: Studio) => ReactNode;
+}) {
+  const { project } = s.store;
+  const p = useSyncExternalStore(project.subscribe, project.get);
+  const live = useMemo(
+    () => (p === s.p ? s : { ...s, p, ...position(p, s.selected) }),
+    [s, p],
+  );
+  return children(live);
+}
+export const useSaveStatus = (s: Studio) =>
+  useSyncExternalStore(s.store.status.subscribe, s.store.status.get);
+export const useCursors = (s: Studio) =>
+  useSyncExternalStore(s.store.cursors.subscribe, s.store.cursors.get);

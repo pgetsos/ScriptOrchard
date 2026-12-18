@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { accounts, dailyBackup } from "../server/accounts.ts";
+import { migrate } from "../server/migrate.ts";
 import { epub, pdf } from "../server/publish.ts";
 import { blank, newScene } from "../server/model.ts";
 import { passages } from "../server/memory.ts";
@@ -73,6 +74,7 @@ test("writer accounts and daily backup survive a verified SQLite restore", async
   const dir = mkdtempSync(join(tmpdir(), "nw-test-"));
   const db = new DatabaseSync(join(dir, "source.db"));
   try {
+    migrate(db, ":memory:");
     const users = accounts(db),
       password = crypto.randomUUID();
     await assert.rejects(users.add("other", password, "owner"));

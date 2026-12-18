@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useEffectEvent } from "react";
 import { mediaSrc, storeAudio } from "./media";
 import { ask } from "./ui";
 import type { Studio } from "./store";
@@ -21,11 +21,12 @@ export function Production({
     [search, find] = useState(() => s.view("Production:focus", "")),
     [status, show] = useState("All"),
     [error, fail] = useState("");
-  useEffect(() => {
+  const opened = useEffectEvent(() => {
     if (!s.view("Production:focus", "")) return;
     s.setView("Production:focus", "");
     s.setView("Production:language", "");
-  }, []);
+  });
+  useEffect(() => opened(), []);
   const languages = new Set(
     g.lines
       .flatMap((l) => [

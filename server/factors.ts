@@ -9,6 +9,7 @@ import express from "express";
 import qr from "qrcode";
 import { rateLimit } from "express-rate-limit";
 import { audit } from "./migrate.ts";
+import { log } from "./log.ts";
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 export function totp(secret: Uint8Array, n: number) {
   const step = Buffer.alloc(8);
@@ -40,22 +41,77 @@ export function factors(db: DatabaseSync) {
   const pending = new Map<string, { secret: Buffer; expiry: number }>();
   const row = (name: string) =>
     db.prepare("SELECT * FROM factors WHERE name=?").get(name);
+  const lock = (name: string) =>
+    db.prepare("SELECT failures,until FROM lockouts WHERE name=?").get(name);
+  const unlock = (name: string) =>
+    db.prepare("DELETE FROM lockouts WHERE name=?").run(name);
+  /** Minutes until the account accepts authenticator codes again, or 0. */
+  const locked = (name: string) =>
+    Math.max(
+      0,
+      Math.ceil((Number(lock(name)?.until || 0) - Date.now()) / 60000),
+    );
+  /**
+   * Checks a code sent after the correct password. Every fifth wrong code in a
+   * row locks authenticator codes, for 15 minutes at first and twice as long
+   * each time up to a day. Recovery codes are too long to guess, so they work
+   * throughout and let the writer back in.
+   */
   function verify(name: string, code: string) {
     const f = row(name);
-    if (!f) return false;
+    if (!f || !code) return false;
+    const codes: string[] = JSON.parse(String(f.codes));
+    if (codes.includes(hash(code))) {
+      db.prepare("UPDATE factors SET codes=? WHERE name=?").run(
+        JSON.stringify(codes.filter((c) => c !== hash(code))),
+        name,
+      );
+      unlock(name);
+      return true;
+    }
+    if (locked(name)) return false;
     const next = counter(f.secret as Uint8Array, code, Number(f.counter));
     if (next >= 0) {
       db.prepare("UPDATE factors SET counter=? WHERE name=?").run(next, name);
+      unlock(name);
       return true;
     }
-    const codes: string[] = JSON.parse(String(f.codes));
-    if (!codes.includes(hash(code))) return false;
-    db.prepare("UPDATE factors SET codes=? WHERE name=?").run(
-      JSON.stringify(codes.filter((c) => c !== hash(code))),
+    const failures = Number(lock(name)?.failures || 0) + 1;
+    const minutes =
+      failures % 5 ? 0 : Math.min(1440, 15 * 2 ** (failures / 5 - 1));
+    db.prepare("INSERT OR REPLACE INTO lockouts VALUES(?,?,?)").run(
       name,
+      failures,
+      minutes ? Date.now() + minutes * 60000 : 0,
     );
-    return true;
+    if (minutes) {
+      audit(
+        db,
+        "*",
+        name,
+        "Two-step codes locked",
+        failures + " wrong codes · " + minutes + " minutes",
+      );
+      log("warn", "Two-step codes locked", { user: name, failures, minutes });
+    }
+    return false;
   }
+  /** What to tell someone whose code was refused. */
+  const refusal = (name: string) => {
+    const minutes = locked(name);
+    return minutes
+      ? {
+          status: 429,
+          error:
+            "Too many wrong codes. Use a recovery code, or try your authenticator again in " +
+            minutes +
+            (minutes === 1 ? " minute." : " minutes."),
+        }
+      : {
+          status: 403,
+          error: "Use a fresh authenticator or recovery code.",
+        };
+  };
   function routes(
     app: express.Express,
     check: (user: string, password: string) => Promise<boolean>,
@@ -92,7 +148,11 @@ export function factors(db: DatabaseSync) {
           });
         }
         let codes: string[] = [];
-        if (row(name) && req.body.action === "disable" && verify(name, code)) {
+        if (row(name) && req.body.action === "disable") {
+          if (!verify(name, code)) {
+            const { status, error } = refusal(name);
+            return res.status(status).json({ error });
+          }
           db.prepare("DELETE FROM factors WHERE name=?").run(name);
         } else {
           const item = pending.get(name);
@@ -138,10 +198,13 @@ export function factors(db: DatabaseSync) {
   }
   return {
     verify,
+    refusal,
+    unlock,
     row,
     routes,
     remove(name: string) {
       pending.delete(name);
+      unlock(name);
       db.prepare("DELETE FROM factors WHERE name=?").run(name);
     },
   };

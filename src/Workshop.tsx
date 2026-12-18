@@ -8,7 +8,7 @@ import { ContextMeter } from "./ContextMeter";
 import { ask } from "./ui";
 import { book } from "./store";
 import { gameContext } from "../server/graph";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { Editor } from "@tiptap/react";
 import { api, type Studio } from "./store";
 import { id, outline, type Project, type Scene } from "../server/model";
@@ -284,13 +284,14 @@ export function Workshop({ s }: { s: Studio }) {
       })
       .finally(() => check(false));
   }
+  const owner = s.user.role === "owner";
   useEffect(() => {
-    if (!current || s.user.role !== "owner") return;
+    if (!current || !owner) return;
     void run();
     void refreshModels();
     const timer = setInterval(() => void run(), 3000);
     return () => clearInterval(timer);
-  }, [current]);
+  }, [current, owner]);
   const task = (row: typeof s.row, kind: string): Work => {
     const original = row.scene.body;
     return {
@@ -388,29 +389,30 @@ export function Workshop({ s }: { s: Studio }) {
     changed.current = new Map(
       s.rows.map((r) => [r.scene.id, r.scene.body + "|" + r.scene.status]),
     );
-  useEffect(() => {
-    if (!auto || s.user.role !== "owner") return;
-    const timer = setTimeout(() => {
-      const work: Work[] = [];
-      const chapters = new Set<string>();
-      for (const r of s.rows) {
-        const key = r.scene.body + "|" + r.scene.status;
-        if (changed.current!.get(r.scene.id) === key) continue;
-        changed.current!.set(r.scene.id, key);
-        if (!clean(r.scene.body)) continue;
-        work.push({ ...task(r, "Codex"), key: "facts:" + r.scene.id });
-        if (
-          !chapters.has(r.chapter.id) &&
-          r.chapter.scenes.every((x) => x.status === "Complete")
-        ) {
-          work.push({ ...chapter(r), key: "summary:" + r.chapter.id });
-          chapters.add(r.chapter.id);
-        }
+  const queueChanges = useEffectEvent(() => {
+    const work: Work[] = [];
+    const chapters = new Set<string>();
+    for (const r of s.rows) {
+      const key = r.scene.body + "|" + r.scene.status;
+      if (changed.current!.get(r.scene.id) === key) continue;
+      changed.current!.set(r.scene.id, key);
+      if (!clean(r.scene.body)) continue;
+      work.push({ ...task(r, "Codex"), key: "facts:" + r.scene.id });
+      if (
+        !chapters.has(r.chapter.id) &&
+        r.chapter.scenes.every((x) => x.status === "Complete")
+      ) {
+        work.push({ ...chapter(r), key: "summary:" + r.chapter.id });
+        chapters.add(r.chapter.id);
       }
-      if (work.length) void submit(work, "automatic", auto);
-    }, 12000);
+    }
+    if (work.length) void submit(work, "automatic", auto);
+  });
+  useEffect(() => {
+    if (!auto || !owner) return;
+    const timer = setTimeout(() => queueChanges(), 12000);
     return () => clearTimeout(timer);
-  }, [auto, s.p.acts]);
+  }, [auto, owner, s.p.acts]);
   function translations() {
     const tasks = (s.p.game?.lines || []).flatMap((l) =>
       [l, ...l.choices]

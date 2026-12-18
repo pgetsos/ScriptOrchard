@@ -80,7 +80,7 @@ export function Board({ s }: { s: Studio }) {
             .toLowerCase(),
         };
       }),
-    [s.rows, s.p.entries, matcher],
+    [s.rows, s.p, matcher],
   );
   const matches = indexed.filter(
     (x) =>

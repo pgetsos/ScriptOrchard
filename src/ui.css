@@ -150,22 +150,30 @@ dialog.ask .buttons {
   position: relative;
   display: inline-flex;
 }
+/* Placed next to its button by the Menu component. */
 .menu [role="menu"] {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
+  position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 30;
   min-width: 210px;
-  display: grid;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
   padding: 5px;
+  color: var(--ink);
   background: var(--card);
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);
   box-shadow: 0 12px 30px var(--shadow);
 }
-.menu [role="menu"] button {
+.menu [role="menu"] button[role="menuitem"] {
+  flex-shrink: 0;
   justify-content: flex-start;
   width: 100%;
+  padding-inline: 10px;
   text-align: left;
 }
 .menu [role="menu"] small {

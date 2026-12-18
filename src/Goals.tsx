@@ -2,7 +2,7 @@ import "./writing-tools.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Target, X } from "lucide-react";
 import { outline, type Scene } from "../server/model";
-import { api, book, type Studio } from "./store";
+import { api, book, useSaveStatus, type Studio } from "./store";
 import { manuscriptWords } from "./text";
 import {
   pace,
@@ -39,8 +39,9 @@ export function useActivity(s: Studio) {
   const [log, setLog] = useState<Activity[]>([]);
   const [base, setBase] = useState<number | null>(null);
   const first = useRef(true);
+  const status = useSaveStatus(s);
   useEffect(() => {
-    if (s.status !== "Saved" && !first.current) return;
+    if (status !== "Saved" && !first.current) return;
     first.current = false;
     let live = true;
     const timer = setTimeout(() => {
@@ -59,7 +60,7 @@ export function useActivity(s: Studio) {
       live = false;
       clearTimeout(timer);
     };
-  }, [s.status]);
+  }, [status, s.latest]);
   const day = utcDay();
   return {
     log,

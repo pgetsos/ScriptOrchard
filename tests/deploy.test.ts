@@ -1,0 +1,183 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import { blank } from "../server/model.ts";
+import { migrate, upgrades, version } from "../server/migrate.ts";
+
+// Stands in for Docker: containers are entries in a JSON file, and one-off
+// containers run the real database script against the workspace.
+const docker = `
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+const { STATE, DATABASE, HEALTH } = process.env;
+const state = JSON.parse(readFileSync(STATE, "utf8"));
+const [command, ...args] = process.argv.slice(2);
+const last = args.at(-1);
+state.log.push([command, ...args].join(" ").slice(0, 60));
+let code = 0;
+if (command === "container") code = last in state.containers ? 0 : 1;
+else if (command === "ps")
+  console.log(Object.keys(state.containers).filter((name) => name.includes("-previous-")).join("\\n"));
+else if (command === "inspect") {
+  if (!(last in state.containers)) code = 1;
+  else if (args[1].includes("Health")) console.log(state.containers[last].health);
+  else if (args[1].includes("Labels")) console.log("staging");
+} else if (command === "rename") {
+  state.containers[args[1]] = state.containers[args[0]];
+  delete state.containers[args[0]];
+} else if (command === "stop" || command === "start")
+  state.containers[last].running = command === "start";
+else if (command === "rm") delete state.containers[last];
+else if (command === "run" && args[0] === "-d")
+  state.containers[args[args.indexOf("--name") + 1]] = { running: true, health: HEALTH, release: "new" };
+else if (command === "run" && args.includes("server/database.ts"))
+  code = spawnSync(process.execPath, [DATABASE, ...args.slice(args.indexOf("server/database.ts") + 1)], { stdio: "inherit" }).status;
+writeFileSync(STATE, JSON.stringify(state));
+process.exit(code);
+`;
+
+/**
+ * Runs the deployment script. `abort` ends it with a signal once the database
+ * is upgraded, as Jenkins does. `cutOff` starts from what an earlier one left
+ * when the host went down halfway through its upgrade.
+ */
+function deploy(health: string, { abort = false, cutOff = false } = {}) {
+  const dir = mkdtempDisposableSync(join(tmpdir(), "so-deploy-"));
+  const bin = join(dir.path, "bin"),
+    data = join(dir.path, "data"),
+    state = join(dir.path, "state.json"),
+    file = join(data, "writer.sqlite");
+  mkdirSync(bin);
+  mkdirSync(data);
+  writeFileSync(join(dir.path, "docker.mjs"), docker);
+  writeFileSync(
+    join(bin, "docker"),
+    `#!/bin/sh
+"$NODE" -- "$STUB" "$@"
+code=$?
+case "$ABORT$*" in yes*"database.ts upgrade") kill -TERM $PPID ;; esac
+exit $code
+`,
+    {
+      mode: 0o755,
+    },
+  );
+  writeFileSync(join(bin, "sleep"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(
+    state,
+    JSON.stringify({
+      log: [],
+      containers: {
+        ["script-orchard-staging" + (cutOff ? "-previous-1" : "")]: {
+          running: !cutOff,
+          health,
+          release: "old",
+        },
+      },
+    }),
+  );
+  {
+    // The previous release: schema version 1 with uncompressed revisions.
+    using db = new DatabaseSync(file);
+    db.exec(`
+CREATE TABLE audit(stamp INTEGER,book TEXT,actor TEXT,action TEXT,detail TEXT);
+CREATE TABLE media(book TEXT,id TEXT,title TEXT,mime TEXT,body BLOB,PRIMARY KEY(book,id));
+CREATE TABLE revisions(id INTEGER PRIMARY KEY, created TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL, book TEXT NOT NULL DEFAULT 'main');
+PRAGMA user_version=1`);
+    db.prepare(
+      "INSERT INTO revisions(created,label,body) VALUES('now','Autosave',?)",
+    ).run(JSON.stringify(blank()));
+    if (cutOff) {
+      const stopped = upgrades.map((step) =>
+        typeof step === "object"
+          ? {
+              batch() {
+                throw Error("cut off");
+              },
+            }
+          : step,
+      );
+      assert.throws(() => migrate(db, file, stopped), /cut off/);
+      assert.ok(version(db) > 1);
+    }
+  }
+  const run = spawnSync("sh", [resolve("ci/deploy.sh")], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: bin + delimiter + process.env.PATH,
+      NODE: process.execPath,
+      STUB: join(dir.path, "docker.mjs"),
+      STATE: state,
+      HEALTH: health,
+      ABORT: abort ? "yes" : "",
+      DATABASE: resolve("server/database.ts"),
+      DATA_DIR: data,
+      SCRIPT_ORCHARD_ROOT: dir.path,
+      SCRIPT_ORCHARD_LAN_IP: "off",
+      IMAGE_TAG: "script-orchard:test",
+      // Git Bash on Windows would rewrite the container paths.
+      MSYS_NO_PATHCONV: "1",
+    },
+  });
+  const after = JSON.parse(readFileSync(state, "utf8"));
+  using db = new DatabaseSync(file, { readOnly: true });
+  const result = {
+    code: run.status,
+    output: run.stdout + run.stderr,
+    containers: after.containers,
+    version: version(db),
+    body: db.prepare("SELECT typeof(body) t FROM revisions").get()!.t,
+  };
+  return { ...result, [Symbol.dispose]: () => dir.remove() };
+}
+
+const skip = spawnSync("sh", ["-c", "exit 0"]).status !== 0 && "needs sh";
+
+test(
+  "a healthy deployment upgrades the database and removes the old release",
+  { skip },
+  () => {
+    using run = deploy("healthy");
+    assert.equal(run.code, 0, run.output);
+    assert.ok(run.version > 1);
+    assert.equal(run.body, "blob");
+    assert.deepEqual(
+      Object.entries<any>(run.containers).map(([name, c]) => [name, c.release]),
+      [["script-orchard-staging", "new"]],
+    );
+  },
+);
+
+for (const [name, health, options] of [
+  ["a failed deployment", "unhealthy", {}],
+  ["an aborted deployment", "healthy", { abort: true }],
+  ["a failure after one that was cut off", "unhealthy", { cutOff: true }],
+] as const)
+  test(`${name} restores the old release with its database`, { skip }, () => {
+    using run = deploy(health, options);
+    assert.equal(run.code, 1, run.output);
+    assert.match(run.output, /Restored /);
+    assert.equal(run.version, 1);
+    assert.equal(run.body, "text");
+    assert.deepEqual(run.containers, {
+      "script-orchard-staging": { running: true, health, release: "old" },
+    });
+  });
+
+test("a deployment continues after one that was cut off", { skip }, () => {
+  using run = deploy("healthy", { cutOff: true });
+  assert.equal(run.code, 0, run.output);
+  assert.equal(run.version, upgrades.length);
+  assert.equal(run.body, "blob");
+  assert.deepEqual(Object.keys(run.containers), ["script-orchard-staging"]);
+});

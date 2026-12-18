@@ -130,8 +130,9 @@ While connected, open **Settings → Project → Offline writing** on HTTPS or l
 
 1. Before closing a disconnected tab, wait for **Saved offline**. If the app says changes are not backed up, keep the tab open and download a copy.
 2. Use **Open an offline copy** when disconnected, or **Resume saved copy** in Settings after signing in. Use the same browser, workspace address and account to sync.
-3. If edits overlap, select **Download unsaved copy** and compare the versions. **Use latest** discards your draft. **Keep my draft** replaces the entire server version with your draft.
-4. Wait for **Saved** before using **Remove offline copy**. Signing out leaves the encrypted copy on the device. Clearing site data removes it.
+3. After a reload, enter your passphrase in the bar at the top to keep the copy up to date. The passphrase is never stored, so offline saving stays paused in that tab until you do.
+4. If edits overlap, select **Download unsaved copy** and compare the versions. **Use latest** discards your draft. **Keep my draft** replaces the entire server version with your draft.
+5. Wait for **Saved** before using **Remove offline copy**. Signing out leaves the encrypted copy on the device. Clearing site data removes it.
 
 ## Plan and write
 

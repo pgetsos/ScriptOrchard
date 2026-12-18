@@ -26,9 +26,6 @@ async function hash(password: string, salt: string) {
 export const strongPassword = (password: string) =>
   password.length >= 16 && password.length <= 256;
 export function accounts(db: DatabaseSync) {
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS writers(name TEXT PRIMARY KEY,role TEXT,salt TEXT,digest BLOB)",
-  );
   return {
     list: () => db.prepare("SELECT name,role FROM writers ORDER BY name").all(),
     exists: (name: string) =>

@@ -37,7 +37,7 @@ export const blank = (): Project => ({
   snippets: [],
   chats: [],
 });
-export function outline(p: Project) {
+export function outline(p: Pick<Project, "acts">) {
   let number = 0;
   return p.acts.flatMap((act, ai) =>
     act.chapters.flatMap((chapter, ci) => {

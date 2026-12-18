@@ -93,7 +93,7 @@ export function Conversation({
     fold(new Set());
   }, [root, mode]);
   useEffect(() => {
-    if (menu && active !== menu.line) setMenu(undefined);
+    setMenu((open) => (open?.line === active ? open : undefined));
   }, [active, menu?.line]);
   useEffect(() => {
     if (!menu?.line) return;

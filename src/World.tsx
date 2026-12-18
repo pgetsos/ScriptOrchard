@@ -3,7 +3,7 @@ import { ask } from "./ui";
 import { Maps, Timeline } from "./StoryLab";
 import { Relationships } from "./Relations";
 import { worldTabs } from "./Palette";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { api, type Studio } from "./store";
 import { GoalFields, paceText, useActivity } from "./Goals";
 import { sceneText } from "./text";
@@ -119,8 +119,9 @@ export function Insights({ s }: { s: Studio }) {
       if (!signal.aborted) report(e.message);
     }
   }
+  const review = useEffectEvent(() => void scan());
   useEffect(() => {
-    const timer = auto ? setTimeout(scan, 2000) : undefined;
+    const timer = auto ? setTimeout(() => review(), 2000) : undefined;
     return () => {
       clearTimeout(timer);
       ctl.current?.abort();

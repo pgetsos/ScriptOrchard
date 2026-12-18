@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { openai, normalizeBase, prefix } from "../server/openai.ts";
 import { outline } from "../server/model.ts";
+import { migrate } from "../server/migrate.ts";
 
 type Seen = { path: string; auth?: string; body?: any; closed?: boolean };
 // A small OpenAI-compatible server: a model list and streamed completions.
@@ -109,6 +110,7 @@ test("base URLs are normalized and unsafe addresses are refused", () => {
 test("environment settings, allowlist, roles and streamed replies", async () => {
   const fake = await fakeEndpoint("test-key");
   const db = new DatabaseSync(":memory:");
+  migrate(db, ":memory:");
   try {
     const api = openai(db, "x".repeat(20), {
       OPENAI_BASE_URL: fake.base + "/v1",
@@ -161,6 +163,7 @@ test("environment settings, allowlist, roles and streamed replies", async () => 
 test("saved settings keep the key private and report upstream errors", async () => {
   const fake = await fakeEndpoint();
   const db = new DatabaseSync(":memory:");
+  migrate(db, ":memory:");
   try {
     const api = openai(db, "first-secret-value");
     assert.equal(api.describe().source, "none");

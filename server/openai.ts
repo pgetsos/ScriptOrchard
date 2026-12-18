@@ -74,9 +74,6 @@ export function openai(
   secret: string,
   env: Record<string, string | undefined> = process.env,
 ) {
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-  );
   const fromEnv = env.OPENAI_BASE_URL ? normalizeBase(env.OPENAI_BASE_URL) : "";
   const maxTokens = Number(env.OPENAI_MAX_TOKENS) || 0;
   const timeout = Number(env.OPENAI_TIMEOUT_MS) || 600000;

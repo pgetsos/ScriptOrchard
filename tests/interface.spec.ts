@@ -1,0 +1,377 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const url = "http://127.0.0.1:31951/";
+const test = base.extend<{ data: string; workspace: Page }>({
+  data: async ({ browserName }, use) => {
+    const dir = mkdtempSync(join(tmpdir(), `orchard-${browserName}-`));
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true });
+  },
+  workspace: async ({ page, data: dir }, use) => {
+    const password = crypto.randomUUID();
+    const server = spawn(process.execPath, ["server/main.ts"], {
+      env: {
+        ...process.env,
+        PORT: "31951",
+        HOST: "127.0.0.1",
+        DATA_DIR: dir,
+        WRITER_PASSWORD: password,
+        SECURE_COOKIE: "false",
+        SEED_PATH: "",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    try {
+      await once(server.stdout, "data");
+      // A model that answers at once, except to "Slow".
+      await page.addInitScript(() => {
+        const real = window.fetch.bind(window);
+        window.fetch = async (input, init) => {
+          if (input === "/api/models") return Response.json(["Test model"]);
+          if (input !== "/api/chat") return real(input, init);
+          if (JSON.parse(String(init?.body)).prompt.includes("Slow"))
+            return new Promise(() => {});
+          return new Response(
+            JSON.stringify({
+              result: { content: "The tide turned.", sources: [] },
+            }) + "\n",
+          );
+        };
+      });
+      await page.goto(url);
+      await page.getByLabel("Workspace password").fill(password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(scene(page)).toBeVisible();
+      await use(page);
+    } finally {
+      if (server.exitCode === null) {
+        const exited = once(server, "exit");
+        server.kill();
+        await exited;
+      }
+    }
+  },
+});
+const scene = (page: Page) =>
+  page.getByRole("textbox", { name: "Scene text" }).first();
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+/** The project as the server has it. */
+async function stored(page: Page) {
+  const response = await page.request.get(url + "api/project");
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+const firstScene = (snapshot: any) =>
+  snapshot.project.acts[0].chapters[0].scenes[0];
+async function enableOffline(page: Page, phrase: string) {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+  await button(page, "Settings").click();
+  await button(page, "Project").click();
+  await page.getByText("Offline writing", { exact: true }).click();
+  await page.getByLabel("Offline passphrase").fill(phrase);
+  await button(page, "Enable offline writing").click();
+  await expect(page.getByText(/enabled in this tab/)).toBeVisible();
+  await button(page, "Manuscript").click();
+}
+async function capture(page: Page, name: string) {
+  if (process.env.QA_SHOTS)
+    await page.screenshot({ path: join(process.env.QA_SHOTS, name + ".png") });
+}
+
+test("writing tools open from the keyboard and only act when chosen", async ({
+  workspace: page,
+}) => {
+  await scene(page).fill("The tide came in.");
+  await scene(page).press("Control+a");
+  const more = button(page, "More writing tools");
+  const menu = page.getByRole("menu", { name: "More writing tools" });
+  const item = (name: string) => menu.getByRole("menuitem", { name });
+  await more.press("Enter");
+  await expect(item("Continue at cursor")).toBeFocused();
+  await capture(page, "menu-desktop");
+  expect(
+    (await new AxeBuilder({ page }).include(".menu").analyze()).violations,
+  ).toEqual([]);
+  // Moving through the items changes nothing in the text.
+  await page.keyboard.press("ArrowUp");
+  await expect(item("Clear formatting")).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("h");
+  await expect(item("Highlight")).toBeFocused();
+  await expect(scene(page).locator("mark")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.press("Enter");
+  await page.keyboard.press("h");
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(scene(page).locator("mark")).toHaveText("The tide came in.");
+  await expect(scene(page)).toBeFocused();
+
+  // On a phone the toolbar scrolls, and the menu must not be cut off by it.
+  await page.setViewportSize({ width: 390, height: 700 });
+  await button(page, "Format").click();
+  await more.click();
+  await expect(item("Continue at cursor")).toBeFocused();
+  await capture(page, "menu-phone");
+  const box = (await menu.boundingBox())!;
+  // One item per row.
+  expect(box.height).toBeGreaterThan(400);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(700);
+  await item("Clear formatting").click();
+  await expect(scene(page).locator("mark")).toHaveCount(0);
+});
+
+test("typing is saved quietly and leaves the rest of the workspace alone", async ({
+  workspace: page,
+}) => {
+  await expect(button(page, "Saved")).toBeVisible();
+  // React gives an element new props whenever its component renders again.
+  const props = () =>
+    page
+      .locator('#navigation [aria-label="Codex"]')
+      .evaluateHandle(
+        (el) =>
+          (el as any)[
+            Object.keys(el).find((k) => k.startsWith("__reactProps"))!
+          ],
+      );
+  const before = await props();
+  await scene(page).click();
+  await page.keyboard.type("The tide came in.");
+  await expect(page.locator(".sync")).toHaveAttribute("data-sync", "Editing…");
+  await expect(button(page, "Saved")).toBeVisible();
+  expect(
+    await page.evaluate(([a, b]) => !!a && a === b, [before, await props()]),
+  ).toBe(true);
+  // Text typed without the workspace rendering still reaches other views.
+  await button(page, "Board").click();
+  await expect(page.getByRole("main")).toContainText("4 words");
+  await button(page, "Manuscript").click();
+
+  const spoken = page.getByRole("status").filter({ hasText: "changes saved" });
+  await expect(page.locator(".sync")).not.toHaveAttribute("aria-live");
+  await expect(spoken).toHaveCount(0);
+  await scene(page).press("Control+s");
+  await expect(spoken).toHaveText("All changes saved");
+});
+
+test("saving in the background keeps a selection that was just made", async ({
+  workspace: page,
+}) => {
+  await scene(page).click();
+  await page.keyboard.type("The tide came in.");
+  // The browser reports a new selection a moment late. Return to the text from
+  // another field and commit it, which redraws the editor, before that.
+  const selected = await scene(page).evaluate(async (el: HTMLElement) => {
+    const other = document.createElement("input");
+    document.body.append(other);
+    other.value = "Elsewhere";
+    other.select();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    el.focus();
+    getSelection()!.selectAllChildren(el.querySelector("p")!);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return getSelection()!.toString();
+  });
+  expect(selected).toBe("The tide came in.");
+  await page.keyboard.type("It left.");
+  await expect(scene(page)).toHaveText("It left.");
+});
+
+test("Escape never throws away suggestions without asking", async ({
+  workspace: page,
+}) => {
+  await scene(page).fill("The tide came in.");
+  const composer = page.locator("dialog.compose"),
+    question = page.locator("dialog.ask");
+  await button(page, "Focus mode").click();
+  const focused = page.locator(".shell.focused");
+  await expect(focused).toHaveCount(1);
+  await button(page, "Writing assistant").click();
+
+  // Nothing to lose yet. Focus mode stays on behind the dialog.
+  await page.keyboard.press("Escape");
+  await expect(composer).toHaveCount(0);
+  await expect(focused).toHaveCount(1);
+
+  await button(page, "Writing assistant").click();
+  await composer.getByLabel("Instruction").fill("Continue");
+  await composer.getByRole("button", { name: /^Generate/ }).click();
+  const reply = composer.getByLabel("Suggestion 1");
+  await expect(reply).toHaveValue("The tide turned.");
+  // Browsers may close the dialog by force on a repeated Escape.
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Escape");
+    await expect(question).toContainText("Discard these suggestions?");
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+    await expect(composer).toBeVisible();
+    await expect(reply).toHaveValue("The tide turned.");
+  }
+  await capture(page, "composer");
+  await composer.getByTitle("Close suggestions").click();
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(focused).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(focused).toHaveCount(0);
+
+  // It also leaves focus mode from within the text.
+  await button(page, "Focus mode").click();
+  await expect(focused).toHaveCount(1);
+  await scene(page).click();
+  await page.keyboard.press("Escape");
+  await expect(focused).toHaveCount(0);
+});
+
+test("a reload asks for the offline passphrase to keep the copy current", async ({
+  workspace: page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "One browser covers local storage.");
+  const phrase = crypto.randomUUID();
+  const notice = page.getByRole("form", { name: "Offline copy" });
+  await expect(notice).toHaveCount(0);
+  await enableOffline(page, phrase);
+  await expect(notice).toHaveCount(0);
+
+  await page.reload();
+  await expect(notice).toContainText("Offline saving is paused");
+  await capture(page, "offline");
+  const field = notice.getByLabel("Passphrase to unlock the offline copy");
+  await field.fill("not the passphrase");
+  await field.press("Enter");
+  await expect(notice.getByRole("alert")).toContainText("passphrase");
+  await field.fill(phrase);
+  await field.press("Enter");
+  await expect(notice).toHaveCount(0);
+
+  // The copy is current again: an offline edit survives a reload and syncs.
+  await page.context().setOffline(true);
+  await scene(page).fill("Written offline.");
+  await expect(button(page, "Saved offline")).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(button(page, "Saved")).toBeVisible();
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Not now" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(scene(page)).toContainText("Written offline.");
+});
+
+test("an offline draft never replaces text it overlaps with", async ({
+  workspace: page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "One browser covers local storage.");
+  const phrase = crypto.randomUUID();
+  await scene(page).fill("The tide came in.");
+  await expect(button(page, "Saved")).toBeVisible();
+  await enableOffline(page, phrase);
+  await page.context().setOffline(true);
+  await scene(page).fill("The tide went out.");
+  await expect(button(page, "Saved offline")).toBeVisible();
+  await page.goto("about:blank");
+  await page.context().setOffline(false);
+
+  // Someone else rewrites the same sentence meanwhile.
+  const { rev, project } = await stored(page);
+  firstScene({ project }).body = "<p>The tide never came.</p>";
+  const response = await page.request.put(url + "api/project", {
+    headers: { "X-Writer": "1" },
+    data: { rev, project },
+  });
+  expect(response.ok()).toBe(true);
+
+  await page.goto(url);
+  await expect(scene(page)).toHaveText("The tide never came.");
+  // Hold the copy while it opens, and keep writing.
+  await page.evaluate(() => {
+    const real = crypto.subtle.deriveKey.bind(crypto.subtle);
+    crypto.subtle.deriveKey = async (...args: any[]) => {
+      await new Promise<void>((open) => ((window as any).openCopy = open));
+      return (real as any)(...args);
+    };
+  });
+  const notice = page.getByRole("form", { name: "Offline copy" });
+  await expect(notice).toContainText("aren’t synced yet");
+  await notice.getByLabel("Passphrase to unlock the offline copy").fill(phrase);
+  await notice.getByRole("button", { name: "Unlock" }).click();
+  await scene(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Nobody minded.");
+  await page.evaluate(() => (window as any).openCopy());
+
+  const warning = page.getByRole("alert");
+  await expect(warning).toContainText("changed in the same place");
+  await expect(scene(page)).toHaveText("The tide went out.");
+  expect(firstScene(await stored(page)).body).toContain(
+    "The tide never came. Nobody minded.",
+  );
+  await warning.getByRole("button", { name: "Use latest" }).click();
+  await button(page, "Discard my draft").click();
+  await expect(warning).toHaveCount(0);
+  await expect(scene(page)).toHaveText("The tide never came. Nobody minded.");
+  await expect(button(page, "Saved")).toBeVisible();
+});
+
+test("an open tab reports that the server went back to an earlier version", async ({
+  workspace: page,
+  data,
+}) => {
+  await scene(page).fill("First.");
+  await expect(button(page, "Saved")).toBeVisible();
+  const { rev } = await stored(page);
+  await scene(page).fill("Second.");
+  await expect.poll(async () => (await stored(page)).rev).toBeGreaterThan(rev);
+  await expect(button(page, "Saved")).toBeVisible();
+  {
+    using db = new DatabaseSync(join(data, "writer.sqlite"));
+    db.prepare("DELETE FROM revisions WHERE id>?").run(rev);
+  }
+  let saves = 0;
+  page.on("request", (r) => (saves += r.method() === "PUT" ? 1 : 0));
+  await scene(page).fill("Third.");
+  const warning = page.getByRole("alert");
+  await expect(warning).toContainText("restored to an earlier version");
+  expect(saves).toBeLessThan(4);
+  await warning.getByRole("button", { name: "Keep my draft" }).click();
+  await button(page, "Replace server version").click();
+  await expect(warning).toHaveCount(0);
+  await expect(button(page, "Saved")).toBeVisible();
+  expect(firstScene(await stored(page)).body).toContain("Third.");
+});
+
+test("the audit log separates account events from edits", async ({
+  workspace: page,
+}) => {
+  await scene(page).fill("The tide came in.");
+  await expect(button(page, "Saved")).toBeVisible();
+  await button(page, "Settings").click();
+  await button(page, "Workspace").click();
+  await page.getByText("Audit log", { exact: true }).click();
+  const log = page
+    .locator("details")
+    .filter({ has: page.getByText("Audit log", { exact: true }) });
+  await expect(log.locator("section")).toHaveCount(2);
+  await log.getByLabel("Show").selectOption("account");
+  await expect(log.locator("section")).toHaveCount(1);
+  await expect(log.locator("section")).toContainText("Sign in");
+  await log.getByLabel("Show").selectOption("edits");
+  await expect(log.locator("section")).toContainText("Autosave");
+  await capture(page, "audit");
+});

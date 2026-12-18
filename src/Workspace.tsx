@@ -186,7 +186,7 @@ export function Tabs({ s }: { s: Studio }) {
   }, [active]);
   useEffect(() => {
     localStorage.setItem(key, JSON.stringify(tabs));
-  }, [tabs]);
+  }, [key, tabs]);
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || !e.altKey || s.modal || s.task) return;

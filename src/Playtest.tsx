@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { mediaSrc } from "./media";
 import {
   ArrowRight,
@@ -313,8 +313,11 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
   }, []);
-  useEffect(() => {
+  const begin = useEffectEvent(() => {
     if (!incoming) onSession(beginSession(g, first));
+  });
+  useEffect(() => {
+    begin();
     replayChoices([]);
     fail("");
   }, [first]);
@@ -346,22 +349,20 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
     replayChoices([]);
     commit(stepSession(run, next, label));
   }
+  const replayNext = useEffectEvent(() => {
+    const option = options.find(({ c }) => c.id === queue[0]);
+    if (option && !option.blocked.length) return follow(option.c);
+    fail(
+      "Replay stopped at choice " +
+        (run.choices.length + 1) +
+        " · " +
+        (option?.blocked.join(", ") || "Missing choice"),
+    );
+    replayChoices([]);
+  });
   useEffect(() => {
     if (!queue.length) return;
-    const timer = setTimeout(() => {
-      const option = options.find(({ c }) => c.id === queue[0]);
-      if (!option || option.blocked.length) {
-        fail(
-          "Replay stopped at choice " +
-            (run.choices.length + 1) +
-            " · " +
-            (option?.blocked.join(", ") || "Missing choice"),
-        );
-        replayChoices([]);
-        return;
-      }
-      follow(option.c);
-    }, 1400);
+    const timer = setTimeout(() => replayNext(), 1400);
     return () => clearTimeout(timer);
   }, [queue, g, incoming]);
   const stepKey = JSON.stringify([

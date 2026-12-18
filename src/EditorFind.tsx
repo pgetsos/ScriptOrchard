@@ -8,7 +8,7 @@ import {
   type EditorState,
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { compile, expand, matchesIn, validate, type FindOptions } from "./find";
 
@@ -132,19 +132,13 @@ export function SceneFind({
         ?.scrollIntoView({ block: "center" }),
     );
   }
-  useEffect(() => {
+  const find = useEffectEvent(() => {
     if (editor.isDestroyed || !findState(editor.state)) return;
     const re = open && !error ? compile(query, options) : null;
     editor.view.dispatch(editor.state.tr.setMeta(findKey, { re, current: 0 }));
     if (re) reveal(0, false);
-  }, [
-    open,
-    query,
-    options.matchCase,
-    options.wholeWord,
-    options.regex,
-    editor,
-  ]);
+  });
+  useEffect(() => find(), [open, query, options, editor]);
   useEffect(() => {
     if (open) {
       input.current?.focus();
