@@ -23,7 +23,7 @@ I am fully open for comments, issues, critique or improvements. Also open to you
 - **Write on a phone.** Capture ideas and characters, read the manuscript with your preferred text size and theme, and optionally keep an encrypted offline draft.
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
-The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. [Type @ in the manuscript](GUIDE.md#mention-a-codex-entry) to find a name or alias and insert a clickable reference.
+The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. Open the sample from **Projects → Create sample project** to explore it. [Type @ in the manuscript](GUIDE.md#mention-a-codex-entry) to find a name or alias and insert a clickable reference.
 
 ![Codex entries for Mara Vale, North Quay and the red thread, grouped by category with searchable references](docs/codex.png)
 
@@ -48,6 +48,7 @@ services:
   writer:
     image: pgetsos/script-orchard:0.9.1
     restart: unless-stopped
+    init: true
     env_file: .env
     ports:
       - "127.0.0.1:3017:3000"
@@ -75,14 +76,14 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.1
+docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.1
 ```
 
 ### Sign in
 
 Open [Script Orchard](http://127.0.0.1:3017). Leave **Username** blank and enter the password you set in `.env`.
 
-Your projects live in the `script-orchard-data` Docker volume. Keep it when updating and make a backup under **Settings → Server backups** first. For access from another computer, see [server setup](OPERATIONS.md#storage-and-access).
+Your projects live in the `script-orchard-data` Docker volume. Keep it when updating and make a backup under **Settings → Workspace → Server backups** first. For access from another computer, see [server setup](OPERATIONS.md#storage-and-access).
 
 ## Run from source
 
@@ -99,7 +100,7 @@ Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use
 
 ## Optional AI and Desktop Bridge
 
-Use [Ollama](OPERATIONS.md#local-models) for local models, or connect a ChatGPT or Claude subscription with [Desktop Bridge](packaging/BRIDGE.md). The bridge runs the signed-in Codex or Claude Code CLI on your computer. It can also sync a local Godot project.
+Use [Ollama](OPERATIONS.md#local-models) for local models, an [OpenAI-compatible API](OPERATIONS.md#openai-compatible-endpoints) such as LM Studio, llama.cpp, vLLM or OpenRouter, or connect a ChatGPT or Claude subscription with [Desktop Bridge](packaging/BRIDGE.md). The bridge runs the signed-in Codex or Claude Code CLI on your computer. It can also sync a local Godot project.
 
 - **On the bridge computer**, choose **Open workspace** from the tray and sign in as owner.
 - **On a phone, another computer or the server website**, [pair the bridge over SSH](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Keep the computer awake and the bridge running. Use the regular workspace address, sign in as owner and choose **Assistant → Refresh models**. Keep the bridge port private.

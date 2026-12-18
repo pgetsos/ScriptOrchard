@@ -4,17 +4,27 @@
 
 ## Storage and access
 
-The Node server binds to loopback by default. To share a workspace, use HTTPS with a trusted reverse proxy and set `SECURE_COOKIE=true`. Keep the app at the domain root. Allow server-sent events without buffering, requests up to 64 MiB for images and long responses for generation. Set the owner password to a unique random value of at least 16 characters. It is separate from any reverse proxy login.
+The Node server binds to loopback by default. To share a workspace, use HTTPS with a trusted reverse proxy and set `SECURE_COOKIE=true`. Keep the app at the domain root. Allow server-sent events without buffering, requests up to 64 MiB for images and long responses for generation. Set `TRUST_PROXY` to the proxy address (for example `loopback`) or the number of proxy hops, so sign-in rate limits and logs see the client address. Leave it unset when browsers connect directly. Set the owner password to a unique random value of at least 16 characters. It is separate from any reverse proxy login.
 
-Use **Settings → Writer accounts** to create individual logins. Assign editor, viewer or no access for each project. Viewers can export accessible projects. Shared Codex entries affect other projects in the same universe. An editor needs rights in all linked projects to change shared content.
+Project revisions are stored compressed. Recordings, portraits and images live once per project in the `media` table and revisions refer to them, so autosaves stay small and only send what changed. Automatic revisions are thinned by age: the newest 50 are kept, then one per hour for a week and one per day for 90 days. Named snapshots, imports, restores and the revision before each import or restore are kept. The first start after upgrading compresses stored revisions and moves embedded recordings into `media` once; take a backup before upgrading a large workspace. Backup downloads embed media again so they restore on any server.
 
-**Settings → Two-step sign-in** enrolls an authenticator with a password and a fresh code. Save the single-use recovery codes privately. Enabling or disabling this feature revokes the account's other sessions. **Audit log** shows recent account events and project edits. **Server backups** creates full SQLite snapshots and can restore the open project after a password check. Restore takes a safety copy first and retains accounts, shared Codex entries, current access rules and existing image files. Manual snapshots stay until removed by the administrator. Protect the database and backups as sensitive material.
+Use **Settings → Workspace → Writer accounts** to create individual logins. Assign editor, viewer or no access for each project. **Reset password** sets a new password for a writer, keeps their project access and two-step sign-in, and signs them out everywhere. Writers change their own password in **Settings → Account → Password and devices**, which also offers **Sign out other devices**. A password change signs out the writer's other sessions. The owner password is `WRITER_PASSWORD` in `.env` or the container environment. Change it there and restart. This signs out every session. Viewers can export accessible projects. Shared Codex entries affect other projects in the same universe. An editor needs rights in all linked projects to change shared content.
+
+**Settings → Account → Two-step sign-in** enrolls an authenticator with a password and a fresh code. Save the single-use recovery codes privately. Enabling or disabling this feature revokes the account's other sessions. **Audit log** shows recent account events and project edits. **Server backups** (**Settings → Workspace**) creates full SQLite snapshots and can restore the open project after a password check. Deleting a project from **Projects** writes a `writer-manual-*.sqlite` snapshot first; recover a deleted project by restoring that file as described below. Restore takes a safety copy first and retains accounts, shared Codex entries, current access rules and existing image files. The server keeps the newest 20 manual, pre-restore and pre-delete copies. **Delete** removes a copy after the owner password check. Protect the database and backups as sensitive material.
 
 The server checks the SQLite schema version on startup. It writes a pre-upgrade copy alongside an existing database, applies versioned DDL in a transaction and rolls back a failed migration. Jenkins restores the previous container on failed deployment. For manual database recovery, stop the application, retain the current database, WAL and SHM together, then restore a verified snapshot as writer.sqlite in a clean data directory with the matching application version.
 
-Set `BACKUP_DIR` for daily snapshots. The server checks for a new UTC date at startup and hourly and retains 30 daily files. Keep verified copies on another machine. Protect these files as carefully as the live database. Full database copies can include active sessions, authenticator secrets, writing, chat and queued work. Changing the workspace password invalidates server sessions.
+Daily snapshots are on by default. They are written to `BACKUP_DIR`, or to `backups` in the data directory when it is unset. The server checks for a new UTC date at startup and hourly, verifies each copy and keeps the newest `BACKUP_KEEP` daily files (default 14). Set `BACKUP_SCHEDULE=off` to disable them. Manual copies use the same folder. The source `compose.yaml` mounts a separate `backups` volume at `/backups`. A copy on the data volume disappears with it, for example after `docker compose down -v`, a removed volume or a damaged disk. Earlier releases kept manual copies in `/data/backups` when `BACKUP_DIR` was unset. Move any you still need into the new volume. Keep verified copies on another machine. Protect these files as carefully as the live database. Full database copies can include active sessions, authenticator secrets, writing, chat and queued work. Changing the workspace password invalidates server sessions.
 
 The browser stores preferences locally. Encrypted offline writing is opt-in. Sign out after use and remove offline copies separately when using a shared device.
+
+### Logs, caching and shutdown
+
+The server writes one JSON object per line. Information goes to standard output. Warnings and errors go to standard error. Every response carries an `X-Request-Id` header, and server errors show the same reference to the writer. Look it up in the logs with `docker compose logs writer | grep REFERENCE`. Set `LOG_LEVEL=debug` to log every request or `warn` for less output. Logs include user names, client addresses, paths, status codes and error details. They never include passwords, cookies, keys, prompts or manuscript text. Failed sign-ins are warnings and also appear in **Audit log**.
+
+Hashed files under `/assets/` are cached for a year. HTML, `sw.js` and API responses are never stored. Images from `/api/media/` are cached privately in the browser. Responses are compressed, except live update streams and streamed AI replies. A reverse proxy should keep these headers and must not buffer `text/event-stream` or `application/x-ndjson` responses.
+
+On `SIGTERM` or `SIGINT` the server stops accepting connections, ends live update streams, aborts running AI requests and returns an interrupted Workshop job to the queue. It waits up to five seconds for open requests, folds the SQLite write-ahead log into the database, closes it and exits. It exits within 10 seconds in any case. Run the container with `--init` or Compose `init: true`, and give `docker stop` at least 10 seconds.
 
 ## Mobile installation
 
@@ -34,7 +44,7 @@ Run these commands from the download directory. Replace the example version with
 
 ```sh
 docker load -i ScriptOrchard-0.9.1-docker-linux-amd64.tar.gz
-docker run -d --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.9.1
+docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges script-orchard:0.9.1
 ```
 
 Open [the workspace](http://127.0.0.1:3017). Check for an existing container or Compose project on the port before creating a new one. The example creates a fresh volume named `script-orchard-data`. Jenkins and Compose deployments have their own storage settings.
@@ -51,6 +61,19 @@ docker compose exec ollama ollama pull MODEL_TAG
 ```
 
 Replace `MODEL_TAG` with a local model. Keep the service private. The server and AI provider can see the text sent to them.
+
+### OpenAI-compatible endpoints
+
+Script Orchard can also use any server that offers the OpenAI chat completions API, such as LM Studio, llama.cpp, vLLM, OpenRouter or a hosted provider. Its models appear as `API · name` in the model pickers, the Assistant and the Workshop queue. Semantic search and automatic summaries and checks keep using Ollama.
+
+Configure it in one of two ways.
+
+- **In the app.** As owner, open **Settings → Connect AI → Use an OpenAI-compatible API**. Enter the base URL, an optional API key and an optional comma-separated list of allowed models, then choose **Test connection**. The server stores the key encrypted with a key derived from `WRITER_PASSWORD` and never sends it back to a browser. After a change of `WRITER_PASSWORD`, enter the key again. Changing the address to another host removes the saved key.
+- **In the environment.** Set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and optionally `OPENAI_MODELS` (comma separated). These override the app settings. `OPENAI_MAX_TOKENS` limits reply length and `OPENAI_TIMEOUT_MS` changes the 10-minute request limit.
+
+Include the API path in the base URL, for example `http://127.0.0.1:1234/v1` for LM Studio, `http://127.0.0.1:8080/v1` for llama.cpp, `http://127.0.0.1:8000/v1` for vLLM or `https://openrouter.ai/api/v1`. An address without a path gets `/v1`. In Docker, `127.0.0.1` is the container itself. Use the host's address or `host.docker.internal` with a matching `extra_hosts` entry. The server lists models from `GET {base}/models` and streams replies from `POST {base}/chat/completions`. With an allowlist, only those models are offered and accepted. Without a model list endpoint, the allowlist is used as is.
+
+Only the owner can use these models unless **Allow editors to use these models** is on. Viewers never can. Hosted providers receive the selected context and may charge per request. Errors show the endpoint's HTTP status and message.
 
 ### Subscription tools
 
@@ -86,7 +109,7 @@ The server creates `compute.key` in its data directory, normally `/data/compute.
 #### 2. Configure the computer
 
 1. Install the provider CLI and sign in on the computer that will run it. Choose **SSH** in [Desktop Bridge](packaging/BRIDGE.md#choose-a-server). Use the trusted SSH alias and the workspace port on that host, typically 3017 for Docker. Leave `appUrl` empty.
-2. For Docker, open the tray workspace as owner and choose **Settings → Connect AI → Pair subscriptions**. The SSH user must already have Docker access. The bridge checks for one container publishing the configured port on IPv4 loopback or all IPv4 interfaces. It verifies the credential through the SSH tunnel before creating the file. Skip to step 3 below once paired.
+2. For Docker, open the tray workspace as owner and choose **Settings → AI → Pair subscriptions**. The SSH user must already have Docker access. The bridge checks for one container publishing the configured port on IPv4 loopback or all IPv4 interfaces. It verifies the credential through the SSH tunnel before creating the file. Skip to step 3 below once paired.
 3. For unattended pairing, optionally set `"autoPairSubscriptions": true` in the trusted SSH workspace’s `bridge.json`. This authorizes subscription access on startup whenever the local subscription key is missing. Leave it off for manual control. A rejected or malformed key requires manual review.
 
 **Manual fallback for source installations, older builds and restricted SSH accounts**
@@ -116,7 +139,7 @@ Remove the temporary transfer copy from the host after pairing. Leave the origin
 
 #### 3. Check the connection
 
-Open the regular server website as owner. In **Settings → Connect AI → Recheck**, look for **Paired computer via SSH**. Choose **Assistant → Refresh models** and [test a short prompt](GUIDE.md#ai-and-subscriptions). Your provider credentials stay on the paired computer. The server handles prompts, responses and website queues. Provider usage limits apply.
+Open the regular server website as owner. In **Settings → AI → Recheck**, look for **Paired computer via SSH**. Choose **Assistant → Refresh models** and [test a short prompt](GUIDE.md#ai-and-subscriptions). Your provider credentials stay on the paired computer. The server handles prompts, responses and website queues. Provider usage limits apply.
 
 | Symptom | Check |
 | --- | --- |

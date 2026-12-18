@@ -1,5 +1,5 @@
 import type { Game, Project } from "./model.ts";
-import { advance, continuity, meets, reasons, start } from "./game.ts";
+import { advance, continuity, meets, reasons, start, wording } from "./game.ts";
 import { analyze } from "./graph.ts";
 import { simulate } from "./simulate.ts";
 import { review, take } from "./production.ts";
@@ -57,9 +57,10 @@ export function narrativeReport(g: Game, project?: Project, limit = 8000) {
   const roots = g.lines.filter((l) => l.entry);
   if (!roots.length && g.lines.length) roots.push(g.lines[0]);
   for (const l of roots) {
-    if (l.entry && names.has(l.entry))
-      references.push("Duplicate start · " + l.entry);
-    if (l.entry) names.add(l.entry);
+    const name = l.entry?.trim();
+    if (l.entry && !name) references.push("Blank start name · " + l.id);
+    if (name && names.has(name)) references.push("Duplicate start · " + name);
+    if (name) names.add(name);
     if (!meets(start(g, l.id), l.requirements || []))
       references.push("Blocked start · " + l.id);
   }
@@ -70,7 +71,7 @@ export function narrativeReport(g: Game, project?: Project, limit = 8000) {
       if (c.quest && !g.quests.some((q) => q.id === c.quest))
         references.push("Missing quest · " + c.id);
     }
-  const rows = g.lines.flatMap((l) => [l, ...l.choices]);
+  const rows = wording(g);
   const languages = new Set(rows.flatMap((r) => Object.keys(r.translations)));
   const production = ["", ...languages].map((code) => {
     const spoken = g.lines.filter((l) => l.text.trim());

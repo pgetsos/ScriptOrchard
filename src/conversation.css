@@ -152,7 +152,10 @@
   letter-spacing: 0.06em;
   font-size: var(--fs-sm);
 }
-.game .author[data-script="true"] .author-turn:not([aria-current]) .author-link {
+.game
+  .author[data-script="true"]
+  .author-turn:not([aria-current])
+  .author-link {
   display: none;
 }
 .game .author[data-script="true"] .author-turn:focus-within .author-link {

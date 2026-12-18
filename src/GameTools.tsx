@@ -1,3 +1,4 @@
+import { mediaSrc, storeAudio } from "./media";
 import {
   useEffect,
   useLayoutEffect,
@@ -1116,6 +1117,8 @@ export function Speaker({
   label,
   hideLabel,
   offerCodex,
+  next,
+  tabToNext,
 }: {
   s: Studio;
   line: Line;
@@ -1127,10 +1130,16 @@ export function Speaker({
   hideLabel?: boolean;
   /** Offer to add an unknown speaker to the Codex as a character. */
   offerCodex?: boolean;
+  /** The id of the line's text field. Enter moves there. */
+  next?: string;
+  /** Tab also moves to the text field, e.g. between turns. */
+  tabToNext?: boolean;
 }) {
+  // index is -1 until the writer arrows to a suggestion. Only an actively
+  // highlighted suggestion replaces the typed name.
   const [show, set] = useState(false),
     [query, search] = useState(""),
-    [index, select] = useState(0);
+    [index, select] = useState(-1);
   const list = id + "-cast",
     option = (i: number) => id + "-cast-" + i;
   const options = s.p.entries
@@ -1150,12 +1159,28 @@ export function Speaker({
     !!name &&
     name.toLowerCase() !== "narration" &&
     !castMember(s.p.entries, name, true);
+  // Moving focus right after choosing blurs the field before it re-renders.
+  // Don't let settle() relink the name that was typed before the choice.
+  const chosen = useRef(false);
   function choose(i: number) {
-    if (options[i])
+    if (options[i]) {
+      chosen.current = true;
       patch({ speaker: options[i].title, character: options[i].id });
+    }
     set(false);
   }
+  function proceed() {
+    const field = next && document.getElementById(next);
+    if (!field) return false;
+    set(false);
+    field.focus();
+    return true;
+  }
   function settle() {
+    if (chosen.current) {
+      chosen.current = false;
+      return;
+    }
     if (
       s.user.role === "viewer" ||
       (line.character && s.p.entries.some((e) => e.id === line.character))
@@ -1206,19 +1231,20 @@ export function Speaker({
           aria-expanded={show}
           aria-autocomplete="list"
           aria-activedescendant={
-            show && options[index] ? option(index) : undefined
+            show && index >= 0 && options[index] ? option(index) : undefined
           }
           autoComplete="off"
           placeholder={hideLabel ? "Narration" : "Choose or type a name"}
           value={line.speaker}
           onFocus={() => {
             search("");
-            select(0);
+            select(-1);
             set(true);
           }}
           onClick={() => set(true)}
           onChange={(e) => {
-            select(0);
+            chosen.current = false;
+            select(-1);
             search(e.target.value);
             patch({
               speaker: e.target.value,
@@ -1231,16 +1257,32 @@ export function Speaker({
               set(false);
               e.stopPropagation();
             }
-            if (e.key === "Enter" && show && options[index]) {
-              e.preventDefault();
-              choose(index);
+            const picked = show && index >= 0 && !!options[index];
+            const plain =
+              !e.nativeEvent.isComposing &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey;
+            if (e.key === "Enter" && plain) {
+              // Accept the highlighted suggestion, then write the line.
+              if (picked) choose(index);
+              if (proceed() || picked) e.preventDefault();
+            }
+            if (e.key === "Tab" && !e.shiftKey && plain) {
+              if (picked) choose(index);
+              if (tabToNext && proceed()) e.preventDefault();
             }
             if (["ArrowDown", "ArrowUp"].includes(e.key) && options.length) {
               e.preventDefault();
-              const n = show
-                ? (index + (e.key === "ArrowDown" ? 1 : -1) + options.length) %
-                  options.length
-                : 0;
+              const n =
+                show && index >= 0
+                  ? (index +
+                      (e.key === "ArrowDown" ? 1 : -1) +
+                      options.length) %
+                    options.length
+                  : e.key === "ArrowDown"
+                    ? 0
+                    : options.length - 1;
               set(true);
               select(n);
               requestAnimationFrame(() =>
@@ -1253,16 +1295,28 @@ export function Speaker({
         />
         <button
           type="button"
+          // Arrow keys open the same list from the field, so Tab skips this.
+          tabIndex={-1}
           aria-label={
             hideLabel
               ? "Choose a Codex character for " + label.toLowerCase()
               : "Choose from Codex characters"
           }
           onMouseDown={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            // Typing never lands in the speaker from here. With a text field
+            // the keystroke moves there; otherwise it is ignored.
+            if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey)
+              return;
+            const field = next && document.getElementById(next);
+            if (field) field.focus();
+            else e.preventDefault();
+          }}
           onClick={() => {
             search("");
-            select(0);
+            select(-1);
             set(!show);
+            document.getElementById(id)?.focus();
           }}
         >
           <ChevronDown />
@@ -1278,14 +1332,26 @@ export function Speaker({
               <button
                 type="button"
                 role="option"
+                tabIndex={-1}
                 key={entry.id}
                 id={option(i)}
                 aria-selected={index === i}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose(i)}
+                onClick={(e) => {
+                  // Selecting a turn collapses the previous one, which can
+                  // move this field and open its list under the pointer. The
+                  // rest of a double-click must not pick the name that lands
+                  // there.
+                  if (e.detail > 1) return;
+                  choose(i);
+                }}
               >
                 {entry.portrait && (
-                  <img alt="" className="thumb" src={entry.portrait} />
+                  <img
+                    alt=""
+                    className="thumb"
+                    src={mediaSrc(entry.portrait)}
+                  />
                 )}
                 {entry.title}
               </button>
@@ -1363,47 +1429,38 @@ export function Voice({
           />
         </label>
         <small>
-          Takes are embedded in project backups and game JSON. Each project has
-          a 32 MiB save limit.
+          Takes are stored with the project media. WAV, OGG and MP3 play in
+          Godot; other formats are converted to WAV.
         </small>
         <label>
-          Attach take (2 MiB maximum)
+          Attach take
           <input
             type="file"
-            accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4"
-            onChange={(e) => {
+            accept="audio/*"
+            onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
               e.target.value = "";
-              if (
-                !file.size ||
-                file.size > 2097152 ||
-                !/^audio\/(wav|x-wav|mpeg|ogg|webm|mp4)$/.test(file.type)
-              ) {
-                setError(
-                  "Use a WAV, MP3, OGG, WebM or MP4 audio file up to 2 MiB.",
-                );
+              if (!file.size || !file.type.startsWith("audio/")) {
+                setError("Choose an audio file.");
                 return;
               }
-              const reader = new FileReader();
-              reader.onerror = () => setError("Could not read the file.");
-              reader.onload = () => {
-                if (mounted.current) {
-                  patch({
-                    audio: String(reader.result),
-                    recording: "Recorded",
-                  });
-                  setError("");
-                }
-              };
-              reader.readAsDataURL(file);
+              try {
+                const audio = await storeAudio(file, file.name);
+                if (!mounted.current) return;
+                patch({ audio, recording: "Recorded" });
+                setError("");
+              } catch (err: any) {
+                if (mounted.current)
+                  setError(err.message || "Could not store the recording.");
+              }
             }}
           />
         </label>
         {error && <small role="alert">{error}</small>}
         {line.audio && (
           <div className="flow">
-            <audio controls src={line.audio} />
+            <audio controls src={mediaSrc(line.audio)} />
             <button
               onClick={() =>
                 patch({ audio: undefined, recording: "Unrecorded" })

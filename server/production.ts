@@ -1,4 +1,5 @@
 import type { Choice, Line } from "./model.ts";
+import { toCsv } from "./csv.ts";
 
 export const statuses = [
   "Unrecorded",
@@ -76,7 +77,7 @@ export function timing(l: Line) {
   return entries.length ? { orchardTiming: Object.fromEntries(entries) } : {};
 }
 export function sheet(lines: Line[], code: string) {
-  return [
+  return toCsv([
     [
       "Line ID",
       "Start",
@@ -108,17 +109,5 @@ export function sheet(lines: Line[], code: string) {
         t.audio ? "Yes" : "No",
       ];
     }),
-  ]
-    .map((row) =>
-      row
-        .map(
-          (cell) =>
-            '"' +
-            (/^\s*[=+@-]/.test(cell) ? "'" : "") +
-            cell.replaceAll('"', '""') +
-            '"',
-        )
-        .join(","),
-    )
-    .join("\r\n");
+  ]);
 }

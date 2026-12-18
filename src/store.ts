@@ -5,8 +5,11 @@ import { cacheDraft, isUnlocked } from "./offline";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { id, outline, type Project } from "../server/model.ts";
 import { reconcile } from "../server/merge.ts";
+import { diff } from "../server/patch.ts";
+import { inlineMedia } from "./media";
 import { leaveDraft, notify } from "./ui";
-export const book = new URLSearchParams(location.search).get("book") || "main";
+import { startBook, type Route } from "./route";
+export const book = startBook();
 export const writer = () => localStorage.getItem("writer") || "Writer";
 export async function api<T = any>(
   path: string,
@@ -39,7 +42,10 @@ export async function api<T = any>(
     });
   return result;
 }
-export function download(project: Project) {
+export async function download(project: Project) {
+  // Backups embed recordings and portraits so they restore anywhere. If the
+  // server is unreachable the references are kept.
+  project = await inlineMedia(project);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
     new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }),
@@ -67,7 +73,11 @@ export type Snapshot = {
 function projectJSON(project: Project) {
   return JSON.stringify(project, (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]]))
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, value[k]]),
+        )
       : value,
   );
 }
@@ -87,6 +97,21 @@ export function useDocument(initial: Snapshot) {
     rev = useRef(initial.rev);
   const running = useRef<Promise<number> | null>(null);
   const timer = useRef<number>(0);
+  // Editors commit their text after a short pause instead of on every
+  // keystroke, so typing doesn't re-render the whole studio. Anything that
+  // reads or replaces the project first flushes these pending commits.
+  const pending = useRef(new Map<string, () => void>());
+  function flushEdits() {
+    if (!pending.current.size) return;
+    const commits = [...pending.current.values()];
+    pending.current.clear();
+    for (const commit of commits) commit();
+  }
+  function defer(key: string, commit: () => void) {
+    pending.current.set(key, commit);
+    setStatus("Editing…");
+  }
+  const localTimer = useRef(0);
   function cache() {
     return cacheDraft({
       project: current.current,
@@ -104,14 +129,27 @@ export function useDocument(initial: Snapshot) {
       void save().catch(() => {});
     } else void cache();
   }
-  function local() {
-    if (isUnlocked())
+  // Encrypting the offline copy is costly on large projects: write only the
+  // latest state once edits pause.
+  function local(now = false) {
+    if (!isUnlocked()) return;
+    clearTimeout(localTimer.current);
+    const write = () => {
+      localTimer.current = 0;
       void cache().catch(() =>
         setError("Could not save your local copy. Check device storage."),
       );
+    };
+    if (now) write();
+    else localTimer.current = window.setTimeout(write, 1500);
+  }
+  /** Writes a pending offline copy straight away, as the page goes away. */
+  function flushLocal() {
+    if (localTimer.current) local(true);
   }
   function acceptRemote(snapshot: Snapshot, discard = false) {
     if (snapshot.rev <= rev.current) return;
+    flushEdits();
     try {
       const project =
         discard || saved.current === current.current
@@ -133,6 +171,7 @@ export function useDocument(initial: Snapshot) {
     }
   }
   async function save(label = "Autosave"): Promise<number> {
+    flushEdits();
     clearTimeout(timer.current);
     if (running.current) await running.current;
     if (running.current) return save(label);
@@ -140,9 +179,31 @@ export function useDocument(initial: Snapshot) {
       return rev.current;
     const project = current.current;
     setStatus("Saving…");
-    const data = { rev: rev.current, project, label, account: user.name };
+    // Send only the changes since the last saved revision. Imports and
+    // restores replace the project, so they send it whole.
+    const ops =
+      label === "Import" || label === "Restore"
+        ? null
+        : diff(saved.current, project);
+    const data = {
+      rev: rev.current,
+      ...(ops ? { patch: ops } : { project }),
+      label,
+      account: user.name,
+    };
     const write = () =>
-      api<{ rev: number; project?: Project }>("project", "PUT", data);
+      api<{ rev: number; project?: Project }>("project", "PUT", data).catch(
+        (e) => {
+          // A patch the server can't apply falls back to the whole project.
+          if (e.status !== 400 || !ops) throw e;
+          return api<{ rev: number; project?: Project }>("project", "PUT", {
+            rev: data.rev,
+            project,
+            label,
+            account: user.name,
+          });
+        },
+      );
     const job = write()
       .catch(async (error) => {
         // A dropped connection can lose either the request or the reply.
@@ -213,6 +274,7 @@ export function useDocument(initial: Snapshot) {
       setError("Your account is read-only.");
       return;
     }
+    flushEdits();
     const original = current.current;
     const copy = sceneKey
       ? {
@@ -241,6 +303,7 @@ export function useDocument(initial: Snapshot) {
    */
   function undoable(message: string, change: (copy: Project) => void) {
     if (user.role === "viewer") return update(change);
+    flushEdits();
     const before = current.current;
     update(change);
     const after = current.current;
@@ -330,8 +393,14 @@ export function useDocument(initial: Snapshot) {
     events.onmessage = () => void sync();
     const watch = setInterval(sync, 1000);
     window.addEventListener("online", sync);
-    const flush = () => void save().catch(() => {});
+    const flush = () => {
+      flushEdits();
+      flushLocal();
+      void save().catch(() => {});
+    };
     function before(e: BeforeUnloadEvent) {
+      flushEdits();
+      flushLocal();
       if (current.current !== saved.current) {
         e.preventDefault();
         e.returnValue = true;
@@ -364,6 +433,8 @@ export function useDocument(initial: Snapshot) {
     save,
     update,
     undoable,
+    defer,
+    flushEdits,
     peers,
     cursors,
     cursor,
@@ -385,7 +456,18 @@ export function useDocument(initial: Snapshot) {
 }
 export const today = () => new Date().toISOString().slice(0, 10);
 import type { Task } from "./Composer";
-export function useStudio(initial: Snapshot) {
+// Tabs a route selects. Tab labels are resolved by the router.
+function routeViews(r?: Route): Record<string, string> {
+  if (r?.page === "Game")
+    return {
+      Game: r.sub || "Dialogue",
+      ...(r.item ? { "Game:line": r.item } : {}),
+    };
+  if (r?.page === "World") return { World: r.sub || "Timeline" };
+  if (r?.page === "Settings") return { Settings: r.sub || "Account" };
+  return {};
+}
+export function useStudio(initial: Snapshot, start?: Route) {
   const [task, compose] = useState<Task | null>(null);
   const [split, splitWith] = useState(
     () => sessionStorage.getItem("split:" + book) || "",
@@ -398,6 +480,9 @@ export function useStudio(initial: Snapshot) {
   const rows = useMemo(() => outline(p), [p]);
   const [selected, select] = useState(
     () =>
+      (start?.page === "Manuscript" &&
+        rows.some((r) => r.scene.id === start.item) &&
+        start.item) ||
       localStorage.getItem("scene" + book) ||
       rows.find((r) => r.scene.body.length > 400)?.scene.id ||
       rows[0].scene.id,
@@ -408,14 +493,15 @@ export function useStudio(initial: Snapshot) {
   );
   const row = rows[index];
   const [board, setBoard] = useState({
-    view: "Chapters",
+    view: (start?.page === "Board" && start.sub) || "Chapters",
     search: "",
     status: "",
   });
-  const [page, setPage] = useState("Manuscript");
-  const [source, setSource] = useState<CutSource>(()=>({
+  const [page, setPage] = useState(start?.page || "Manuscript");
+  const [source, setSource] = useState<CutSource>(() => ({
     mode: p.game?.lines.length ? "Conversation" : "Manuscript",
-    first: p.game?.lines[0]?.id || "", scene: row.scene.id
+    first: p.game?.lines[0]?.id || "",
+    scene: row.scene.id,
   }));
   const [modal, show] = useState("");
   const entryDirty = useRef(false);
@@ -469,19 +555,35 @@ export function useStudio(initial: Snapshot) {
     });
   }
   // Sub-sections (World, Game, Board tabs) live here so search can open them.
-  const [views, setViews] = useState<Record<string, string>>({});
+  const [views, setViews] = useState<Record<string, string>>(() =>
+    routeViews(start),
+  );
   const view = (section: string, fallback: string) =>
     views[section] || fallback;
   const setView = (section: string, value: string) =>
     setViews((v) => (v[section] === value ? v : { ...v, [section]: value }));
   // The Codex entry shown in the Codex page editor ("new" for a draft).
-  const [entry, selectEntry] = useState("");
+  const [entry, selectEntry] = useState(
+    start?.page === "Codex" ? start.item || "" : "",
+  );
   function setEntry(key: string) {
     if (key !== entry) leaveDraft(entryDirty, () => selectEntry(key));
   }
   // The dialogue line selected in Game, plus an optional speaker filter.
-  const [game, setGame] = useState<{ line?: string; speaker?: string; quest?:string }>({});
+  const [game, setGame] = useState<{
+    line?: string;
+    speaker?: string;
+    quest?: string;
+  }>({});
   function open(name: string, key = "") {
+    // Commit text typed in the last moment, so the dialog or page sees it.
+    doc.flushEdits();
+    // Projects and Settings are destinations rather than dialogs.
+    if (name === "Settings" || name === "Projects") {
+      show("");
+      jump(name, key || undefined);
+      return;
+    }
     if (name === "Codex entry" && page === "Codex") {
       setEntry(key || "new");
       return;
@@ -497,6 +599,26 @@ export function useStudio(initial: Snapshot) {
     };
     if (name === page) navigate();
     else leaveDraft(entryDirty, navigate);
+  }
+  // Apply an address from Back, Forward or a pasted link. The router has
+  // already checked for unsaved drafts.
+  function follow(r: Route) {
+    show("");
+    setPage(r.page);
+    if (
+      r.page === "Manuscript" &&
+      r.item &&
+      rows.some((x) => x.scene.id === r.item)
+    ) {
+      select(r.item);
+      localStorage.setItem("scene" + book, r.item);
+    }
+    if (r.page === "Codex") selectEntry(r.item || "");
+    if (r.page === "Board")
+      setBoard((b) => ({ ...b, view: r.sub || "Chapters" }));
+    const next = routeViews(r);
+    setViews((v) => ({ ...v, ...next }));
+    if (innerWidth <= 940) toggleSide(false);
   }
   function showEntry(key: string) {
     setEntry(key);
@@ -525,6 +647,8 @@ export function useStudio(initial: Snapshot) {
       delete copy.templates;
       delete copy.events;
       delete copy.goal;
+      delete copy.totalTarget;
+      delete copy.deadline;
       delete copy.prompts;
       delete copy.trash;
       delete copy.structures;
@@ -532,7 +656,11 @@ export function useStudio(initial: Snapshot) {
       delete copy.glossary;
       Object.assign(copy, project);
     });
-    setSource({mode:project.game?.lines.length?"Conversation":"Manuscript",first:project.game?.lines[0]?.id||"",scene:outline(project)[0].scene.id});
+    setSource({
+      mode: project.game?.lines.length ? "Conversation" : "Manuscript",
+      first: project.game?.lines[0]?.id || "",
+      scene: outline(project)[0].scene.id,
+    });
     setNote("");
     setChat("");
     toggleAI(false);
@@ -556,6 +684,7 @@ export function useStudio(initial: Snapshot) {
     board,
     setBoard,
     jump,
+    follow,
     view,
     setView,
     entry,

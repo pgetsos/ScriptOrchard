@@ -1,0 +1,15 @@
+# Generated, vendored or user data
+dist/
+release/
+data/
+private/
+backups/
+import/
+coverage/
+node_modules/
+integrations/**/node_modules/
+.claude/
+package-lock.json
+source-files.json
+# Markdown keeps its hand-wrapped prose
+*.md

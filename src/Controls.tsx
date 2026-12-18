@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
-export function Controls({ s }: { s: Studio }) {
+// Settings shows two-step sign-in under Account and the owner tools under
+// Workspace. Without a section both appear.
+export function Controls({
+  s,
+  section,
+}: {
+  s: Studio;
+  section?: "factor" | "owner";
+}) {
   const [backupPassword, setBackupPassword] = useState("");
   const [password, pw] = useState(""),
     [code, otp] = useState(""),
@@ -55,62 +63,82 @@ export function Controls({ s }: { s: Studio }) {
       if (name) location.reload();
     });
   }
+  async function remove(name: string) {
+    if (
+      !(await ask({
+        title: "Delete " + name + "?",
+        body: "The server copy is removed permanently. This can’t be undone.",
+        confirm: "Delete backup",
+        danger: true,
+      }))
+    )
+      return;
+    run(async () => {
+      list(
+        await api("copies/" + encodeURIComponent(name), "DELETE", {
+          password: backupPassword,
+        }),
+      );
+    });
+  }
   return (
     <>
-      <details
-        onToggle={(e) => {
-          if (e.currentTarget.open)
-            run(async () => change(await api("factor")));
-        }}
-      >
-        <summary>Two-step sign-in</summary>
-        <label>
-          Current password
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => pw(e.target.value)}
-          />
-        </label>
-        {factor.codes?.length ? (
-          <section>
-            Save these single-use recovery codes now.
-            <pre>{factor.codes.join("\n")}</pre>
-          </section>
-        ) : null}
-        {factor.image && (
-          <>
-            <img alt="Authenticator QR code" src={factor.image} />
-            <p>{factor.key}</p>
-          </>
-        )}
-        {(factor.enabled || factor.image) && (
+      {section !== "owner" && (
+        <details
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              run(async () => change(await api("factor")));
+          }}
+        >
+          <summary>Two-step sign-in</summary>
           <label>
-            Code
+            Current password
             <input
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => otp(e.target.value)}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => pw(e.target.value)}
             />
           </label>
-        )}
-        <button
-          disabled={busy || !password}
-          onClick={() =>
-            manage(
-              factor.enabled ? "disable" : factor.image ? "confirm" : "setup",
-            )
-          }
-        >
-          {factor.enabled
-            ? "Disable two-step sign-in"
-            : factor.image
-              ? "Verify and enable"
-              : "Set up authenticator"}
-        </button>
-      </details>
-      {s.user.role === "owner" && (
+          {factor.codes?.length ? (
+            <section>
+              Save these single-use recovery codes now.
+              <pre>{factor.codes.join("\n")}</pre>
+            </section>
+          ) : null}
+          {factor.image && (
+            <>
+              <img alt="Authenticator QR code" src={factor.image} />
+              <p>{factor.key}</p>
+            </>
+          )}
+          {(factor.enabled || factor.image) && (
+            <label>
+              Code
+              <input
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => otp(e.target.value)}
+              />
+            </label>
+          )}
+          <button
+            disabled={busy || !password}
+            onClick={() =>
+              manage(
+                factor.enabled ? "disable" : factor.image ? "confirm" : "setup",
+              )
+            }
+          >
+            {factor.enabled
+              ? "Disable two-step sign-in"
+              : factor.image
+                ? "Verify and enable"
+                : "Set up authenticator"}
+          </button>
+        </details>
+      )}
+      {s.user.role === "owner" && section !== "factor" && (
         <>
           <details
             onToggle={(e) => {
@@ -121,7 +149,8 @@ export function Controls({ s }: { s: Studio }) {
             <summary>Server backups</summary>
             <p>
               Snapshots include all projects and images. Restore affects the
-              open project only.
+              open project only. The server keeps a daily copy and the newest 20
+              manual or pre-restore copies.
             </p>
             <label>
               Owner password
@@ -143,6 +172,13 @@ export function Controls({ s }: { s: Studio }) {
                   onClick={() => copy(f)}
                 >
                   Restore project
+                </button>
+                <button
+                  className="danger"
+                  disabled={busy || !backupPassword}
+                  onClick={() => remove(f)}
+                >
+                  Delete
                 </button>
               </div>
             ))}

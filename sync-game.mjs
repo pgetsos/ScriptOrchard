@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { parseBook } from "./server/storyboard.ts";
+import { withVoiceFiles, readInline } from "./server/voice.ts";
+import { entryIssues } from "./server/game.ts";
 import {
   mkdir,
   readFile,
+  readdir,
   writeFile,
   rename,
   realpath,
@@ -29,11 +32,36 @@ export async function godotDirectory(
     throw Error("Missing Godot project");
   return root;
 }
-export async function syncGame(project, rev) {
+// Godot rejects the whole story when start names repeat. Refuse before
+// replacing a working game.json and say which names to fix.
+export function checkGame(game) {
+  const issues = entryIssues(game);
+  if (issues.length)
+    throw Object.assign(
+      Error(
+        "Not synced. " +
+          issues.map((x) => x.message).join(" ") +
+          " Fix the start names in Dialogue and try again.",
+      ),
+      { code: "GAME_INVALID" },
+    );
+}
+/**
+ * Writes game.json, the runtime and recordings into the Godot project.
+ * `read` fetches stored media (recordings are referenced as media:<id>).
+ */
+export async function syncGame(project, rev, read) {
+  checkGame(project.game);
   const root = await godotDirectory();
   const dir = join(root, "script_orchard_generated");
   await mkdir(dir, { recursive: true });
   if ((await realpath(dir)) !== dir) throw Error("Use a regular folder");
+  const voice = await withVoiceFiles(project.game, readInline(read));
+  const vo = join(dir, "vo");
+  if (Object.keys(voice.files).length) {
+    await mkdir(vo, { recursive: true });
+    if ((await realpath(vo)) !== vo) throw Error("Use a regular folder");
+  }
   const files = {
     "SCRIPT_ORCHARD-LICENSE.txt": await readFile(
       new URL("./LICENSE", import.meta.url),
@@ -48,10 +76,11 @@ export async function syncGame(project, rev) {
       "utf8",
     ),
     "game.json": JSON.stringify(
-      { version: 1, project: project.title, revision: rev, ...project.game },
+      { version: 1, project: project.title, revision: rev, ...voice.game },
       null,
       2,
     ),
+    ...voice.files,
   };
   for (const [name, body] of Object.entries(files)) {
     const path = join(dir, name),
@@ -59,9 +88,20 @@ export async function syncGame(project, rev) {
     await writeFile(temp, body, { flag: "wx" });
     await rename(temp, path);
   }
+  // Remove recordings this export no longer refers to. Only generated names
+  // inside the generated vo folder are ever deleted.
+  const current = new Set(Object.keys(voice.files).map((p) => p.slice(3)));
+  for (const name of await readdir(vo).catch(() => []))
+    if (
+      /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.(wav|ogg|mp3)$/.test(name) &&
+      !current.has(name)
+    )
+      await unlink(join(vo, name)).catch(() => {});
   return {
     path: "res://script_orchard_generated/game.json",
     count: project.game.lines.length,
+    recordings: current.size,
+    missing: voice.missing.length,
   };
 }
 

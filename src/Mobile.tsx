@@ -14,6 +14,7 @@ import {
 import { book, today, type Studio } from "./store";
 import { id } from "../server/model";
 import { isUnlocked } from "./offline";
+import { useBackClose } from "./router";
 
 type Prompt = Event & {
   prompt: () => Promise<void>;
@@ -100,6 +101,10 @@ function Capture({
     d.showModal();
     return () => d.close();
   }, []);
+  useBackClose(
+    true,
+    (stay) => void cancel().then((closed) => closed || stay()),
+  );
   async function cancel() {
     if (
       !body.trim() ||
@@ -109,8 +114,11 @@ function Capture({
         confirm: "Discard",
         danger: true,
       }))
-    )
+    ) {
       close();
+      return true;
+    }
+    return false;
   }
   return (
     <dialog
@@ -252,6 +260,7 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
     if (more) ref.current?.showModal();
   }, [more]);
   const hide = () => menu(false);
+  useBackClose(more, hide);
   const go = (where: string) => {
     hide();
     s.jump(where);

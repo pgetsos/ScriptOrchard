@@ -1,7 +1,7 @@
 import { timing } from "./production.ts";
 import { baseline } from "./exchange.ts";
 import { direction } from "./screenplay.ts";
-import { line } from "./game.ts";
+import { isAuto, line } from "./game.ts";
 import type { Game, Line } from "./model.ts";
 
 // Storyboard JSON v1. The receiving editor owns staging and asset validation.
@@ -202,10 +202,12 @@ export function conversation(
     });
     if (new Set(routes.map((r) => r.label)).size !== routes.length)
       issues.push(prefix + "Give each answer a different label.");
+    // A handoff plays straight on. So does a lone untranslated "Continue".
     const simple =
       routes.length === 1 &&
-      routes[0].label === "Continue" &&
-      !Object.keys(routes[0].translations).length;
+      (isAuto(l.choices[0], l) ||
+        (routes[0].label === "Continue" &&
+          !Object.keys(routes[0].translations).length));
     const clips = (l.sequence || []).map((t) => ({
       kind: "Marker",
       at: t.at,

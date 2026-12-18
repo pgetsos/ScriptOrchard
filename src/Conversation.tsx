@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { mediaSrc } from "./media";
 import {
   ArrowRight,
   ChevronDown,
@@ -9,7 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { choice } from "../server/game";
+import { choice, isAuto } from "../server/game";
 import { id, type Game, type Line } from "../server/model";
 import { reply } from "../server/conversations";
 import type { Studio } from "./store";
@@ -246,7 +247,9 @@ export function Conversation({
             )}
             <div className="author-speaker">
               <small className="author-count">{n}</small>
-              {portrait && <img alt="" src={portrait} width={30} height={30} />}
+              {portrait && (
+                <img alt="" src={mediaSrc(portrait)} width={30} height={30} />
+              )}
               {viewer ? (
                 <b>{l.speaker || "Narration"}</b>
               ) : (
@@ -256,6 +259,8 @@ export function Conversation({
                   id={"who-" + l.id}
                   label={"Speaker " + n}
                   hideLabel
+                  next={"turn-" + l.id}
+                  tabToNext
                   patch={(fields) =>
                     change((x) => {
                       Object.assign(x, fields);
@@ -482,11 +487,18 @@ export function Conversation({
                       aria-label={"Turn " + n + " answer " + (j + 1)}
                       readOnly={viewer}
                       value={c.text}
-                      placeholder="Player response"
+                      placeholder={
+                        isAuto(c, l)
+                          ? "Continues automatically"
+                          : "Player response"
+                      }
                       onChange={(e) =>
                         change((x) => {
                           const edge = x.choices.find((y) => y.id === c.id);
-                          if (edge) edge.text = e.target.value;
+                          if (!edge) return;
+                          // A label turns a handoff into a player choice.
+                          if (isAuto(edge, x)) edge.auto = false;
+                          edge.text = e.target.value;
                         })
                       }
                     />

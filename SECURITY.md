@@ -13,6 +13,8 @@ Include the app version, platform, impact and reproduction steps using an empty 
 - Workspace databases, snapshots, shared drafts, generated exports and AI job results can contain private text. Restrict access to their directories.
 - Keep the Desktop Bridge on loopback. Use SSH or HTTPS for the upstream connection. Enabling `allowInsecureHttp` exposes passwords, session cookies, tokens and project data to interception and modification. Sign in to provider tools on the machine that runs them. Only use a server and update source you trust.
 - Review selected context and provider settings before submitting writing. Automated jobs can continue while the browser is closed.
+- Server logs are JSON lines with account names, client addresses, paths and error details. They exclude passwords, cookies, API keys, prompts and writing. Keep them private anyway.
+- An API key for an [OpenAI-compatible endpoint](OPERATIONS.md#openai-compatible-endpoints) stays on the server. Keys saved in the app are encrypted with a key derived from `WRITER_PASSWORD`. Only the owner can change the endpoint or share its models with editors.
 - The web app stores preferences in the browser. Enable encrypted offline drafts only on a trusted device. Signing out cannot recall files already downloaded.
 
 ## Subscription pairing and private writing

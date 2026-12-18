@@ -3,6 +3,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { context, request } from "./ai.ts";
 import type { Project } from "./model.ts";
 import { z } from "zod";
+import { log as record } from "./log.ts";
 const task = z.object({
   label: z.string(),
   scene: z.string(),
@@ -15,7 +16,6 @@ const task = z.object({
   memory: z.string().optional(),
   key: z.string().optional(),
 });
-type Task = z.infer<typeof task>;
 export function createQueue(
   db: DatabaseSync,
   generate: (
@@ -29,7 +29,9 @@ export function createQueue(
  CREATE TABLE IF NOT EXISTS holds(book TEXT PRIMARY KEY);
  UPDATE jobs SET state='queued' WHERE state='working';`);
   let busy = false,
+    closing = false,
     active = "",
+    current: Promise<void> | undefined,
     ctl: AbortController | undefined;
   function log(
     book: string,
@@ -68,28 +70,52 @@ export function createQueue(
         JSON.parse(String(row.messages)),
         AbortSignal.any([ctl.signal, AbortSignal.timeout(600000)]),
       );
-      if (!answer?.trim()) throw Error();
-    } catch {
+      if (!answer?.trim()) throw Error("The model returned an empty reply.");
+    } catch (e) {
+      // Errors marked expose carry a message written for the writer.
       error =
-        "Generation stopped or the model is unavailable. Check your connection and retry.";
+        e instanceof Error && (e as { expose?: boolean }).expose && e.message
+          ? e.message.slice(0, 300)
+          : "Generation stopped or the model is unavailable. Check your connection and retry.";
+      // Dropped jobs and shutdown interruptions are not failures.
+      if (!closing && !ctl?.signal.aborted)
+        record("warn", "Job failed", {
+          job: active,
+          book: String(row.book),
+          model: String(row.model),
+          durationMs: Date.now() - start,
+          error: e,
+        });
     } finally {
       const elapsed = Date.now() - start;
-      db.prepare(
-        "UPDATE jobs SET state=?,answer=?,problem=?,elapsed=? WHERE id=? AND state='working'",
-      ).run(error ? "failed" : "ready", answer, error, elapsed, active);
-      log(
-        String(row.book),
-        String(row.model),
-        elapsed,
-        answer?.length || 0,
-        !error,
-      );
+      if (closing)
+        // A job interrupted by shutdown runs again after the next start.
+        db.prepare(
+          "UPDATE jobs SET state='queued' WHERE id=? AND state='working'",
+        ).run(active);
+      else {
+        db.prepare(
+          "UPDATE jobs SET state=?,answer=?,problem=?,elapsed=? WHERE id=? AND state='working'",
+        ).run(error ? "failed" : "ready", answer, error, elapsed, active);
+        log(
+          String(row.book),
+          String(row.model),
+          elapsed,
+          answer?.length || 0,
+          !error,
+        );
+      }
       active = "";
       busy = false;
       ctl = undefined;
     }
   }
-  const timer = setInterval(() => void tick().catch(() => {}), 750);
+  const timer = setInterval(() => {
+    if (busy || closing) return;
+    current = tick().catch((error) =>
+      record("error", "Job queue failed", { error }),
+    );
+  }, 750);
   timer.unref();
   function list(book: string) {
     const jobs = db
@@ -207,9 +233,12 @@ export function createQueue(
     perform,
     list,
     log,
-    close() {
+    // Stops polling and interrupts the running job, leaving it queued.
+    async close() {
+      closing = true;
       clearInterval(timer);
       ctl?.abort();
+      await current;
     },
   };
 }

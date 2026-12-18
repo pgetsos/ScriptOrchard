@@ -1,13 +1,21 @@
-import { recall } from "./generation";
+import {
+  modelList,
+  ollamaContext,
+  recall,
+  RevisionChanges,
+} from "./generation";
+import { ContextMeter } from "./ContextMeter";
 import { ask } from "./ui";
 import { book } from "./store";
 import { gameContext } from "../server/graph";
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { api, type Studio } from "./store";
-import { id, type Project } from "../server/model";
+import { id, outline, type Project, type Scene } from "../server/model";
 import { streamText } from "./generation";
 import { cloud } from "./Composer";
+import { editorHTML, inlineContent } from "./markdown";
+import { htmlText } from "./text";
 export async function localModel() {
   const names = (await api<string[]>("models")).filter((x) => !cloud(x));
   const m = names.find((x) => x === localStorage.getItem("model")) || names[0];
@@ -57,7 +65,9 @@ export function Inline({
         e.stopPropagation();
         const text = draft.text;
         clear();
-        editor.commands.insertContent({ type: "text", text });
+        // Keep emphasis from the suggestion as formatting, not asterisks.
+        const content = inlineContent(text);
+        if (content.length) editor.commands.insertContent(content);
       }
     }
     function update() {
@@ -186,11 +196,12 @@ const extract =
   "Extract characters, places, factions and lore with supporting facts from this scene. Return a JSON array only, each object with title, category and body strings. One item per subject. Use established spellings. Only new facts.";
 const summarize =
   "Write a concise chapter recap with turning points, unresolved threads and changes to character knowledge. Return only the summary.";
-const clean = (s: string) =>
-  s
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const clean = (s: string) => htmlText(s).replace(/\s+/g, " ").trim();
+/** A scene body as editor HTML, converting Markdown scenes. */
+function sceneHTML(scene?: Scene) {
+  if (!scene) return "";
+  return scene.html ? scene.body : editorHTML(scene.body);
+}
 function rows(p: Project) {
   return (p.game?.lines || []).flatMap((l) => [l, ...l.choices]);
 }
@@ -225,7 +236,9 @@ export function Workshop({ s }: { s: Studio }) {
     [show, preview] = useState(""),
     [style, guide] = useState(false),
     [memory, remember] = useState(true),
-    [edits, edit] = useState<Record<string, string>>({});
+    [edits, edit] = useState<Record<string, string>>({}),
+    [reviewing, review] = useState(""),
+    [contextSize, setContextSize] = useState(ollamaContext);
   const autoKey = "auto-team:" + book + ":" + s.user.name;
   const [auto, enable] = useState(localStorage.getItem(autoKey) || "");
   const assistant = s.p.assistants?.find((a) => a.id === profile);
@@ -259,9 +272,10 @@ export function Workshop({ s }: { s: Studio }) {
   const [checking, check] = useState(false);
   function refreshModels() {
     check(true);
-    return api<string[]>("models")
-      .then((names) => {
+    return modelList()
+      .then(({ names, context }) => {
         modelsSet(names);
+        setContextSize(context);
         choose((old) => (names.includes(old) ? old : names[0] || ""));
       })
       .catch(() => {
@@ -476,20 +490,10 @@ export function Workshop({ s }: { s: Studio }) {
           : row.chapter.scenes.map((x) => x.body).join("\n")) !== j.source
       )
         return info("Source changed. Review before replacing.");
+      // A revision is reviewed paragraph by paragraph before it replaces text.
+      if (j.type === "Revision") return review(j.id);
       s.update((p) => {
-        const c = p.acts[row.ai].chapters[row.ci];
-        if (j.type === "Summary") c.recap = text;
-        else {
-          const x = c.scenes[row.si];
-          (x.drafts ??= []).push({
-            id: id(),
-            title: "Before AI revision",
-            html: x.html,
-            body: x.body,
-          });
-          x.body = text;
-          x.html = false;
-        }
+        p.acts[row.ai].chapters[row.ci].recap = text;
       });
     } else
       s.update((p) =>
@@ -501,6 +505,27 @@ export function Workshop({ s }: { s: Studio }) {
           pinned: false,
         }),
       );
+    void finish([j]);
+  }
+  /** Replace the scene with the reviewed revision, keeping a backup draft. */
+  function applyRevision(j: Job, html: string) {
+    const row = outline(s.latest.current).find((r) => r.scene.id === j.scene);
+    if (!row || row.scene.body !== j.source)
+      return info("Source changed. Review before replacing.");
+    s.update((p) => {
+      const x = outline(p).find((r) => r.scene.id === j.scene)?.scene;
+      if (!x) return;
+      (x.drafts ??= []).push({
+        id: id(),
+        title: "Before AI revision",
+        html: x.html,
+        body: x.body,
+      });
+      x.body = html;
+      x.html = true;
+    });
+    review("");
+    info("Revision applied. The previous text is in Drafts.");
     void finish([j]);
   }
   if (!current) return null;
@@ -692,6 +717,28 @@ export function Workshop({ s }: { s: Studio }) {
               Summarize chapter
             </button>
           </fieldset>
+          {model && (
+            <ContextMeter
+              s={s}
+              model={model}
+              context={contextSize}
+              request={{
+                scene: s.row.scene.id,
+                scope: "Scene",
+                prompt: task(s.row, "Review").prompt,
+                extra: [],
+                auto: true,
+                previous: true,
+                future: false,
+              }}
+              note={
+                "For the current scene." +
+                (memory
+                  ? " Retrieved story context adds up to about 1,900 tokens."
+                  : "")
+              }
+            />
+          )}
           {submitting && <small role="status">Preparing context…</small>}
           {s.row.chapter.recap && <p>{s.row.chapter.recap}</p>}
           <label>
@@ -869,7 +916,20 @@ export function Workshop({ s }: { s: Studio }) {
                         Add facts · {item.title}
                       </button>
                     ))}
-                  <button onClick={() => (j.line ? apply([j]) : save(j))}>
+                  {reviewing === j.id && (
+                    <RevisionChanges
+                      original={sceneHTML(
+                        s.rows.find((r) => r.scene.id === j.scene)?.scene,
+                      )}
+                      revised={editorHTML(value(j))}
+                      apply={(html) => applyRevision(j, html)}
+                      cancel={() => review("")}
+                    />
+                  )}
+                  <button
+                    hidden={reviewing === j.id}
+                    onClick={() => (j.line ? apply([j]) : save(j))}
+                  >
                     {j.line
                       ? "Apply translation"
                       : j.type === "Summary"

@@ -1,0 +1,177 @@
+/* ── Header on narrow screens ───────────────────────────────────────
+   The project title takes the free space and labelled actions become
+   icons. Each keeps its accessible name. */
+header .header-action {
+  white-space: nowrap;
+}
+header .short-label {
+  display: none;
+}
+/* Leave the project title room before the labels turn into icons. */
+@media (max-width: 1180px) {
+  header .jump kbd,
+  header .full-label {
+    display: none;
+  }
+  header .short-label {
+    display: inline;
+  }
+}
+@media (max-width: 940px) {
+  header > :not(.project) {
+    flex: none;
+  }
+  header .project {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+  header .header-action {
+    padding-inline: 9px;
+  }
+  header .header-action span {
+    display: none;
+  }
+}
+
+/* ── Settings and Projects pages ────────────────────────────────── */
+:is(.settings-page, .projects-page).scroll {
+  --divider: 1px solid var(--edge);
+  --gutter: clamp(14px, 2cqw, 26px);
+  padding: 0 var(--gutter) 32px;
+  scroll-padding-top: 68px;
+}
+.game.settings-page .section-list,
+.game.settings-page .section-picker {
+  background: var(--base);
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  margin: 0 calc(-1 * var(--gutter)) 22px;
+  padding: 0 var(--gutter);
+  border-bottom: var(--divider);
+}
+.game.settings-page .section-list {
+  justify-content: flex-start;
+  gap: clamp(8px, 2cqw, 28px);
+}
+.game.settings-page .section-list button {
+  white-space: nowrap;
+  min-height: 54px;
+  padding: 8px 6px;
+  border-radius: 0;
+  background: none;
+}
+.game.settings-page .section-list button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--accent);
+  font-weight: 650;
+  color: var(--accent);
+}
+.game.settings-page .section-picker {
+  padding-block: 7px;
+}
+.settings-panel,
+.projects-page > section {
+  max-width: 760px;
+}
+.settings-panel > h2,
+.projects-page h2 {
+  font-size: var(--fs-xl);
+  margin: 0;
+}
+.settings-panel details {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  background: var(--card);
+}
+.settings-panel details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings-panel [data-setting] > label,
+.settings-panel [data-setting] > small {
+  display: block;
+}
+.settings-page .release-info {
+  display: block;
+  margin-top: 28px;
+  color: var(--dim);
+}
+.projects-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-top: 22px;
+}
+.project-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.project-card {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.project-card[aria-current] {
+  border-color: var(--accent);
+}
+.project-card h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-card .badge {
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+.project-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.project-card form input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.delete-project {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+
+/* ── First-run sample offer ─────────────────────────────────────── */
+.sample-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px clamp(12px, 3vw, 28px) 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.sample-offer p {
+  flex: 1 1 280px;
+  margin: 0;
+}

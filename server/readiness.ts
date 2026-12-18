@@ -4,7 +4,8 @@ import { impossible } from "./graph.ts";
 import { replay } from "./narrative.ts";
 import { changes, reviewShots } from "./exchange.ts";
 import { refresh, type Book } from "./storyboard.ts";
-import { meets, start } from "./game.ts";
+import { comparisons, isAuto, meets, start } from "./game.ts";
+import type { Condition } from "./model.ts";
 
 export const areas = [
   "Unfinished dialogue",
@@ -104,14 +105,16 @@ export function readiness(
   ) {
     add("Godot references", "Blocker", subject, detail, page, id);
   }
-  const missing = (rules: { variable: string }[]) =>
-    rules.some((r) => !variables.has(r.variable));
+  const missing = (rules: ({ variable: string } | Condition)[]) =>
+    rules
+      .flatMap((r) => ("any" in r ? comparisons([r]) : [r]))
+      .some((r) => !variables.has(r.variable));
   const label = (l: Line) =>
     [l.speaker, l.text.slice(0, 68)].filter(Boolean).join(" · ") ||
     l.entry ||
     l.id;
   for (const l of game.lines) {
-    for (const row of [l, ...l.choices])
+    for (const row of [l, ...l.choices.filter((c) => !isAuto(c, l))])
       for (const locale of Object.keys(row.translations))
         if (locale) languages.add(locale);
     for (const locale of Object.keys(l.takes || {}))
@@ -146,6 +149,13 @@ export function readiness(
         l.id,
       );
     const key = l.entry?.trim();
+    if (l.entry && !key)
+      reference(
+        subject,
+        "Start name has only spaces. Clear it or enter a name.",
+        "Dialogue",
+        l.id,
+      );
     if (key) {
       if (names.has(key))
         reference(subject, "Repeated start name · " + key, "Dialogue", l.id);
@@ -204,7 +214,7 @@ export function readiness(
         );
     }
     for (const language of languages) {
-      for (const item of [l, ...l.choices]) {
+      for (const item of [l, ...l.choices.filter((c) => !isAuto(c, l))]) {
         if (!item.text.trim()) continue;
         const state = review(item, language);
         if (state !== "Approved")

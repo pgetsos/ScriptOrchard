@@ -9,6 +9,7 @@ import {
   readdirSync,
   unlinkSync,
 } from "node:fs";
+import { log } from "./log.ts";
 export type Identity = { name: string; role: "owner" | "editor" | "viewer" };
 async function hash(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
@@ -21,18 +22,34 @@ async function hash(password: string, salt: string) {
     ),
   );
 }
+// The same length rule applies to new accounts, changes and resets.
+export const strongPassword = (password: string) =>
+  password.length >= 16 && password.length <= 256;
 export function accounts(db: DatabaseSync) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS writers(name TEXT PRIMARY KEY,role TEXT,salt TEXT,digest BLOB)",
   );
   return {
     list: () => db.prepare("SELECT name,role FROM writers ORDER BY name").all(),
+    exists: (name: string) =>
+      !!db.prepare("SELECT 1 FROM writers WHERE name=?").get(name),
+    // Keeps the role, project access and two-step sign-in of the account.
+    async setPassword(name: string, password: string) {
+      if (!strongPassword(password)) throw Error("Invalid password");
+      const salt = randomBytes(16).toString("hex");
+      const digest = await hash(password, salt);
+      if (
+        !db
+          .prepare("UPDATE writers SET salt=?,digest=? WHERE name=?")
+          .run(salt, digest, name).changes
+      )
+        throw Error("Unknown account");
+    },
     async add(name: string, password: string, role: string) {
       if (
         !/^[a-z0-9_.-]{2,32}$/.test(name) ||
         name === "owner" ||
-        password.length < 16 ||
-        password.length > 256 ||
+        !strongPassword(password) ||
         !["editor", "viewer"].includes(role)
       )
         throw Error("Invalid account");
@@ -58,10 +75,12 @@ export function accounts(db: DatabaseSync) {
     },
   };
 }
+// Returns the file name when a new daily copy was written.
 export async function dailyBackup(
   db: DatabaseSync,
   dir: string,
   date = new Date(),
+  keep = 14,
 ) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const target = join(
@@ -70,35 +89,53 @@ export async function dailyBackup(
   );
   if (existsSync(target)) return;
   const tmp = target + ".partial";
-  await backup(db, tmp);
-  chmodSync(tmp, 0o600);
-  const copy = new DatabaseSync(tmp, { readOnly: true });
   try {
-    if (copy.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-      throw Error("Invalid backup");
-  } finally {
-    copy.close();
+    await backup(db, tmp);
+    chmodSync(tmp, 0o600);
+    const copy = new DatabaseSync(tmp, { readOnly: true });
+    try {
+      if (copy.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+        throw Error("Invalid backup");
+    } finally {
+      copy.close();
+    }
+    renameSync(tmp, target);
+  } catch (e) {
+    if (existsSync(tmp)) unlinkSync(tmp);
+    throw e;
   }
-  renameSync(tmp, target);
   for (const name of readdirSync(dir)
     .filter((n) => /^writer-\d{4}-\d\d-\d\d\.sqlite$/.test(n))
     .sort()
-    .slice(0, -30))
+    .slice(0, -Math.max(1, keep)))
     unlinkSync(join(dir, name));
+  return target;
 }
-export function schedule(db: DatabaseSync, dir: string) {
-  let busy = false;
-  async function run() {
-    if (busy) return;
-    busy = true;
-    try {
-      await dailyBackup(db, dir);
-    } catch {
-      console.error("Daily SQLite backup failed. Check BACKUP_DIR.");
-    } finally {
-      busy = false;
-    }
+// Checks for a new UTC date at startup and hourly.
+export function schedule(db: DatabaseSync, dir: string, keep = 14) {
+  let running: Promise<void> | undefined;
+  function run() {
+    running ??= (async () => {
+      try {
+        const file = await dailyBackup(db, dir, new Date(), keep);
+        if (file) log("info", "Daily backup written", { file, keep });
+      } catch (error) {
+        log("error", "Daily backup failed", { dir, error });
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
   }
   void run();
-  setInterval(run, 3600000).unref();
+  const timer = setInterval(run, 3600000);
+  timer.unref();
+  return {
+    run,
+    // Waits for a copy in progress so the database can close safely.
+    async stop() {
+      clearInterval(timer);
+      await running;
+    },
+  };
 }

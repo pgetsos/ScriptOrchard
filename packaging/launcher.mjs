@@ -117,13 +117,22 @@ async function start() {
   const address = args["app-url"] ?? settings.appUrl ?? "";
   if (typeof address !== "string" || (address && (ssh || args.port)))
     throw Error("Choose appUrl or SSH and port, not both.");
-  let origin, insecure = false;
+  let origin,
+    insecure = false;
   if (address) {
     const { workspaceOrigin } = await import("./origin.mjs");
-    const u = workspaceOrigin(address, args["allow-insecure-http"] === true ||
-      (!args["app-url"] && settings.allowInsecureHttp === true));
-    insecure = u.protocol === "http:" && !["localhost","127.0.0.1","[::1]"].includes(u.hostname);
-    if (insecure) console.warn("Unencrypted HTTP: passwords and writing travel in plain text.");
+    const u = workspaceOrigin(
+      address,
+      args["allow-insecure-http"] === true ||
+        (!args["app-url"] && settings.allowInsecureHttp === true),
+    );
+    insecure =
+      u.protocol === "http:" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    if (insecure)
+      console.warn(
+        "Unencrypted HTTP: passwords and writing travel in plain text.",
+      );
     origin = u.origin;
     if (
       ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) &&

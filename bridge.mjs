@@ -36,6 +36,11 @@ const worker = createQueue(
           .join("\n\n"),
         signal,
       );
+    if (/^API · /.test(model))
+      throw Object.assign(
+        Error("Queue API models from the server website, not the bridge."),
+        { expose: true },
+      );
     if (!(await models()).includes(model)) throw Error();
     const r = await completeLocal(model, messages, [], signal);
     if (!r.content) throw Error();
@@ -223,10 +228,24 @@ app.use(
             .status(409)
             .json({ error: "Save at least one dialogue and retry." });
         try {
-          return res.json(await syncGame(w.project, w.rev));
-        } catch {
+          // Recordings are stored as project media on the server.
+          const read = async (value) => {
+            const id = /^media:([A-Za-z0-9-]{8,64})$/.exec(value)?.[1];
+            if (!id) throw Error("Missing media");
+            const m = await upstream("/media/" + id);
+            if (!m.ok) throw Error("Missing media");
+            return {
+              bytes: new Uint8Array(await m.arrayBuffer()),
+              mime: m.headers.get("content-type") || "",
+            };
+          };
+          return res.json(await syncGame(w.project, w.rev, read));
+        } catch (e) {
           return res.status(400).json({
-            error: "Check the Godot directory and write permissions.",
+            error:
+              e?.code === "GAME_INVALID"
+                ? e.message
+                : "Check the Godot directory and write permissions.",
           });
         }
       }
@@ -237,13 +256,23 @@ app.use(
         const account = (await auth.json())?.user;
         if (!account) return res.sendStatus(401);
         if (account.role !== "owner") return forward(await upstream(req.url));
-        const [local, status] = await Promise.all([
+        const [local, status, server] = await Promise.all([
           models().catch(() => []),
           providers(req.path === "/providers"),
+          // OpenAI-compatible models run on the server, not this computer.
+          req.path === "/models"
+            ? upstream("/models")
+                .then((r) => (r.ok ? r.json() : []))
+                .catch(() => [])
+            : [],
         ]);
         return res.json(
           req.path === "/models"
-            ? [...local, ...status.models]
+            ? [
+                ...local,
+                ...status.models,
+                ...[server].flat().filter((m) => /^API · /.test(m)),
+              ]
             : {
                 ...status,
                 local,
@@ -269,7 +298,10 @@ app.use(
         if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
         const auth = await upstream("/workspace");
         if (!auth.ok) return forward(auth);
-        if ((await auth.json())?.user?.role !== "owner")
+        if (
+          (await auth.json())?.user?.role !== "owner" ||
+          /^API · /.test(JSON.parse(req.body.toString()).model)
+        )
           return forward(await upstream("/chat", "POST", req.body));
         const r = await upstream("/prompt", "POST", req.body);
         if (!r.ok) return forward(r);

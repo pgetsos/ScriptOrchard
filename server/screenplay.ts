@@ -135,7 +135,7 @@ export function materialize(beats: Beat[], scene: string, entries: Entry[]) {
   for (let i = 1; i < rows.length; i++)
     rows[i - 1].choices.push({
       ...choice(),
-      text: "Continue",
+      auto: true,
       target: rows[i].id,
     });
   return rows;

@@ -686,6 +686,74 @@
 .game-state .variable > small {
   color: var(--dim);
 }
+.code-key {
+  align-items: end;
+}
+.code-key input {
+  font-family: ui-monospace, monospace;
+}
+.code-key > small {
+  flex-basis: 100%;
+  color: var(--dim);
+}
+.game .rule-missing,
+.code-key > small.rule-missing {
+  color: var(--danger);
+}
+.game select[aria-invalid="true"],
+.game input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+/* One level of OR grouping inside condition lists. */
+.rule-group {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 6px 10px 8px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius, 6px);
+}
+.rule-group > legend {
+  padding: 0 4px;
+  color: var(--dim);
+  font-size: 0.85em;
+}
+.translation-import {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--card);
+}
+.translation-import h3 {
+  margin: 0;
+}
+.import-changes {
+  display: grid;
+  gap: 8px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.import-changes > div {
+  display: grid;
+  gap: 2px;
+}
+.import-changes del {
+  color: var(--dim);
+}
+.import-changes ins {
+  text-decoration: none;
+}
+.export-blocked {
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-lg, 8px);
+}
+.export-blocked h3 {
+  margin: 0 0 6px;
+  color: var(--danger);
+}
 
 /* Flowchart canvas: zoom scales the chart; cards keep unscaled positions. */
 .flow-canvas .flow-viewport {

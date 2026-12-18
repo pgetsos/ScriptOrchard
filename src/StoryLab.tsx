@@ -3,7 +3,14 @@ import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
 import { id, outline, type Entry, type Project } from "../server/model";
 import { ask, FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
-import { linesByScene, measures, payoffStatus, scenePlace, speakerMatches, threadNames } from "./scenes";
+import {
+  linesByScene,
+  measures,
+  payoffStatus,
+  scenePlace,
+  speakerMatches,
+  threadNames,
+} from "./scenes";
 import "./scenes.css";
 
 type Event = NonNullable<Project["events"]>[number];
@@ -46,26 +53,38 @@ export function Timeline({ s }: { s: Studio }) {
   const [place, byPlace] = useState("");
   const [thread, byThread] = useState("");
   const filtered = !!(cast || place || thread);
-  const actor = p.entries.find(x=>x.id===cast);
+  const actor = p.entries.find((x) => x.id === cast);
   const indexByScene = linesByScene(p);
-  const locations = new Map<string,string>();
+  const locations = new Map<string, string>();
   const storylines = new Set<string>();
   const matches = new Set<string>();
-  for (const {scene} of s.rows) {
-    const entry = scenePlace(p,scene);
+  for (const { scene } of s.rows) {
+    const entry = scenePlace(p, scene);
     const location = entry?.id || scene.location;
-    if (location) locations.set(location,entry?.title || location);
+    if (location) locations.set(location, entry?.title || location);
     const names = threadNames(scene.threads);
-    names.forEach(t=>storylines.add(t));
+    names.forEach((t) => storylines.add(t));
     if (place && location !== place) continue;
     if (thread && !names.includes(thread)) continue;
-    if (cast && !scene.cast?.includes(cast) &&
-      !actor?.progression?.some(a=>a.scene===scene.id) &&
-      !indexByScene.get(scene.id)?.some(l=>actor && speakerMatches(l,actor))) continue;
+    if (
+      cast &&
+      !scene.cast?.includes(cast) &&
+      !actor?.progression?.some((a) => a.scene === scene.id) &&
+      !indexByScene
+        .get(scene.id)
+        ?.some((l) => actor && speakerMatches(l, actor))
+    )
+      continue;
     matches.add(scene.id);
   }
-  const events = filtered ? allEvents.filter(e=>matches.has(e.scene)) : allEvents;
-  const clear = () => { byCast(""); byPlace(""); byThread(""); };
+  const events = filtered
+    ? allEvents.filter((e) => matches.has(e.scene))
+    : allEvents;
+  const clear = () => {
+    byCast("");
+    byPlace("");
+    byThread("");
+  };
   const [active, select] = useState("");
   const [newTrack, setNewTrack] = useState(false);
   const event = events.find((e) => e.id === active);
@@ -81,12 +100,18 @@ export function Timeline({ s }: { s: Studio }) {
     else columns.push({ when: e.when.trim(), events: [e] });
   }
   function edit(fields: Partial<Event>) {
-    update((p) => Object.assign(p.events!.find((x) => x.id === event!.id)!, fields));
+    update((p) =>
+      Object.assign(
+        p.events!.find((x) => x.id === event!.id)!,
+        fields,
+      ),
+    );
   }
   function add(track?: string) {
     clear();
     const key = id();
-    const ordered = allEvents.length > 0 && allEvents.every((e) => e.order != null);
+    const ordered =
+      allEvents.length > 0 && allEvents.every((e) => e.order != null);
     update((p) =>
       (p.events ??= []).push({
         id: key,
@@ -95,7 +120,9 @@ export function Timeline({ s }: { s: Studio }) {
         track: track ?? event?.track,
         scene: s.row.scene.id,
         body: "",
-        ...(ordered ? { order: Math.max(...allEvents.map((e) => e.order!)) + 1 } : {}),
+        ...(ordered
+          ? { order: Math.max(...allEvents.map((e) => e.order!)) + 1 }
+          : {}),
       }),
     );
     select(key);
@@ -104,7 +131,12 @@ export function Timeline({ s }: { s: Studio }) {
     p.entries.flatMap(
       (e) =>
         e.progression
-          ?.filter((x) => x.scene === r.scene.id && matches.has(x.scene) && (!cast || cast === e.id))
+          ?.filter(
+            (x) =>
+              x.scene === r.scene.id &&
+              matches.has(x.scene) &&
+              (!cast || cast === e.id),
+          )
           .map((x) => ({ r, e, x })) || [],
     ),
   );
@@ -120,28 +152,43 @@ export function Timeline({ s }: { s: Studio }) {
         </div>
         {(allEvents.length > 0 || filtered || turning.length > 0) && (
           <div className="scene-filters">
-            <label>Cast member
-              <select value={cast} onChange={e=>byCast(e.target.value)}>
+            <label>
+              Cast member
+              <select value={cast} onChange={(e) => byCast(e.target.value)}>
                 <option value="">All characters</option>
-                {p.entries.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
+                {p.entries.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.title}
+                  </option>
+                ))}
               </select>
             </label>
-            <label>Location
-              <select value={place} onChange={e=>byPlace(e.target.value)}>
+            <label>
+              Location
+              <select value={place} onChange={(e) => byPlace(e.target.value)}>
                 <option value="">All locations</option>
-                {[...locations].map(([key,title])=><option key={key} value={key}>{title}</option>)}
+                {[...locations].map(([key, title]) => (
+                  <option key={key} value={key}>
+                    {title}
+                  </option>
+                ))}
               </select>
             </label>
-            <label>Storyline
-              <select value={thread} onChange={e=>byThread(e.target.value)}>
+            <label>
+              Storyline
+              <select value={thread} onChange={(e) => byThread(e.target.value)}>
                 <option value="">All threads</option>
-                {[...storylines].map(t=><option key={t}>{t}</option>)}
+                {[...storylines].map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
               </select>
             </label>
             {filtered && <button onClick={clear}>Clear filters</button>}
           </div>
         )}
-        {filtered && !events.length ? <p role="status">No linked events match these filters.</p> : !events.length ? (
+        {filtered && !events.length ? (
+          <p role="status">No linked events match these filters.</p>
+        ) : !events.length ? (
           <div className="empty-state">
             <h3>Plot what happens when</h3>
             <p>
@@ -151,12 +198,19 @@ export function Timeline({ s }: { s: Studio }) {
             </p>
           </div>
         ) : (
-          <div className="swimlanes" role="region" aria-label="Timeline lanes" tabIndex={0}>
+          <div
+            className="swimlanes"
+            role="region"
+            aria-label="Timeline lanes"
+            tabIndex={0}
+          >
             <div
               className="lanes-grid"
               style={{
                 gridTemplateColumns:
-                  "minmax(90px, max-content) repeat(" + columns.length + ", minmax(150px, 1fr))",
+                  "minmax(90px, max-content) repeat(" +
+                  columns.length +
+                  ", minmax(150px, 1fr))",
               }}
             >
               <span className="lane-corner" />
@@ -166,7 +220,11 @@ export function Timeline({ s }: { s: Studio }) {
                 </strong>
               ))}
               {tracks.map((t) => (
-                <div key={t} className="lane-row" style={{ display: "contents" }}>
+                <div
+                  key={t}
+                  className="lane-row"
+                  style={{ display: "contents" }}
+                >
                   <span className="lane-name">
                     {t}
                     <button
@@ -194,7 +252,9 @@ export function Timeline({ s }: { s: Studio }) {
                             {e.scene && (
                               <small>
                                 {(() => {
-                                  const r = s.rows.find((r) => r.scene.id === e.scene);
+                                  const r = s.rows.find(
+                                    (r) => r.scene.id === e.scene,
+                                  );
                                   return r ? sceneNumber(r) : "";
                                 })()}
                               </small>
@@ -214,10 +274,16 @@ export function Timeline({ s }: { s: Studio }) {
             <ul className="turning">
               {turning.map(({ r, e, x }) => (
                 <li key={x.id}>
-                  <button className="link-entry" onClick={() => s.go(r.scene.id)}>
+                  <button
+                    className="link-entry"
+                    onClick={() => s.go(r.scene.id)}
+                  >
                     {sceneNumber(r)}
                   </button>{" "}
-                  <button className="link-entry" onClick={() => s.showEntry(e.id)}>
+                  <button
+                    className="link-entry"
+                    onClick={() => s.showEntry(e.id)}
+                  >
                     {e.title}
                   </button>
                   : {x.body}
@@ -228,7 +294,10 @@ export function Timeline({ s }: { s: Studio }) {
         )}
       </section>
       {event && (
-        <section className="panel stack event-editor" aria-label="Event details">
+        <section
+          className="panel stack event-editor"
+          aria-label="Event details"
+        >
           <div className="flow">
             <h3 className="grow">Event</h3>
             <button
@@ -302,7 +371,10 @@ export function Timeline({ s }: { s: Studio }) {
                     if (e.target.value === "\u0000new") {
                       edit({ track: "" });
                       setNewTrack(true);
-                    } else edit({ track: e.target.value === "Main" ? "" : e.target.value });
+                    } else
+                      edit({
+                        track: e.target.value === "Main" ? "" : e.target.value,
+                      });
                   }}
                 >
                   {[...new Set(["Main", ...tracks])].map((t) => (
@@ -386,7 +458,11 @@ export function Maps({ s }: { s: Studio }) {
     [place, choose] = useState(""),
     [pin, focus] = useState(""),
     [zoom, setZoom] = useState(1),
-    [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
+    [dragging, setDragging] = useState<{
+      id: string;
+      x: number;
+      y: number;
+    } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
   const viewer = s.user.role === "viewer";
@@ -479,9 +555,9 @@ export function Maps({ s }: { s: Studio }) {
         <div className="empty-state">
           <h3>Pin your places on a map</h3>
           <p>
-            Upload a map image (PNG, JPEG or WebP, up to 64 MiB) or start from
-            a blank grid, then pin Codex locations to it. Pins link to every
-            scene set there.
+            Upload a map image (PNG, JPEG or WebP, up to 64 MiB) or start from a
+            blank grid, then pin Codex locations to it. Pins link to every scene
+            set there.
           </p>
         </div>
       ) : (
@@ -539,7 +615,11 @@ export function Maps({ s }: { s: Studio }) {
               >
                 <Minus />
               </button>
-              <button className="secondary" title="Fit to width" onClick={() => setZoom(1)}>
+              <button
+                className="secondary"
+                title="Fit to width"
+                onClick={() => setZoom(1)}
+              >
                 {Math.round(zoom * 100)}%
               </button>
               <button
@@ -618,7 +698,12 @@ export function Maps({ s }: { s: Studio }) {
                       setDragging(null);
                     }}
                     onKeyDown={(e) => {
-                      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+                      const d = {
+                        ArrowLeft: [-1, 0],
+                        ArrowRight: [1, 0],
+                        ArrowUp: [0, -1],
+                        ArrowDown: [0, 1],
+                      }[e.key];
                       if (!d || viewer) return;
                       e.preventDefault();
                       edit((m) => {
@@ -635,7 +720,8 @@ export function Maps({ s }: { s: Studio }) {
                       moved.current = false;
                     }}
                   >
-                    <span aria-hidden="true">◆</span> {entry(x.place)?.title || "Missing"}
+                    <span aria-hidden="true">◆</span>{" "}
+                    {entry(x.place)?.title || "Missing"}
                   </button>
                 );
               })}
@@ -647,8 +733,13 @@ export function Maps({ s }: { s: Studio }) {
           {selected && (
             <div className="panel stack" aria-label="Pin details">
               <div className="flow">
-                <button className="link-entry grow" onClick={() => s.showEntry(selected.place)}>
-                  <strong>{entry(selected.place)?.title || "Missing entry"}</strong>
+                <button
+                  className="link-entry grow"
+                  onClick={() => s.showEntry(selected.place)}
+                >
+                  <strong>
+                    {entry(selected.place)?.title || "Missing entry"}
+                  </strong>
                 </button>
                 <button
                   className="danger"
@@ -657,7 +748,8 @@ export function Maps({ s }: { s: Studio }) {
                     focus("");
                     s.undoable("Pin removed", (p) => {
                       const m = p.maps?.find((m) => m.id === map.id);
-                      if (m) m.pins = m.pins.filter((x) => x.id !== selected.id);
+                      if (m)
+                        m.pins = m.pins.filter((x) => x.id !== selected.id);
                     });
                   }}
                 >
@@ -665,19 +757,26 @@ export function Maps({ s }: { s: Studio }) {
                 </button>
               </div>
               {entry(selected.place)?.body && (
-                <p className="excerpt">{entry(selected.place)!.body.slice(0, 320)}</p>
+                <p className="excerpt">
+                  {entry(selected.place)!.body.slice(0, 320)}
+                </p>
               )}
               {(() => {
                 const here = s.rows.filter(
                   (r) =>
                     r.scene.location === selected.place ||
-                    (!!r.scene.location && r.scene.location === entry(selected.place)?.title),
+                    (!!r.scene.location &&
+                      r.scene.location === entry(selected.place)?.title),
                 );
                 return here.length ? (
                   <div className="flow">
                     <small>Scenes set here:</small>
                     {here.map((r) => (
-                      <button key={r.scene.id} className="secondary" onClick={() => s.go(r.scene.id)}>
+                      <button
+                        key={r.scene.id}
+                        className="secondary"
+                        onClick={() => s.go(r.scene.id)}
+                      >
                         {sceneLabel(r)}
                       </button>
                     ))}
@@ -696,9 +795,12 @@ export function Maps({ s }: { s: Studio }) {
               onClick={() => {
                 const gone = map.id;
                 s.setView("Maps", "");
-                s.undoable("Map removed. The image stays in your media library.", (p) => {
-                  p.maps = p.maps?.filter((x) => x.id !== gone);
-                });
+                s.undoable(
+                  "Map removed. The image stays in your media library.",
+                  (p) => {
+                    p.maps = p.maps?.filter((x) => x.id !== gone);
+                  },
+                );
               }}
             >
               <Trash2 /> Remove map
@@ -713,28 +815,44 @@ export function Maps({ s }: { s: Studio }) {
 /* ────────────────────────── Board › Pacing ────────────────────────── */
 
 const series = [
-  { field: "tension", name: "Tension", low: "calm", high: "intense", color: "var(--series-1)" },
-  { field: "emotion", name: "Tone", low: "bleak", high: "joyful", color: "var(--series-2)" },
+  {
+    field: "tension",
+    name: "Tension",
+    low: "calm",
+    high: "intense",
+    color: "var(--series-1)",
+  },
+  {
+    field: "emotion",
+    name: "Tone",
+    low: "bleak",
+    high: "joyful",
+    color: "var(--series-2)",
+  },
 ] as const;
 export function Pacing({ s }: { s: Studio }) {
   const { rows, update } = s;
-  const key = s.view("Pacing scene",s.row.scene.id);
-  const set = (id:string)=>s.setView("Pacing scene",id);
+  const key = s.view("Pacing scene", s.row.scene.id);
+  const set = (id: string) => s.setView("Pacing scene", id);
   const metrics = [
-    {key:"seconds",label:"Dialogue seconds"},
-    {key:"branches",label:"Branch points"},
-    {key:"words",label:"Manuscript words"},
+    { key: "seconds", label: "Dialogue seconds" },
+    { key: "branches", label: "Branch points" },
+    { key: "words", label: "Manuscript words" },
   ] as const;
-  const [metric, show] = useState<"seconds"|"branches"|"words"|"">("");
+  const [metric, show] = useState<"seconds" | "branches" | "words" | "">("");
   const byScene = linesByScene(s.p);
-  const values = rows.map(r => measures(r.scene,byScene.get(r.scene.id) || []));
-  const peak = metric ? values.reduce((n, m)=>Math.max(n,m[metric]),0) : 0;
+  const values = rows.map((r) =>
+    measures(r.scene, byScene.get(r.scene.id) || []),
+  );
+  const peak = metric ? values.reduce((n, m) => Math.max(n, m[metric]), 0) : 0;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(320, e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) =>
+      setWidth(Math.max(320, e.contentRect.width)),
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -745,10 +863,18 @@ export function Pacing({ s }: { s: Studio }) {
     plot = 180,
     height = top + plot + 46;
   const x = (i: number) =>
-    left + (rows.length < 2 ? (width - left - right) / 2 : (i * (width - left - right)) / (rows.length - 1));
+    left +
+    (rows.length < 2
+      ? (width - left - right) / 2
+      : (i * (width - left - right)) / (rows.length - 1));
   const y = (v: number) => top + plot - (v * plot) / 10;
-  const every = Math.max(1, Math.ceil((rows.length * 34) / Math.max(1, width - left - right)));
-  const rated = rows.filter((r) => r.scene.tension != null || r.scene.emotion != null).length;
+  const every = Math.max(
+    1,
+    Math.ceil((rows.length * 34) / Math.max(1, width - left - right)),
+  );
+  const rated = rows.filter(
+    (r) => r.scene.tension != null || r.scene.emotion != null,
+  ).length;
   return (
     <section className="pacing stack">
       <div className="flow">
@@ -756,7 +882,8 @@ export function Pacing({ s }: { s: Studio }) {
         <div className="legend" aria-label="Legend">
           {series.map((x) => (
             <span key={x.field}>
-              <i style={{ background: x.color }} className={x.field} /> {x.name} ({x.low} → {x.high})
+              <i style={{ background: x.color }} className={x.field} /> {x.name}{" "}
+              ({x.low} → {x.high})
             </span>
           ))}
           <span>
@@ -771,22 +898,43 @@ export function Pacing({ s }: { s: Studio }) {
         </p>
       )}
       <div className="scene-filters">
-        <label>Pacing overlay
-          <select value={metric} onChange={e=>show(e.target.value as typeof metric)}>
+        <label>
+          Pacing overlay
+          <select
+            value={metric}
+            onChange={(e) => show(e.target.value as typeof metric)}
+          >
             <option value="">Ratings only</option>
-            {metrics.map(m=><option key={m.key} value={m.key}>{m.label}</option>)}
+            {metrics.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
           </select>
         </label>
         {metric && <small>Bars use a separate scale from 0 to {peak}.</small>}
         <small role="status">
-          {metrics.map(m=>m.label + " · " + values[rows.indexOf(row)][m.key]).join(" / ")}
+          {metrics
+            .map((m) => m.label + " · " + values[rows.indexOf(row)][m.key])
+            .join(" / ")}
         </small>
       </div>
       <div ref={box} className="pace-box">
-        <svg width={width} height={height} role="img" aria-label={"Tension and tone across " + rows.length + " scenes"}>
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={"Tension and tone across " + rows.length + " scenes"}
+        >
           {[0, 5, 10].map((v) => (
             <g key={v}>
-              <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke="var(--edge)" />
+              <line
+                x1={left}
+                x2={width - right}
+                y1={y(v)}
+                y2={y(v)}
+                stroke="var(--edge)"
+              />
               <text x={left - 8} y={y(v) + 4} textAnchor="end" className="axis">
                 {v}
               </text>
@@ -808,21 +956,54 @@ export function Pacing({ s }: { s: Studio }) {
           {rows.map((r, i) => (
             <rect
               key={"hit" + i}
-              x={x(i) - Math.max(6, (width - left - right) / Math.max(1, rows.length) / 2)}
-              width={Math.max(12, (width - left - right) / Math.max(1, rows.length))}
+              x={
+                x(i) -
+                Math.max(
+                  6,
+                  (width - left - right) / Math.max(1, rows.length) / 2,
+                )
+              }
+              width={Math.max(
+                12,
+                (width - left - right) / Math.max(1, rows.length),
+              )}
               y={top}
               height={plot + 30}
               className={"pace-col" + (r === row ? " active" : "")}
               onClick={() => set(r.scene.id)}
             >
-              <title>{sceneLabel(r)}{metric ? " · " + values[i][metric] + " " + metrics.find(m=>m.key===metric)?.label : ""}</title>
+              <title>
+                {sceneLabel(r)}
+                {metric
+                  ? " · " +
+                    values[i][metric] +
+                    " " +
+                    metrics.find((m) => m.key === metric)?.label
+                  : ""}
+              </title>
             </rect>
           ))}
-          {metric && peak > 0 && values.map((m,i)=>{
-            const height = plot * m[metric] / peak;
-            const w = Math.min(20, (width-left-right)/values.length*0.6);
-            return <rect key={rows[i].scene.id} x={x(i)-w/2} y={top+plot-height} width={w} height={height} fill="var(--series-3)" opacity=".34" pointerEvents="none"/>;
-          })}
+          {metric &&
+            peak > 0 &&
+            values.map((m, i) => {
+              const height = (plot * m[metric]) / peak;
+              const w = Math.min(
+                20,
+                ((width - left - right) / values.length) * 0.6,
+              );
+              return (
+                <rect
+                  key={rows[i].scene.id}
+                  x={x(i) - w / 2}
+                  y={top + plot - height}
+                  width={w}
+                  height={height}
+                  fill="var(--series-3)"
+                  opacity=".34"
+                  pointerEvents="none"
+                />
+              );
+            })}
           {series.map((sr, j) => {
             // Break the line at unrated scenes instead of drawing them at 5.
             const parts: string[][] = [[]];
@@ -832,7 +1013,11 @@ export function Pacing({ s }: { s: Studio }) {
               else parts.at(-1)!.push(x(i) + "," + y(v));
             });
             return (
-              <g key={sr.field} style={{ color: sr.color }} pointerEvents="none">
+              <g
+                key={sr.field}
+                style={{ color: sr.color }}
+                pointerEvents="none"
+              >
                 {parts
                   .filter((p) => p.length > 1)
                   .map((p, k) => (
@@ -911,8 +1096,9 @@ export function Pacing({ s }: { s: Studio }) {
             <div key={sr.field} className="pace-slider">
               <label>
                 <span>
-                  <i style={{ background: sr.color }} className={sr.field} /> {sr.name} ·{" "}
-                  {sr.low} to {sr.high}: <strong>{v ?? "not rated"}</strong>
+                  <i style={{ background: sr.color }} className={sr.field} />{" "}
+                  {sr.name} · {sr.low} to {sr.high}:{" "}
+                  <strong>{v ?? "not rated"}</strong>
                 </span>
                 <input
                   type="range"
@@ -923,7 +1109,9 @@ export function Pacing({ s }: { s: Studio }) {
                   style={{ accentColor: sr.color }}
                   onChange={(e) =>
                     update((p) => {
-                      const r = outline(p).find((r) => r.scene.id === row.scene.id);
+                      const r = outline(p).find(
+                        (r) => r.scene.id === row.scene.id,
+                      );
                       if (r) r.scene[sr.field] = +e.target.value;
                     })
                   }
@@ -934,7 +1122,9 @@ export function Pacing({ s }: { s: Studio }) {
                   className="secondary"
                   onClick={() =>
                     update((p) => {
-                      const r = outline(p).find((r) => r.scene.id === row.scene.id);
+                      const r = outline(p).find(
+                        (r) => r.scene.id === row.scene.id,
+                      );
                       if (r) delete r.scene[sr.field];
                     })
                   }
@@ -945,7 +1135,10 @@ export function Pacing({ s }: { s: Studio }) {
             </div>
           );
         })}
-        <button className="secondary self-start" onClick={() => s.go(row.scene.id)}>
+        <button
+          className="secondary self-start"
+          onClick={() => s.go(row.scene.id)}
+        >
           Open {sceneTitle(row.scene)}
         </button>
       </div>
@@ -979,19 +1172,28 @@ export function Threads({ s }: { s: Studio }) {
     input.value = from;
     if (!next || next === from) return;
     const merging = threads.includes(next);
-    if (merging && !(await ask({
-      title: "Merge plot threads?",
-      body: `All scenes in “${from}” will move to the existing thread “${next}”.`,
-      confirm: "Merge threads",
-      danger: true,
-    }))) return;
+    if (
+      merging &&
+      !(await ask({
+        title: "Merge plot threads?",
+        body: `All scenes in “${from}” will move to the existing thread “${next}”.`,
+        confirm: "Merge threads",
+        danger: true,
+      }))
+    )
+      return;
     s.undoable(merging ? "Threads merged" : "Thread renamed", (p) => {
       for (const r of outline(p))
         if (names(r.scene.threads).includes(from))
-          r.scene.threads = [...new Set(names(r.scene.threads).map((x) => (x === from ? next : x)))].join(", ");
+          r.scene.threads = [
+            ...new Set(
+              names(r.scene.threads).map((x) => (x === from ? next : x)),
+            ),
+          ].join(", ");
     });
   }
-  const dot = (i: number) => (rows.length < 2 ? 50 : (i * 100) / (rows.length - 1));
+  const dot = (i: number) =>
+    rows.length < 2 ? 50 : (i * 100) / (rows.length - 1);
   return (
     <div className="threads stack">
       <p className="hint-text">
@@ -1004,7 +1206,10 @@ export function Threads({ s }: { s: Studio }) {
         {!threads.length && (
           <div className="empty-state">
             <h3>No plot threads yet</h3>
-            <p>Name a storyline and the scene where it starts, then add the other scenes it runs through.</p>
+            <p>
+              Name a storyline and the scene where it starts, then add the other
+              scenes it runs through.
+            </p>
           </div>
         )}
         {threads.map((t) => {
@@ -1026,21 +1231,32 @@ export function Threads({ s }: { s: Studio }) {
               />
               <div className="thread-strip" aria-hidden="true">
                 {here.map((r) => (
-                  <i key={r.scene.id} style={{ left: dot(pos(r.scene.id)) + "%" }} title={sceneLabel(r)} />
+                  <i
+                    key={r.scene.id}
+                    style={{ left: dot(pos(r.scene.id)) + "%" }}
+                    title={sceneLabel(r)}
+                  />
                 ))}
               </div>
               <div className="flow thread-scenes">
                 {here.map((r) => (
                   <span key={r.scene.id} className="chip">
-                    <button onClick={() => s.go(r.scene.id)} title={r.scene.summary || undefined}>
+                    <button
+                      onClick={() => s.go(r.scene.id)}
+                      title={r.scene.summary || undefined}
+                    >
                       {sceneLabel(r)} · {r.scene.status || "Planned"}
                     </button>
                     <button
                       className="icon"
-                      aria-label={"Remove " + t + " from " + sceneTitle(r.scene)}
+                      aria-label={
+                        "Remove " + t + " from " + sceneTitle(r.scene)
+                      }
                       title="Remove from this scene"
                       disabled={viewer}
-                      onClick={() => setThreads(r.scene.id, (l) => l.filter((x) => x !== t))}
+                      onClick={() =>
+                        setThreads(r.scene.id, (l) => l.filter((x) => x !== t))
+                      }
                     >
                       <X />
                     </button>
@@ -1050,7 +1266,10 @@ export function Threads({ s }: { s: Studio }) {
                   aria-label={"Add " + t + " to a scene"}
                   value=""
                   disabled={viewer}
-                  onChange={(e) => e.target.value && setThreads(e.target.value, (l) => [...l, t])}
+                  onChange={(e) =>
+                    e.target.value &&
+                    setThreads(e.target.value, (l) => [...l, t])
+                  }
                 >
                   <option value="">Add to scene…</option>
                   {rows
@@ -1082,7 +1301,12 @@ export function Threads({ s }: { s: Studio }) {
             disabled={viewer}
             onChange={(e) => setDraft(e.target.value)}
           />
-          <select aria-label="Starts in scene" value={draftScene} disabled={viewer} onChange={(e) => setDraftScene(e.target.value)}>
+          <select
+            aria-label="Starts in scene"
+            value={draftScene}
+            disabled={viewer}
+            onChange={(e) => setDraftScene(e.target.value)}
+          >
             {options}
           </select>
           <button className="secondary" disabled={!draft.trim() || viewer}>
@@ -1095,13 +1319,21 @@ export function Threads({ s }: { s: Studio }) {
         {!p.promises?.length && (
           <div className="empty-state">
             <h3>Nothing planted yet</h3>
-            <p>Track a promise to the reader, such as a locked door or a prophecy, and make sure it pays off later.</p>
+            <p>
+              Track a promise to the reader, such as a locked door or a
+              prophecy, and make sure it pays off later.
+            </p>
           </div>
         )}
         {p.promises?.map((t) => {
           const edit = (fields: object) =>
-            update((p) => Object.assign(p.promises!.find((x) => x.id === t.id)!, fields));
-          const state = payoffStatus(t,pos,pos(s.row.scene.id));
+            update((p) =>
+              Object.assign(
+                p.promises!.find((x) => x.id === t.id)!,
+                fields,
+              ),
+            );
+          const state = payoffStatus(t, pos, pos(s.row.scene.id));
           return (
             <div key={t.id} className="promise">
               <input
@@ -1113,9 +1345,19 @@ export function Threads({ s }: { s: Studio }) {
               />
               {(["setup", "due", "payoff"] as const).map((k) => (
                 <label key={k} className="inline-label">
-                  {k === "setup" ? "Set up in" : k === "due" ? "Due by" : "Paid off in"}
-                  <select value={t[k] || ""} disabled={viewer} onChange={(e) => edit({ [k]: e.target.value })}>
-                    <option value="">{k==="due" ? "No deadline" : "Not yet"}</option>
+                  {k === "setup"
+                    ? "Set up in"
+                    : k === "due"
+                      ? "Due by"
+                      : "Paid off in"}
+                  <select
+                    value={t[k] || ""}
+                    disabled={viewer}
+                    onChange={(e) => edit({ [k]: e.target.value })}
+                  >
+                    <option value="">
+                      {k === "due" ? "No deadline" : "Not yet"}
+                    </option>
                     {options}
                   </select>
                 </label>
@@ -1142,7 +1384,12 @@ export function Threads({ s }: { s: Studio }) {
           disabled={viewer}
           onClick={() =>
             update((p) =>
-              (p.promises ??= []).push({ id: id(), title: "", setup: s.row.scene.id, payoff: "" }),
+              (p.promises ??= []).push({
+                id: id(),
+                title: "",
+                setup: s.row.scene.id,
+                payoff: "",
+              }),
             )
           }
         >

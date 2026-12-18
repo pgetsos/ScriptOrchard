@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { mediaSrc, storeAudio } from "./media";
 import { ask } from "./ui";
 import type { Studio } from "./store";
 import type { Game, Line } from "../server/model";
@@ -62,7 +63,7 @@ export function Production({
     )
       return fail("This take or line changed. Review it and try again.");
     if (
-      patch.audio &&
+      patch.audio?.startsWith("data:") &&
       new Blob([JSON.stringify(project)]).size -
         (take(l, code).audio?.length || 0) +
         patch.audio.length >
@@ -81,12 +82,10 @@ export function Production({
     );
   }
   async function attach(l: Line, file: File) {
-    if (
-      !file.size ||
-      file.size > 2097152 ||
-      !/^audio\/(wav|x-wav|mpeg|ogg|webm|mp4)$/.test(file.type)
-    )
-      return fail("Choose a WAV, MP3, OGG, WebM or MP4 up to 2 MiB.");
+    if (!file.size || !file.type.startsWith("audio/"))
+      return fail(
+        "Choose an audio file. WAV, OGG and MP3 play in Godot; other formats are converted to WAV.",
+      );
     if (
       take(l, code).audio &&
       !(await ask({
@@ -97,11 +96,12 @@ export function Production({
       }))
     )
       return;
-    const reader = new FileReader();
-    reader.onerror = () => fail("Unable to read the recording.");
-    reader.onload = () =>
-      change(l, { audio: String(reader.result), status: "Recorded" });
-    reader.readAsDataURL(file);
+    try {
+      const audio = await storeAudio(file, file.name);
+      change(l, { audio, status: "Recorded" });
+    } catch (e: any) {
+      fail(e.message || "Unable to store the recording.");
+    }
   }
   return (
     <div className="stack translations production">
@@ -231,11 +231,11 @@ export function Production({
                 />
               </label>
               <label>
-                Attach take (2 MiB maximum)
+                Attach take
                 <input
                   type="file"
                   disabled={locked || !t.script.trim()}
-                  accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4"
+                  accept="audio/*"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";
@@ -246,7 +246,7 @@ export function Production({
             </div>
             {t.audio && (
               <div className="flow">
-                <audio controls preload="metadata" src={t.audio} />
+                <audio controls preload="metadata" src={mediaSrc(t.audio)} />
                 <button
                   disabled={locked}
                   className="danger"

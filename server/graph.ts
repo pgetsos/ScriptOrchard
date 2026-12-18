@@ -1,5 +1,18 @@
-import type { Choice, Game } from "./model.ts";
-export function impossible(rules: Choice["conditions"]) {
+import type { Comparison, Condition, Game } from "./model.ts";
+/**
+ * True when no state can satisfy the list. An OR group is impossible only
+ * when every alternative contradicts the plain conditions.
+ */
+export function impossible(rules: Condition[]) {
+  const plain = rules.filter((r): r is Comparison => !("any" in r));
+  return (
+    contradicts(plain) ||
+    rules.some(
+      (r) => "any" in r && r.any.every((x) => contradicts([...plain, x])),
+    )
+  );
+}
+function contradicts(rules: Comparison[]) {
   for (const key of new Set(rules.map((r) => r.variable))) {
     const match = rules.filter((r) => r.variable === key);
     let low = -Infinity,

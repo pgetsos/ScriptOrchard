@@ -1,7 +1,8 @@
 import { closeHistory } from "@tiptap/pm/history";
 import { sceneLabel, ask } from "./ui";
 import { Handle } from "./Workspace";
-import { streamText } from "./generation";
+import { modelList, ollamaContext, streamText } from "./generation";
+import { ContextMeter } from "./ContextMeter";
 import { ProviderInfo, cloud } from "./Composer";
 import {
   memo,
@@ -11,8 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import DOMPurify from "dompurify";
-import { marked, Renderer } from "marked";
+import { clipboardHTML, replyHTML } from "./markdown";
 import {
   Sparkles,
   Replace,
@@ -32,27 +32,6 @@ import {
 import { id, type Message } from "../server/model";
 import { api, today, type Studio } from "./store";
 import { chatTitle } from "./Library";
-
-const renderer = new Renderer();
-// Do not let generated HTML load remote resources or alter the workspace.
-const escapeText = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-renderer.html = ({ text }) => escapeText(text);
-renderer.image = ({ text }) => escapeText(text);
-// ProseMirror treats ordinary web HTML as an open slice and may merge the
-// first heading or list into the paragraph at the caret. Close whole blocks,
-// while allowing a single prose paragraph to fit into the current sentence.
-function clipboardHTML(root: HTMLElement) {
-  const first = root.firstElementChild;
-  if (
-    first &&
-    (root.childElementCount > 1 ||
-      first.matches("h1,h2,h3,h4,h5,h6,ul,ol,pre,blockquote,table,hr"))
-  ) {
-    first.setAttribute("data-pm-slice", "0 0 []");
-  }
-  return root.innerHTML;
-}
 
 function copySelection(event: React.ClipboardEvent<HTMLDivElement>) {
   const selection = window.getSelection();
@@ -76,57 +55,6 @@ function copySelection(event: React.ClipboardEvent<HTMLDivElement>) {
   event.clipboardData.setData("text/html", clipboardHTML(root));
   event.clipboardData.setData("text/plain", selection.toString());
   event.preventDefault();
-}
-
-function replyHTML(text: string, clipboard = false) {
-  const fragment = DOMPurify.sanitize(
-    marked.parse(text, { async: false, breaks: true, renderer }),
-    {
-      RETURN_DOM_FRAGMENT: true,
-      ALLOWED_TAGS: [
-        "p",
-        "br",
-        "strong",
-        "em",
-        "del",
-        "hr",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "ul",
-        "ol",
-        "li",
-        "pre",
-        "code",
-        "blockquote",
-        "table",
-        "thead",
-        "tbody",
-        "tr",
-        "th",
-        "td",
-        "a",
-      ],
-      ALLOWED_ATTR: ["href", "start"],
-      ALLOW_DATA_ATTR: false,
-      ALLOW_ARIA_ATTR: false,
-    },
-  );
-  if (!fragment) return escapeText(text);
-  for (const a of fragment.querySelectorAll("a")) {
-    if (!/^https?:\/\//i.test(a.getAttribute("href") || ""))
-      a.removeAttribute("href");
-    else {
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-    }
-  }
-  const root = document.createElement("div");
-  root.append(fragment);
-  return clipboard ? clipboardHTML(root) : root.innerHTML;
 }
 
 // Serve rich text to the editor and Markdown to plain-text destinations.
@@ -208,7 +136,9 @@ function Activity({
 export function Assistant({ s }: { s: Studio }) {
   const { p, chat, setChat, ai, row } = s;
   const [models, setModels] = useState<string[]>([]),
-    [model, pick] = useState(localStorage.getItem("model") || "");
+    [model, pick] = useState(localStorage.getItem("model") || ""),
+    [contextSize, setContextSize] = useState(ollamaContext),
+    [refQuery, filterRefs] = useState("");
   const [future, includeFuture] = useState(false),
     [previous, includePrevious] = useState(false);
   const [scope, setScope] = useState("Scene"),
@@ -293,8 +223,9 @@ export function Assistant({ s }: { s: Studio }) {
   async function refresh() {
     explain("Checking providers…");
     try {
-      const names = await api<string[]>("models");
+      const { names, context } = await modelList();
       setModels(names);
+      setContextSize(context);
       pick((m) => (names.includes(m) ? m : names[0] || ""));
       explain(
         names.length
@@ -631,9 +562,7 @@ export function Assistant({ s }: { s: Studio }) {
                     {action}
                   </button>
                   {destination && s.split && (
-                    <small>
-                      {sceneLabel(destination)}
-                    </small>
+                    <small>{sceneLabel(destination)}</small>
                   )}
                 </div>
               )}
@@ -724,28 +653,98 @@ export function Assistant({ s }: { s: Studio }) {
           Include previous summary
         </label>
         <ProviderInfo key={models.join(",")} />
-        {[...p.entries, ...p.snippets].map((e) => {
-          const always = "always" in e && e.always;
+        <input
+          type="search"
+          aria-label="Filter references"
+          placeholder="Find Codex entries and snippets"
+          value={refQuery}
+          onChange={(e) => filterRefs(e.target.value)}
+        />
+        {(() => {
+          const q = refQuery.trim().toLowerCase();
+          const all = [...p.entries, ...p.snippets];
+          const matching = all
+            .filter(
+              (e) =>
+                !q ||
+                [
+                  e.title,
+                  ...("aliases" in e
+                    ? [...e.aliases, ...e.tags, e.category]
+                    : ["snippet"]),
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(q),
+            )
+            .sort(
+              (a, b) =>
+                Number(extra.includes(b.id) || ("always" in b && b.always)) -
+                Number(extra.includes(a.id) || ("always" in a && a.always)),
+            );
+          const shown = matching.slice(0, 60);
           return (
-            <label key={e.id}>
-              <input
-                type="checkbox"
-                checked={always || extra.includes(e.id)}
-                disabled={always}
-                onChange={(ev) =>
-                  choose(
-                    ev.target.checked
-                      ? [...extra, e.id]
-                      : extra.filter((k) => k !== e.id),
-                  )
-                }
-              />
-              {e.title || "Untitled snippet"}
-              {always ? " · always" : ""}
-            </label>
+            <>
+              <div
+                className="reference-picker"
+                role="group"
+                aria-label="References"
+              >
+                {shown.map((e) => {
+                  const always = "always" in e && e.always;
+                  return (
+                    <label key={e.id}>
+                      <input
+                        type="checkbox"
+                        checked={always || extra.includes(e.id)}
+                        disabled={always}
+                        onChange={(ev) =>
+                          choose(
+                            ev.target.checked
+                              ? [...extra, e.id]
+                              : extra.filter((k) => k !== e.id),
+                          )
+                        }
+                      />
+                      {e.title || "Untitled snippet"}
+                      {always ? " · always" : ""}
+                      {"aliases" in e ? "" : " · snippet"}
+                    </label>
+                  );
+                })}
+                {!matching.length && <small>No matching references.</small>}
+              </div>
+              {matching.length > shown.length && (
+                <small>
+                  Showing {shown.length} of {matching.length}. Type to narrow
+                  the list.
+                </small>
+              )}
+              {extra.length > 0 && (
+                <button type="button" onClick={() => choose([])}>
+                  Clear {extra.length}{" "}
+                  {extra.length === 1 ? "reference" : "references"}
+                </button>
+              )}
+            </>
           );
-        })}
+        })()}
       </details>
+      <ContextMeter
+        s={s}
+        model={model}
+        context={contextSize}
+        request={{
+          scene: row.scene.id,
+          scope,
+          prompt: text,
+          extra,
+          auto,
+          chat,
+          previous,
+          future: scope === "Full manuscript" || future,
+        }}
+      />
       <div className="model">
         <select
           aria-label="Assistant model"

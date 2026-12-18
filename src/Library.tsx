@@ -233,6 +233,8 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
         <button
           onClick={() => s.open("Projects")}
           aria-label="Projects"
+          aria-current={s.page === "Projects" ? "page" : undefined}
+          className={s.page === "Projects" ? "active" : ""}
           title={rail ? "Projects" : undefined}
         >
           <FolderOpen aria-hidden="true" />
@@ -300,7 +302,7 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
                       kind="Chapter"
                       expanded={row.chapter === c || n === 1}
                     >
-                      {c.scenes.map((sc, j) => (
+                      {c.scenes.map((sc) => (
                         <TreeRow
                           key={sc.id}
                           s={s}
@@ -322,6 +324,8 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
         <button
           onClick={() => open("Settings")}
           aria-label="Settings"
+          aria-current={s.page === "Settings" ? "page" : undefined}
+          className={s.page === "Settings" ? "active" : ""}
           title={rail ? "Settings" : undefined}
         >
           <Settings aria-hidden="true" />

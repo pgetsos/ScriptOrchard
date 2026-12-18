@@ -303,7 +303,11 @@ export function AddLink({
       </div>
       {kind !== "Part of" && (
         <input
-          aria-label={kind === "Relationship" ? "How are they related?" : "Context or stakes"}
+          aria-label={
+            kind === "Relationship"
+              ? "How are they related?"
+              : "Context or stakes"
+          }
           placeholder={
             kind === "Relationship"
               ? "How are they related? e.g. mentor of, owes her life to"
@@ -363,7 +367,11 @@ export function LinkList({
           {l.store !== "parent" && (
             <input
               aria-label="Relationship note"
-              placeholder={l.store === "relation" ? "How are they related?" : "Context or stakes"}
+              placeholder={
+                l.store === "relation"
+                  ? "How are they related?"
+                  : "Context or stakes"
+              }
               value={l.note}
               disabled={s.user.role === "viewer"}
               onChange={(e) =>
@@ -373,7 +381,14 @@ export function LinkList({
           )}
           <button
             className="icon danger"
-            aria-label={"Remove relationship: " + title(p, l.source) + " " + phrase(l.kind) + " " + title(p, l.target)}
+            aria-label={
+              "Remove relationship: " +
+              title(p, l.source) +
+              " " +
+              phrase(l.kind) +
+              " " +
+              title(p, l.target)
+            }
             title="Remove relationship"
             disabled={s.user.role === "viewer"}
             onClick={() =>
@@ -390,90 +405,153 @@ export function LinkList({
 
 /** Only explicit scene snapshots are history. Never backfill past links
  * using today's graph, especially for a shared entry in a different book. */
-function RelationshipHistory({s, entry}: {s: Studio; entry?: string}) {
+function RelationshipHistory({ s, entry }: { s: Studio; entry?: string }) {
   const [key, choose] = useState(s.row.scene.id);
   const [center, focus] = useState(entry || "");
-  const scene = s.rows.find(r=>r.scene.id===key) || s.row;
+  const scene = s.rows.find((r) => r.scene.id === key) || s.row;
   const snapshots = s.p.relationshipHistory || [];
-  const existing = snapshots.find(h=>h.scene===scene.scene.id);
+  const existing = snapshots.find((h) => h.scene === scene.scene.id);
   const viewer = s.user.role === "viewer";
-  const points = s.rows.flatMap(row=>{
-    const snapshot = snapshots.find(h=>h.scene===row.scene.id);
-    if(!snapshot) return [];
-    const links = snapshot.links.filter(l=>!entry || l.source===entry || l.target===entry);
-    return [{row,links}];
+  const points = s.rows.flatMap((row) => {
+    const snapshot = snapshots.find((h) => h.scene === row.scene.id);
+    if (!snapshot) return [];
+    const links = snapshot.links.filter(
+      (l) => !entry || l.source === entry || l.target === entry,
+    );
+    return [{ row, links }];
   });
-  const graph = existing?.links.filter(l=>
-    s.p.entries.some(e=>e.id===l.source) && s.p.entries.some(e=>e.id===l.target)
-  ) || [];
-  const focal = s.p.entries.some(e=>e.id===center) ? center : graph[0]?.source;
+  const graph =
+    existing?.links.filter(
+      (l) =>
+        s.p.entries.some((e) => e.id === l.source) &&
+        s.p.entries.some((e) => e.id === l.target),
+    ) || [];
+  const focal = s.p.entries.some((e) => e.id === center)
+    ? center
+    : graph[0]?.source;
   async function save() {
-    if (existing && !(await ask({
-      title:"Replace this snapshot?",
-      body:"The current relationship graph will replace the one saved for this scene.",
-      confirm:"Replace snapshot",
-    }))) return;
-    s.undoable("Relationship snapshot saved", p=>{
-      const list = p.relationshipHistory ??= [];
-      const previous = list.find(h=>h.scene===scene.scene.id);
-      if(previous?.id !== existing?.id) return;
+    if (
+      existing &&
+      !(await ask({
+        title: "Replace this snapshot?",
+        body: "The current relationship graph will replace the one saved for this scene.",
+        confirm: "Replace snapshot",
+      }))
+    )
+      return;
+    s.undoable("Relationship snapshot saved", (p) => {
+      const list = (p.relationshipHistory ??= []);
+      const previous = list.find((h) => h.scene === scene.scene.id);
+      if (previous?.id !== existing?.id) return;
       const links = allLinks(p);
       if (previous) previous.links = links;
-      else list.push({id:id(),scene:scene.scene.id,links});
+      else list.push({ id: id(), scene: scene.scene.id, links });
     });
   }
-  return <details className="scene-history">
-    <summary>Relationship history · {points.length} scenes</summary>
-    <div className="stack">
-      <small>Save a copy of the current graph at a scene. This records every relationship in this book. Only saved scenes appear below.</small>
-      <div className="flow">
-        <label>Snapshot scene
-          <select value={scene.scene.id} onChange={e=>choose(e.target.value)}>
-            {s.rows.map(r=><option key={r.scene.id} value={r.scene.id}>{sceneLabel(r)}</option>)}
-          </select>
-        </label>
-        <button className="secondary" disabled={viewer} onClick={save}>
-          {existing ? "Replace snapshot" : "Save snapshot"}
-        </button>
-        {existing && <button className="danger" disabled={viewer} onClick={()=>s.undoable("Snapshot removed",p=>{
-          p.relationshipHistory=p.relationshipHistory?.filter(h=>h.id!==existing.id);
-        })}>Remove snapshot</button>}
+  return (
+    <details className="scene-history">
+      <summary>Relationship history · {points.length} scenes</summary>
+      <div className="stack">
+        <small>
+          Save a copy of the current graph at a scene. This records every
+          relationship in this book. Only saved scenes appear below.
+        </small>
+        <div className="flow">
+          <label>
+            Snapshot scene
+            <select
+              value={scene.scene.id}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {s.rows.map((r) => (
+                <option key={r.scene.id} value={r.scene.id}>
+                  {sceneLabel(r)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="secondary" disabled={viewer} onClick={save}>
+            {existing ? "Replace snapshot" : "Save snapshot"}
+          </button>
+          {existing && (
+            <button
+              className="danger"
+              disabled={viewer}
+              onClick={() =>
+                s.undoable("Snapshot removed", (p) => {
+                  p.relationshipHistory = p.relationshipHistory?.filter(
+                    (h) => h.id !== existing.id,
+                  );
+                })
+              }
+            >
+              Remove snapshot
+            </button>
+          )}
+        </div>
+        {existing && !entry && focal && (
+          <Graph
+            s={s}
+            links={graph}
+            center={focal}
+            setCenter={focus}
+            depth={2}
+          />
+        )}
+        {!existing && <small>No snapshot at this scene yet.</small>}
+        <ol>
+          {points.map(({ row, links }, i) => {
+            const before = points[i - 1]?.links || [];
+            const removed = before.filter(
+              (a) =>
+                !links.some((b) => a.key === b.key && a.target === b.target),
+            );
+            return (
+              <li key={row.scene.id}>
+                <button
+                  aria-pressed={scene.scene.id === row.scene.id}
+                  onClick={() => {
+                    choose(row.scene.id);
+                    focus(entry || links[0]?.source || "");
+                  }}
+                >
+                  {sceneLabel(row)}
+                </button>
+                {!links.length && <small>No recorded connections</small>}
+                {[...links, ...removed].map((l) => {
+                  const old = before.find(
+                    (b) => b.key === l.key && b.target === l.target,
+                  );
+                  const status = removed.includes(l)
+                    ? "Removed"
+                    : i === 0
+                      ? "Recorded"
+                      : !old
+                        ? "Added"
+                        : old.note !== l.note || old.kind !== l.kind
+                          ? "Changed"
+                          : "Unchanged";
+                  return (
+                    <div key={l.key + "-" + l.target}>
+                      <small>{status}</small> · {title(s.p, l.source)}{" "}
+                      {phrase(l.kind)} {title(s.p, l.target)}
+                      {l.note ? " · " + l.note : ""}
+                    </div>
+                  );
+                })}
+              </li>
+            );
+          })}
+        </ol>
       </div>
-      {existing && !entry && focal && (
-        <Graph s={s} links={graph} center={focal} setCenter={focus} depth={2}/>
-      )}
-      {!existing && <small>No snapshot at this scene yet.</small>}
-      <ol>
-        {points.map(({row, links},i)=>{
-          const before = points[i-1]?.links || [];
-          const removed = before.filter(a=>!links.some(b=>a.key===b.key && a.target===b.target));
-          return <li key={row.scene.id}>
-            <button aria-pressed={scene.scene.id===row.scene.id} onClick={()=>{
-              choose(row.scene.id);
-              focus(entry || links[0]?.source || "");
-            }}>{sceneLabel(row)}</button>
-            {!links.length && <small>No recorded connections</small>}
-            {[...links,...removed].map(l=>{
-              const old = before.find(b=>b.key===l.key && b.target===l.target);
-              const status = removed.includes(l) ? "Removed" : i===0 ? "Recorded" :
-                !old ? "Added" : old.note!==l.note || old.kind!==l.kind ? "Changed" : "Unchanged";
-              return <div key={l.key+"-"+l.target}>
-                <small>{status}</small> · {title(s.p,l.source)} {phrase(l.kind)} {title(s.p,l.target)}
-                {l.note ? " · " + l.note : ""}
-              </div>;
-            })}
-          </li>;
-        })}
-      </ol>
-    </div>
-  </details>;
+    </details>
+  );
 }
 
 /** All of one entry's relationships, used in the Codex entry editor. */
 export function EntryRelations({ s, entry }: { s: Studio; entry: string }) {
   const links = useMemo(
-    () =>
-      allLinks(s.p).filter((l) => l.source === entry || l.target === entry),
+    () => allLinks(s.p).filter((l) => l.source === entry || l.target === entry),
     [s.p, entry],
   );
   return (
@@ -609,10 +687,19 @@ export function Graph({
               x2={b.x - (dx / len) * pad}
               y2={b.y - (dy / len) * pad * 0.6}
               stroke={groupColor[g]}
-              strokeWidth={l.source === center || l.target === center ? 1.8 : 1.1}
+              strokeWidth={
+                l.source === center || l.target === center ? 1.8 : 1.1
+              }
               strokeDasharray={g === "Places" ? "5 4" : undefined}
               markerEnd={
-                ["Relationship", "Partner", "Sibling", "Alliance", "Rivalry", "Treaty"].includes(l.kind)
+                [
+                  "Relationship",
+                  "Partner",
+                  "Sibling",
+                  "Alliance",
+                  "Rivalry",
+                  "Treaty",
+                ].includes(l.kind)
                   ? undefined
                   : "url(#arrow-" + g + ")"
               }
@@ -680,8 +767,7 @@ export function FamilyTree({
   const roots = people.filter((k) => !hasParent(k));
   const placed = new Set<string>();
   function node(key: string, trail: string[]): React.ReactNode {
-    if (trail.includes(key))
-      return <small>Loop · {title(s.p, key)}</small>;
+    if (trail.includes(key)) return <small>Loop · {title(s.p, key)}</small>;
     placed.add(key);
     const partners = fam
       .filter(
@@ -691,9 +777,7 @@ export function FamilyTree({
     partners.forEach((x) => placed.add(x));
     const kids = [key, ...partners]
       .flatMap(down)
-      .filter(
-        (l, i, all) => all.findIndex((x) => x.target === l.target) === i,
-      );
+      .filter((l, i, all) => all.findIndex((x) => x.target === l.target) === i);
     return (
       <li key={key}>
         <div className="family-couple">
@@ -705,7 +789,10 @@ export function FamilyTree({
             </span>
           ))}
           {fam
-            .filter((l) => l.kind === "Sibling" && (l.source === key || l.target === key))
+            .filter(
+              (l) =>
+                l.kind === "Sibling" && (l.source === key || l.target === key),
+            )
             .map((l) => {
               const sib = l.source === key ? l.target : l.source;
               return (
@@ -782,7 +869,9 @@ export function Hierarchy({ s }: { s: Studio }) {
         <div
           className="hier-row"
           draggable={!viewer}
-          data-over={drag && drag !== e.id && !wouldLoop(p, drag, e.id) ? "" : undefined}
+          data-over={
+            drag && drag !== e.id && !wouldLoop(p, drag, e.id) ? "" : undefined
+          }
           onDragStart={(ev) => {
             ev.dataTransfer.setData("text/plain", e.id);
             setDrag(e.id);
@@ -808,7 +897,10 @@ export function Hierarchy({ s }: { s: Studio }) {
           >
             <option value="">Top level</option>
             {p.entries
-              .filter((x) => x.id !== e.id && relevant(x) && !wouldLoop(p, e.id, x.id))
+              .filter(
+                (x) =>
+                  x.id !== e.id && relevant(x) && !wouldLoop(p, e.id, x.id),
+              )
               .map((x) => (
                 <option key={x.id} value={x.id}>
                   Inside {x.title}
@@ -816,16 +908,17 @@ export function Hierarchy({ s }: { s: Studio }) {
               ))}
           </select>
         </div>
-        {kids.length > 0 && <ul>{kids.map((k) => row(k, [...trail, e.id]))}</ul>}
+        {kids.length > 0 && (
+          <ul>{kids.map((k) => row(k, [...trail, e.id]))}</ul>
+        )}
       </li>
     );
   }
   return (
     <div className="hierarchy">
       <p className="hint-text">
-        Drag a place or faction onto another to put it inside, or use its
-        “Top level / Inside…” menu. Drop here to move it back to the top
-        level.
+        Drag a place or faction onto another to put it inside, or use its “Top
+        level / Inside…” menu. Drop here to move it back to the top level.
       </p>
       <ul
         className="hier-root"
@@ -845,10 +938,13 @@ export function Hierarchy({ s }: { s: Studio }) {
             Entries in categories such as Locations or Factions appear here so
             you can nest them: a tavern inside a town, a town inside a realm.
           </p>
-          <button className="secondary" onClick={() => {
-            s.jump("Codex");
-            s.setEntry("new");
-          }}>
+          <button
+            className="secondary"
+            onClick={() => {
+              s.jump("Codex");
+              s.setEntry("new");
+            }}
+          >
             <Plus /> New entry
           </button>
         </div>
@@ -894,10 +990,13 @@ export function Relationships({ s }: { s: Studio }) {
           Add characters, places and factions to the Codex, then connect them
           here: family, allegiances, rivalries and where things are.
         </p>
-        <button className="secondary" onClick={() => {
-          s.jump("Codex");
-          s.setEntry("new");
-        }}>
+        <button
+          className="secondary"
+          onClick={() => {
+            s.jump("Codex");
+            s.setEntry("new");
+          }}
+        >
           <Plus /> New Codex entry
         </button>
       </div>

@@ -1,17 +1,15 @@
-import { Install } from "./Mobile";
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
-import { Controls } from "./Controls";
+import { ApiEndpoint } from "./ApiEndpoint";
 import { lazy, Suspense } from "react";
 import { version } from "../package.json";
 const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
 );
-import { Preferences, Trash, Structures, Drafts, discard } from "./Workspace";
+import { Structures, Drafts, discard } from "./Workspace";
 import { CodexEditor, NewEntry } from "./Codex";
 import { leaveDraft, notify, sceneLabel, Toasts } from "./ui";
-import { LocalCopy, Team } from "./Team";
-import { Compare, Projects } from "./Planning";
+import { Compare } from "./Planning";
 import { book } from "./store";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -35,8 +33,9 @@ import { api, today, download, type Studio, type Snapshot } from "./store";
 import { move } from "./Library";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { manuscriptWords } from "./text";
 
-function Connections() {
+export function Connections() {
   const [generation, refresh] = useState(0);
   return (
     <div className="connection-guide stack">
@@ -85,10 +84,10 @@ function Connections() {
           The tray shows provider status and checks GitHub Releases daily.
           Choose Update now or enable automatic installation. Use{" "}
           <code>--check</code> with the command-line launcher for diagnostics.
-          To use subscriptions on the website or phone, open Connect AI from
-          the SSH bridge workspace and choose Pair subscriptions. For manual
-          setup see OPERATIONS.md. Keep the computer awake and
-          sign in as owner. Provider usage limits apply.
+          To use subscriptions on the website or phone, open Connect AI from the
+          SSH bridge workspace and choose Pair subscriptions. For manual setup
+          see OPERATIONS.md. Keep the computer awake and sign in as owner.
+          Provider usage limits apply.
         </small>
       </details>
       <details>
@@ -98,6 +97,7 @@ function Connections() {
           running the bridge. Return to Assistant and choose Refresh models.
         </p>
       </details>
+      <ApiEndpoint />
       <details>
         <summary>Prepare prompts manually</summary>
         <p>
@@ -130,19 +130,8 @@ export function Dialogs({ s }: { s: Studio }) {
             scope === "all" || scope === r.act.id || scope === r.chapter.id,
         )
       : [];
-  const wordCount = reading.reduce((total, { scene }) => {
-    if (!scene.html)
-      return total + scene.body.split(/\s+/).filter(Boolean).length;
-    const root = DOMPurify.sanitize(scene.body, {
-      RETURN_DOM: true,
-      FORBID_TAGS: ["img", "svg", "style"],
-    });
-    if (!root) return total;
-    root
-      .querySelectorAll("br,p,li,h1,h2,h3,div")
-      .forEach((el) => el.after(" "));
-    return total + (root.textContent || "").split(/\s+/).filter(Boolean).length;
-  }, 0);
+  // The same count as the editor footer, Board and Review.
+  const wordCount = manuscriptWords(reading.map((r) => r.scene));
   useEffect(() => {
     const dialog = ref.current;
     const trigger = document.activeElement;
@@ -270,8 +259,6 @@ export function Dialogs({ s }: { s: Studio }) {
         </Suspense>
       ) : modal === "Drafts" ? (
         <Drafts s={s} />
-      ) : modal === "Projects" ? (
-        <Projects s={s} />
       ) : modal === "Add to outline" ? (
         <div className="stack">
           <Structures s={s} />
@@ -323,72 +310,6 @@ export function Dialogs({ s }: { s: Studio }) {
               />
             </section>
           ))}
-        </div>
-      ) : modal === "Settings" ? (
-        <div className="stack">
-          <Install />
-          <label>
-            Text size · {s.size}px
-            <input
-              type="range"
-              min={15}
-              max={28}
-              value={s.size}
-              onChange={(e) => {
-                s.resize(+e.target.value);
-                localStorage.setItem("size", e.target.value);
-              }}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={s.links}
-              onChange={(e) => {
-                s.setLinks(e.target.checked);
-                localStorage.setItem("links", String(e.target.checked));
-              }}
-            />
-            Highlight Codex references in scenes
-          </label>
-          <small className="release-info">
-            Script Orchard {version}{" "}
-            <a href="/license.txt" target="_blank" rel="noopener">
-              AGPLv3
-            </a>{" "}
-            <a href="/api/source" download>
-              Source code
-            </a>
-          </small>
-          <Preferences s={s} />
-          {s.user.role === "owner" && (
-            <button onClick={() => show("Connect AI")}>Connect AI</button>
-          )}
-          <Controls s={s} />
-          <Trash s={s} />
-          <LocalCopy s={s} />
-          {s.user.role === "owner" && <Team />}
-          <button onClick={() => show("Project")}>
-            {p.title} · Edit project
-          </button>
-          <button onClick={() => show("Full manuscript")}>
-            Read full manuscript
-          </button>
-          <button onClick={() => show("Export")}>Import or export</button>
-          <button onClick={() => show("History")}>Revision history</button>
-          <button
-            onClick={async () => {
-              try {
-                await s.save();
-                await api("logout", "POST");
-                location.reload();
-              } catch {
-                close();
-              }
-            }}
-          >
-            Sign out
-          </button>
         </div>
       ) : modal === "History" || modal === "Export" ? (
         <Transfer s={s} />
@@ -652,7 +573,9 @@ function Edit({
       const x =
         copy.snippets.find((y) => y.id === target) ||
         copy.chats.find((y) => y.id === target) ||
-        outline(copy).flatMap((r) => [r.act, r.chapter, r.scene]).find((y) => y.id === target);
+        outline(copy)
+          .flatMap((r) => [r.act, r.chapter, r.scene])
+          .find((y) => y.id === target);
       if (x) Object.assign(x, { [field]: value });
     });
   }
@@ -781,7 +704,9 @@ function NewSnippet({
   const [pinned, setPinned] = useState(false);
   useEffect(() => {
     dirty.current = !!(title.trim() || body.trim());
-    return () => { dirty.current = false; };
+    return () => {
+      dirty.current = false;
+    };
   }, [dirty, title, body]);
   return (
     <form
@@ -804,7 +729,11 @@ function NewSnippet({
     >
       <label>
         Title
-        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
       </label>
       <label className="inline-check">
         <input
@@ -816,11 +745,19 @@ function NewSnippet({
       </label>
       <label>
         Text
-        <textarea rows={13} value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea
+          rows={13}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+        />
       </label>
       <div className="buttons flow">
         <div className="grow" />
-        <button type="button" className="secondary" onClick={() => leaveDraft(dirty, close)}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => leaveDraft(dirty, close)}
+        >
           Cancel
         </button>
         <button

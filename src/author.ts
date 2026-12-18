@@ -1,5 +1,6 @@
 import type { Choice, Game, Line } from "../server/model.ts";
 import { turns } from "../server/conversations.ts";
+import { isAuto } from "../server/game.ts";
 
 // Keep stable turn numbers when one path is folded. A shared descendant stays
 // visible while any unfolded route still reaches it.
@@ -31,8 +32,8 @@ export function authorOutline(game: Game, root: string, folded: Set<string>) {
 // authored data or hide labels that carry extra information.
 export function isHandoff(l: Line, c: Choice) {
   return (
-    l.choices.length === 1 &&
-    c.text === "Continue" &&
+    isAuto(c, l) &&
+    (c.text === "" || c.text === "Continue") &&
     !!c.target &&
     !c.conditions.length &&
     !c.effects.length &&

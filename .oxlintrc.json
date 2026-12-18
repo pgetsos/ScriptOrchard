@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "oxc", "promise"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/jsx-key": "error",
+
+    "no-unused-vars": [
+      "warn",
+      {
+        "caughtErrors": "none",
+        "ignoreRestSiblings": true,
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "no-useless-escape": "warn",
+    "unicorn/prefer-string-starts-ends-with": "warn",
+    "promise/no-callback-in-promise": "off",
+    "no-control-regex": "off",
+    "jsx-a11y/no-autofocus": "off",
+
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react/static-components": "off",
+    "react/use-memo": "off",
+    "react/globals": "off",
+    "react/incompatible-library": "off",
+    "react/error-boundaries": "off",
+    "react/set-state-in-render": "off",
+
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/media-has-caption": "off",
+    "jsx-a11y/no-static-element-interactions": "warn",
+    "jsx-a11y/no-noninteractive-element-interactions": "warn",
+    "jsx-a11y/no-noninteractive-tabindex": "warn",
+    "jsx-a11y/interactive-supports-focus": "warn",
+    "jsx-a11y/click-events-have-key-events": "warn",
+    "jsx-a11y/control-has-associated-label": "warn",
+    "jsx-a11y/role-supports-aria-props": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["server/**", "tests/**", "packaging/**", "*.mjs"],
+      "rules": { "react/rules-of-hooks": "off" }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "release/**",
+    "data/**",
+    "private/**",
+    ".claude/**",
+    "integrations/**/node_modules/**"
+  ]
+}

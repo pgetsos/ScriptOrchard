@@ -2,6 +2,7 @@ import { Summary } from "./Summary";
 import { sceneTitle } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import { outline } from "../server/model";
+import { excerpt } from "./text";
 import type { Studio } from "./store";
 export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
   const ref = useRef({ x: 0, y: 0 }),
@@ -42,16 +43,38 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
               disabled={s.user.role === "viewer"}
               title="Drag or press arrow keys to move. Hold Shift for larger steps."
               onKeyDown={(e) => {
-                if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) return;
+                if (
+                  !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+                    e.key,
+                  )
+                )
+                  return;
                 e.preventDefault();
                 const step = e.shiftKey ? 40 : 10;
-                const clamp = (n: number) => Math.min(99000,Math.max(0,n));
-                s.update(p => {
-                  const target = outline(p).find(r=>r.scene.id===scene.id);
-                  if (target) target.scene.pin = {
-                    x:clamp(x+(e.key==="ArrowLeft"?-step:e.key==="ArrowRight"?step:0)),
-                    y:clamp(y+(e.key==="ArrowUp"?-step:e.key==="ArrowDown"?step:0)),
-                  };
+                const clamp = (n: number) => Math.min(99000, Math.max(0, n));
+                s.update((p) => {
+                  const target = outline(p).find(
+                    (r) => r.scene.id === scene.id,
+                  );
+                  if (target)
+                    target.scene.pin = {
+                      x: clamp(
+                        x +
+                          (e.key === "ArrowLeft"
+                            ? -step
+                            : e.key === "ArrowRight"
+                              ? step
+                              : 0),
+                      ),
+                      y: clamp(
+                        y +
+                          (e.key === "ArrowUp"
+                            ? -step
+                            : e.key === "ArrowDown"
+                              ? step
+                              : 0),
+                      ),
+                    };
                 });
               }}
               aria-label={"Move card " + n + "." + (si + 1)}
@@ -79,16 +102,10 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
             >
               ⠿ {n}.{si + 1} · {scene.status || "Planned"}
             </button>
-            <button onClick={() => s.go(scene.id)}>
-              {sceneTitle(scene)}
-            </button>
+            <button onClick={() => s.go(scene.id)}>{sceneTitle(scene)}</button>
             <Summary
               sceneId={scene.id}
-              text={
-                scene.summary ||
-                scene.beats ||
-                scene.body.replace(/<[^>]+>/g, " ").slice(0, 136)
-              }
+              text={scene.summary || scene.beats || excerpt(scene)}
             />
           </section>
         ))}

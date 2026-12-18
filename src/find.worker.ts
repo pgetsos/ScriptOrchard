@@ -1,19 +1,13 @@
+import { search } from "./find";
+
+// Regular expressions run here so a slow pattern can be stopped.
 self.onmessage = ({ data }) => {
   try {
-    const pattern = data.regex ? new RegExp(data.pattern, "iu") : null;
-    const hits: number[] = [];
-    data.corpus.forEach((v: string | null, i: number) => {
-      if (
-        v &&
-        (pattern
-          ? pattern.test(v)
-          : v.toLowerCase().includes(data.pattern.toLowerCase()))
-      )
-        hits.push(i);
+    self.postMessage({
+      ...search(data.list, data.query, data.options),
+      error: "",
     });
-    self.postMessage({ hits, message: hits.length + " matches" });
   } catch {
-    self.postMessage({ hits: [], message: "Invalid expression." });
+    self.postMessage({ matches: [], total: 0, error: "Invalid expression." });
   }
 };
-export {};

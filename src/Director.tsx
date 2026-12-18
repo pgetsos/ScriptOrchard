@@ -1,4 +1,5 @@
 import { NarrativeTests } from "./NarrativeTests";
+import { storeAudio } from "./media";
 import { sceneLabel, ask } from "./ui";
 import { line, choice } from "../server/game";
 import { useState, useRef, useEffect } from "react";
@@ -6,10 +7,62 @@ import type { Line, Game } from "../server/model";
 import { api, type Studio } from "./store";
 import { simulate } from "../server/simulate";
 import { Square, Mic, Volume2 } from "lucide-react";
-export function Director({
+/**
+ * The name game code uses to start a conversation, e.g. "Tavern door".
+ * Spaces inside the name are kept; surrounding spaces go when leaving the
+ * field. Godot rejects a game whose start names repeat.
+ */
+function StartName({
+  g,
   line,
   patch,
 }: {
+  g: Game;
+  line: Line;
+  patch: (f: Partial<Line>) => void;
+}) {
+  const value = line.entry || "";
+  const name = value.trim();
+  const other =
+    name && g.lines.find((l) => l.id !== line.id && l.entry?.trim() === name);
+  const problem = other
+    ? "Another line already uses this start name (" +
+      (other.speaker || "Narration") +
+      " · " +
+      (other.text.slice(0, 40) || other.id) +
+      "). Godot rejects repeated start names."
+    : "";
+  const help = "entry-error-" + line.id;
+  return (
+    <>
+      <label>
+        Start name
+        <input
+          placeholder="Optional, e.g. Tavern"
+          value={value}
+          aria-invalid={!!problem || undefined}
+          aria-describedby={problem ? help : undefined}
+          onChange={(e) => patch({ entry: e.target.value })}
+          onBlur={(e) => {
+            const trimmed = e.target.value.trim();
+            if (trimmed !== e.target.value) patch({ entry: trimmed });
+          }}
+        />
+      </label>
+      {problem && (
+        <small id={help} role="alert" className="rule-missing">
+          {problem}
+        </small>
+      )}
+    </>
+  );
+}
+export function Director({
+  g,
+  line,
+  patch,
+}: {
+  g: Game;
   line: Line;
   patch: (f: Partial<Line>) => void;
 }) {
@@ -54,14 +107,15 @@ export function Director({
           if (!live.current) return;
           set(false);
           const take = new Blob(chunks, { type: mime });
-          if (take.size > 2097152 || !take.size)
-            return fail("Take too long or silent. Record a shorter clip.");
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (live.current)
-              patch({ audio: String(reader.result), recording: "Recorded" });
-          };
-          reader.readAsDataURL(take);
+          if (!take.size) return fail("The take is silent. Record again.");
+          // Browsers record WebM or MP4; store WAV so Godot can play it.
+          storeAudio(take, "Take " + line.id).then(
+            (audio) => {
+              if (live.current) patch({ audio, recording: "Recorded" });
+            },
+            (e) =>
+              live.current && fail(e.message || "Could not store the take."),
+          );
         };
         r.start();
         set(true);
@@ -82,14 +136,7 @@ export function Director({
   return (
     <details>
       <summary>Direction and entry point</summary>
-      <label>
-        Start name
-        <input
-          placeholder="Optional, e.g. Tavern"
-          value={line.entry || ""}
-          onChange={(e) => patch({ entry: e.target.value.trim() })}
-        />
-      </label>
+      <StartName g={g} line={line} patch={patch} />
       <label>
         Camera or stage cue
         <input
@@ -349,16 +396,17 @@ export function Atlas({
                       <button
                         className="primary"
                         onClick={() => {
-                          edit((g) =>
-                            g.lines
-                              .find((x) => x.id === source)!
-                              .choices.push({
-                                ...choice(),
-                                target: l.id,
-                                text: "Continue",
-                                quest,
-                              }),
-                          );
+                          edit((g) => {
+                            const from = g.lines.find((x) => x.id === source)!;
+                            // A first link is a handoff. Another link beside
+                            // existing choices needs a player label.
+                            from.choices.push({
+                              ...choice(),
+                              target: l.id,
+                              quest,
+                              ...(from.choices.length ? {} : { auto: true }),
+                            });
+                          });
                           link("");
                         }}
                       >
@@ -399,7 +447,7 @@ export function Atlas({
     </div>
   );
 }
-export function SyncGame({ s }: { s: Studio }) {
+export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
   const [connection, set] = useState<{
     bridge: boolean;
     configured: boolean;
@@ -455,9 +503,15 @@ export function SyncGame({ s }: { s: Studio }) {
             Update the generated story and runtime in the connected Godot
             project.
           </p>
-          <button disabled={busy || !s.p.game?.lines.length} onClick={sync}>
+          <button
+            disabled={busy || blocked || !s.p.game?.lines.length}
+            onClick={sync}
+          >
             Sync to Godot
           </button>
+          {blocked && (
+            <small>Fix the start names listed above before syncing.</small>
+          )}
         </>
       ) : connection ? (
         <details>

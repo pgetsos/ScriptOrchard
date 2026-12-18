@@ -114,8 +114,9 @@ test("private workspace with autosave, backup, restore, library and optional loc
     await page.reload();
     await expect(editor.locator("strong")).toContainText("Mira");
     await btn("Settings").click();
+    await btn("Appearance").click();
     await page.getByLabel("Highlight Codex references in scenes").check();
-    await title("Close").click();
+    await btn("Manuscript").click();
     await editor.getByText("Mira", { exact: true }).click();
     await expect(page.getByLabel("Description")).toHaveValue(
       "Mira is a baker.",
@@ -192,13 +193,11 @@ test("private workspace with autosave, backup, restore, library and optional loc
     expect(original.entries.some((e: any) => e.title === "Mira")).toBe(false);
     {
       await btn("Export").click();
-      await page
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "example.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(JSON.stringify(original)),
-        });
+      await page.locator("input[type=file]").setInputFiles({
+        name: "example.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(original)),
+      });
       await expect(btn("Import project")).toBeVisible();
       await btn("Back").click();
       await title("Close").click();

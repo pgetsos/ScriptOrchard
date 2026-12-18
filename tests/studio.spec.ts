@@ -233,7 +233,11 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     }
     await expect(btn("Saved")).toBeVisible();
     await page.reload();
-    await btn("Game").click();
+    // The address keeps the place, so a reload returns to Game → Export.
+    await expect(page.getByText("Connect a Godot project")).toBeVisible();
+    await btn("Write").click();
+    await btn("Dialogue").click();
+    await btn("Mira Welcome").click();
     await expect(
       page.getByRole("textbox", { name: "Spoken line" }),
     ).toHaveValue("Welcome");

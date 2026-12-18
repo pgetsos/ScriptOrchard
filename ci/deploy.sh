@@ -52,7 +52,7 @@ rollback(){
   exit 1
 }
 trap rollback EXIT
-docker run -d --name "$name" --label script-orchard.managed=staging --restart unless-stopped \
+docker run -d --init --name "$name" --label script-orchard.managed=staging --restart unless-stopped \
  --publish 127.0.0.1:3017:3000 "$@" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
  --mount type=bind,source="$root/runtime.env",target=/run/writer.env,readonly \
  --mount type=bind,source="$root/data",target=/data \

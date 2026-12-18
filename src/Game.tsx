@@ -45,8 +45,11 @@ import { Sections } from "./Sections";
 import { Objectives, Schedule, Sequence } from "./Events";
 import { Director, Atlas, Audit, SyncGame } from "./Director";
 import { Canvas, Speaker, Voice } from "./GameTools";
+import { ConditionList, VariableSelect } from "./Conditions";
 import { analyze, gameContext } from "../server/graph";
 import { zipSync, strToU8 } from "fflate";
+import { withVoiceFiles, readInline } from "../server/voice";
+import { mediaBytes } from "./media";
 import godotLicense from "../LICENSE?raw";
 import player from "./player.gd?raw";
 import plugin from "./plugin.gd?raw";
@@ -63,8 +66,19 @@ import {
   dialogueCsv,
   parseBranches,
   continuity,
+  entryIssues,
+  isAuto,
+  keyProblem,
+  revisionOf,
+  suggestKey,
+  variableUsages,
 } from "../server/game";
 import type { Studio } from "./store";
+import {
+  applyTranslations,
+  planTranslations,
+  type TranslationPlan,
+} from "../server/localization";
 const tools = {
   Dialogue: MessagesSquare,
   Cutscenes: Clapperboard,
@@ -91,6 +105,7 @@ function Logic({
   data: Rules;
   change: (a: Rules) => void;
 }) {
+  const effects = data.effects;
   return (
     <details className="rules">
       <summary>
@@ -98,82 +113,233 @@ function Logic({
         )
       </summary>
       {!g.variables.length && <small>Create a state variable first.</small>}
-      {(["conditions", "effects"] as const).map((k) => {
-        const list = data[k];
-        return (
-          <div key={k}>
-            {list.map((r, i) => {
-              function patch(obj: object) {
-                change({
-                  ...data,
-                  [k]: list.map((x, j) => (j === i ? { ...x, ...obj } : x)),
-                });
-              }
-              return (
-                <div className="flow" key={i}>
-                  <select
-                    aria-label="Variable"
-                    value={r.variable}
-                    onChange={(e) => patch({ variable: e.target.value })}
-                  >
-                    {g.variables.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.title}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Operator"
-                    value={r.op}
-                    onChange={(e) => patch({ op: e.target.value })}
-                  >
-                    {(k === "effects"
-                      ? ["set", "add"]
-                      : ["=", "!=", ">=", "<=", ">", "<"]
-                    ).map((o) => (
-                      <option key={o}>{o}</option>
-                    ))}
-                  </select>
-                  <input
-                    aria-label="Value"
-                    type="number"
-                    value={r.value}
-                    onChange={(e) => patch({ value: +e.target.value })}
-                  />
-                  <button
-                    title="Remove rule"
-                    onClick={() =>
-                      change({ ...data, [k]: list.filter((_, j) => j !== i) })
-                    }
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              );
-            })}
-            <button
-              disabled={!g.variables.length}
-              onClick={() =>
-                change({
-                  ...data,
-                  [k]: [
-                    ...list,
-                    {
-                      variable: g.variables[0].id,
-                      op: k === "effects" ? "add" : ">=",
-                      value: 1,
-                    },
-                  ],
-                })
-              }
-            >
-              <Plus />
-              {k === "effects" ? "Add effect" : "Add condition"}
-            </button>
-          </div>
-        );
-      })}
+      <div>
+        <ConditionList
+          g={g}
+          rules={data.conditions}
+          set={(conditions) => change({ ...data, conditions })}
+          labels={{
+            variable: "Variable",
+            value: "Value",
+            add: "Add condition",
+            icon: true,
+          }}
+        />
+      </div>
+      <div>
+        {effects.map((r, i) => {
+          function patch(obj: Partial<Rules["effects"][number]>) {
+            change({
+              ...data,
+              effects: effects.map((x, j) => (j === i ? { ...x, ...obj } : x)),
+            });
+          }
+          return (
+            <div className="flow" key={i}>
+              <VariableSelect
+                g={g}
+                label="Variable"
+                value={r.variable}
+                onChange={(variable) => patch({ variable })}
+              />
+              <select
+                aria-label="Operator"
+                value={r.op}
+                onChange={(e) => patch({ op: e.target.value as typeof r.op })}
+              >
+                {["set", "add"].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+              <input
+                aria-label="Value"
+                type="number"
+                value={r.value}
+                onChange={(e) => patch({ value: +e.target.value })}
+              />
+              <button
+                title="Remove rule"
+                onClick={() =>
+                  change({
+                    ...data,
+                    effects: effects.filter((_, j) => j !== i),
+                  })
+                }
+              >
+                <Trash2 />
+              </button>
+            </div>
+          );
+        })}
+        <button
+          disabled={!g.variables.length}
+          onClick={() =>
+            change({
+              ...data,
+              effects: [
+                ...effects,
+                { variable: g.variables[0].id, op: "add", value: 1 },
+              ],
+            })
+          }
+        >
+          <Plus />
+          Add effect
+        </button>
+      </div>
     </details>
+  );
+}
+/**
+ * An optional stable name for game code, e.g. values["trust"] instead of a
+ * generated ID. Only valid, unique keys are saved.
+ */
+function CodeKey({
+  list,
+  item,
+  label,
+  prefix,
+  save,
+}: {
+  list: { id: string; key?: string }[];
+  item: { id: string; key?: string; title: string };
+  label: string;
+  prefix: string;
+  save: (key?: string) => void;
+}) {
+  const [draft, setDraft] = useState(item.key ?? "");
+  useEffect(() => setDraft(item.key ?? ""), [item.key]);
+  const problem = keyProblem(list, item.id, draft);
+  const suggestion = item.key
+    ? ""
+    : suggestKey(item.title, list, item.id, prefix);
+  const help = "key-help-" + item.id;
+  return (
+    <div className="code-key flow">
+      <label>
+        {label}
+        <input
+          value={draft}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder={suggestion || "e.g. " + prefix + "_name"}
+          aria-invalid={!!problem || undefined}
+          aria-describedby={help}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            if (!keyProblem(list, item.id, next)) save(next || undefined);
+          }}
+        />
+      </label>
+      {suggestion && !draft && (
+        <button onClick={() => save(suggestion)}>Use “{suggestion}”</button>
+      )}
+      <small id={help} className={problem ? "rule-missing" : undefined}>
+        {problem
+          ? problem + " Not saved yet."
+          : "Optional. Game code can use this name instead of the ID. Keep it stable once your game uses it."}
+      </small>
+    </div>
+  );
+}
+/** Preview a translated Dialogue CSV before changing any translation. */
+function TranslationImport({
+  name,
+  plan,
+  readOnly,
+  apply,
+  cancel,
+}: {
+  name: string;
+  plan: TranslationPlan;
+  readOnly: boolean;
+  apply: () => void;
+  cancel: () => void;
+}) {
+  const added = plan.changes.filter((c) => c.kind === "new").length;
+  const outdated = plan.changes.filter((c) => c.outdated).length;
+  const shown = plan.changes.slice(0, 200);
+  return (
+    <section className="translation-import" aria-label="Translation import">
+      <h3>Review {name}</h3>
+      <p role="status">
+        {added} new · {plan.changes.length - added} changed · {plan.unchanged}{" "}
+        unchanged · {plan.unknown.length} unknown{" "}
+        {plan.unknown.length === 1 ? "ID" : "IDs"}
+        {plan.skipped > 0 &&
+          " · " +
+            plan.skipped +
+            (plan.skipped === 1 ? " handoff" : " handoffs") +
+            " skipped"}
+      </p>
+      <small>Languages: {plan.languages.join(", ")}</small>
+      {outdated > 0 && (
+        <small>
+          {outdated} {outdated === 1 ? "translation was" : "translations were"}{" "}
+          made from older source wording. Localization marks them for review.
+        </small>
+      )}
+      {plan.ignored.length > 0 && (
+        <small>Ignored columns: {plan.ignored.join(", ")}</small>
+      )}
+      {plan.duplicates.length > 0 && (
+        <small>
+          Ignored repeated rows for {plan.duplicates.length}{" "}
+          {plan.duplicates.length === 1 ? "ID" : "IDs"}.
+        </small>
+      )}
+      {plan.unknown.length > 0 && (
+        <details>
+          <summary>Unknown IDs ({plan.unknown.length})</summary>
+          <small>
+            These rows match no line or player choice and will be skipped.
+          </small>
+          <ul>
+            {plan.unknown.slice(0, 50).map((x, i) => (
+              <li key={i}>
+                <code>{x}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {plan.changes.length > 0 ? (
+        <details open>
+          <summary>Changes ({plan.changes.length})</summary>
+          <div className="import-changes">
+            {shown.map((c) => (
+              <div key={c.id + "/" + c.language}>
+                <small>
+                  {c.language} · {c.kind === "new" ? "New" : "Changed"}
+                  {c.outdated && " · older source"} · {c.label.slice(0, 80)}
+                </small>
+                {c.before && <del>{c.before}</del>}
+                <ins>{c.after}</ins>
+              </div>
+            ))}
+            {plan.changes.length > shown.length && (
+              <small>
+                {plan.changes.length - shown.length} more not shown.
+              </small>
+            )}
+          </div>
+        </details>
+      ) : (
+        <p>Nothing to import. Every translation in the file already matches.</p>
+      )}
+      <div className="flow">
+        <button
+          className="primary"
+          disabled={readOnly || !plan.changes.length}
+          onClick={apply}
+        >
+          Apply {plan.changes.length}{" "}
+          {plan.changes.length === 1 ? "translation" : "translations"}
+        </button>
+        <button onClick={cancel}>Cancel import</button>
+      </div>
+    </section>
   );
 }
 /** Variable kinds with the hint shown beside the kind selector. */
@@ -239,6 +405,12 @@ export function GameStudio({ s }: { s: Studio }) {
     // A start line picked in Flowchart or Play, and the conversation start
     // that was showing when it was picked.
     [pinned, pin] = useState<{ id: string; from: string }>();
+  const csvPicker = useRef<HTMLInputElement>(null);
+  const [incoming, setIncoming] = useState<{
+    name: string;
+    plan: TranslationPlan;
+  }>();
+  const [importError, setImportError] = useState("");
   const staleSource =
     !source.first || !g.lines.some((l) => l.id === source.first);
   function navigate(next: string) {
@@ -264,11 +436,13 @@ export function GameStudio({ s }: { s: Studio }) {
   const current = g.lines.find((l) => l.id === key) || g.lines[0];
   const issue =
     page === "Export" ? [...continuity(s.p), ...analyze(g).issues] : [];
+  // Godot rejects the whole file when start names repeat.
+  const blocking = page === "Export" ? entryIssues(g) : [];
   function edit(fn: (g: Game) => void) {
     s.update((p) => fn((p.game ??= freshGame())));
   }
   function patch(fields: Partial<Line>) {
-    if (fields.audio) {
+    if (fields.audio?.startsWith("data:")) {
       const project = s.latest.current;
       const size =
         new Blob([JSON.stringify(project)]).size -
@@ -433,10 +607,33 @@ export function GameStudio({ s }: { s: Studio }) {
     if (!source.first)
       setSource({ ...source, mode: "Conversation", first: x.id });
   }
+  // A variable or quest created during this visit takes its code key from
+  // its title until the writer edits the key. Renaming later never changes
+  // a key that game code may already use.
+  const fresh = useRef(new Set<string>());
+  function retitle(
+    list: { id: string; key?: string }[],
+    item: { id: string; key?: string; title: string },
+    title: string,
+    prefix: string,
+  ) {
+    item.title = title;
+    if (!fresh.current.has(item.id)) return;
+    const key = suggestKey(title, list, item.id, prefix);
+    if (key) item.key = key;
+    else delete item.key;
+  }
+  function setKey(item: { id: string; key?: string }, key?: string) {
+    fresh.current.delete(item.id);
+    if (key) item.key = key;
+    else delete item.key;
+  }
   function newVariable() {
+    const key = id();
+    fresh.current.add(key);
     edit((g) =>
       g.variables.push({
-        id: id(),
+        id: key,
         title: "",
         kind: "Number",
         initial: 0,
@@ -445,9 +642,11 @@ export function GameStudio({ s }: { s: Studio }) {
     );
   }
   function newQuest() {
+    const key = id();
+    fresh.current.add(key);
     edit((g) =>
       g.quests.push({
-        id: id(),
+        id: key,
         title: "",
         objectives: "",
         requirements: "",
@@ -526,20 +725,52 @@ export function GameStudio({ s }: { s: Studio }) {
     }
     s.setGame({});
   }, [request]);
-  function save(csv = false) {
+  async function save(csv = false) {
+    // Recordings travel as files in vo/ beside game.json, so a game with
+    // recordings downloads as a ZIP.
+    const voice = csv ? null : await withVoiceFiles(g, readInline(mediaBytes));
+    const json = voice
+      ? JSON.stringify(
+          {
+            version: 1,
+            project: s.p.title,
+            revision: revisionOf(g),
+            ...voice.game,
+          },
+          null,
+          2,
+        )
+      : "";
+    const zip = voice && Object.keys(voice.files).length > 0;
+    if (voice?.missing.length)
+      notify(
+        voice.missing.length +
+          " recording(s) could not be read and were left out of the export.",
+        { tone: "error" },
+      );
     const url = URL.createObjectURL(
       new Blob(
         [
           csv
             ? dialogueCsv(g)
-            : JSON.stringify({ version: 1, project: s.p.title, ...g }, null, 2),
+            : zip
+              ? new Uint8Array(
+                  zipSync({ "game.json": strToU8(json), ...voice.files }),
+                )
+              : json,
         ],
-        { type: csv ? "text/csv;charset=utf-8" : "application/json" },
+        {
+          type: csv
+            ? "text/csv;charset=utf-8"
+            : zip
+              ? "application/zip"
+              : "application/json",
+        },
       ),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = csv ? "dialogue.csv" : "game.json";
+    a.download = csv ? "dialogue.csv" : zip ? "game-export.zip" : "game.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
@@ -600,7 +831,9 @@ export function GameStudio({ s }: { s: Studio }) {
   const translations =
     page === "Localization"
       ? g.lines.flatMap((parent) =>
-          [parent, ...parent.choices].map((item) => ({ item, parent })),
+          [parent, ...parent.choices.filter((c) => !isAuto(c, parent))].map(
+            (item) => ({ item, parent }),
+          ),
         )
       : [];
   const results = translations.filter(({ item, parent }) => {
@@ -932,6 +1165,7 @@ export function GameStudio({ s }: { s: Studio }) {
                         id="line-speaker"
                         label="Speaker"
                         offerCodex
+                        next="line-text"
                       />
                       <label>
                         Interaction
@@ -1032,20 +1266,34 @@ export function GameStudio({ s }: { s: Studio }) {
                           ),
                         });
                       }
+                      const auto = isAuto(c, current);
                       return (
                         <div key={c.id} className="choice">
-                          <label htmlFor={"detail-answer-" + c.id}>
-                            Player response
-                          </label>
+                          {auto ? (
+                            <strong>Handoff</strong>
+                          ) : (
+                            <label htmlFor={"detail-answer-" + c.id}>
+                              Player response
+                            </label>
+                          )}
                           <div className="flow">
-                            <input
-                              id={"detail-answer-" + c.id}
-                              readOnly={viewer}
-                              aria-label="Player response"
-                              placeholder="Player response"
-                              value={c.text}
-                              onChange={(e) => change({ text: e.target.value })}
-                            />
+                            {auto ? (
+                              <small className="grow">
+                                Continues to the next line without a player
+                                choice. The game shows its own Next control.
+                              </small>
+                            ) : (
+                              <input
+                                id={"detail-answer-" + c.id}
+                                readOnly={viewer}
+                                aria-label="Player response"
+                                placeholder="Player response"
+                                value={c.text}
+                                onChange={(e) =>
+                                  change({ text: e.target.value })
+                                }
+                              />
+                            )}
                             <button
                               title="Remove choice"
                               disabled={viewer}
@@ -1064,6 +1312,19 @@ export function GameStudio({ s }: { s: Studio }) {
                               <Trash2 />
                             </button>
                           </div>
+                          {current.choices.length === 1 && (
+                            <label>
+                              <input
+                                type="checkbox"
+                                disabled={viewer}
+                                checked={auto}
+                                onChange={(e) =>
+                                  change({ auto: e.target.checked })
+                                }
+                              />
+                              Continue without a player choice
+                            </label>
+                          )}
                           <div className="next-turn">
                             <label>
                               Next line
@@ -1152,6 +1413,7 @@ export function GameStudio({ s }: { s: Studio }) {
                       />
                       <Director
                         key={"d" + current.id}
+                        g={g}
                         line={current}
                         patch={patch}
                       />
@@ -1268,6 +1530,7 @@ export function GameStudio({ s }: { s: Studio }) {
               {g.variables.map((v, i) => {
                 const change = (fields: Partial<typeof v>) =>
                   edit((g) => Object.assign(g.variables[i], fields));
+                const usages = variableUsages(g, v.id);
                 return (
                   <section
                     key={v.id}
@@ -1279,7 +1542,16 @@ export function GameStudio({ s }: { s: Studio }) {
                         aria-label="Variable name"
                         placeholder="Variable name"
                         value={v.title}
-                        onChange={(e) => change({ title: e.target.value })}
+                        onChange={(e) =>
+                          edit((g) =>
+                            retitle(
+                              g.variables,
+                              g.variables[i],
+                              e.target.value,
+                              "var",
+                            ),
+                          )
+                        }
                       />
                       <select
                         aria-label="Type"
@@ -1314,15 +1586,13 @@ export function GameStudio({ s }: { s: Studio }) {
                         />
                       </label>
                       <button
-                        title="Remove variable"
-                        disabled={[
-                          ...g.quests,
-                          ...g.lines.flatMap((l) => l.choices),
-                        ].some((x) =>
-                          [...x.conditions, ...x.effects].some(
-                            (r) => r.variable === v.id,
-                          ),
-                        )}
+                        aria-label="Remove variable"
+                        title={
+                          usages.length
+                            ? "Used by " + usages.slice(0, 6).join("; ")
+                            : "Remove variable"
+                        }
+                        disabled={!!usages.length}
                         onClick={() =>
                           s.undoable("Variable deleted", (p) => {
                             if (p.game)
@@ -1335,9 +1605,23 @@ export function GameStudio({ s }: { s: Studio }) {
                         <Trash2 />
                       </button>
                     </div>
+                    <CodeKey
+                      list={g.variables}
+                      item={v}
+                      label="Code key"
+                      prefix="var"
+                      save={(key) => edit((g) => setKey(g.variables[i], key))}
+                    />
                     <small id={"kind-" + v.id}>
                       {variableKinds[v.kind] ?? ""}
                     </small>
+                    {usages.length > 0 && (
+                      <small>
+                        Used by {usages.length}{" "}
+                        {usages.length === 1 ? "rule" : "rules"}. Remove them to
+                        delete this variable.
+                      </small>
+                    )}
                   </section>
                 );
               })}
@@ -1393,9 +1677,20 @@ export function GameStudio({ s }: { s: Studio }) {
                   Quest title
                   <input
                     value={q.title}
-                    onChange={(e) => change({ title: e.target.value })}
+                    onChange={(e) =>
+                      edit((g) =>
+                        retitle(g.quests, g.quests[i], e.target.value, "quest"),
+                      )
+                    }
                   />
                 </label>
+                <CodeKey
+                  list={g.quests}
+                  item={q}
+                  label="Quest code key"
+                  prefix="quest"
+                  save={(key) => edit((g) => setKey(g.quests[i], key))}
+                />
                 {(["objectives", "requirements", "rewards"] as const).map(
                   (k) => (
                     <label key={k}>
@@ -1595,7 +1890,74 @@ export function GameStudio({ s }: { s: Studio }) {
                 <option>Approved</option>
               </select>
             </label>
+            <button
+              disabled={viewer || !g.lines.length}
+              onClick={() => csvPicker.current?.click()}
+            >
+              <Upload />
+              Import translations (CSV)
+            </button>
+            <input
+              ref={csvPicker}
+              hidden
+              aria-label="Translated Dialogue CSV"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={async (e) => {
+                const input = e.currentTarget,
+                  file = input.files?.[0];
+                input.value = "";
+                if (!file) return;
+                setImportError("");
+                setIncoming(undefined);
+                try {
+                  if (file.size > 16 * 1024 * 1024)
+                    throw Error("Choose a CSV file under 16 MiB.");
+                  const plan = planTranslations(
+                    s.latest.current.game || freshGame(),
+                    await file.text(),
+                  );
+                  setIncoming({ name: file.name, plan });
+                } catch (err) {
+                  setImportError((err as Error).message);
+                }
+              }}
+            />
           </div>
+          {importError && (
+            <p role="alert" className="rule-missing">
+              {importError}
+            </p>
+          )}
+          {incoming && (
+            <TranslationImport
+              name={incoming.name}
+              plan={incoming.plan}
+              readOnly={viewer}
+              cancel={() => setIncoming(undefined)}
+              apply={() => {
+                const plan = incoming.plan;
+                let applied = 0;
+                s.undoable(
+                  "Imported " +
+                    plan.changes.length +
+                    (plan.changes.length === 1
+                      ? " translation"
+                      : " translations"),
+                  (p) => {
+                    applied = applyTranslations((p.game ??= freshGame()), plan);
+                  },
+                );
+                if (applied < plan.changes.length)
+                  notify(
+                    plan.changes.length -
+                      applied +
+                      " translations changed after the preview and were kept as they are.",
+                  );
+                setIncoming(undefined);
+              }}
+            />
+          )}
           <small role="status">
             {valid
               ? translations.filter(({ item }) =>
@@ -1746,6 +2108,25 @@ export function GameStudio({ s }: { s: Studio }) {
                 </button>
               </div>
             )}
+            {blocking.length > 0 && (
+              <div className="export-blocked" role="alert">
+                <h3>Fix before exporting to Godot</h3>
+                {blocking.map((x) => {
+                  const target = g.lines.find((l) => l.id === x.line);
+                  return (
+                    <div className="flow" key={x.line}>
+                      <p className="grow">{x.message}</p>
+                      {target && (
+                        <button onClick={() => open(target)}>
+                          Open line
+                          <ArrowRight />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {issue.length > 0 && (
               <details open>
                 <summary>Review before exporting · {issue.length}</summary>
@@ -1763,7 +2144,12 @@ export function GameStudio({ s }: { s: Studio }) {
                 </p>
                 <button
                   className="primary"
-                  disabled={!g.lines.length}
+                  disabled={!g.lines.length || blocking.length > 0}
+                  title={
+                    blocking.length
+                      ? "Fix the start names listed above first."
+                      : undefined
+                  }
                   onClick={() => save()}
                 >
                   Game JSON
@@ -1773,6 +2159,7 @@ export function GameStudio({ s }: { s: Studio }) {
                 <h3>Localization</h3>
                 <p>
                   Source lines and translations in a spreadsheet for your team.
+                  Import the translated file under Localization.
                 </p>
                 <button disabled={!g.lines.length} onClick={() => save(true)}>
                   Dialogue CSV
@@ -1872,7 +2259,7 @@ export function GameStudio({ s }: { s: Studio }) {
                 }
               </pre>
             </details>
-            <SyncGame s={s} />
+            <SyncGame s={s} blocked={blocking.length > 0} />
           </section>
         </div>
       )}

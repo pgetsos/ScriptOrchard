@@ -187,12 +187,16 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Add learned fact").click();
     await btn("Review").click();
     await input("Daily word goal").fill("300");
-    await page.getByText("Search, pacing and character appearances").click();
-    await page.getByPlaceholder("Search pattern").fill("light.*keeper");
+    await page.getByPlaceholder("Find text").fill("light.*keeper");
     await page.getByLabel("Regular expression").check();
-    await btn("Find matches").click();
-    await expect(page.getByText("1 matches", { exact: true })).toBeVisible();
-    await page.getByText("Search, pacing and character appearances").click();
+    await expect(page.getByText("1 match", { exact: true })).toBeVisible();
+    await page
+      .getByText("Pacing, repeated phrases and character appearances")
+      .click();
+    await expect(page.getByText("Appearance heatmap")).toBeVisible();
+    await page
+      .getByText("Pacing, repeated phrases and character appearances")
+      .click();
     await page.getByPlaceholder("Search by meaning").fill("lantern");
     await title("Search story memory").click();
     await expect(
@@ -291,6 +295,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
       await btn("Queue all scenes").click();
       if (process.env.TEST_BRIDGE) await btn("Send").click();
       await expect(page.getByText("Generation queue · 1")).toBeVisible();
+      await btn("Manuscript").click();
       await page.reload();
       await expect(input("Scene text")).toBeVisible();
       await btn("World").click();
@@ -302,6 +307,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     }
     await btn("Manuscript").click();
     await btn("Settings").click();
+    await btn("Project").click();
     await page.getByText("Offline writing", { exact: true }).click();
     const phrase = crypto.randomUUID();
     await input("Offline passphrase").fill(phrase);
@@ -309,7 +315,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await expect(page.getByText(/enabled in this tab/)).toBeVisible({
       timeout: 15000,
     });
-    await title("Close").click();
+    await btn("Manuscript").click();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });

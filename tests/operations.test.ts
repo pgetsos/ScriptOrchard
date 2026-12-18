@@ -1,0 +1,581 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as wait } from "node:timers/promises";
+import { describe } from "../server/log.ts";
+import { graceful } from "../server/shutdown.ts";
+import { accounts, schedule } from "../server/accounts.ts";
+import { createQueue } from "../server/jobs.ts";
+import { blank, outline } from "../server/model.ts";
+function exitCode() {
+  let resolve!: (code: number) => void;
+  const promise = new Promise<number>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+test("error details keep the cause and never exceed their limits", () => {
+  const error = describe(
+    Object.assign(
+      Error("outer " + "x".repeat(900), { cause: Error("inner") }),
+      {
+        code: "E_TEST",
+      },
+    ),
+  );
+  assert.equal(error.code, "E_TEST");
+  assert.equal((error.message as string).length, 500);
+  assert.equal((error.cause as { message: string }).message, "inner");
+  assert.deepEqual(describe("plain"), { message: "plain" });
+  let parse: unknown;
+  try {
+    JSON.parse('{"scene": "secret line\nmore secret');
+  } catch (e) {
+    parse = e;
+  }
+  assert.ok(!JSON.stringify(describe(parse)).includes("secret"));
+  assert.ok(
+    !JSON.stringify(
+      describe(Error("fetch http://me:hunter2-password@host/v1 failed")),
+    ).includes("hunter2"),
+  );
+});
+
+test("graceful shutdown drains requests, stops work and closes storage in order", async () => {
+  const steps: string[] = [];
+  const server = createServer((_req, res) => {
+    // A request still running when the signal arrives finishes first.
+    setTimeout(() => {
+      steps.push("request done");
+      res.end("ok");
+    }, 150);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const exited = exitCode();
+  const lifecycle = graceful(server, {
+    stop: async () => {
+      steps.push("stop");
+    },
+    close: () => {
+      steps.push("close");
+    },
+    exit: (code) => exited.resolve(code),
+    drain: 500,
+  });
+  try {
+    const port = (server.address() as { port: number }).port;
+    const pending = fetch("http://127.0.0.1:" + port);
+    await wait(30);
+    void lifecycle.shutdown("SIGTERM");
+    assert.equal(lifecycle.stopping, true);
+    assert.equal(await (await pending).text(), "ok");
+    assert.equal(await exited.promise, 0);
+    assert.deepEqual(steps, ["stop", "request done", "close"]);
+    assert.equal(server.listening, false);
+  } finally {
+    lifecycle.dispose();
+    server.close();
+  }
+});
+
+test("a failing shutdown step still closes storage and exits with an error", async () => {
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let closed = false;
+  const exited = exitCode();
+  const lifecycle = graceful(server, {
+    stop: () => {
+      throw Error("stuck");
+    },
+    close: () => {
+      closed = true;
+    },
+    exit: (code) => exited.resolve(code),
+  });
+  try {
+    void lifecycle.shutdown("SIGINT");
+    assert.equal(await exited.promise, 1);
+    assert.ok(closed);
+  } finally {
+    lifecycle.dispose();
+  }
+});
+
+test("password changes keep the account and old passwords stop working", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const users = accounts(db),
+      first = randomBytes(12).toString("hex"),
+      second = randomBytes(12).toString("hex");
+    await users.add("writer", first, "viewer");
+    await assert.rejects(users.setPassword("writer", "short"));
+    await assert.rejects(users.setPassword("nobody", second));
+    await users.setPassword("writer", second);
+    assert.equal(await users.verify("writer", first), null);
+    assert.equal((await users.verify("writer", second))?.role, "viewer");
+    assert.ok(users.exists("writer"));
+  } finally {
+    db.close();
+  }
+});
+
+test("scheduled backups honour the retention count and stop cleanly", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nw-schedule-"));
+  const db = new DatabaseSync(join(dir, "source.sqlite"));
+  try {
+    db.exec("CREATE TABLE t(x)");
+    const folder = join(dir, "copies");
+    mkdirSync(folder);
+    for (const day of ["2020-01-01", "2020-01-02", "2020-01-03"])
+      writeFileSync(join(folder, "writer-" + day + ".sqlite"), "old");
+    const job = schedule(db, folder, 2);
+    await job.run();
+    await job.stop();
+    const files = readdirSync(folder).sort();
+    assert.equal(files.length, 2);
+    assert.equal(files[0], "writer-2020-01-03.sqlite");
+    assert.match(files[1], /^writer-\d{4}-\d\d-\d\d\.sqlite$/);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("closing the queue returns an interrupted job to the queue", async () => {
+  const db = new DatabaseSync(":memory:"),
+    p = blank();
+  let started = false;
+  const q = createQueue(db, (_model, _messages, signal) => {
+    started = true;
+    return new Promise((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason)),
+    );
+  });
+  try {
+    q.perform(
+      "main",
+      {
+        action: "enqueue",
+        model: "test",
+        tasks: [
+          {
+            scene: outline(p)[0].scene.id,
+            type: "Review",
+            label: "test",
+            prompt: "hi",
+          },
+        ],
+      },
+      p,
+    );
+    for (let i = 0; i < 40 && !started; i++) await wait(50);
+    assert.ok(started);
+    await q.close();
+    const [job] = q.list("main").jobs;
+    assert.equal(job.state, "queued");
+    assert.equal(job.problem, "");
+    assert.equal(q.list("main").stats.length, 0);
+  } finally {
+    db.close();
+  }
+});
+
+// Starts the real server with a small static build in a temporary folder.
+async function launch(port: number, env: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpdir(), "nw-ops-")),
+    data = join(root, "data"),
+    password = randomBytes(18).toString("hex");
+  mkdirSync(join(root, "dist", "assets"), { recursive: true });
+  writeFileSync(
+    join(root, "dist", "index.html"),
+    "<!doctype html><title>Script Orchard</title>",
+  );
+  writeFileSync(join(root, "dist", "sw.js"), "self.x=1;");
+  writeFileSync(
+    join(root, "dist", "assets", "app-abc123.js"),
+    "console.log('orchard');\n".repeat(400),
+  );
+  mkdirSync(join(data, "backups"), { recursive: true });
+  for (let i = 0; i < 22; i++)
+    writeFileSync(
+      join(data, "backups", "writer-manual-" + (1700000000000 + i) + ".sqlite"),
+      "old",
+    );
+  const logs: string[] = [];
+  const child = spawn(process.execPath, [resolve("server/main.ts")], {
+    cwd: root,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      DATA_DIR: data,
+      WRITER_PASSWORD: password,
+      OLLAMA_URL: "http://127.0.0.1:1",
+      SEED_PATH: "",
+      LOG_LEVEL: "info",
+      ...env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout!.on("data", (d) => logs.push(String(d)));
+  child.stderr!.on("data", (d) => logs.push(String(d)));
+  await once(child.stdout!, "data");
+  const base = "http://127.0.0.1:" + port;
+  const call = (
+    path: string,
+    cookie = "",
+    data?: unknown,
+    method = data === undefined ? "GET" : "POST",
+    headers: Record<string, string> = {},
+  ) =>
+    fetch(base + path, {
+      method,
+      headers: {
+        cookie,
+        "X-Writer": "1",
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body:
+        data === undefined
+          ? undefined
+          : typeof data === "string"
+            ? data
+            : JSON.stringify(data),
+      signal: AbortSignal.timeout(8000),
+    });
+  const login = async (name: string, secret: string) => {
+    const r = await call("/api/login", "", { name, password: secret });
+    return r.ok ? r.headers.get("set-cookie")!.split(";")[0] : "";
+  };
+  return { root, data, password, child, logs, base, call, login };
+}
+async function stop(child: ChildProcess, root: string) {
+  if (child.exitCode === null) {
+    child.kill();
+    await once(child, "exit");
+  }
+  rmSync(root, { recursive: true, force: true });
+}
+
+test("server caching, compression, request ids and error responses", async () => {
+  const s = await launch(31961);
+  try {
+    const owner = await s.login("owner", s.password);
+    assert.ok(owner);
+    const asset = await s.call("/assets/app-abc123.js", "", undefined, "GET", {
+      "Accept-Encoding": "gzip",
+    });
+    assert.equal(asset.status, 200);
+    assert.equal(
+      asset.headers.get("cache-control"),
+      "public, max-age=31536000, immutable",
+    );
+    assert.equal(asset.headers.get("content-encoding"), "gzip");
+    assert.equal(asset.headers.get("x-content-type-options"), "nosniff");
+    assert.match(asset.headers.get("content-security-policy")!, /default-src/);
+    assert.ok((await asset.text()).includes("orchard"));
+    for (const path of ["/", "/sw.js", "/index.html", "/api/models"]) {
+      const r = await s.call(path, owner);
+      assert.equal(r.headers.get("cache-control"), "no-store", path);
+      assert.match(r.headers.get("x-request-id")!, /^[\w-]{8,}$/, path);
+      await r.arrayBuffer();
+    }
+    const traced = await s.call("/health", "", undefined, "GET", {
+      "X-Request-Id": "trace-1234567",
+    });
+    assert.equal(traced.headers.get("x-request-id"), "trace-1234567");
+
+    // Live update streams are never compressed or buffered.
+    const ctl = new AbortController();
+    const stream = await fetch(s.base + "/api/changes", {
+      headers: { cookie: owner, "Accept-Encoding": "gzip" },
+      signal: ctl.signal,
+    });
+    assert.match(stream.headers.get("content-type")!, /^text\/event-stream/);
+    assert.equal(stream.headers.get("content-encoding"), null);
+    ctl.abort();
+
+    const bad = await s.call("/api/chat", owner, "{bad json");
+    assert.equal(bad.status, 400);
+    const body = (await bad.json()) as { error: string; requestId: string };
+    assert.equal(body.requestId, bad.headers.get("x-request-id"));
+    assert.match(body.error, /JSON/);
+
+    const { rev, project } = (await (
+      await s.call("/api/workspace", owner)
+    ).json()) as any;
+    const missing = await s.call("/api/chat", owner, {
+      rev,
+      scene: "no-such-scene",
+      chat: "",
+      model: "anything",
+      prompt: "Hello",
+      scope: "None",
+      extra: [],
+      auto: false,
+    });
+    assert.equal(missing.status, 404);
+    assert.ok(outline(project).length);
+
+    // Media ids never change content, so browsers may keep them.
+    const png = Buffer.concat([
+      Buffer.from("89504e470d0a1a0a", "hex"),
+      randomBytes(32),
+    ]);
+    const upload = await fetch(s.base + "/api/media?title=Test", {
+      method: "POST",
+      headers: {
+        cookie: owner,
+        "X-Writer": "1",
+        "Content-Type": "application/octet-stream",
+      },
+      body: png,
+    });
+    const { id } = (await upload.json()) as { id: string };
+    const media = await s.call("/api/media/" + id + "?book=main", owner);
+    assert.equal(
+      media.headers.get("cache-control"),
+      "private, max-age=31536000, immutable",
+    );
+    const tag = media.headers.get("etag")!;
+    assert.ok(tag);
+    assert.deepEqual(Buffer.from(await media.arrayBuffer()), png);
+    const again = await s.call(
+      "/api/media/" + id + "?book=main",
+      owner,
+      undefined,
+      "GET",
+      // fetch adds no-cache to manual conditional requests unless told otherwise.
+      { "If-None-Match": tag, "Cache-Control": "max-age=0" },
+    );
+    assert.equal(again.status, 304);
+    assert.ok(
+      s.logs.join("").includes('"type":"entity.parse.failed"'),
+      "malformed JSON is logged by type",
+    );
+  } finally {
+    await stop(s.child, s.root);
+  }
+});
+
+test("password change, reset, session revocation and failed sign-in audit", async () => {
+  const s = await launch(31962);
+  try {
+    const owner = await s.login("owner", s.password);
+    const first = randomBytes(12).toString("hex"),
+      second = randomBytes(12).toString("hex"),
+      third = randomBytes(12).toString("hex");
+    assert.ok(
+      (
+        await s.call("/api/accounts", owner, {
+          name: "writer1",
+          password: first,
+          role: "viewer",
+        })
+      ).ok,
+    );
+    const a = await s.login("writer1", first),
+      b = await s.login("writer1", first);
+    assert.ok(a && b);
+    // Viewers manage their own password even though projects are read only.
+    assert.equal(
+      (await s.call("/api/password", a, { current: "wrong", password: second }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await s.call("/api/password", a, { current: first, password: "short" }))
+        .status,
+      400,
+    );
+    const changed = await s.call("/api/password", a, {
+      current: first,
+      password: second,
+    });
+    assert.deepEqual(await changed.json(), { ok: true, revoked: 1 });
+    assert.equal((await s.call("/api/workspace", b)).status, 200);
+    assert.equal(await (await s.call("/api/workspace", b)).json(), null);
+    assert.ok((await (await s.call("/api/workspace", a)).json()).user);
+    assert.equal(await s.login("writer1", first), "");
+    const c = await s.login("writer1", second);
+    assert.ok(c);
+    assert.deepEqual(
+      await (await s.call("/api/sessions/revoke-others", a, {})).json(),
+      { revoked: 1 },
+    );
+    assert.equal(await (await s.call("/api/workspace", c)).json(), null);
+
+    // The owner password lives in the environment.
+    assert.equal(
+      (
+        await s.call("/api/password", owner, {
+          current: s.password,
+          password: third,
+        })
+      ).status,
+      400,
+    );
+    // Only the owner resets other accounts. Access rules survive the reset.
+    assert.equal(
+      (
+        await s.call("/api/accounts/password", a, {
+          name: "writer1",
+          password: third,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await s.call("/api/accounts/password", owner, {
+          name: "nobody",
+          password: third,
+        })
+      ).status,
+      404,
+    );
+    const reset = await s.call("/api/accounts/password", owner, {
+      name: "writer1",
+      password: third,
+    });
+    assert.equal(((await reset.json()) as any).revoked, 1);
+    assert.equal(await (await s.call("/api/workspace", a)).json(), null);
+    const d = await s.login("writer1", third);
+    assert.equal(
+      ((await (await s.call("/api/workspace", d)).json()) as any).user.role,
+      "viewer",
+    );
+    const list = (await (await s.call("/api/accounts", owner)).json()) as any[];
+    assert.equal(list[0].projects[0].role, "viewer");
+
+    assert.equal(await s.login("writer1", "not-the-password-at-all"), "");
+    const audit = JSON.stringify(
+      await (await s.call("/api/audit", owner)).json(),
+    );
+    assert.match(audit, /Sign-in failed/);
+    assert.match(audit, /password reset/);
+    assert.ok(!audit.includes(first) && !audit.includes(third));
+    const logs = s.logs.join("");
+    assert.match(
+      logs,
+      /"msg":"Sign-in failed","requestId":"[\w-]+","user":"writer1","ip":"[^"]+"/,
+    );
+    for (const secret of [first, second, third, s.password])
+      assert.ok(!logs.includes(secret), "no password in logs");
+  } finally {
+    await stop(s.child, s.root);
+  }
+});
+
+test("daily backups run by default and copies can be pruned and deleted", async () => {
+  const s = await launch(31963);
+  try {
+    const owner = await s.login("owner", s.password);
+    const folder = join(s.data, "backups");
+    let copies: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      copies = (await (await s.call("/api/copies", owner)).json()) as string[];
+      if (copies.some((n) => /^writer-\d{4}-\d\d-\d\d\.sqlite$/.test(n))) break;
+      await wait(100);
+    }
+    const daily = copies.find((n) => /^writer-\d{4}-/.test(n));
+    assert.ok(daily, "a daily copy is written at startup");
+    // One new manual copy prunes the oldest beyond 20.
+    const made = (await (
+      await s.call("/api/copies", owner, { password: s.password })
+    ).json()) as string[];
+    assert.equal(made.filter((n) => n.startsWith("writer-manual-")).length, 20);
+    assert.ok(!made.includes("writer-manual-1700000000000.sqlite"));
+    const remove = (name: string, password = s.password, cookie = owner) =>
+      s.call(
+        "/api/copies/" + encodeURIComponent(name),
+        cookie,
+        { password },
+        "DELETE",
+      );
+    assert.equal((await remove(daily!, "wrong-password")).status, 403);
+    for (const name of [
+      "../writer.sqlite",
+      "..\\writer.sqlite",
+      "writer.sqlite",
+    ])
+      assert.equal((await remove(name)).status, 404, name);
+    assert.ok(existsSync(join(s.data, "writer.sqlite")));
+    const after = (await (await remove(daily!)).json()) as string[];
+    assert.ok(!after.includes(daily!));
+    assert.ok(!existsSync(join(folder, daily!)));
+  } finally {
+    await stop(s.child, s.root);
+  }
+});
+
+test(
+  "SIGTERM checkpoints the database and exits cleanly",
+  {
+    skip: process.platform === "win32" && "Windows cannot deliver SIGTERM",
+  },
+  async () => {
+    const s = await launch(31964, { BACKUP_SCHEDULE: "off" });
+    try {
+      const owner = await s.login("owner", s.password);
+      const { rev, project } = (await (
+        await s.call("/api/workspace", owner)
+      ).json()) as any;
+      project.title = "Checkpoint";
+      assert.ok(
+        (await s.call("/api/project", owner, { rev, project }, "PUT")).ok,
+      );
+      const live = await fetch(s.base + "/api/changes", {
+        headers: { cookie: owner },
+      });
+      const reader = live.body!.getReader();
+      await reader.read();
+      s.child.kill("SIGTERM");
+      const [code] = await once(s.child, "exit");
+      assert.equal(code, 0);
+      // The live stream ended instead of keeping the process alive.
+      for (
+        let next = await reader.read();
+        !next.done;
+        next = await reader.read()
+      );
+      const wal = join(s.data, "writer.sqlite-wal");
+      assert.ok(!existsSync(wal) || statSync(wal).size === 0);
+      assert.match(s.logs.join(""), /"msg":"Stopped"/);
+      const db = new DatabaseSync(join(s.data, "writer.sqlite"), {
+        readOnly: true,
+      });
+      try {
+        assert.match(
+          String(
+            db
+              .prepare("SELECT body FROM revisions ORDER BY id DESC LIMIT 1")
+              .get()?.body,
+          ),
+          /Checkpoint/,
+        );
+      } finally {
+        db.close();
+      }
+    } finally {
+      await stop(s.child, s.root);
+    }
+  },
+);

@@ -389,8 +389,9 @@ export function Drafts({ s }: { s: Studio }) {
             className="danger"
             onClick={() =>
               s.undoable("Draft deleted", (p) => {
-                const x = outline(p).find((r) => r.scene.id === scene.id)!
-                  .scene;
+                const x = outline(p).find(
+                  (r) => r.scene.id === scene.id,
+                )!.scene;
                 x.drafts = x.drafts!.filter((y) => y.id !== d.id);
               })
             }

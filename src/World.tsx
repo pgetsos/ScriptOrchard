@@ -1,13 +1,15 @@
 import { Sections } from "./Sections";
-import { sceneLabel, ask } from "./ui";
+import { ask } from "./ui";
 import { Maps, Timeline } from "./StoryLab";
 import { Relationships } from "./Relations";
 import { worldTabs } from "./Palette";
 import { useEffect, useRef, useState } from "react";
-import { api, today, type Studio } from "./store";
-import { type Entry, id } from "../server/model";
+import { api, type Studio } from "./store";
+import { GoalFields, paceText, useActivity } from "./Goals";
+import { sceneText } from "./text";
+import { signed } from "./wordGoals";
 import { recall, streamText } from "./generation";
-import { Plus, Search } from "lucide-react";
+import { Search } from "lucide-react";
 export function World({ s }: { s: Studio }) {
   const tab = s.view("World", "Timeline");
   return (
@@ -29,20 +31,16 @@ export function World({ s }: { s: Studio }) {
   );
 }
 export function Insights({ s }: { s: Studio }) {
-  const [stats, show] = useState<{ day: string; words: number }[]>([]),
-    [query, type] = useState(""),
+  const [query, type] = useState(""),
     [status, info] = useState(""),
     [hits, list] = useState<Awaited<ReturnType<typeof recall>>["hits"]>([]),
     [audit, report] = useState(""),
     [auto, enable] = useState(localStorage.getItem("auto-audit") === "true");
   const [across, include] = useState(false);
   const ctl = useRef<AbortController | null>(null);
-  useEffect(() => {
-    s.save()
-      .then(() => api("activity"))
-      .then(show)
-      .catch(() => {});
-  }, []);
+  // Refreshed after every save, not only when Review opens.
+  const activity = useActivity(s);
+  const stats = activity.log;
   async function scan(manual = false) {
     ctl.current?.abort();
     const controller = (ctl.current = new AbortController());
@@ -53,7 +51,7 @@ export function Insights({ s }: { s: Studio }) {
         models = await api<string[]>("models");
       const model = manual
         ? models.find((m) => m === localStorage.getItem("model")) || models[0]
-        : models.find((m) => !/^(ChatGPT|Claude) · /.test(m));
+        : models.find((m) => !/^(ChatGPT|Claude|API) · /.test(m));
       if (!model)
         throw Error(
           manual
@@ -61,7 +59,7 @@ export function Insights({ s }: { s: Studio }) {
             : "Automatic checks require a local model. Use Check chapters now for subscriptions.",
         );
       if (
-        /^(ChatGPT|Claude) · /.test(model) &&
+        /^(ChatGPT|Claude|API) · /.test(model) &&
         !(await ask({
           title: "Send the manuscript to " + model + "?",
           body: "The manuscript is sent in sections with relevant Codex context for a plot review.",
@@ -73,12 +71,7 @@ export function Insights({ s }: { s: Studio }) {
       }
       const parts = s.rows.flatMap((r) => {
         const x = r.scene,
-          body = [
-            x.summary,
-            x.threads,
-            x.beats,
-            x.body.replace(/<[^>]+>/g, " "),
-          ]
+          body = [x.summary, x.threads, x.beats, sceneText(x)]
             .filter(Boolean)
             .join("\n");
         const name = "Chapter " + r.n + ", scene " + (r.si + 1) + " " + x.title;
@@ -134,23 +127,32 @@ export function Insights({ s }: { s: Studio }) {
     };
   }, [auto, s.p.acts]);
   const goal = s.p.goal || 0,
-    written = stats.find((x) => x.day === today())?.words || 0;
+    written = activity.today,
+    plan = paceText(s, activity.total, written, activity.day);
   return (
     <section className="stack">
       <h2>Daily progress</h2>
-      <label>
-        Daily word goal
-        <input
-          type="number"
-          min={0}
-          value={goal}
-          onChange={(e) =>
-            s.update((p) => (p.goal = Math.max(0, +e.target.value)))
-          }
-        />
-      </label>
-      <progress max={goal || 1} value={Math.max(written, 0)} />
-      <small>{written} net words today · UTC</small>
+      <GoalFields s={s} />
+      <progress
+        aria-label="Daily word goal progress"
+        max={goal || 1}
+        value={Math.max(0, Math.min(goal || 1, written))}
+      />
+      <small>
+        {written.toLocaleString()} net words today
+        {goal ? " of " + goal.toLocaleString() : ""} · UTC ·{" "}
+        {signed(activity.session)} this session
+      </small>
+      {plan && (
+        <>
+          <progress
+            aria-label="Manuscript word target progress"
+            max={s.p.totalTarget || 1}
+            value={Math.min(s.p.totalTarget || 1, activity.total)}
+          />
+          <small>{plan}</small>
+        </>
+      )}
       <details>
         <summary>Daily totals</summary>
         {stats.map((row) => (

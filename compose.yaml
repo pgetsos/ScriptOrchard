@@ -2,6 +2,9 @@ services:
   writer:
     build: .
     restart: unless-stopped
+    # Forwards stop signals and reaps child processes. The server then saves
+    # and closes its databases before exiting.
+    init: true
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${WRITER_PORT:-3017}:3000"
     environment:
@@ -10,8 +13,19 @@ services:
       REQUIRE_SEED: ${REQUIRE_SEED:-false}
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       OLLAMA_CONTEXT: ${OLLAMA_CONTEXT:-16384}
+      # Daily copies live on their own volume, so losing the data volume
+      # does not also lose the backups.
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-daily}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODELS: ${OPENAI_MODELS:-}
     volumes:
       - manuscripts:/data
+      - backups:/backups
       - ./import:/import:ro
     read_only: true
     security_opt:
@@ -41,4 +55,5 @@ services:
     restart: "on-failure:3"
 volumes:
   manuscripts:
+  backups:
   models:

@@ -6,11 +6,15 @@
 
 The desktop sidebar keeps the same destinations in every workspace. Use the double arrow beside **Workspace** to switch between names and icons. Use the toolbar’s sidebar button to hide or restore the whole sidebar. On phones the drawer always shows destination names.
 
-In Manuscript and Board, **Outline panel** shows or hides a separate pane beside the destinations. Switch between **Outline** and **References** in that pane. Drag its outer edge to resize it, or use **Settings → Layout, theme and shortcuts**. The browser remembers the pane and navigation choices independently. On small screens the pane sits below the destinations in the drawer.
+In Manuscript and Board, **Outline panel** shows or hides a separate pane beside the destinations. Switch between **Outline** and **References** in that pane. Drag its outer edge to resize it, or use **Settings → Appearance → Layout, theme and shortcuts**. The browser remembers the pane and navigation choices independently. On small screens the pane sits below the destinations in the drawer.
 
-Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line or action. Type a few words and press **Enter** to open the result. Press **Escape** to close search.
+Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line, action or setting. Type a few words and press **Enter** to open the result. Press **Escape** to close search.
 
-Use **Codex → New entry** and choose **Create entry** to save the first version. If you leave an unfinished entry or snippet, **Keep editing** preserves what you typed and **Discard** abandons the draft. This also applies when you choose a new destination through search.
+The address bar follows where you are, for example `#/<project>/codex/<entry>` or `#/settings/appearance`. Bookmark or share it to reopen the same scene, entry, dialogue line or tab. A link opened before signing in waits until you sign in. The browser’s **Back** and **Forward** buttons move between destinations. Choosing another scene or dialogue line updates the address without adding a step. On a phone, **Back** closes an open dialog or menu first.
+
+**Settings** opens as a page with five sections. **Account** holds your collaboration display name, **Password and devices**, two-step sign-in and **Sign out**. **Appearance** covers theme, text size, layout and shortcuts, Codex highlighting and installation. **Project** edits the open project and opens import and export, revision history, the full manuscript, Trash and offline writing. **AI** contains **Connect AI**. The owner also sees **Workspace** with writer accounts, server backups and the audit log.
+
+Use **Codex → New entry** and choose **Create entry** to save the first version. If you leave an unfinished entry or snippet, **Keep editing** preserves what you typed and **Discard** abandons the draft. This also applies when you choose a new destination through search or the browser’s **Back** button.
 
 Existing Codex entries save as you type. You can close the entry dialog with **Escape** and keep your edits. Wait for **Saved** before reloading. Writers can edit different fields of the same entry together. If changes overlap, review the newer version before saving.
 
@@ -22,7 +26,7 @@ In the manuscript, type **@** at the start of a line or after a space. Type part
 
 For example, give Mira Vale the alias *Scout* in Codex. Type `@sco` and choose **Mira Vale**. The editor inserts her name as a link. The @ and the search text disappear. Click the name in the manuscript to open her entry. Locations, objects and other Codex categories work the same way. You can also insert links in the split editor and Co-write.
 
-For automatic highlighting of names you type normally, enable **Settings → Highlight Codex references in scenes**. Explicit links made with @ work with that setting off.
+For automatic highlighting of names you type normally, enable **Settings → Appearance → Highlight Codex references in scenes**. Explicit links made with @ work with that setting off.
 
 ## Game workspace
 
@@ -45,6 +49,10 @@ Open **Write → Dialogue**. Use **New dialogue** once per conversation.
 2. Select **Next turn** or press Ctrl+Enter (Cmd+Enter on Mac). Enter Ivo and “Which one?”
 3. Add another turn. Keep or change the suggested speaker and enter “The one from the harbour.”
 4. Choose **Play from start**, then **Continue** to step through the exchange.
+
+In a speaker field, press Tab or Enter to move on to the line. To pick a Codex character from the list, highlight it with the arrow keys first. Tab or Enter then accepts it and moves to the line.
+
+**Next turn** links two lines with a handoff. The game moves on without a player choice and shows its own **Next** button, so a handoff needs no label, translation or recording. **Add answer** turns the line into a player decision. In Details, a line with a single choice offers **Continue without a player choice**.
 
 **Play** and **Flowchart** trace the selected line back to the conversation opening, even when two branches rejoin. If several openings lead there or the conversation is a closed loop, the selected line is the starting point. Use **Start at** to preview a particular branch.
 
@@ -111,14 +119,14 @@ The exchange uses one file per configured directory. For multiple sequences, use
 
 Sign in over HTTPS. In the bottom bar, **Write**, **Board** and **Codex** switch views. **More → Focus mode** opens the manuscript with fewer controls. Use **Format** to reveal writing tools. Selecting text brings up actions without shifting the manuscript.
 
-- **Install** from **More → Install Script Orchard** or Settings. If the prompt is unavailable, use the browser’s **Install app** or **Add to Home screen** menu. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**.
+- **Install** from **More → Install Script Orchard** or **Settings → Appearance**. If the prompt is unavailable, use the browser’s **Install app** or **Add to Home screen** menu. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**.
 - **Capture** an idea or a dialogue fragment to save it to Snippets. Choose **Character** to create a Codex entry that appears in Speaker suggestions. Check the project name before saving. To build a playable exchange, open **More → Game**.
 - **Share** selected text to the installed app on supported Android browsers. Review the capture and choose where to save it. If the app is missing from the share menu, copy the text into **Capture**.
 - **Read** with **More → Read manuscript**. Adjust the theme and text size, then select a scene title to continue editing. The word count beneath the editor also opens reading options for a chapter or act.
 
 ### Offline drafts
 
-While connected, open **Settings → Offline writing** on HTTPS or loopback. Enter a separate passphrase of at least 12 characters and choose **Enable offline writing**. Installation alone does not save a project offline.
+While connected, open **Settings → Project → Offline writing** on HTTPS or loopback. Enter a separate passphrase of at least 12 characters and choose **Enable offline writing**. Installation alone does not save a project offline.
 
 1. Before closing a disconnected tab, wait for **Saved offline**. If the app says changes are not backed up, keep the tab open and download a copy.
 2. Use **Open an offline copy** when disconnected, or **Resume saved copy** in Settings after signing in. Use the same browser, workspace address and account to sync.
@@ -131,6 +139,10 @@ Board cards show a text preview. Choose **Show more** or **Show less** to change
 
 Open **Board** to search across scenes, summaries, labels, threads, cast and aliases. Combine a search with a status filter and switch between Chapters, Outline and Corkboard. Choose an outline row to edit it. Returning to Board keeps your filters until you clear them or reload the workspace.
 
+The editor footer shows today’s net words against your daily goal, the words written in this browser session and, when set, the scene’s word target. Select the goal meter to change the daily goal, the scene target, a manuscript word target and a deadline. With a target and a deadline the meter shows the words per day needed to finish. You can also set a scene’s target in **Board → Scene details → Word target**. Cards with a target show their progress. Today’s count uses UTC days and refreshes after each save.
+
+Press **Ctrl+F** (**Cmd+F** on Mac) to find text in the current scene or **Ctrl+H** to find and replace. Matches are highlighted. Use **Enter** and **Shift+Enter** or the arrows to move between them, and turn on **Match case**, **Whole word** or **Regular expression** as needed. **Replace** changes the current match and **Replace all** changes the whole scene. Undo reverses either. **More → Find and replace** opens the same bar.
+
 Use **References** in the sidebar for a quick Codex or snippet lookup beside the current scene. Choose **Outline** to return to the scene list. On phones, **Format** expands the writing toolbar. Select the word count below the editor to read a chapter, act or the entire manuscript with estimated reading time. Select a scene title to continue editing it.
 
 ## Write and review
@@ -140,23 +152,29 @@ Use **References** in the sidebar for a quick Codex or snippet lookup beside the
 - **Drafts → Track changes** supports individual word edits or a whole-scene decision. Formatting-only changes use whole-scene review. **Projects → Compare branches** compares an accessible project and lets you copy changed scenes to alternate drafts. **Export** also imports and exports Fountain screenplays. Sections become acts and chapters. Scene headings, summaries and dialogue are retained as text. Use JSON and server snapshots for full-fidelity backups.
 - **World → Maps** lets you upload PNG, WebP or JPEG maps and pin Codex locations. Drag a pin to reposition it. Original images up to 64 MiB are stored separately from project revisions. Portraits include a portable thumbnail. Original portrait files are project-specific. Map images and originals travel with server backups and new branches. Exported JSON contains image references.
 
-- **Projects** creates a blank project or a sequel in the current universe. Link an entry in **Codex → AI & sharing**. Only marked entries synchronize between related projects. Unsharing or deleting one removes its shared copy in the other projects. Character progression and learned facts stay local. Imports and restores preserve the existing universe’s shared records. Only the owner can create projects and manage accounts.
+- **Projects** lists every project you can open with its word count, last edit and the other projects in its universe. The owner can create a blank project or a sequel in the current universe, rename, duplicate and delete projects. A duplicate starts as an independent copy with private Codex entries. Link an entry in **Codex → AI & sharing**. Only marked entries synchronize between related projects. Unsharing or deleting one removes its shared copy in the other projects. Character progression and learned facts stay local. Imports and restores preserve the existing universe’s shared records. Only the owner can create projects and manage accounts.
+- **Delete** asks you to type the project title. The server first saves a full snapshot under **Settings → Workspace → Server backups**, then removes the project’s revisions, images, shared drafts, access rules and activity. Audit entries stay. The last remaining project cannot be deleted. To recover a deleted project, restore that snapshot as described in [server setup](OPERATIONS.md).
+- **Create sample project** adds *The Lantern Tide* as a separate project: two short chapters with linked Codex entries, a daily goal and a branching conversation with a choice, a variable and a quest. A new workspace offers it once above the empty manuscript.
 - **Board** supports dragging scenes within and between chapters. Dropping on a card inserts before it. Dropping on the column appends. Moving the only scene leaves a blank scene behind. Open Scene details to assign cast, location, labels, beats and plot threads.
-- **Review** shows scene and project counts, search and replace, missing references, conflicting fields and a script-level AI consistency check. History highlights manuscript and note changes. Use Word DOCX for exchanging prose. Title, Subtitle and Heading 1 through 3 identify the project, author, act, chapter and scene. Word conversion supports basic emphasis and text. Use JSON for lossless project backups. The Word importer skips images and complex layout.
+- **Review → Find and replace** searches scene text, titles, summaries, beats, labels, threads, chapter recaps, Codex entries with their aliases, tags, fields, voice, learned facts and progression, relationship notes, snippets, timeline events, setups and payoffs, map titles, and dialogue lines, choices and translations. Choose **Match case**, **Whole word** or **Regular expression** and narrow the search to one area if you like. Every match appears with its context and a checkbox. **Replace selected** changes only checked matches and **Replace all** changes every match. Formatting and Codex links in the manuscript are kept. A snapshot is saved first and **Undo** reverses the replacement. Fields edited after the search are skipped. In a regular expression, `$1` or `$<name>` in the replacement inserts a captured group.
+- To rename a character or place, open the Codex entry, choose **More entry actions → Rename everywhere** and type the new name. The preview lists every whole-word mention of the old name with matching case. Uncheck any you want to keep, then apply. Undo reverses the rename and the replacements.
+- **Review** shows scene and project counts, missing references, conflicting fields and a script-level AI consistency check. History highlights manuscript and note changes. Use Word DOCX for exchanging prose. Title, Subtitle and Heading 1 through 3 identify the project, author, act, chapter and scene. Word conversion supports basic emphasis and text. Use JSON for lossless project backups. The Word importer skips images and complex layout.
 - **Manuscript** supports a second editable scene, quoted comments, prompt presets and scene summaries. Comments anchor to matching text, and stay in the comments list after the text changes. Turn on automatic summaries per open scene for a local Ollama draft after an editing pause. The writer reviews the result. Add future reveals as Codex turning points and keep the base description spoiler-free. Selecting a full manuscript, chat history or explicit reference may include later story details.
 - **Game** stores NPC lines, player choices, conditions, consequences and translations under stable IDs. State variables hold numbers, including character scores and flags. Quest prerequisites and rewards have descriptive text. Configure rules for executable requirements and rewards. Completing a quest requires all selected dependencies and conditions. Dialogue choices apply their effects first, followed by quest effects. Play keeps simulated changes separate from the script. Flowchart shows links and loops.
-- **Game → Export** writes versioned JSON with lines, choices, variables and quests. Empty targets end the conversation. Translation keys are language codes. CSV flattens lines and choices with parent IDs, one column per language and JSON rule arrays. Formula-like cells are prefixed with an apostrophe for spreadsheets. Use JSON for exact source strings. **Suggest branches** sends the current game graph along with the configured scene context and only accepts known references.
+- Every condition in a list must hold. Choose **Add OR group** for alternatives where any one is enough, such as trust of at least 3 or a bribe. A rule whose variable was deleted shows **Missing variable** until you choose another. A variable cannot be deleted while a line, choice, quest, objective or failure rule uses it. Its card says how many rules do.
+- Give a variable or quest a **Code key** such as `trust` so game code can use it instead of the generated ID. A new item takes its key from the title until you edit the key. Keys use lowercase letters, digits and underscores, start with a letter and are unique among variables and among quests. Renaming the title later keeps the key.
+- **Game → Export** writes versioned JSON with lines, choices, variables and quests. Empty targets end the conversation. Translation keys are language codes. CSV flattens lines and choices with parent IDs, one column per language and JSON rule arrays. Handoffs are left out. Formula-like cells are prefixed with an apostrophe for spreadsheets, and files start with a byte order mark so Excel shows accents correctly. Use JSON for exact source strings. **Suggest branches** sends the current game graph along with the configured scene context and only accepts known references.
 
 ### Other tools
 
-- **Manuscript → More** offers continuation at the cursor, typewriter focus, alignment, highlights, superscripts and subscripts. Use History to compare revisions and restore the active scene independently. Export can also generate a reading copy in PDF or EPUB. Use JSON to preserve all editor data.
+- **Manuscript → More** offers continuation at the cursor, typewriter focus, alignment, highlights, superscripts and subscripts. Use History to compare revisions and restore the active scene independently. Every save is kept for the newest 50 autosaves; older autosaves thin out to one per hour for a week and one per day for 90 days. Snapshots, imports and restores are never thinned. Export can also generate a reading copy in PDF or EPUB. Use JSON to preserve all editor data.
 - **World → Timeline** links dated events to scenes and arranges parallel storylines in lanes. **World → Relationships** shows connections as a graph, family tree, hierarchy or list. Use the hierarchy to nest places or factions under a parent.
 - **Board → Pacing** plots tension and tone by scene and marks unrated scenes. **Board → Threads** tracks storylines, setups and payoffs. Rename a thread to update all its scenes. If the name already exists, choose **Cancel** to keep both threads or **Merge threads** to combine them. Use **Undo** to reverse a rename or merge.
 - **Codex → Templates** defines reusable entry layouts. Open an entry to edit its **Relationships**, check **Appearances** or record turning points in **Arc**. Learned facts enter prompts starting at the selected scene.
-- **Review** tracks net daily word changes in UTC. Search by meaning with the Ollama model `all-minilm`, or use the keyword fallback. Automatic plot checks run on local Ollama while Review is open and read the manuscript section by section with a rolling summary of earlier evidence. Check suggestions against the full script.
-- **Writing assistant** supports a saved primary model and an optional fallback for each task. The fallback can receive the same prompt and selected writing. Replies stream as providers deliver them. The Codex CLI can deliver a full message at once. In revision tasks open **Review individual changes** to apply only selected edits. Use `{{project}}`, `{{chapter}}`, `{{scene}}`, `{{summary}}` and `{{selection}}` in saved prompts. Separate up to five steps with a line containing only `---`. Use `{{previous}}` for the preceding answer.
+- **Review** tracks net daily word changes in UTC. **Pacing, repeated phrases and character appearances** is calculated only while it is open. Search by meaning with the Ollama model `all-minilm`, or use the keyword fallback. Automatic plot checks run on local Ollama while Review is open and read the manuscript section by section with a rolling summary of earlier evidence. Check suggestions against the full script.
+- **Writing assistant** supports a saved primary model and an optional fallback for each task. The fallback can receive the same prompt and selected writing. Replies stream as providers deliver them. The Codex CLI can deliver a full message at once. In revision tasks open **Review individual changes** to apply only selected edits. Accepted text keeps its paragraphs, headings, lists and emphasis. Use `{{project}}`, `{{chapter}}`, `{{scene}}`, `{{summary}}` and `{{selection}}` in saved prompts. Separate up to five steps with a line containing only `---`. Use `{{previous}}` for the preceding answer.
 - **Game → Flowchart** lets you drag nodes by their grip or use the arrow keys. Select a response, then select its destination or end it. The quest dependency graph uses the same controls. Checks flag disconnected nodes, loops and incompatible numeric ranges. These checks do not prove every state is reachable. Play keeps visited IDs and up to 200 recent distinct completed paths in this browser.
-- **Voice acting** stores direction, emotion, status and a short audio attachment per line. Each take is limited to 2 MiB. The total request limit is 32 MiB including encoded audio. Game JSON includes audio. AI branch suggestions omit audio. In Localization choose a language code, generate a draft and review it before accepting.
+- **Voice acting** stores direction, emotion, status and a short audio attachment per line. Recordings and portraits are stored once as project media, so they do not count against the 32 MiB project size. Browser recordings, and uploads in formats Godot cannot play, are converted to WAV; WAV, OGG and MP3 uploads keep their format. Game JSON exports carry recordings as separate files. AI branch suggestions omit audio. In Localization choose a language code, generate a draft and review it before accepting.
 ## AI and subscriptions
 
 Sign in as the workspace owner. The **Codex** section is your story bible. **ChatGPT · Codex** in the model picker is the AI tool.
@@ -166,18 +184,24 @@ Sign in as the workspace owner. The **Codex** section is your story bible. **Cha
 | Computer running Desktop Bridge | Choose **Open workspace** from the tray. The default browser port is 3019. |
 | Server website, LAN address or installed web app | [Pair your SSH bridge](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Open the server address on your device. Prefer HTTPS. |
 
-1. Keep the paired computer awake, connected and signed in to the provider. Open **Settings → Connect AI → Recheck**. On the website, look for **Paired computer via SSH**.
+1. Keep the paired computer awake, connected and signed in to the provider. Open **Settings → AI → Recheck**. On the website, look for **Paired computer via SSH**.
 2. In **Assistant**, choose **Refresh models** and select **ChatGPT · Codex** or a Claude model. On a phone, **More → Workshop** also offers model selection.
 3. For a first check, start a fresh chat with invented text. In **Context**, select **None**, clear references and uncheck **Include matching Codex entries** and **Include previous summary**. Type your instruction and choose **Use Codex or Claude manually** to preview the prompt before sending. **None** omits scene text. The project title, Codex entries marked for permanent inclusion, selected references and recent chat can still be present.
 4. Ask for a short response, such as “Reply with only ORCHARD7”. Repeat with another provider and a different word. A successful response verifies generation. A connected status only confirms sign-in.
 
 The web app needs a live connection for generation. Local Ollama, semantic search and direct Godot sync are separate from subscription pairing.
 
+**OpenAI-compatible APIs.** The owner can connect LM Studio, llama.cpp, vLLM, OpenRouter or another hosted API in **Settings → Connect AI → Use an OpenAI-compatible API**, or the server can be [configured with environment variables](OPERATIONS.md#openai-compatible-endpoints). Choose **Refresh models** and select a model named **API · …**. Like subscriptions, these models ask before sending queued work, and automatic summaries and checks skip them. Editors see them only when the owner allows it. Viewers never do.
+
+**Accept revision** in Workshop shows the changes paragraph by paragraph before anything is applied. Choose the changes to keep and apply them. The previous scene is saved in **Drafts** as *Before AI revision*. Unchanged paragraphs keep their formatting, and Codex links and highlights are restored in changed paragraphs where the same words remain.
+
 Choose a specialist or a custom profile, preview the current prompt and queue reviews, chapter revisions, summaries, Codex facts or translations. The playtester offers three player perspectives. Use **Game → Routes** for deterministic reachability checks. Generated changes require review. Enable automatic extraction only if you want to send edited scenes and completed chapters to the selected model after a pause. This preference is per browser, account and book. Automatic scheduling needs the page open. Once submitted, jobs keep running after the tab closes. The queue resumes interrupted work on restart, which can repeat a provider request.
 
 **Workshop queues are separate.** A job started at the bridge address lives in the bridge’s private `assistant.sqlite`. A job started on the server website lives in the server database, even when the paired computer generates the answer. Return to the same queue to review the result. **Clear queue** deletes its saved jobs, prompts and results. The usage panel counts runs, successful completions, elapsed time and output characters for that worker.
 
-Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Generated chat replies are stored in the workspace. At the bridge address, check **Connections and usage** for available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
+Assistant, the writing assistant and Workshop estimate the size of a request at about four characters per token. Open the estimate to see how much comes from the scene or manuscript, Codex entries, snippets, summaries and chat history. A warning appears when the request is larger than the model can read. Local Ollama models use `OLLAMA_CONTEXT` from the server (16,384 tokens by default). Subscription and API models are assumed to have large windows. **Check script against lore** warns before sending a manuscript that is too long. In **Context**, type in **Filter references** to find Codex entries and snippets by name.
+
+Choose an installed model in Assistant, or select prose and choose **Edit selection**. Choose a prompt and press **Generate**. **Compare models** sends the same instruction and reference material to all selected providers. A cloud selection sends the included writing to that provider and uses the signed-in account. Review each result, edit it if needed, and accept, reject or save it to Snippets. Accepted results keep their Markdown paragraphs, headings, lists and emphasis, and Undo reverses the insertion in one step. Generated chat replies are stored in the workspace. At the bridge address, check **Connections and usage** for available ChatGPT windows and last response token counts. Claude does not always publish remaining allowance to the CLI. Check your account for limits and any paid overage settings.
 
 ### Chat in Assistant
 
@@ -197,7 +221,7 @@ Choose **Assistant → Context** and select the scope and references. Write your
 
 ## Godot projects
 
-Download **Game → Export → Download add-on (.zip)** and extract it in the project root, or run `node install-godot.mjs ../your-game`. Enable Script Orchard in Godot project plugins. Choose **Project → Tools → Import Script Orchard story** and select a Game JSON file. Repeat to update. Include `script_orchard_generated/game.json` in the export preset. The Desktop Bridge also supports direct sync. Keep the generated folder out of Git if it contains unpublished material.
+Download **Game → Export → Download add-on (.zip)** and extract it in the project root, or run `node install-godot.mjs ../your-game`. Enable Script Orchard in Godot project plugins. The add-on needs Godot 4.4 or later. Choose **Project → Tools → Import Script Orchard story** and select a Game JSON file. Repeat to update. When the story has recordings, **Game JSON** downloads a ZIP: extract it and import its `game.json`; the recordings in the `vo/` folder beside it are copied too. Include `script_orchard_generated/game.json` and `script_orchard_generated/vo/` in the export preset. The Desktop Bridge also supports direct sync. Keep the generated folder out of Git if it contains unpublished material.
 
 ```gdscript
 var player = preload("res://addons/script_orchard/player.gd").new()
@@ -209,7 +233,35 @@ else:
     player.free()
 ```
 
-Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. To build your own UI use `script_orchard.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Start names and line IDs must be unique. For Game JSON, `current(locale)` tries a region, language and then source wording. It returns the matched language code, actor and scene IDs, plus the corresponding recording and seconds. Skip playback when `audio_stale` is true. An untranslated line can use its source recording. A translated line without its own recording stays silent. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
+Pass an empty dictionary for a new game. The panel emits timed cues, which the game maps to its own camera, animation and sound assets. It shows player choices, a **Next** button for handoffs and **Close** at the end, and plays each line's recording unless the take is stale. Set `play_voice` to false to turn playback off. Set `allow_leave` to also offer **Leave** while choices are showing. The captions `next_label`, `close_label` and `leave_label` pass through `tr()`, so add them to your translations. To build your own UI use `script_orchard.gd` with `load_game`, `begin` for reset, `enter` to preserve progress, `trigger`, `present(place, hour)`, `current(locale)`, `choose`, `advance`, `snapshot` and `restore`. Keep IDs stable for save compatibility. Start names and line IDs must be unique. For Game JSON, `current(locale)` tries a region, language and then source wording. It returns the matched language code, actor and scene IDs, plus the corresponding recording and seconds. Skip playback when `audio_stale` is true. An untranslated line can use its source recording. A translated line without its own recording stays silent. Mandatory quest steps must match before completion. Failure conditions are permanent for a playthrough. Destination gates use values after choice and reward effects. In **Game → Play**, inspect blocked choices and save a browser checkpoint. **Story map** connects lines across scenes and can attach quest completion and timeline events.
+
+### Runtime API
+
+```gdscript
+var story = preload("res://addons/script_orchard/script_orchard.gd").new()
+story.variable_changed.connect(func(key, old_value, new_value): print(key, " ", new_value))
+story.quest_completed.connect(func(key): show_badge(key))
+if not story.load_game("res://script_orchard_generated/game.json"):
+    push_error(story.last_error)
+elif story.enter("Tavern door"):
+    var line: Dictionary = story.current(TranslationServer.get_locale())
+    if line.auto:
+        story.advance()
+```
+
+| Method | Use |
+| --- | --- |
+| `current(locale)` | The line, its available `choices`, `ending` and `auto`. When `auto` is true, show your own Next control and call `advance()`. `audio` names the recording relative to `game.json` and `voice` is its full path. |
+| `load_voice(audio)` | The recording as an `AudioStream`, or null when there is none. Imported files load as resources, so recordings work in exported games. |
+| `choose(choice_id)` | Take a player choice. |
+| `advance()` | Follow a handoff, or leave the conversation at an ending. |
+| `get_var(key)`, `set_var(key, value)`, `add_var(key, amount)` | Read and change a variable by code key or ID. Setters apply quest failure rules and emit `variable_changed`. |
+| `is_quest_done(key)`, `is_quest_failed(key)`, `quest_state(key)` | Quest progress by key or ID. `quest_state` returns `completed`, `failed`, `open` or an empty string for an unknown quest. |
+| `snapshot()`, `restore(save)` | Save and load progress. |
+
+Signals: `line_started(line_id)`, `choice_made(choice_id, line_id)`, `variable_changed(key, old_value, new_value)`, `quest_completed(key)`, `quest_failed(key)` and `conversation_ended(line_id)`. Each `key` is the code key, or the ID when there is none. Change state through the setters rather than `values` so that failure rules and signals run. When a call returns false, `last_error` explains why, for example a repeated start name in `load_game`.
+
+`snapshot()` records the save `format` and the export `revision`. `restore` accepts saves made with earlier exports of the story. New variables start at their initial value, removed variables and quests are skipped with a warning, and a deleted line resumes outside a conversation. Only malformed saves, or saves from a newer format, are rejected.
 
 ### Connect a project for direct sync
 
@@ -217,11 +269,11 @@ Pass an empty dictionary for a new game. The panel emits timed cues, which the g
 2. For an installed or portable bridge, set `godot` in `bridge.json` to the absolute folder containing `project.godot` and restart the bridge. When running from source, set `SCRIPT_ORCHARD_GODOT_DIR` before launch or put the path on one line in `private/godot-path.txt`.
 3. Sign in as owner through the bridge. Create a dialogue and open **Game → Export → Sync to Godot**. Confirm that you want to replace the generated files. No game folder is selected by default.
 
-The bridge writes `storyboard.gd`, `game.json`, `script_orchard.gd` and `SCRIPT_ORCHARD-LICENSE.txt` under `script_orchard_generated/` inside the configured project. Treat all four as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. The JSON can include translations and audio attachments. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
+The bridge writes `storyboard.gd`, `game.json`, `script_orchard.gd`, `SCRIPT_ORCHARD-LICENSE.txt` and the `vo/` recordings under `script_orchard_generated/` inside the configured project. Treat them all as generated files. The Godot integration uses the [AGPLv3 license](LICENSE). Keep the license with the code when distributing the add-on or standalone runtime. Recordings are written to `script_orchard_generated/vo/`, and recordings the story no longer uses are removed from it. The JSON can include translations. Review it before sharing. Your project controls the mapping between entry names and in-game interactions.
 
 ### First playable branch
 
-1. In **Game → Write → Dialogue**, write an opening line and choose **Inspect**. Give it the entry name `intro` under **Direction and entry point**.
+1. In **Game → Write → Dialogue**, write an opening line and choose **Inspect**. Give it the entry name `intro` under **Direction and entry point**. Names can contain spaces, such as `Tavern door`. Spaces at either end are removed when you leave the field. Each start name must be unique. Godot rejects a file with a repeated name, so the line shows an error and **Game JSON** and **Sync to Godot** stay unavailable until you rename it.
 2. Add a second line. Return to the first, choose **Add choice** and set its destination to the second line.
 3. Select **Play** to try the response. In **Routes**, run the simulator to inspect endings and trapped states.
 4. Choose **Export → Game JSON** to download the data. Use the plugin for editor imports or the standalone runtime for your own UI.
@@ -230,7 +282,7 @@ The bridge writes `storyboard.gd`, `game.json`, `script_orchard.gd` and `SCRIPT_
 
 ## Recording and language review
 
-Use **Game → Localization** to approve individual lines and player responses. Needs review includes translated wording without a matching approval for both versions. Restoring those exact versions restores approval. **Production** filters by language, speaker, text, ID and recording work. Attach or replace a take, audition it and enter the intended length in seconds. Use Edit source for microphone capture in the original language. A changed script or speaker flags attached takes until replaced. Older recordings without a known script are flagged too. Recording sheet exports only visible rows. Attachments are limited to 2 MiB each and new takes leave editing room under the 32 MiB save limit. Game JSON and backups include takes. Storyboards carry optional timing hints only.
+Use **Game → Localization** to approve individual lines and player responses. Needs review includes translated wording without a matching approval for both versions. Restoring those exact versions restores approval. To bring back a translated **Dialogue CSV**, choose **Import translations (CSV)**. Rows match by line and choice ID, and each language column such as `fr` or `pt-BR` updates that language. Comma, semicolon and tab separated files work. The preview counts new, changed and unchanged translations and unknown IDs before anything changes. Empty cells never remove a translation. If a line changed since the export, its imported translation shows **Source changed** for review. **Undo** reverts an applied import. **Production** filters by language, speaker, text, ID and recording work. Attach or replace a take, audition it and enter the intended length in seconds. Use Edit source for microphone capture in the original language. A changed script or speaker flags attached takes until replaced. Older recordings without a known script are flagged too. Recording sheet exports only visible rows. Takes are stored as project media. Game JSON exports include them as files in `vo/`, and backup downloads embed them. Storyboards carry optional timing hints only.
 
 The Godot add-on includes a [standalone storyboard reader](docs/storyboard-v1.md#godot-reader). Use the Game JSON runtime for quests and conditions.
 

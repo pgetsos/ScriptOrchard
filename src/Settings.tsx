@@ -1,0 +1,213 @@
+import { useEffect, type ReactNode } from "react";
+import { version } from "../package.json";
+import { Sections } from "./Sections";
+import { settingsSections } from "./route";
+import { settingItems } from "./settingItems";
+import { Install } from "./Mobile";
+import { Preferences, Trash } from "./Workspace";
+import { Controls } from "./Controls";
+import { Account as PasswordAndDevices } from "./Account";
+import { LocalCopy, Team } from "./Team";
+import { Connections } from "./Dialogs";
+import { api, writer, type Studio } from "./store";
+
+// Search can open one item. Collapsible settings are found by their summary.
+function reveal(key: string) {
+  const label = settingItems.find((i) => i.key === key)?.label;
+  const page = document.querySelector(".settings-page");
+  const summary = [...(page?.querySelectorAll("summary") || [])].find(
+    (x) => label && x.textContent?.trim().startsWith(label),
+  );
+  const item =
+    summary?.parentElement ||
+    page?.querySelector<HTMLElement>('[data-setting="' + key + '"]');
+  if (!item) return;
+  if (item instanceof HTMLDetailsElement) item.open = true;
+  item.scrollIntoView({ block: "start" });
+  (
+    summary ||
+    item.querySelector<HTMLElement>("input,select,button,a,[tabindex]")
+  )?.focus({ preventScroll: true });
+}
+
+function Item({ name, children }: { name: string; children: ReactNode }) {
+  return <div data-setting={name}>{children}</div>;
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  const id = "settings-" + title.toLowerCase().replace(/\W+/g, "-");
+  return (
+    <section className="stack settings-panel" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function SettingsPage({ s }: { s: Studio }) {
+  const owner = s.user.role === "owner";
+  const sections = settingsSections.filter((x) => owner || x !== "Workspace");
+  const chosen = s.view("Settings", "Account");
+  const section = sections.includes(chosen) ? chosen : "Account";
+  const focus = s.view("Settings:focus", "");
+  useEffect(() => {
+    if (chosen !== section) s.setView("Settings", section);
+  }, [chosen, section]);
+  useEffect(() => {
+    if (!focus) return;
+    s.setView("Settings:focus", "");
+    requestAnimationFrame(() => reveal(focus));
+  }, [focus]);
+  return (
+    <div className="game scroll settings-page">
+      <Sections
+        name="Settings"
+        items={sections}
+        value={section}
+        select={(t) => s.setView("Settings", t)}
+      />
+      {section === "Account" ? (
+        <Account s={s} />
+      ) : section === "Appearance" ? (
+        <Appearance s={s} />
+      ) : section === "Project" ? (
+        <ProjectSettings s={s} />
+      ) : section === "AI" ? (
+        <Panel title="AI">
+          <section aria-label="Connect AI" data-setting="connect">
+            {owner ? (
+              <Connections />
+            ) : (
+              <p>
+                Only the workspace owner can connect a model or Desktop Bridge.
+                Writing, planning and exports work without one.
+              </p>
+            )}
+          </section>
+        </Panel>
+      ) : (
+        <Panel title="Workspace">
+          <p>
+            Accounts, backups and the audit log cover every project on this
+            server.
+          </p>
+          <Team />
+          <Controls s={s} section="owner" />
+        </Panel>
+      )}
+      <small className="release-info">
+        Script Orchard {version}{" "}
+        <a href="/license.txt" target="_blank" rel="noopener">
+          AGPLv3
+        </a>{" "}
+        <a href="/api/source" download>
+          Source code
+        </a>
+      </small>
+    </div>
+  );
+}
+
+function Account({ s }: { s: Studio }) {
+  return (
+    <Panel title="Account">
+      <p>
+        Signed in as <strong>{s.user.name}</strong> · {s.user.role}
+      </p>
+      <Item name="name">
+        <label>
+          Collaboration display name
+          <input
+            defaultValue={writer()}
+            maxLength={30}
+            onChange={(e) => localStorage.setItem("writer", e.target.value)}
+          />
+        </label>
+        <small>
+          Other writers see this name in shared drafts. The owner assigns access
+          to each project under Workspace.
+        </small>
+      </Item>
+      <PasswordAndDevices s={s} />
+      <Controls s={s} section="factor" />
+      <Item name="sign-out">
+        <button
+          onClick={async () => {
+            try {
+              await s.save();
+              await api("logout", "POST");
+              location.reload();
+            } catch {}
+          }}
+        >
+          Sign out
+        </button>
+      </Item>
+    </Panel>
+  );
+}
+
+function Appearance({ s }: { s: Studio }) {
+  return (
+    <Panel title="Appearance">
+      <Preferences s={s} />
+      <Item name="text-size">
+        <label>
+          Text size · {s.size}px
+          <input
+            type="range"
+            min={15}
+            max={28}
+            value={s.size}
+            onChange={(e) => {
+              s.resize(+e.target.value);
+              localStorage.setItem("size", e.target.value);
+            }}
+          />
+        </label>
+      </Item>
+      <Item name="links">
+        <label>
+          <input
+            type="checkbox"
+            checked={s.links}
+            onChange={(e) => {
+              s.setLinks(e.target.checked);
+              localStorage.setItem("links", String(e.target.checked));
+            }}
+          />
+          Highlight Codex references in scenes
+        </label>
+      </Item>
+      <Item name="install">
+        <Install />
+      </Item>
+    </Panel>
+  );
+}
+
+function ProjectSettings({ s }: { s: Studio }) {
+  return (
+    <Panel title="Project">
+      <p>
+        These settings apply to{" "}
+        <strong>{s.p.title || "Untitled project"}</strong>. Switch, create or
+        delete projects under Projects.
+      </p>
+      <Item name="project">
+        <div className="flow">
+          <button onClick={() => s.open("Project")}>
+            {s.p.title} · Edit project
+          </button>
+          <button onClick={() => s.open("Export")}>Import or export</button>
+          <button onClick={() => s.open("History")}>Revision history</button>
+          <button onClick={() => s.open("Full manuscript")}>
+            Read full manuscript
+          </button>
+        </div>
+      </Item>
+      <Trash s={s} />
+      <LocalCopy s={s} />
+    </Panel>
+  );
+}

@@ -9,11 +9,22 @@ const note = z.object({
   from: z.number(),
   resolved: z.boolean(),
 });
-const condition = z.object({
+const comparison = z.object({
   variable: text,
   op: z.enum(["=", "!=", ">=", "<=", ">", "<"]),
   value: z.number(),
 });
+// A list of conditions must all hold. One level of { any } grouping lets a
+// single item hold when at least one of its comparisons holds.
+const condition = z.union([
+  comparison,
+  z.object({ any: z.array(comparison).min(1).max(50) }),
+]);
+// Optional stable names for game code, e.g. values["trust"].
+const codeKey = text
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*$/)
+  .optional();
 const effect = z.object({
   variable: text,
   op: z.enum(["set", "add"]),
@@ -23,9 +34,20 @@ const coords = z.object({
   x: z.number().min(0).max(100000),
   y: z.number().min(0).max(100000),
 });
+// Recordings and portraits are stored as media and referenced as "media:<id>".
+// Inline data URIs are still accepted from older clients and backups; the
+// server moves them into media storage when it saves.
+const mediaRef = /^media:[A-Za-z0-9-]{8,64}$/;
 const audio = text
   .max(2900000)
-  .regex(/^data:audio\/(wav|x-wav|mpeg|ogg|webm|mp4);base64,[A-Za-z0-9+/=]+$/);
+  .refine(
+    (s) =>
+      mediaRef.test(s) ||
+      /^data:audio\/(wav|x-wav|mpeg|ogg|webm|mp4);base64,[A-Za-z0-9+/=]+$/.test(
+        s,
+      ),
+    "Invalid audio",
+  );
 const approvals = z.record(text, z.object({ text, source: text })).optional();
 const choice = z.object({
   id: text,
@@ -35,6 +57,8 @@ const choice = z.object({
   conditions: z.array(condition),
   effects: z.array(effect),
   quest: text,
+  // A handoff between NPC lines: the game advances without a player choice.
+  auto: z.boolean().optional(),
   translations: z.record(text, text),
   approvals,
   translatedFrom: z.record(text, text).optional(),
@@ -64,10 +88,16 @@ export const gameSchema = z
       )
       .optional(),
     variables: z.array(
-      record.extend({ kind: text, initial: z.number(), character: text }),
+      record.extend({
+        key: codeKey,
+        kind: text,
+        initial: z.number(),
+        character: text,
+      }),
     ),
     quests: z.array(
       record.extend({
+        key: codeKey,
         position: coords.optional(),
         steps: z
           .array(
@@ -141,7 +171,19 @@ export const gameSchema = z
       ...g.lines.flatMap((l) => [l, ...l.choices]),
     ].map((r) => r.id);
     return ids.every(Boolean) && ids.length === new Set(ids).size;
-  }, "Duplicate or empty game ID");
+  }, "Duplicate or empty game ID")
+  .refine(
+    (g) =>
+      [g.variables, g.quests].every((list: { id: string; key?: string }[]) => {
+        const keys = list.flatMap((r) => (r.key ? [r.key] : []));
+        const ids = new Set(list.map((r) => r.id));
+        return (
+          new Set(keys).size === keys.length &&
+          list.every((r) => !r.key || r.key === r.id || !ids.has(r.key))
+        );
+      }),
+    "Duplicate variable or quest key",
+  );
 const scene = record.extend({
   tension: z.number().optional(),
   emotion: z.number().optional(),
@@ -159,6 +201,8 @@ const scene = record.extend({
   threads: text.optional(),
   beats: text.optional(),
   dependsOn: z.array(text.min(1)).optional(),
+  // Optional word target for this scene.
+  target: z.number().int().nonnegative().optional(),
   comments: z.array(note).optional(),
   html: z.boolean().default(false),
 });
@@ -183,7 +227,12 @@ const entry = record.extend({
   imageId: z.string().uuid().optional(),
   portrait: text
     .max(450000)
-    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .refine(
+      (s) =>
+        mediaRef.test(s) ||
+        /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s),
+      "Invalid portrait",
+    )
     .optional(),
   fields: z.array(z.object({ id: text, name: text, value: text })).optional(),
   relations: z
@@ -231,20 +280,28 @@ export const schema = z
         }),
       )
       .optional(),
-    promises: z.array(record.extend({ setup: text, payoff: text, due: text.optional() })).optional(),
-    relationshipHistory: z.array(z.object({
-      id: text.min(1),
-      scene: text.min(1),
-      links: z.array(z.object({
-        key: text,
-        id: text,
-        source: text,
-        target: text,
-        kind: text,
-        note: text,
-        store: z.enum(["relation", "connection", "parent"]),
-      })),
-    })).optional(),
+    promises: z
+      .array(record.extend({ setup: text, payoff: text, due: text.optional() }))
+      .optional(),
+    relationshipHistory: z
+      .array(
+        z.object({
+          id: text.min(1),
+          scene: text.min(1),
+          links: z.array(
+            z.object({
+              key: text,
+              id: text,
+              source: text,
+              target: text,
+              kind: text,
+              note: text,
+              store: z.enum(["relation", "connection", "parent"]),
+            }),
+          ),
+        }),
+      )
+      .optional(),
     acts: z.array(act).min(1),
     entries: z.array(entry),
     snippets: z.array(snippet),
@@ -282,6 +339,12 @@ export const schema = z
       )
       .optional(),
     goal: z.number().nonnegative().optional(),
+    // Manuscript word target and the date (YYYY-MM-DD) to reach it.
+    totalTarget: z.number().int().nonnegative().optional(),
+    deadline: text
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .or(z.literal(""))
+      .optional(),
   })
   .refine((p) => {
     const rows = [
@@ -295,15 +358,17 @@ export const schema = z
   }, "Duplicate identifiers")
   .refine((p) => {
     const history = p.relationshipHistory || [];
-    return new Set(history.map((h) => h.id)).size === history.length &&
-      new Set(history.map((h) => h.scene)).size === history.length;
+    return (
+      new Set(history.map((h) => h.id)).size === history.length &&
+      new Set(history.map((h) => h.scene)).size === history.length
+    );
   }, "Duplicate relationship snapshots")
   .refine((p) => {
     // Missing references can be repaired after a deletion. Reject cycles
     // among live scenes, without recursive calls on long manuscripts.
-    const scenes = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes));
-    if (!scenes.some(s => s.dependsOn?.length)) return true;
-    const degree = new Map(scenes.map(s => [s.id, 0]));
+    const scenes = p.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes));
+    if (!scenes.some((s) => s.dependsOn?.length)) return true;
+    const degree = new Map(scenes.map((s) => [s.id, 0]));
     const next = new Map<string, string[]>();
     for (const scene of scenes) {
       const dependencies = scene.dependsOn || [];
@@ -316,7 +381,7 @@ export const schema = z
         degree.set(scene.id, degree.get(scene.id)! + 1);
       }
     }
-    const queue = scenes.filter(s => !degree.get(s.id)).map(s => s.id);
+    const queue = scenes.filter((s) => !degree.get(s.id)).map((s) => s.id);
     for (const key of queue) {
       for (const target of next.get(key) || []) {
         const left = degree.get(target)! - 1;
@@ -338,3 +403,7 @@ export type Message = Chat["messages"][number];
 export type Game = z.infer<typeof gameSchema>;
 export type Line = Game["lines"][number];
 export type Choice = Line["choices"][number];
+export type Condition = Choice["conditions"][number];
+export type Comparison = z.infer<typeof comparison>;
+export type Variable = Game["variables"][number];
+export type Quest = Game["quests"][number];

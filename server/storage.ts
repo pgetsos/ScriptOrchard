@@ -4,6 +4,22 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { blank, type Project } from "./model.ts";
 import { importArchive } from "./import.ts";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { externalize, copyMedia, referenced } from "./media.ts";
+import { log } from "./log.ts";
+
+/** Revisions are stored gzip-compressed. Older rows hold plain JSON text. */
+export function readRevision(body: unknown) {
+  return JSON.parse(
+    body instanceof Uint8Array
+      ? gunzipSync(body).toString("utf8")
+      : String(body),
+  );
+}
+const encode = (project: Project) =>
+  gzipSync(JSON.stringify(project), { level: 6 });
+const HOUR = 3600000,
+  DAY = 24 * HOUR;
 
 export function openStore(path: string, seed?: string) {
   const db = new DatabaseSync(path);
@@ -21,7 +37,7 @@ export function openStore(path: string, seed?: string) {
       "ALTER TABLE revisions ADD COLUMN book TEXT NOT NULL DEFAULT 'main'",
     );
   db.exec(
-    "CREATE INDEX IF NOT EXISTS rev_book ON revisions(book,id); CREATE TABLE IF NOT EXISTS books(id TEXT PRIMARY KEY, universe TEXT NOT NULL); INSERT OR IGNORE INTO books VALUES('main','main')",
+    "CREATE INDEX IF NOT EXISTS rev_book ON revisions(book,id); CREATE TABLE IF NOT EXISTS books(id TEXT PRIMARY KEY, universe TEXT NOT NULL)",
   );
   db.exec(
     "CREATE TABLE IF NOT EXISTS activity(book TEXT,day TEXT,words INTEGER,PRIMARY KEY(book,day))",
@@ -31,16 +47,103 @@ export function openStore(path: string, seed?: string) {
   );
   function insert(project: Project, label: string, book = "main") {
     return Number(
-      write.run(new Date().toISOString(), label, JSON.stringify(project), book)
+      write.run(new Date().toISOString(), label, encode(project), book)
         .lastInsertRowid,
     );
+  }
+  compact();
+  /**
+   * One-time upgrade of revisions written before compression and media
+   * storage: moves embedded recordings and portraits into media and stores
+   * the JSON compressed. Runs in small batches so each transaction is short.
+   */
+  function compact() {
+    const batch = db.prepare(
+      "SELECT id,book,body FROM revisions WHERE typeof(body)='text' ORDER BY id LIMIT 25",
+    );
+    const update = db.prepare("UPDATE revisions SET body=? WHERE id=?");
+    let total = 0;
+    for (;;) {
+      const rows = batch.all() as { id: number; book: string; body: string }[];
+      if (!rows.length) break;
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const row of rows) {
+          const project = JSON.parse(row.body);
+          externalize(db, row.book, project);
+          update.run(encode(project), row.id);
+        }
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      total += rows.length;
+    }
+    if (total)
+      log("info", "Compressed stored revisions and moved embedded media", {
+        revisions: total,
+      });
+  }
+  const pruned = new Map<string, number>();
+  /**
+   * Keeps automatic revisions by age: the newest 50, then the latest one per
+   * hour for a week and the latest one per day for 90 days. Snapshots,
+   * imports, restores and the revision before each import or restore stay.
+   */
+  function prune(book: string, now = Date.now()) {
+    const rows = db
+      .prepare(
+        "SELECT id,created FROM revisions WHERE book=? AND label IN ('Autosave','Universe') ORDER BY id DESC",
+      )
+      .all(book) as { id: number; created: string }[];
+    const protect = new Set(
+      db
+        .prepare(
+          "SELECT max(b.id) AS id FROM revisions a JOIN revisions b ON a.book=b.book AND b.id<a.id WHERE a.book=? AND a.label IN ('Import','Restore') GROUP BY a.id",
+        )
+        .all(book)
+        .map((r) => Number(r.id)),
+    );
+    const hours = new Set<string>(),
+      days = new Set<string>(),
+      drop: number[] = [];
+    rows.forEach((row, i) => {
+      const age = now - Date.parse(row.created),
+        hour = row.created.slice(0, 13),
+        day = row.created.slice(0, 10);
+      const keep =
+        i < 50 ||
+        protect.has(row.id) ||
+        (age <= 7 * DAY && !hours.has(hour)) ||
+        (age <= 90 * DAY && !days.has(day));
+      if (!keep) return drop.push(row.id);
+      hours.add(hour);
+      days.add(day);
+    });
+    if (drop.length)
+      db.prepare(
+        "DELETE FROM revisions WHERE book=? AND id IN (SELECT value FROM json_each(?))",
+      ).run(book, JSON.stringify(drop));
+    pruned.set(book, now);
+    return drop.length;
   }
   const latest = (book = "main") =>
     Number(
       db.prepare("SELECT max(id) as id FROM revisions WHERE book=?").get(book)
         ?.id,
     );
-  if (!latest()) {
+  // A new database starts with one project. "main" may later be deleted
+  // while other projects remain, so it is not recreated.
+  if (
+    !db
+      .prepare("SELECT 1 FROM books UNION ALL SELECT 1 FROM revisions LIMIT 1")
+      .get()
+  )
+    db.exec("INSERT INTO books VALUES('main','main')");
+  else if (latest() && !universe("main"))
+    db.exec("INSERT OR IGNORE INTO books VALUES('main','main')");
+  if (!db.prepare("SELECT 1 FROM revisions LIMIT 1").get()) {
     let archive: Buffer | undefined;
     if (seed) {
       try {
@@ -61,7 +164,7 @@ export function openStore(path: string, seed?: string) {
     if (!row) return;
     return {
       rev: rev ?? latest(book),
-      project: schema.parse(JSON.parse(String(row.body))),
+      project: schema.parse(readRevision(row.body)),
     };
   }
   function save(
@@ -78,6 +181,8 @@ export function openStore(path: string, seed?: string) {
         return null;
       }
       const before = load(expected, book)!.project;
+      // Older clients and backups embed recordings and portraits.
+      externalize(db, book, p);
       const sharing = label !== "Import" && label !== "Restore";
       const published = (project: Project) =>
         project.entries
@@ -92,6 +197,7 @@ export function openStore(path: string, seed?: string) {
         for (const other of books().filter(
           (b) => b.id !== book && b.universe === universe(book),
         )) {
+          copyMedia(db, book, other.id, referenced(changed));
           const sibling = load(undefined, other.id)!.project;
           sibling.entries = sibling.entries.filter(
             (e) =>
@@ -152,9 +258,7 @@ export function openStore(path: string, seed?: string) {
       }
       const rev = insert(schema.parse(p), label, book);
       audit(db, book, actor, label + " #" + rev, changes(before, p));
-      db.prepare(
-        "DELETE FROM revisions WHERE book=? AND label='Autosave' AND id NOT IN (SELECT id FROM revisions WHERE book=? ORDER BY id DESC LIMIT 200) AND id NOT IN (SELECT max(b.id) FROM revisions a JOIN revisions b ON a.book=b.book AND b.id<a.id WHERE a.book=? AND a.label IN ('Import','Restore') GROUP BY a.id)",
-      ).run(book, book, book);
+      if (Date.now() - (pruned.get(book) || 0) > 10 * 60000) prune(book);
       db.exec("COMMIT");
       return rev;
     } catch (e) {
@@ -171,10 +275,15 @@ export function openStore(path: string, seed?: string) {
   function universe(book: string) {
     return books().find((b) => b.id === book)?.universe;
   }
-  function create(title: string, source?: string, branch?: string) {
+  function create(
+    title: string,
+    source?: string,
+    branch?: string,
+    initial?: Project,
+  ) {
     const id = crypto.randomUUID();
     let parent = source && universe(source);
-    const p = branch ? load(undefined, branch)!.project : blank();
+    const p = branch ? load(undefined, branch)!.project : (initial ?? blank());
     if (branch) {
       parent = undefined;
       source = undefined;
@@ -188,6 +297,7 @@ export function openStore(path: string, seed?: string) {
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare("INSERT INTO books VALUES(?,?)").run(id, parent || id);
+      if (source && parent) copyMedia(db, source, id, referenced(p.entries));
       insert(p, "New project", id);
       audit(db, id, "owner", "Created", title);
       if (branch)
@@ -201,14 +311,49 @@ export function openStore(path: string, seed?: string) {
       throw err;
     }
   }
+  // Remove a project and everything stored for it. Audit entries stay, and
+  // the deletion is logged for the whole workspace.
+  function remove(book: string, actor = "owner", detail = book) {
+    if (!universe(book)) throw Error("Unknown project");
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (books().length < 2) throw Error("The last project cannot be deleted");
+      for (const table of [
+        "revisions",
+        "media",
+        "rooms",
+        "project_access",
+        "activity",
+        "jobs",
+        "measurements",
+        "holds",
+      ])
+        if (
+          db
+            .prepare(
+              "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            )
+            .get(table)
+        )
+          db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
+      db.prepare("DELETE FROM books WHERE id=?").run(book);
+      audit(db, "*", actor, "Deleted project", detail);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
   return {
     db,
     load,
     latest,
     create,
+    remove,
     books,
     universe,
     save,
+    prune,
     history: (book = "main") =>
       db
         .prepare(

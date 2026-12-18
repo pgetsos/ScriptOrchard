@@ -67,34 +67,34 @@ export function Toasts() {
   }, [list]);
   return (
     <>
-    <div className="sr-only" role="status" aria-live="polite">
-      {list.at(-1)?.message}
-    </div>
-    <div ref={ref} popover="manual" className="toasts">
-      {list.map((t) => (
-        <div key={t.id} className="toast" data-tone={t.tone}>
-          <span>{t.message}</span>
-          {t.undo && (
+      <div className="sr-only" role="status" aria-live="polite">
+        {list.at(-1)?.message}
+      </div>
+      <div ref={ref} popover="manual" className="toasts">
+        {list.map((t) => (
+          <div key={t.id} className="toast" data-tone={t.tone}>
+            <span>{t.message}</span>
+            {t.undo && (
+              <button
+                className="toast-undo"
+                onClick={() => {
+                  t.undo!();
+                  dismiss(t.id);
+                }}
+              >
+                Undo
+              </button>
+            )}
             <button
-              className="toast-undo"
-              onClick={() => {
-                t.undo!();
-                dismiss(t.id);
-              }}
+              aria-label="Dismiss notice"
+              className="icon"
+              onClick={() => dismiss(t.id)}
             >
-              Undo
+              <X />
             </button>
-          )}
-          <button
-            aria-label="Dismiss notice"
-            className="icon"
-            onClick={() => dismiss(t.id)}
-          >
-            <X />
-          </button>
-        </div>
-      ))}
-    </div>
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -108,7 +108,11 @@ type Question = {
   resolve: (ok: boolean) => void;
 };
 const questions = channel<Question | null>(null);
-export function leaveDraft(dirty: { current: boolean }, leave: () => void) {
+export function leaveDraft(
+  dirty: { current: boolean },
+  leave: () => void,
+  stay?: () => void,
+) {
   if (!dirty.current) return leave();
   void ask({
     title: "Discard this draft?",
@@ -117,7 +121,7 @@ export function leaveDraft(dirty: { current: boolean }, leave: () => void) {
     cancel: "Keep editing",
     danger: true,
   }).then((discard) => {
-    if (!discard) return;
+    if (!discard) return stay?.();
     dirty.current = false;
     leave();
   });
@@ -236,9 +240,7 @@ export function Menu({
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", key, true);
-    root.current
-      ?.querySelector<HTMLElement>('[role="menu"] button')
-      ?.focus();
+    root.current?.querySelector<HTMLElement>('[role="menu"] button')?.focus();
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", key, true);
@@ -266,8 +268,10 @@ export function Menu({
             ];
             const i = items.indexOf(document.activeElement as HTMLElement);
             const next =
-              items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                items.length];
+              items[
+                (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+                  items.length
+              ];
             next?.focus();
           }}
         >

@@ -6,6 +6,10 @@ export function useIndex(path: string) {
     "CREATE TABLE IF NOT EXISTS embeddings(hash TEXT PRIMARY KEY,vector BLOB)",
   );
 }
+export function closeIndex() {
+  index?.close();
+  index = undefined;
+}
 function get(text: string) {
   const key = hash(text);
   const hit = cache.get(key);

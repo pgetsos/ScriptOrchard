@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { mediaSrc } from "./media";
 import {
   ArrowRight,
   CornerUpLeft,
@@ -98,7 +99,7 @@ function Stage({
         encodeURIComponent(artwork) +
         "?book=" +
         encodeURIComponent(book)
-      : place?.portrait;
+      : mediaSrc(place?.portrait);
   const spoken = line.translations[locale] || line.text;
   const recording = take(
     line,
@@ -131,7 +132,7 @@ function Stage({
           <img
             className="play-portrait"
             alt={speaker.title}
-            src={speaker.portrait}
+            src={mediaSrc(speaker.portrait)}
           />
         )}
         <div className="play-caption">
@@ -151,7 +152,7 @@ function Stage({
           <audio
             controls
             aria-label="Voice take"
-            src={recording.audio}
+            src={mediaSrc(recording.audio)}
             ref={sound}
           />
           <button

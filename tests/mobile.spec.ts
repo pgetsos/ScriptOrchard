@@ -182,7 +182,8 @@ test("selection stays fixed and mobile writing works", async ({
       await expect(page.getByPlaceholder("Write it down…")).toHaveValue(
         "A shared idea & an ending",
       );
-      await expect(page).toHaveURL(url);
+      // The capture text leaves the address once the workspace reads it.
+      await expect(page).not.toHaveURL(/capture/);
       await b("Character").click();
       await page.getByLabel("Character name").fill("Nell");
       await b("Save to Codex").click();

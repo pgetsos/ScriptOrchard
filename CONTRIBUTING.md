@@ -12,11 +12,17 @@ Use Node.js 24.13+ and npm. Run `npm ci`, `npm run setup`, `npm run build` and `
 ## Checks
 
 ```sh
+npm run format:check
+npm run lint
 npm run build
 npm test
 npx playwright install chromium firefox webkit
 npm run e2e:all
 ```
+
+`npm run format` applies Prettier. `npm run lint` runs Oxlint with `.oxlintrc.json`; errors fail CI, warnings (such as hook dependencies) are advisory. Oxlint is used because typescript-eslint does not support TypeScript 7. CI (`.github/workflows/ci.yml`) runs these checks and the Chromium browser tests on every push and pull request. When adding or removing a tracked file, update both `source-files.json` and the `!` lines in `.dockerignore`.
+
+The Godot runtime tests run in a scratch Godot 4.4+ project that contains the add-on under `res://addons/script_orchard/`: `godot --headless --script runtime.gd` and `godot --headless --script voice.gd`.
 
 Use `npm run e2e` for Chromium alone. Leave `PW_BROWSER` unset for the three-engine suite. WebKit coverage provides an additional compatibility check. Before a public release, also check Safari on macOS and iOS, including typing, keyboard navigation, selecting text, offline drafts and downloading exports. Automated axe checks run in Chromium. Include a keyboard and screen-reader pass when changing navigation.
 

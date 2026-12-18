@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
 import { activate, forget, isUnlocked, unlock } from "./offline";
+import { ResetPassword } from "./Account";
 export function LocalCopy({ s }: { s: Studio }) {
   const [phrase, set] = useState(""),
     [status, info] = useState("");
@@ -137,6 +138,7 @@ export function Team() {
               </select>
             </label>
           ))}
+          <ResetPassword name={x.name} />
           <button
             className="danger"
             onClick={async () => {

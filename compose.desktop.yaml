@@ -5,6 +5,7 @@ services:
     image: script-orchard:master
     restart: unless-stopped
     network_mode: host
+    init: true
     environment:
       HOST: 127.0.0.1
       PORT: ${WRITER_PORT:-3017}
@@ -21,6 +22,12 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))",
+        ]
 volumes:
   manuscripts:

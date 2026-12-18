@@ -10,14 +10,19 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import Typography from "@tiptap/extension-typography";
 import type { Cursor } from "./store";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Extension } from "@tiptap/core";
+import { Extension, getHTMLFromFragment } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { nameMatcher, wikiLinked } from "./names";
+import { insertMarkdown } from "./markdown";
+import { countWords } from "./text";
+import { GoalMeter } from "./Goals";
+import { SceneFind } from "./EditorFind";
 import {
   Sparkles,
   Columns2,
@@ -141,6 +146,11 @@ function annotations(notes: () => Scene["comments"]) {
   });
 }
 function references(terms: () => Entry[], open: (id: string) => void) {
+  // Decorations are recomputed only when the document or the names change.
+  let last: { doc: unknown; key: string; set?: DecorationSet } = {
+    doc: null,
+    key: "",
+  };
   return Extension.create({
     name: "references",
     addProseMirrorPlugins() {
@@ -148,19 +158,12 @@ function references(terms: () => Entry[], open: (id: string) => void) {
         new Plugin({
           props: {
             decorations(state) {
-              const names = new Map<string, Entry>();
-              for (const e of terms())
-                for (const k of [e.title, ...e.aliases])
-                  if (k.trim()) names.set(k.toLowerCase(), e);
-              if (!names.size) return;
-              const alternatives = [...names.keys()]
-                .sort((a, b) => b.length - a.length)
-                .map((x) => x.replace(/[.*+?^\x24{}()|[\]\\]/g, "\\$&"))
-                .join("|");
-              const re = new RegExp(
-                "(?<![\\p{L}\\p{N}])(?:" + alternatives + ")(?![\\p{L}\\p{N}])",
-                "giu",
-              );
+              const entries = terms();
+              if (!entries.length) return;
+              const matcher = nameMatcher(entries);
+              if (last.doc === state.doc && last.key === matcher.key)
+                return last.set;
+              const byId = new Map(entries.map((e) => [e.id, e]));
               const marks: Decoration[] = [];
               state.doc.descendants((node, pos) => {
                 if (
@@ -168,23 +171,21 @@ function references(terms: () => Entry[], open: (id: string) => void) {
                   node.marks.some((mark) => mark.type.name === "codexLink")
                 )
                   return;
-                for (const m of node.text!.matchAll(re)) {
-                  const entry = names.get(m[0].toLowerCase());
+                for (const m of matcher.ranges(node.text!)) {
+                  const entry = byId.get(m.ids.at(-1)!);
                   if (entry)
                     marks.push(
-                      Decoration.inline(
-                        pos + m.index,
-                        pos + m.index + m[0].length,
-                        {
-                          class: "reference",
-                          "data-entry": entry.id,
-                          title: entry.title,
-                        },
-                      ),
+                      Decoration.inline(pos + m.start, pos + m.end, {
+                        class: "reference",
+                        "data-entry": entry.id,
+                        title: entry.title,
+                      }),
                     );
                 }
               });
-              return DecorationSet.create(state.doc, marks);
+              const set = DecorationSet.create(state.doc, marks);
+              last = { doc: state.doc, key: matcher.key, set };
+              return set;
             },
             handleClick(_view, _pos, event) {
               const key = (event.target as HTMLElement).closest<HTMLElement>(
@@ -259,7 +260,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const index = second
     ? rows.findIndex((r) => r.scene.id === s.split)
     : s.index;
-  const { scene, si, chapter, n } = rows[index];
+  const { scene, chapter, n } = rows[index];
   const [tools, showTools] = useState(
     () => localStorage.getItem("writing-tools") === "true",
   );
@@ -291,6 +292,17 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const notes = useRef(scene.comments);
   notes.current = scene.comments;
   const last = useRef(scene.body);
+  // Commit typing to the project after a short pause (and at least every two
+  // seconds while typing continues). See defer() in store.ts.
+  const commitTimer = useRef(0),
+    typingSince = useRef(0);
+  useEffect(
+    () => () => {
+      clearTimeout(commitTimer.current);
+      s.flushEdits();
+    },
+    [scene.id],
+  );
   const summaryKey = "summary:" + book + ":" + scene.id;
   const [summary, expand] = useState(
     () => localStorage.getItem(summaryKey) === "true",
@@ -302,17 +314,16 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const entries = useRef(s.p.entries);
   entries.current = s.p.entries;
   const terms = useRef<Entry[]>([]);
-  terms.current = s.links
-    ? s.p.entries
-    : s.p.entries.filter((e) =>
-        [e.title, ...e.aliases].some((k) =>
-          scene.body.toLowerCase().includes("[[" + k.toLowerCase() + "]]"),
-        ),
-      );
+  const linked = useMemo(
+    () => (s.links ? s.p.entries : wikiLinked(s.p.entries, scene.body)),
+    [s.links, s.p.entries, scene.body],
+  );
+  terms.current = linked;
   const cursors = useRef<Cursor[]>([]);
   cursors.current = s.cursors.filter((c) => c.scene === scene.id);
   const [inline, enableInline] = useState(false);
   const [typewriter, center] = useState(false);
+  const [finding, find] = useState({ open: false, replace: false });
   function trackSelection({
     editor,
   }: {
@@ -365,13 +376,27 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     },
     shouldRerenderOnTransaction: true,
     onUpdate: ({ editor }) => {
-      const html = editor.getHTML();
-      last.current = html;
       dirty.current = true;
-      update((p) => {
-        const r = outline(p).find((r) => r.scene.id === scene.id);
-        if (r) Object.assign(r.scene, { html: true, body: html });
-      }, scene.id);
+      // ProseMirror documents are immutable, so the commit can serialise this
+      // exact state later, even after the editor is gone.
+      const doc = editor.state.doc,
+        schema = editor.schema,
+        key = scene.id;
+      s.defer(key, () => {
+        clearTimeout(commitTimer.current);
+        typingSince.current = 0;
+        const html = getHTMLFromFragment(doc.content, schema);
+        last.current = html;
+        update((p) => {
+          const r = outline(p).find((r) => r.scene.id === key);
+          if (r) Object.assign(r.scene, { html: true, body: html });
+        }, key);
+      });
+      const now = Date.now();
+      typingSince.current ||= now;
+      clearTimeout(commitTimer.current);
+      if (now - typingSince.current > 2000) s.flushEdits();
+      else commitTimer.current = window.setTimeout(s.flushEdits, 400);
     },
   });
   useEffect(() => {
@@ -426,7 +451,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         const rev = await s.save(),
           models = await api<string[]>("models", "GET", undefined, ctl.signal);
         const model = models
-          .filter((m) => !/^(ChatGPT|Claude) · /.test(m))
+          .filter((m) => !/^(ChatGPT|Claude|API) · /.test(m))
           .sort(
             (a, b) =>
               Number(b === localStorage.getItem("model")) -
@@ -520,25 +545,12 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
                     )!.scene.summary = result),
                 );
                 expand(true);
-              } else
-                editor!
-                  .chain()
-                  .focus()
-                  .insertContentAt(
-                    { from, to },
-                    result
-                      .split(/\r?\n/)
-                      .flatMap((text, i) => [
-                        ...(i ? [{ type: "hardBreak" }] : []),
-                        ...(text ? [{ type: "text", text }] : []),
-                      ]),
-                  )
-                  .run();
+              } else insertMarkdown(editor!, { from, to }, result);
             }
           : undefined,
     });
   }
-  const words = editor.getText().trim().split(/\s+/).filter(Boolean).length;
+  const words = docWords(editor.state.doc);
   function format(k: string) {
     const c = editor!.chain().focus();
     if (["left", "center", "right", "justify"].includes(k))
@@ -552,6 +564,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     else if (k === "drafts") s.open("Drafts");
     else if (k === "inline") enableInline(!inline);
     else if (k === "continue") compose(false, true);
+    else if (k === "find") find({ open: true, replace: true });
     else if (k === "typewriter") {
       center(!typewriter);
       setFocus(!typewriter);
@@ -596,7 +609,21 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     },
   ];
   return (
-    <div className="paper">
+    <div
+      className="paper"
+      onKeyDown={(e) => {
+        const key = e.key.toLowerCase();
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          !e.altKey &&
+          !e.shiftKey &&
+          (key === "f" || key === "h")
+        ) {
+          e.preventDefault();
+          find({ open: true, replace: key === "h" });
+        }
+      }}
+    >
       {inline && <Inline s={s} editor={editor} scene={scene.id} />}
       <div className="toolbar" data-expanded={tools}>
         {!focus && (
@@ -670,6 +697,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           <option value="">More</option>
           {Object.entries({
             continue: "Continue at cursor",
+            find: "Find and replace (Ctrl+H)",
             drafts: "Track edits and drafts",
             inline: inline
               ? "Disable autocomplete"
@@ -734,6 +762,12 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           {focus ? <Minimize /> : <Maximize />}
         </button>
       </div>
+      <SceneFind
+        editor={editor}
+        open={finding.open}
+        replace={finding.replace}
+        close={() => find({ open: false, replace: false })}
+      />
       {second && (
         <select
           aria-label="Second scene"
@@ -886,14 +920,28 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
               )}
             </div>
           )}
-          {!focus && <div className="scene-links">
-            <button onClick={()=>openOverview(s,scene.id)}>Scene overview</button>
-            {s.p.game?.lines.some(l=>l.scene===scene.id) && <button onClick={()=>{
-              const first = s.p.game?.lines.find(l=>l.scene===scene.id);
-              if (first) s.showLine(first.id);
-            }}>Scene dialogue</button>}
-            <button onClick={()=>previewScene(s,scene.id)}>Scene storyboard</button>
-          </div>}
+          {!focus && (
+            <div className="scene-links">
+              <button onClick={() => openOverview(s, scene.id)}>
+                Scene overview
+              </button>
+              {s.p.game?.lines.some((l) => l.scene === scene.id) && (
+                <button
+                  onClick={() => {
+                    const first = s.p.game?.lines.find(
+                      (l) => l.scene === scene.id,
+                    );
+                    if (first) s.showLine(first.id);
+                  }}
+                >
+                  Scene dialogue
+                </button>
+              )}
+              <button onClick={() => previewScene(s, scene.id)}>
+                Scene storyboard
+              </button>
+            </div>
+          )}
           <div className="prose" style={{ fontSize: s.size }}>
             <EditorContent editor={editor} />
             <CodexPicker editor={editor} entries={s.p.entries} />
@@ -917,6 +965,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           </button>
           <i />
           <span className="read">~{Math.ceil(words / 210)} min read</span>
+          <i />
+          <GoalMeter s={s} scene={scene} words={words} />
           <div className="grow" />
           <button
             aria-label="Previous Scene"
@@ -939,6 +989,17 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       )}
     </div>
   );
+}
+
+// The footer count runs on every transaction; count each document once.
+const counted = new WeakMap<object, number>();
+function docWords(doc: import("@tiptap/pm/model").Node) {
+  let n = counted.get(doc);
+  if (n === undefined) {
+    n = countWords(doc.textBetween(0, doc.content.size, "\n", " "));
+    counted.set(doc, n);
+  }
+  return n;
 }
 
 function Proof({

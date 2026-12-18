@@ -1,5 +1,5 @@
 import { Summary } from "./Summary";
-import { sceneLabel } from "./ui";
+import { ask, notify, sceneLabel } from "./ui";
 import { BeatEditor, openOverview } from "./SceneOverview";
 import { scenePlace } from "./scenes";
 import { Analysis } from "./Reading";
@@ -7,80 +7,85 @@ import { Cork } from "./Cork";
 import { Insights } from "./World";
 import { Pacing, Threads } from "./StoryLab";
 import { boardViews } from "./Palette";
-import { useState, useEffect, useMemo } from "react";
-import { api, book, writer, type Studio } from "./store";
+import { useState, useEffect, useMemo, useDeferredValue } from "react";
+import { api, book, type Studio } from "./store";
+import { projectAddress } from "./route";
 import {
   outline,
-  mentions,
   newScene,
-  id,
   type Scene,
-  type Entry,
   type Project,
   type Position,
 } from "../server/model";
 import { continuity } from "../server/game";
 import { diffWords } from "diff";
 import { GripVertical, Plus, Sparkles, ArrowRight } from "lucide-react";
-import DOMPurify from "dompurify";
+import { nameMatcher } from "./names";
+import { lowerText, sceneText, wordCount } from "./text";
+import { FindReplace } from "./FindReplace";
+import { modelList, preference } from "./generation";
+import { assess, requestParts, scopeText } from "./tokens";
+import { presets } from "./Composer";
 const label = (r: Position) => sceneLabel(r);
-function documentOf(s: Scene) {
-  const root = document.createElement("div");
-  root.innerHTML = DOMPurify.sanitize(s.body, {
-    FORBID_TAGS: ["img", "svg", "style"],
-  });
-  return root;
+const plain = (s: Scene) => sceneText(s);
+/** Open details elements, so their content renders only while visible. */
+function useOpen() {
+  const [open, set] = useState(new Set<string>());
+  const toggle =
+    (key: string) => (ev: React.SyntheticEvent<HTMLDetailsElement>) => {
+      const value = ev.currentTarget.open;
+      set((previous) => {
+        if (previous.has(key) === value) return previous;
+        const next = new Set(previous);
+        if (value) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    };
+  return [open, toggle] as const;
 }
-const plain = (s: Scene) =>
-  s.html
-    ? Array.from(documentOf(s).children)
-        .map((el) => el.textContent)
-        .join("\n")
-    : s.body;
-const appearances = (r: Position, entries: Entry[]) =>
-  entries.filter(
-    (e) => r.scene.cast?.includes(e.id) || mentions(e, plain(r.scene)),
-  );
 export function Board({ s }: { s: Studio }) {
   const { board, setBoard } = s;
   const [arranging, arrange] = useState(new Set<string>());
-  const needle = board.search.trim().toLowerCase();
+  const [detailed, showDetails] = useOpen();
+  const needle = useDeferredValue(board.search.trim().toLowerCase());
+  // One shared matcher, rebuilt only when names or aliases change. Scene text
+  // and its matches are cached by body, so an edit rescans only that scene.
+  const matcher = nameMatcher(s.p.entries);
   const indexed = useMemo(
     () =>
       s.rows.map((r) => {
-        const x = r.scene,
-          body = plain(x);
-        const cast = s.p.entries.filter(
-          (e) => x.cast?.includes(e.id) || mentions(e, body),
-        );
+        const x = r.scene;
+        const hit = new Set([...(x.cast || []), ...matcher.find(sceneText(x))]);
+        const cast = hit.size ? s.p.entries.filter((e) => hit.has(e.id)) : [];
         const status = x.status || "Planned";
         return {
           r,
           cast,
           status,
-          words: body.split(/\s+/).filter(Boolean).length,
+          words: wordCount(x),
+          body: lowerText(x),
           keywords: [
             label(r),
             r.act.title,
             r.chapter.title,
             x.summary,
             x.beats,
-            body,
             x.labels,
             x.threads,
-            scenePlace(s.p,x)?.title || x.location,
+            scenePlace(s.p, x)?.title || x.location,
             ...cast.flatMap((e) => [e.title, ...e.aliases]),
           ]
             .join(" ")
             .toLowerCase(),
         };
       }),
-    [s.rows, s.p.entries],
+    [s.rows, s.p.entries, matcher],
   );
   const matches = indexed.filter(
     (x) =>
       (!board.status || board.status === x.status) &&
-      x.keywords.includes(needle),
+      (x.keywords.includes(needle) || x.body.includes(needle)),
   );
   const filtered = !!(needle || board.status);
   const reset = () => setBoard({ ...board, status: "", search: "" });
@@ -121,28 +126,28 @@ export function Board({ s }: { s: Studio }) {
         </div>
         {!charts && (
           <>
-        <input
-          type="search"
-          aria-label="Search scenes"
-          placeholder="Search scenes, cast, labels…"
-          value={board.search}
-          onChange={(e) => setBoard({ ...board, search: e.target.value })}
-        />
-        <select
-          aria-label="Filter scenes by status"
-          value={board.status}
-          onChange={(e) => setBoard({ ...board, status: e.target.value })}
-        >
-          <option value="">All statuses</option>
-          {statuses.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <small role="status">
-          {matches.length} of {indexed.length}{" "}
-          {indexed.length === 1 ? "scene" : "scenes"}
-        </small>
-        {filtered && <button onClick={reset}>Clear filters</button>}
+            <input
+              type="search"
+              aria-label="Search scenes"
+              placeholder="Search scenes, cast, labels…"
+              value={board.search}
+              onChange={(e) => setBoard({ ...board, search: e.target.value })}
+            />
+            <select
+              aria-label="Filter scenes by status"
+              value={board.status}
+              onChange={(e) => setBoard({ ...board, status: e.target.value })}
+            >
+              <option value="">All statuses</option>
+              {statuses.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <small role="status">
+              {matches.length} of {indexed.length}{" "}
+              {indexed.length === 1 ? "scene" : "scenes"}
+            </small>
+            {filtered && <button onClick={reset}>Clear filters</button>}
           </>
         )}
       </div>
@@ -275,87 +280,154 @@ export function Board({ s }: { s: Studio }) {
                             : (value) => edit({ summary: value })
                         }
                       />
+                      {!!x.target && (
+                        <div className="scene-target">
+                          <meter
+                            aria-label={
+                              "Scene word target: " +
+                              words.toLocaleString() +
+                              " of " +
+                              x.target.toLocaleString() +
+                              " words"
+                            }
+                            min={0}
+                            max={x.target}
+                            value={Math.min(words, x.target)}
+                          />
+                          {words.toLocaleString()} / {x.target.toLocaleString()}
+                        </div>
+                      )}
                       <small>
                         {words.toLocaleString()} words
-                        {[scenePlace(s.p,x)?.title || x.location, ...cast.map((e) => e.title), x.labels]
+                        {[
+                          scenePlace(s.p, x)?.title || x.location,
+                          ...cast.map((e) => e.title),
+                          x.labels,
+                        ]
                           .filter(Boolean)
                           .map((v) => " · " + v)
                           .join("")}
                       </small>
-                      <button className="link-entry" onClick={()=>openOverview(s,x.id)}>Open scene overview</button>
-                      <details onToggle={ev=>{
-                        const open=ev.currentTarget.open;
-                        arrange(previous=>{
-                          const next=new Set(previous);
-                          if(open) next.add(x.id);
-                          else next.delete(x.id);
-                          return next;
-                        });
-                      }}>
+                      <button
+                        className="link-entry"
+                        onClick={() => openOverview(s, x.id)}
+                      >
+                        Open scene overview
+                      </button>
+                      <details
+                        onToggle={(ev) => {
+                          const open = ev.currentTarget.open;
+                          arrange((previous) => {
+                            const next = new Set(previous);
+                            if (open) next.add(x.id);
+                            else next.delete(x.id);
+                            return next;
+                          });
+                        }}
+                      >
                         <summary>Arrange beats and prerequisites</summary>
                         {arranging.has(x.id) && <BeatEditor s={s} scene={x} />}
                       </details>
-                      <details data-remember={"details:" + x.id}>
+                      <details
+                        data-remember={"details:" + x.id}
+                        onToggle={showDetails(x.id)}
+                      >
                         <summary>Scene details</summary>
-                        {(
-                          [
-                            "title",
-                            "location",
-                            "labels",
-                            "threads",
-                            "beats",
-                          ] as const
-                        ).map((k) => (
-                          <label key={k}>
-                            {
-                              {
-                                title: "Title",
-                                location: "Location",
-                                labels: "Labels",
-                                threads: "Plot threads",
-                                beats: "Scene beats",
-                              }[k]
-                            }
-                            <textarea
-                              rows={k === "beats" ? 4 : 1}
-                              value={k==="location" ? scenePlace(s.p,x)?.title || x.location || "" : x[k] || ""}
-                              readOnly={s.user.role === "viewer"}
-                              onChange={(e) => edit({ [k]: e.target.value })}
-                            />
-                          </label>
-                        ))}
-                        <details>
-                          <summary>Assign cast</summary>
-                          {s.p.entries.map((e) => (
-                            <label key={e.id}>
-                              <input
-                                type="checkbox"
-                                checked={!!x.cast?.includes(e.id)}
-                                onChange={(ev) =>
-                                  edit({
-                                    cast: ev.target.checked
-                                      ? [...(x.cast || []), e.id]
-                                      : x.cast?.filter((k) => k !== e.id),
-                                  })
+                        {detailed.has(x.id) && (
+                          <>
+                            {(
+                              [
+                                "title",
+                                "location",
+                                "labels",
+                                "threads",
+                                "beats",
+                              ] as const
+                            ).map((k) => (
+                              <label key={k}>
+                                {
+                                  {
+                                    title: "Title",
+                                    location: "Location",
+                                    labels: "Labels",
+                                    threads: "Plot threads",
+                                    beats: "Scene beats",
+                                  }[k]
                                 }
-                              />
-                              {e.title}
-                            </label>
-                          ))}
-                        </details>
-                        <label>
-                          Move to chapter
-                          <select
-                            value={c.id}
-                            onChange={(e) => move(x.id, e.target.value)}
-                          >
-                            {chapters.map((ch, j) => (
-                              <option key={ch.id} value={ch.id}>
-                                {j + 1} {ch.title}
-                              </option>
+                                <textarea
+                                  rows={k === "beats" ? 4 : 1}
+                                  value={
+                                    k === "location"
+                                      ? scenePlace(s.p, x)?.title ||
+                                        x.location ||
+                                        ""
+                                      : x[k] || ""
+                                  }
+                                  readOnly={s.user.role === "viewer"}
+                                  onChange={(e) =>
+                                    edit({ [k]: e.target.value })
+                                  }
+                                />
+                              </label>
                             ))}
-                          </select>
-                        </label>
+                            <label>
+                              Word target
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={x.target || 0}
+                                readOnly={s.user.role === "viewer"}
+                                onChange={(e) => {
+                                  const value = Math.max(
+                                    0,
+                                    Math.round(Number(e.target.value) || 0),
+                                  );
+                                  s.update((p) => {
+                                    const y = outline(p).find(
+                                      (y) => y.scene.id === x.id,
+                                    )!.scene;
+                                    if (value) y.target = value;
+                                    else delete y.target;
+                                  });
+                                }}
+                              />
+                            </label>
+                            <details onToggle={showDetails("cast:" + x.id)}>
+                              <summary>Assign cast</summary>
+                              {detailed.has("cast:" + x.id) &&
+                                s.p.entries.map((e) => (
+                                  <label key={e.id}>
+                                    <input
+                                      type="checkbox"
+                                      checked={!!x.cast?.includes(e.id)}
+                                      onChange={(ev) =>
+                                        edit({
+                                          cast: ev.target.checked
+                                            ? [...(x.cast || []), e.id]
+                                            : x.cast?.filter((k) => k !== e.id),
+                                        })
+                                      }
+                                    />
+                                    {e.title}
+                                  </label>
+                                ))}
+                            </details>
+                            <label>
+                              Move to chapter
+                              <select
+                                value={c.id}
+                                onChange={(e) => move(x.id, e.target.value)}
+                              >
+                                {chapters.map((ch, j) => (
+                                  <option key={ch.id} value={ch.id}>
+                                    {j + 1} {ch.title}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </>
+                        )}
                       </details>
                     </section>
                   );
@@ -368,68 +440,60 @@ export function Board({ s }: { s: Studio }) {
     </>
   );
 }
-function search(p: Project, term: string, replace?: string) {
-  const hits: { where: string; value: string; count: number; key?: string }[] =
-    [];
-  function field(o: any, k: string, where: string, key?: string) {
-    const value = o[k];
-    if (typeof value !== "string" || !value.includes(term)) return;
-    hits.push({ where, value, count: value.split(term).length - 1, key });
-    if (replace !== undefined) o[k] = value.replaceAll(term, () => replace);
-  }
-  field(p, "title", "Project");
-  for (const a of p.acts) {
-    field(a, "title", "Act");
-    for (const c of a.chapters) field(c, "title", "Chapter");
-  }
-  for (const r of outline(p)) {
-    const x = r.scene;
-    for (const k of [
-      "title",
-      "summary",
-      "location",
-      "beats",
-      "threads",
-      "labels",
-    ])
-      field(x, k, label(r), x.id);
-    if (!x.html) field(x, "body", label(r), x.id);
-    else {
-      const root = documentOf(x),
-        walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      const before = hits.length;
-      while (walker.nextNode())
-        field(walker.currentNode, "nodeValue", label(r), x.id);
-      if (replace !== undefined && hits.length > before)
-        x.body = root.innerHTML;
-    }
-  }
-  for (const e of [...p.entries, ...p.snippets]) {
-    field(e, "title", e.title);
-    field(e, "body", e.title);
-    if ("aliases" in e) {
-      for (const f of e.fields || []) field(f, "value", e.title);
-      for (const f of e.progression || []) field(f, "body", e.title);
-    }
-  }
-  for (const l of p.game?.lines || [])
-    for (const x of [l, ...l.choices]) {
-      field(x, "text", l.speaker || "Dialogue");
-      for (const k of Object.keys(x.translations)) field(x.translations, k, k);
-    }
-  return hits;
+/**
+ * Warn before the lore check sends a manuscript larger than the chosen
+ * model's context window. Resolves false when the writer cancels.
+ */
+async function loreCheckFits(s: Studio, scene: string) {
+  const { names, context } = await modelList().catch(() => ({
+    names: [] as string[],
+    context: 16384,
+  }));
+  const preferred = preference("Check consistency with lore").preferred;
+  const model =
+    [preferred, localStorage.getItem("model") || ""].find((m) =>
+      names.includes(m),
+    ) ||
+    names[0] ||
+    "";
+  if (!model) return true;
+  const q = {
+    scene,
+    scope: "Full manuscript",
+    prompt: presets["Check consistency with lore"],
+    extra: [],
+    auto: true,
+    characters: true,
+    lore: true,
+    previous: true,
+    future: true,
+  };
+  const script = scopeText(s.p, q, sceneText);
+  const matcher = nameMatcher(s.p.entries);
+  const { total } = requestParts(s.p, q, script, new Set(matcher.find(script)));
+  const fit = assess(total, model, context);
+  if (!fit.over) return true;
+  return ask({
+    title: "The manuscript is too long for " + model,
+    body:
+      "The full manuscript with its Codex context is about " +
+      total.toLocaleString() +
+      " tokens, but " +
+      model +
+      " can read about " +
+      fit.limit.toLocaleString() +
+      ". The request would fail or lose text. Continue to choose a smaller scope or another model before generating.",
+    confirm: "Continue",
+  });
 }
 export function Desk({ s }: { s: Studio }) {
-  const [query, find] = useState(""),
-    [replacement, type] = useState(""),
-    [status, notify] = useState("");
-  const hits = query ? search(s.p, query) : [];
-  const data = s.rows.map((r) => ({
-      ...r,
-      words: plain(r.scene).trim().split(/\s+/).filter(Boolean).length,
-    })),
+  const data = useMemo(
+      () => s.rows.map((r) => ({ ...r, words: wordCount(r.scene) })),
+      [s.rows],
+    ),
     total = data.reduce((n, r) => n + r.words, 0),
-    issues = continuity(s.p);
+    most = Math.max(1, ...data.map((x) => x.words)),
+    issues = useMemo(() => continuity(s.p), [s.p]);
   return (
     <div className="desk scroll">
       <div className="twins">
@@ -450,11 +514,7 @@ export function Desk({ s }: { s: Studio }) {
               onClick={() => s.go(r.scene.id)}
             >
               <span>{label(r)}</span>
-              <meter
-                min={0}
-                max={Math.max(1, ...data.map((x) => x.words))}
-                value={r.words}
-              />
+              <meter min={0} max={most} value={r.words} />
               {r.words}
             </button>
           ))}
@@ -465,68 +525,21 @@ export function Desk({ s }: { s: Studio }) {
             <small>No conflicting fields or broken references found.</small>
           )}
           <button
-            onClick={() =>
+            onClick={async () => {
+              const scene = data.at(-1)!.scene.id;
+              if (!(await loreCheckFits(s, scene))) return;
               s.compose({
                 title: "Check consistency with lore",
-                scene: data.at(-1)!.scene.id,
+                scene,
                 scope: "Full manuscript",
-              })
-            }
+              });
+            }}
           >
             <Sparkles />
             Check script against lore
           </button>
         </section>
-        <section className="stack">
-          <h2>Find and replace</h2>
-          <small>
-            Case-sensitive across scenes, planning notes, Codex, snippets and
-            dialogue. Rich text matches within individual formatting runs.
-          </small>
-          <input
-            placeholder="Find text"
-            value={query}
-            onChange={(e) => find(e.target.value)}
-          />
-          <input
-            placeholder="Replace with"
-            value={replacement}
-            onChange={(e) => type(e.target.value)}
-          />
-          <button
-            className="primary"
-            disabled={!hits.length}
-            onClick={async () => {
-              try {
-                await s.save("Snapshot");
-                const count = hits.reduce((n, h) => n + h.count, 0);
-                s.undoable(
-                  "Replaced " + count + (count === 1 ? " match" : " matches"),
-                  (p) => search(p, query, replacement),
-                );
-                notify("");
-              } catch (e: any) {
-                notify(e.message);
-              }
-            }}
-          >
-            Replace all ({hits.reduce((n, h) => n + h.count, 0)})
-          </button>
-          <small>{status}</small>
-          {hits.map((h, i) => (
-            <div key={i}>
-              <button disabled={!h.key} onClick={() => s.go(h.key!)}>
-                {h.where}
-              </button>
-              <p>
-                {h.value.slice(
-                  Math.max(0, h.value.indexOf(query) - 45),
-                  h.value.indexOf(query) + query.length + 70,
-                )}
-              </p>
-            </div>
-          ))}
-        </section>
+        <FindReplace s={s} />
         <Insights s={s} />{" "}
       </div>
     </div>
@@ -577,116 +590,272 @@ export function Compare({
     </details>
   );
 }
-export function Projects({ s }: { s: Studio }) {
+type Listing = {
+  id: string;
+  title: string;
+  universe: string;
+  words?: number;
+  edited?: string;
+};
+export function ProjectsPage({ s }: { s: Studio }) {
+  const owner = s.user.role === "owner";
   const [compare, preview] = useState<Project>();
-  const [projects, list] = useState<
-      { id: string; title: string; universe: string }[]
-    >([]),
+  const [projects, list] = useState<Listing[]>(),
     [title, type] = useState(""),
     [share, toggle] = useState(false),
-    [error, fail] = useState("");
-  useEffect(() => {
-    api("projects")
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [renaming, rename] = useState<{ id: string; value: string }>(),
+    [deleting, remove] = useState<{ id: string; typed: string }>();
+  const refresh = () =>
+    api<Listing[]>("projects")
       .then(list)
       .catch((e) => fail(e.message));
+  useEffect(() => {
+    void refresh();
   }, []);
-  async function open(key?: string, branch = false) {
+  async function run(fn: () => Promise<void>) {
+    wait(true);
+    fail("");
     try {
-      await s.save();
-      const id =
-        key || (await api("projects", "POST", { title, share, branch })).id;
-      location.assign("/?book=" + encodeURIComponent(id));
+      await fn();
     } catch (e: any) {
       fail(e.message);
+    } finally {
+      wait(false);
     }
   }
+  const open = (id: string) =>
+    run(async () => {
+      await s.save();
+      location.assign(projectAddress(id));
+    });
+  const create = (body: object) =>
+    run(async () => {
+      await s.save();
+      const { id } = await api("projects", "POST", body);
+      location.assign(projectAddress(id));
+    });
+  const all = (projects || []).map((x) =>
+    x.id === book ? { ...x, title: s.p.title } : x,
+  );
+  const named = (x: Listing) => x.title.trim() || "Untitled project";
   return (
-    <div className="stack">
-      <label>
-        Collaboration display name
-        <input
-          defaultValue={writer()}
-          maxLength={30}
-          onChange={(e) => localStorage.setItem("writer", e.target.value)}
-        />
-      </label>
-      <small>The owner can assign access for each project in Settings.</small>
-      <h3>Projects</h3>
-      <label>
-        Compare branches
-        <select
-          defaultValue=""
-          onChange={async (e) => {
-            const key = e.target.value;
-            preview(undefined);
-            if (!key) return;
-            try {
-              const reply = await fetch("/api/project", {
-                headers: { "X-Project": key },
-              });
-              if (!reply.ok) throw Error();
-              preview((await reply.json()).project);
-            } catch {
-              fail("Branch unavailable");
-            }
-          }}
-        >
-          <option value="">Select another project</option>
-          {projects
-            .filter((x) => x.id !== book)
-            .map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title}
-              </option>
-            ))}
-        </select>
-      </label>
-      {compare && (
-        <>
-          <Compare before={compare} after={s.p} />
-          {outline(compare).map(({ scene }) => {
-            const ours = s.rows.find((r) => r.scene.id === scene.id)?.scene;
-            if (!ours || scene.body === ours.body) return null;
+    <div className="game scroll projects-page">
+      <section className="stack" aria-labelledby="projects-heading">
+        <div className="bar">
+          <h2 id="projects-heading">Your projects</h2>
+          {owner && (
+            <button disabled={busy} onClick={() => create({ sample: true })}>
+              Create sample project
+            </button>
+          )}
+        </div>
+        {!projects && !error && <p role="status">Loading projects…</p>}
+        <ul className="project-cards">
+          {all.map((x) => {
+            const series = all.filter(
+              (o) => o.universe === x.universe && o.id !== x.id,
+            );
+            const current = x.id === book;
             return (
-              <details key={scene.id}>
-                <summary>{scene.title || "Scene"} · changed</summary>
-                <p className="preserve">{plain(scene)}</p>
-                <button
-                  onClick={() =>
-                    s.update((p) => {
-                      const dest = outline(p).find(
-                        (r) => r.scene.id === scene.id,
-                      )!.scene;
-                      (dest.drafts ??= []).push({
-                        id:
-                          globalThis.crypto.randomUUID?.() ||
-                          String(Date.now()),
-                        title: compare.title,
-                        body: scene.body,
-                        html: scene.html,
+              <li
+                key={x.id}
+                className="project-card"
+                aria-current={current || undefined}
+              >
+                {renaming?.id === x.id ? (
+                  <form
+                    className="flow"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const value = renaming.value.trim().slice(0, 150);
+                      if (!value) return;
+                      run(async () => {
+                        if (current) s.update((p) => void (p.title = value));
+                        else
+                          await api(
+                            "projects/" + encodeURIComponent(x.id),
+                            "PATCH",
+                            { title: value },
+                          );
+                        rename(undefined);
+                        await refresh();
                       });
-                    })
-                  }
-                >
-                  Copy to scene drafts
-                </button>
-              </details>
+                    }}
+                  >
+                    <input
+                      aria-label="Project title"
+                      autoFocus
+                      maxLength={150}
+                      value={renaming.value}
+                      onChange={(e) =>
+                        rename({ id: x.id, value: e.target.value })
+                      }
+                    />
+                    <button
+                      className="primary"
+                      disabled={busy || !renaming.value.trim()}
+                    >
+                      Save title
+                    </button>
+                    <button type="button" onClick={() => rename(undefined)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <h3>
+                    {named(x)}
+                    {current && <small className="badge">Open now</small>}
+                  </h3>
+                )}
+                <p className="project-meta">
+                  <span>
+                    {(x.words ?? 0).toLocaleString()}{" "}
+                    {x.words === 1 ? "word" : "words"}
+                  </span>
+                  {x.edited && (
+                    <span>
+                      Edited{" "}
+                      <time dateTime={x.edited}>
+                        {new Date(x.edited).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    </span>
+                  )}
+                  <span>
+                    {series.length
+                      ? "Universe with " + series.map(named).join(", ")
+                      : "Standalone"}
+                  </span>
+                </p>
+                <div className="flow">
+                  {!current && (
+                    <button
+                      className="primary"
+                      aria-label={"Open " + named(x)}
+                      disabled={busy}
+                      onClick={() => open(x.id)}
+                    >
+                      Open
+                    </button>
+                  )}
+                  {owner && (
+                    <>
+                      <button
+                        aria-label={"Rename " + named(x)}
+                        disabled={busy}
+                        onClick={() => rename({ id: x.id, value: x.title })}
+                      >
+                        Rename
+                      </button>
+                      <button
+                        aria-label={"Duplicate " + named(x)}
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            if (current) await s.save();
+                            await api("projects", "POST", {
+                              title: named(x) + " copy",
+                              branch: x.id,
+                            });
+                            notify("Duplicated as " + named(x) + " copy");
+                            await refresh();
+                          })
+                        }
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        className="danger"
+                        aria-label={"Delete " + named(x)}
+                        disabled={busy || all.length < 2}
+                        title={
+                          all.length < 2
+                            ? "The last project cannot be deleted"
+                            : undefined
+                        }
+                        onClick={() => remove({ id: x.id, typed: "" })}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+                {deleting?.id === x.id && (
+                  <form
+                    className="stack delete-project"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      run(async () => {
+                        const reply = await api(
+                          "projects/" + encodeURIComponent(x.id),
+                          "DELETE",
+                          { title: deleting.typed },
+                        );
+                        remove(undefined);
+                        if (current) {
+                          const next = all.find((o) => o.id !== x.id)!;
+                          location.assign(projectAddress(next.id));
+                          return;
+                        }
+                        notify(
+                          "Deleted " +
+                            named(x) +
+                            ". Safety copy " +
+                            reply.backup,
+                          { seconds: 10 },
+                        );
+                        await refresh();
+                      });
+                    }}
+                  >
+                    <p>
+                      Deleting removes every revision, image, shared draft and
+                      access rule of <strong>{x.title}</strong>. A full server
+                      backup is saved first under Settings · Workspace · Server
+                      backups.
+                    </p>
+                    <label>
+                      Type the project title to confirm
+                      <input
+                        autoFocus
+                        value={deleting.typed}
+                        placeholder={x.title}
+                        onChange={(e) =>
+                          remove({ id: x.id, typed: e.target.value })
+                        }
+                      />
+                    </label>
+                    <div className="flow">
+                      <button
+                        className="danger"
+                        disabled={
+                          busy || deleting.typed.trim() !== x.title.trim()
+                        }
+                      >
+                        Delete project
+                      </button>
+                      <button type="button" onClick={() => remove(undefined)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </li>
             );
           })}
-        </>
-      )}
-      {projects.map((x) => (
-        <button key={x.id} disabled={x.id === book} onClick={() => open(x.id)}>
-          {x.title}
-          {x.universe === projects.find((p) => p.id === book)?.universe
-            ? " · same universe"
-            : ""}
-        </button>
-      ))}
-      {s.user.role === "owner" && (
-        <>
+        </ul>
+        {error && <p role="alert">{error}</p>}
+      </section>
+      {owner && (
+        <section className="stack" aria-labelledby="new-project-heading">
+          <h2 id="new-project-heading">New project</h2>
           <input
             placeholder="New project title"
+            aria-label="New project title"
             value={title}
             onChange={(e) => type(e.target.value)}
           />
@@ -699,24 +868,87 @@ export function Projects({ s }: { s: Studio }) {
             Join this universe and sync shared Codex entries
           </label>
           <button
-            className="primary"
-            disabled={!title.trim()}
-            onClick={() => open()}
+            className="primary self-start"
+            disabled={busy || !title.trim()}
+            onClick={() => create({ title, share })}
           >
             Create project
           </button>
-          <button
-            disabled={!title.trim() || share}
-            onClick={() => open(undefined, true)}
-          >
-            Branch current project
-          </button>
           <small>
-            Branches start as independent copies with private Codex entries.
+            Duplicates start as independent copies with private Codex entries. A
+            project in this universe shares the entries marked as shared.
           </small>
-        </>
+        </section>
       )}
-      {error && <p role="alert">{error}</p>}
+      <section className="stack" aria-labelledby="compare-heading">
+        <h2 id="compare-heading">Compare branches</h2>
+        <label>
+          Compare branches
+          <select
+            defaultValue=""
+            onChange={async (e) => {
+              const key = e.target.value;
+              preview(undefined);
+              if (!key) return;
+              try {
+                const reply = await fetch("/api/project", {
+                  headers: { "X-Project": key },
+                });
+                if (!reply.ok) throw Error();
+                preview((await reply.json()).project);
+              } catch {
+                fail("Branch unavailable");
+              }
+            }}
+          >
+            <option value="">Select another project</option>
+            {all
+              .filter((x) => x.id !== book)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {named(x)}
+                </option>
+              ))}
+          </select>
+        </label>
+        {compare && (
+          <>
+            <Compare before={compare} after={s.p} />
+            {outline(compare).map(({ scene }) => {
+              const ours = s.rows.find((r) => r.scene.id === scene.id)?.scene;
+              if (!ours || scene.body === ours.body) return null;
+              return (
+                <details key={scene.id}>
+                  <summary>{scene.title || "Scene"} · changed</summary>
+                  <p className="preserve">{plain(scene)}</p>
+                  <button
+                    onClick={() =>
+                      s.update((p) => {
+                        const dest = outline(p).find(
+                          (r) => r.scene.id === scene.id,
+                        )!.scene;
+                        (dest.drafts ??= []).push({
+                          id:
+                            globalThis.crypto.randomUUID?.() ||
+                            String(Date.now()),
+                          title: compare.title,
+                          body: scene.body,
+                          html: scene.html,
+                        });
+                      })
+                    }
+                  >
+                    Copy to scene drafts
+                  </button>
+                </details>
+              );
+            })}
+          </>
+        )}
+        <small>
+          Your collaboration display name is under Settings · Account.
+        </small>
+      </section>
     </div>
   );
 }

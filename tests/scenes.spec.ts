@@ -45,6 +45,10 @@ const test = base.extend<{ workspace: Page }>({
 });
 
 async function reloadWorkspace(page: Page) {
+  // Reopen the workspace without a deep link, which starts in the manuscript.
+  await page.evaluate(() =>
+    history.replaceState(null, "", location.pathname + location.search),
+  );
   await page.reload();
   await expect(
     page.getByRole("textbox", { name: "Scene text" }).first(),

@@ -1,16 +1,36 @@
 import express from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
-import { readdirSync, mkdirSync, chmodSync, renameSync } from "node:fs";
+import {
+  readdirSync,
+  mkdirSync,
+  chmodSync,
+  renameSync,
+  unlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import * as Y from "yjs";
 import { outline } from "./model.ts";
-import type { openStore } from "./storage.ts";
+import { readRevision, type openStore } from "./storage.ts";
 import { audit } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { proof } from "./proof.ts";
 import { rateLimit } from "express-rate-limit";
+import { log } from "./log.ts";
 const hash = (x: Uint8Array) => createHash("sha256").update(x).digest("hex");
+/** Detects accepted media from magic bytes. Audio is limited to formats Godot plays. */
+export function sniff(data: Buffer) {
+  const ascii = (from: number, to: number) => data.toString("ascii", from, to);
+  if (data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
+    return "image/png";
+  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return "audio/wav";
+  if (ascii(0, 4) === "OggS") return "audio/ogg";
+  if (ascii(0, 3) === "ID3" || (data[0] === 0xff && (data[1] & 0xe6) === 0xe2))
+    return "audio/mpeg";
+  return "";
+}
 export function services(
   app: express.Express,
   store: ReturnType<typeof openStore>,
@@ -41,8 +61,38 @@ export function services(
       .sort()
       .reverse();
   }
+  // Manual and pre-restore copies are kept up to this count. Daily copies
+  // follow BACKUP_KEEP.
+  const manualKeep = 20;
+  function prune(restoring?: string) {
+    for (const name of copies()
+      .filter((n) => n.startsWith("writer-manual-") && n !== restoring)
+      .slice(manualKeep))
+      unlinkSync(join(folder, name));
+  }
   app.get("/api/copies", (_, res) =>
     res.locals.user.role === "owner" ? res.json(copies()) : res.sendStatus(403),
+  );
+  app.delete(
+    "/api/copies/:name",
+    rateLimit({ limit: 20, windowMs: 60000 }),
+    express.json({ limit: "4kb" }),
+    (req, res) => {
+      const { book, user } = res.locals;
+      if (user.role !== "owner" || !confirm(String(req.body?.password)))
+        return res.status(403).json({ error: "Check the owner password." });
+      // Only names from the listing can be removed, never arbitrary paths.
+      const name = String(req.params.name);
+      if (!copies().includes(name))
+        return res.status(404).json({ error: "Backup not found." });
+      unlinkSync(join(folder, name));
+      audit(db, book, user.name, "Backup", "Deleted " + name);
+      log("info", "Backup deleted", {
+        requestId: res.locals.requestId,
+        file: name,
+      });
+      res.json(copies());
+    },
   );
   app.post(
     "/api/copies",
@@ -56,9 +106,22 @@ export function services(
       if (name && !copies().includes(name)) return res.sendStatus(400);
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const file = join(folder, "writer-manual-" + Date.now() + ".sqlite");
-      await backup(db, file + ".partial");
-      chmodSync(file + ".partial", 0o600);
-      renameSync(file + ".partial", file);
+      try {
+        await backup(db, file + ".partial");
+        chmodSync(file + ".partial", 0o600);
+        renameSync(file + ".partial", file);
+      } catch (error) {
+        unlinkSync(file + ".partial");
+        log("error", "Manual backup failed", {
+          requestId: res.locals.requestId,
+          dir: folder,
+          error,
+        });
+        return res
+          .status(500)
+          .json({ error: "Backup failed. Check the backup folder and space." });
+      }
+      prune(name);
       audit(db, book, user.name, "Backup", "Manual snapshot");
       if (name) {
         const old = new DatabaseSync(join(folder, name), { readOnly: true });
@@ -74,7 +137,7 @@ export function services(
             return res
               .status(404)
               .json({ error: "Project absent from backup." });
-          const project = schema.parse(JSON.parse(String(row.body)));
+          const project = schema.parse(readRevision(row.body));
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
           if (
@@ -108,17 +171,11 @@ export function services(
       const data = req.body;
       if (!Buffer.isBuffer(data) || data.length < 12)
         return res.sendStatus(400);
-      const mime =
-        data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
-          ? "image/png"
-          : data.subarray(0, 3).toString("hex") === "ffd8ff"
-            ? "image/jpeg"
-            : data.toString("ascii", 0, 4) === "RIFF" &&
-                data.toString("ascii", 8, 12) === "WEBP"
-              ? "image/webp"
-              : "";
+      const mime = sniff(data);
       if (!mime)
-        return res.status(400).json({ error: "Use PNG, JPEG or WebP." });
+        return res.status(400).json({
+          error: "Use PNG, JPEG or WebP images, or WAV, OGG or MP3 audio.",
+        });
       const id = randomUUID(),
         title = String(req.query.title || "Image").slice(0, 120);
       db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
@@ -142,10 +199,17 @@ export function services(
     ),
   );
   app.get("/api/media/:id", (req, res) => {
+    const { book } = res.locals,
+      id = req.params.id;
+    if (!db.prepare("SELECT 1 FROM media WHERE book=? AND id=?").get(book, id))
+      return res.sendStatus(404);
+    // A media id (random, or a hash of the bytes) always names the same content.
+    res.set("Cache-Control", "private, max-age=31536000, immutable");
+    if (/^[\w-]{1,100}$/.test(id)) res.set("ETag", '"' + id + '"');
+    if (req.fresh) return res.status(304).end();
     const item = db
       .prepare("SELECT body,mime FROM media WHERE book=? AND id=?")
-      .get(res.locals.book, req.params.id);
-    if (!item) return res.sendStatus(404);
+      .get(book, id)!;
     res.type(String(item.mime)).send(Buffer.from(item.body as Uint8Array));
   });
   app.post("/api/proof", express.json({ limit: "512kb" }), (req, res) =>

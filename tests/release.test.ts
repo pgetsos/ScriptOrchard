@@ -82,10 +82,12 @@ test("writer accounts and daily backup survive a verified SQLite restore", async
       await dailyBackup(db, dir, new Date(Date.UTC(2026, 0, i)));
     users.remove("test-user");
     await dailyBackup(db, dir, new Date(Date.UTC(2026, 0, 31)));
+    // BACKUP_KEEP defaults to 14 daily copies.
     assert.equal(
       readdirSync(dir).filter((n) => n.endsWith(".sqlite")).length,
-      30,
+      14,
     );
+    assert.ok(!readdirSync(dir).includes("writer-2026-01-17.sqlite"));
     const copy = new DatabaseSync(join(dir, "writer-2026-01-31.sqlite"), {
       readOnly: true,
     });

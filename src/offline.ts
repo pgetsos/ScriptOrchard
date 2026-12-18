@@ -1,5 +1,6 @@
 import type { Snapshot } from "./store";
-const key = new URLSearchParams(location.search).get("book") || "main";
+import { startBook } from "./route";
+const key = startBook();
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     // Keep the original database identifier so offline drafts remain available.

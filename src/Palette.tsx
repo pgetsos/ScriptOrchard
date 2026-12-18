@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Studio } from "./store";
 import { leaveDraft, sceneLabel } from "./ui";
+import { settingsSections } from "./route";
+import { settingItems } from "./settingItems";
 
 export const worldTabs = ["Timeline", "Relationships", "Maps"];
 export const boardViews = [
@@ -43,6 +45,11 @@ function items(s: Studio): Item[] {
   const list: Item[] = [];
   for (const name of sections)
     list.push({ group: "Go to", label: name, run: () => s.jump(name) });
+  list.push({
+    group: "Go to",
+    label: "Projects",
+    run: () => s.open("Projects"),
+  });
   for (const t of worldTabs)
     list.push({
       group: "Go to",
@@ -106,7 +113,11 @@ function items(s: Studio): Item[] {
     );
   }
   list.push(
-    { group: "Actions", label: "Import or export", run: () => s.open("Export") },
+    {
+      group: "Actions",
+      label: "Import or export",
+      run: () => s.open("Export"),
+    },
     {
       group: "Actions",
       label: "Read full manuscript",
@@ -124,6 +135,25 @@ function items(s: Studio): Item[] {
       run: () => s.jump("Review"),
     },
   );
+  const owner = s.user.role === "owner";
+  for (const section of settingsSections)
+    if (owner || section !== "Workspace")
+      list.push({
+        group: "Go to",
+        label: "Settings › " + section,
+        run: () => s.open("Settings", section),
+      });
+  for (const item of settingItems)
+    if (owner || !item.owner)
+      list.push({
+        group: "Settings",
+        label: item.label,
+        hint: "Settings › " + item.section,
+        run: () => {
+          s.open("Settings", item.section);
+          s.setView("Settings:focus", item.key);
+        },
+      });
   for (const r of s.rows)
     list.push({
       group: "Scenes",
@@ -176,9 +206,9 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const results = useMemo(() => {
     if (!words.length)
-      return all.filter(
-        (x) => x.group === "Go to" && !x.label.includes("›"),
-      ).concat(all.filter((x) => x.group === "Actions"));
+      return all
+        .filter((x) => x.group === "Go to" && !x.label.includes("›"))
+        .concat(all.filter((x) => x.group === "Actions"));
     const ranked = all
       .map((item, i) => ({ item, i, rank: score(item, words) }))
       .filter((x) => x.rank > 0)
@@ -186,7 +216,9 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
     // Keep each group short so one long list cannot hide the others.
     const count: Record<string, number> = {};
     return ranked
-      .filter((x) => (count[x.item.group] = (count[x.item.group] || 0) + 1) <= 8)
+      .filter(
+        (x) => (count[x.item.group] = (count[x.item.group] || 0) + 1) <= 8,
+      )
       .map((x) => x.item);
   }, [all, query]);
   const groups = [...new Set(results.map((r) => r.group))];

@@ -1,15 +1,10 @@
 import { Staging } from "./Staging";
 import { directions } from "../server/screenplay";
 import { useState, useEffect } from "react";
-import {
-  type Game,
-  type Line,
-  type Choice,
-  type Project,
-  id,
-} from "../server/model";
+import { type Game, type Line, type Choice, id } from "../server/model";
 import { type State, meets, reasons } from "../server/game";
 import { book, type Studio } from "./store";
+import { ConditionList } from "./Conditions";
 type Rules = Choice["conditions"];
 type Q = Game["quests"][number];
 function Gate({
@@ -23,52 +18,16 @@ function Gate({
 }) {
   return (
     <div>
-      {rules.map((r, i) => {
-        function change(p: object) {
-          set(rules.map((x, j) => (i === j ? { ...x, ...p } : x)));
-        }
-        return (
-          <div className="flow" key={i}>
-            <select
-              aria-label="Rule variable"
-              value={r.variable}
-              onChange={(e) => change({ variable: e.target.value })}
-            >
-              {g.variables.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.title}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Operator"
-              value={r.op}
-              onChange={(e) => change({ op: e.target.value })}
-            >
-              {["=", ">", "<", "!=", "<=", ">="].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <input
-              aria-label="Threshold"
-              type="number"
-              value={r.value}
-              onChange={(e) => change({ value: +e.target.value })}
-            />
-            <button onClick={() => set(rules.filter((x) => x !== r))}>
-              Remove rule
-            </button>
-          </div>
-        );
-      })}
-      <button
-        disabled={!g.variables.length}
-        onClick={() =>
-          set([...rules, { variable: g.variables[0].id, op: ">=", value: 1 }])
-        }
-      >
-        Add requirement
-      </button>
+      <ConditionList
+        g={g}
+        rules={rules}
+        set={set}
+        labels={{
+          variable: "Rule variable",
+          value: "Threshold",
+          add: "Add requirement",
+        }}
+      />
       {!g.variables.length && <small>Create a state variable first.</small>}
     </div>
   );
@@ -266,7 +225,7 @@ export function Schedule({
           );
         }
         return (
-          <section key={t.id} id={"record-"+t.id}>
+          <section key={t.id} id={"record-" + t.id}>
             <strong>{active ? "On location" : "Away"}</strong>
             <div className="twins">
               <label>

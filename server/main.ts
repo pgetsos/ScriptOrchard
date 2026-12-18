@@ -2,18 +2,34 @@ import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
 import { audit } from "./migrate.ts";
 import { services } from "./services.ts";
+import { projects, projectSummary } from "./projects.ts";
 import { createQueue } from "./jobs.ts";
 import { completeLocal } from "./ai.ts";
 import { permissions } from "./access.ts";
 import { isDeepStrictEqual } from "node:util";
 import { desktop } from "./relay.ts";
-import { useIndex, passages, recall, output } from "./memory.ts";
+import { useIndex, closeIndex, passages, recall, output } from "./memory.ts";
 import { pdf, epub } from "./publish.ts";
-import { accounts, schedule, type Identity } from "./accounts.ts";
+import {
+  accounts,
+  schedule,
+  strongPassword,
+  type Identity,
+} from "./accounts.ts";
 import { createHmac } from "node:crypto";
 import express from "express";
+import compression from "compression";
 import { rateLimit } from "express-rate-limit";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
+import { log, logEvery, safeUrl } from "./log.ts";
+import { graceful } from "./shutdown.ts";
+import { openai, prefix } from "./openai.ts";
+import { outline } from "./model.ts";
 import { mkdirSync } from "node:fs";
 import { openStore } from "./storage.ts";
 import { schema } from "./schema.ts";
@@ -21,16 +37,86 @@ import { importArchive } from "./import.ts";
 import { answer, context, models, request, manuscript } from "./ai.ts";
 
 import { word, fromWord } from "./word.ts";
+import { apply } from "./patch.ts";
+import { hasInlineMedia, internalize } from "./media.ts";
 const dir = process.env.DATA_DIR || "data";
 const pass = process.env.WRITER_PASSWORD;
 if (!pass || pass.length < 16)
   throw Error("Set WRITER_PASSWORD to at least 16 characters");
 mkdirSync(dir, { recursive: true });
+const backupDir = process.env.BACKUP_DIR || dir + "/backups";
+const backupKeep = Number(process.env.BACKUP_KEEP || 14);
+if (!Number.isInteger(backupKeep) || backupKeep < 1)
+  throw Error("Set BACKUP_KEEP to a whole number of at least 1");
+const backupSchedule = String(process.env.BACKUP_SCHEDULE || "daily");
+if (!["daily", "on", "off"].includes(backupSchedule))
+  throw Error("Set BACKUP_SCHEDULE to daily or off");
+const ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const store = openStore(dir + "/writer.sqlite", process.env.SEED_PATH);
 const app = express();
 app.enable("case sensitive routing");
 app.disable("x-powered-by");
-app.use((_req, res, next) => {
+// Behind a reverse proxy, rate limits and logs need the client address.
+if (process.env.TRUST_PROXY)
+  app.set(
+    "trust proxy",
+    /^\d+$/.test(process.env.TRUST_PROXY)
+      ? Number(process.env.TRUST_PROXY)
+      : process.env.TRUST_PROXY,
+  );
+const pathOf = (req: express.Request) =>
+  req.originalUrl.split("?")[0].slice(0, 300);
+let stopping = false;
+app.use((req, res, next) => {
+  const incoming = req.get("x-request-id");
+  const requestId =
+    incoming && /^[\w.:-]{8,128}$/.test(incoming) ? incoming : randomUUID();
+  res.locals.requestId = requestId;
+  res.set("X-Request-Id", requestId);
+  const start = performance.now();
+  res.once("close", () => {
+    // Errors are logged once by the error handler with their cause.
+    if (res.locals.logged) return;
+    const status = res.statusCode;
+    log(
+      status >= 500
+        ? "warn"
+        : status >= 400 && status !== 401 && status !== 404
+          ? "info"
+          : "debug",
+      "Request",
+      {
+        requestId,
+        method: req.method,
+        path: pathOf(req),
+        status,
+        durationMs: Math.round(performance.now() - start),
+        ...(res.writableFinished ? {} : { aborted: true }),
+      },
+    );
+  });
+  next();
+});
+app.use(
+  compression({
+    // Live updates and streamed replies must reach the browser unbuffered.
+    filter: (req, res) =>
+      !/^(text\/event-stream|application\/x-ndjson)/i.test(
+        String(res.getHeader("Content-Type") || ""),
+      ) &&
+      res.getHeader("X-Accel-Buffering") !== "no" &&
+      compression.filter(req, res),
+  }),
+);
+// HTML, the service worker and API responses are never stored. Hashed build
+// assets are immutable. Other static files revalidate with their ETag.
+const fresh = (path: string) =>
+  /^\/api(\/|$)/.test(path) ||
+  path === "/sw.js" ||
+  path === "/health" ||
+  /\.html?$/i.test(path) ||
+  !/\.\w+$/.test(path);
+app.use((req, res, next) => {
   res.set({
     "Content-Security-Policy":
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -38,8 +124,14 @@ app.use((_req, res, next) => {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(),geolocation=(),payment=(),usb=()",
     "Cross-Origin-Resource-Policy": "same-origin",
-    "Cache-Control": "no-store",
   });
+  if (fresh(req.path)) res.set("Cache-Control", "no-store");
+  // Requests arriving during shutdown are refused before touching storage.
+  if (stopping) {
+    res.set("Connection", "close");
+    res.status(503).json({ error: "The server is restarting. Retry shortly." });
+    return;
+  }
   next();
 });
 app.get("/health", (_req, res) => {
@@ -48,6 +140,15 @@ app.get("/health", (_req, res) => {
     .set("X-Writer-Revision", process.env.WRITER_REVISION || "development")
     .send("OK");
 });
+app.use(
+  "/assets",
+  express.static("dist/assets", {
+    immutable: true,
+    maxAge: "365d",
+    index: false,
+    redirect: false,
+  }),
+);
 app.use(express.static("dist"));
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const { db } = store,
@@ -57,7 +158,7 @@ db.exec(
 );
 const fingerprint = (token: string) =>
   createHmac("sha256", pass!).update(token).digest("hex");
-if (process.env.BACKUP_DIR) schedule(db, process.env.BACKUP_DIR);
+let backups: ReturnType<typeof schedule> | undefined;
 
 const auth = factors(db);
 const cookie = "nw_session";
@@ -102,17 +203,31 @@ app.post(
           ? { name, role: "owner" }
           : null
         : await users.verify(name, password);
+    // Failed attempts are logged and audited without the password.
+    const failed = (reason: string) => {
+      const who = name.slice(0, 64);
+      log("warn", "Sign-in failed", {
+        requestId: res.locals.requestId,
+        user: who,
+        ip: req.ip,
+        reason,
+      });
+      audit(db, "*", who, "Sign-in failed", reason + " · " + req.ip);
+    };
     if (!user) {
+      failed("Wrong username or password");
       res.sendStatus(401);
       return;
     }
     if (
       auth.row(name) &&
       !auth.verify(name, String(req.body.code || "").trim())
-    )
+    ) {
+      failed("Missing or invalid two-step code");
       return res
         .status(403)
         .json({ error: "Use a fresh authenticator or recovery code." });
+    }
     audit(db, "*", name, "Sign in", user.role);
     db.prepare("DELETE FROM sessions WHERE expiry<=?").run(Date.now());
     const token = randomBytes(32).toString("hex");
@@ -180,6 +295,65 @@ auth.routes(app, async (name, password) =>
     ? timingSafeEqual(digest(password), digest(pass))
     : !!(await users.verify(name, password)),
 );
+// Account routes come before project access checks, so viewers and writers
+// without access to the open project can still manage their own sign-in.
+const others = (name: string, session: string) =>
+  Number(
+    db
+      .prepare("DELETE FROM sessions WHERE name=? AND (token<>? OR expiry<=?)")
+      .run(name, session, Date.now()).changes,
+  );
+app.post(
+  "/api/password",
+  rateLimit({ windowMs: 60000, limit: 8 }),
+  express.json({ limit: "4kb" }),
+  async (req, res) => {
+    const { name, role } = res.locals.user;
+    if (role === "owner")
+      return res.status(400).json({
+        error:
+          "The owner password is WRITER_PASSWORD in the server environment. Change it there and restart the server.",
+      });
+    const current = String(req.body?.current ?? ""),
+      next = String(req.body?.password ?? "");
+    if (!(await users.verify(name, current))) {
+      log("warn", "Password change refused", {
+        requestId: res.locals.requestId,
+        user: name,
+        ip: req.ip,
+      });
+      return res.status(403).json({ error: "Check your current password." });
+    }
+    if (!strongPassword(next))
+      return res
+        .status(400)
+        .json({ error: "Use 16 to 256 characters for the new password." });
+    if (next === current)
+      return res
+        .status(400)
+        .json({ error: "Choose a password you have not used here." });
+    await users.setPassword(name, next);
+    const revoked = others(name, res.locals.session);
+    audit(db, "*", name, "Password", "Changed · other sessions signed out");
+    log("info", "Password changed", {
+      requestId: res.locals.requestId,
+      user: name,
+      revoked,
+    });
+    res.json({ ok: true, revoked });
+  },
+);
+app.post("/api/sessions/revoke-others", (_req, res) => {
+  const { name } = res.locals.user;
+  const revoked = others(name, res.locals.session);
+  audit(db, "*", name, "Sessions", "Signed out other devices");
+  log("info", "Other sessions revoked", {
+    requestId: res.locals.requestId,
+    user: name,
+    revoked,
+  });
+  res.json({ revoked });
+});
 const acl = permissions(db);
 function accountList() {
   return users.list().map((u) => ({
@@ -187,12 +361,40 @@ function accountList() {
     role: u.role,
     projects: store.books().map((b) => ({
       id: b.id,
-      title: store.load(undefined, b.id)!.project.title,
+      title: projectSummary(store, b.id).title,
       role: acl.role({ name: String(u.name), role: String(u.role) }, b.id),
     })),
   }));
 }
 app.get("/api/accounts", (_req, res) => res.json(accountList()));
+// Owner reset: keeps project access and two-step sign-in, ends all sessions.
+app.post(
+  "/api/accounts/password",
+  express.json({ limit: "4kb" }),
+  async (req, res) => {
+    const name = String(req.body?.name || "")
+      .trim()
+      .toLowerCase();
+    const password = String(req.body?.password ?? "");
+    if (name === "owner" || !users.exists(name))
+      return res.status(404).json({ error: "Choose an existing account." });
+    if (!strongPassword(password))
+      return res
+        .status(400)
+        .json({ error: "Use 16 to 256 characters for the new password." });
+    await users.setPassword(name, password);
+    const revoked = Number(
+      db.prepare("DELETE FROM sessions WHERE name=?").run(name).changes,
+    );
+    audit(db, "*", res.locals.user.name, "Account", name + " · password reset");
+    log("info", "Password reset by owner", {
+      requestId: res.locals.requestId,
+      user: name,
+      revoked,
+    });
+    res.json({ ok: true, revoked });
+  },
+);
 app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
   const name = String(req.body.name || "")
     .trim()
@@ -249,12 +451,17 @@ const peers = new Map<
 >();
 app.use("/api", (req, res, next) => {
   const book = String(req.get("X-Project") || req.query.book || "main");
+  const u = res.locals.user;
   if (!store.universe(book)) {
+    // A deleted or mistyped project opens the first one the writer can use.
+    if (req.path === "/workspace" && req.method === "GET") {
+      const first = store.books().find((b) => acl.role(u, b.id) !== "none");
+      return res.json(first ? { redirectBook: first.id } : null);
+    }
     res.status(404).json({ error: "Project unavailable" });
     return;
   }
-  const u = res.locals.user,
-    role = acl.role(u, book);
+  const role = acl.role(u, book);
   if (role === "none") {
     if (req.path === "/workspace" && req.method === "GET") {
       const first = store.books().find((b) => acl.role(u, b.id) !== "none");
@@ -270,29 +477,42 @@ app.use("/api", (req, res, next) => {
   res.locals.book = book;
   next();
 });
-app.get("/api/projects", (_req, res) =>
-  res.json(
-    store
-      .books()
-      .filter((b) => acl.role(res.locals.user, b.id) !== "none")
-      .map((b) => ({
-        ...b,
-        title: store.load(undefined, b.id)!.project.title,
-      })),
-  ),
-);
 const subscriptions = new Map<
   express.Response,
   { book: string; check: () => boolean }
 >();
+// Open AI requests, aborted when the client leaves or the server stops.
+const inflight = new Set<AbortController>();
+function controller(res: express.Response) {
+  const ctl = new AbortController();
+  inflight.add(ctl);
+  res.on("close", () => {
+    ctl.abort();
+    inflight.delete(ctl);
+  });
+  return ctl;
+}
 services(
   app,
   store,
-  process.env.BACKUP_DIR || dir + "/backups",
+  backupDir,
   (pw) => timingSafeEqual(digest(pw), digest(pass)),
   (book, event, data) => {
     for (const [client, sub] of subscriptions)
       if (sub.book === book && sub.check())
+        client.write(
+          "event: " + event + "\n" + "data: " + JSON.stringify(data) + "\n\n",
+        );
+  },
+);
+projects(
+  app,
+  store,
+  process.env.BACKUP_DIR || dir + "/backups",
+  (user, book) => acl.role(user, book) !== "none",
+  (book, event, data) => {
+    for (const [client, sub] of subscriptions)
+      if (sub.book === book)
         client.write(
           "event: " + event + "\n" + "data: " + JSON.stringify(data) + "\n\n",
         );
@@ -410,7 +630,13 @@ app.get("/api/manuscript", (_req, res) =>
 app.get("/api/backup", (_req, res) =>
   res
     .attachment("script-orchard.json")
-    .json(store.load(undefined, res.locals.book)!.project),
+    .json(
+      internalize(
+        db,
+        res.locals.book,
+        store.load(undefined, res.locals.book)!.project,
+      ),
+    ),
 );
 app.post(
   "/api/preview",
@@ -433,13 +659,19 @@ app.post(
   },
 );
 app.use(express.json({ limit: "32mb" }));
+const endpoint = openai(db, pass);
 const jobs = createQueue(db, async (model, messages, signal) => {
   const r = relay.models().includes(model)
     ? await relay.run({ kind: "chat", model, messages, sources: [] }, signal)
-    : (await models()).includes(model)
-      ? await completeLocal(model, messages, [], signal)
-      : null;
-  if (!r?.content) throw Error();
+    : endpoint.owns(model)
+      ? await endpoint.complete(endpoint.strip(model), messages, [], signal)
+      : (await models()).includes(model)
+        ? await completeLocal(model, messages, [], signal)
+        : { error: model + " is no longer available. Choose another model." };
+  if (!r?.content)
+    throw Object.assign(Error(r?.error || "The model returned no text."), {
+      expose: !!r?.error,
+    });
   return r.content;
 });
 app.all("/api/jobs", (req, res) => {
@@ -461,19 +693,6 @@ app.all("/api/jobs", (req, res) => {
     res.status(422).json({ error: "Invalid job." });
   }
 });
-app.post("/api/projects", (req, res) => {
-  const title = String(req.body.title || "")
-    .trim()
-    .slice(0, 150);
-  if (!title) return res.status(400).json({ error: "Enter a title" });
-  res.json({
-    id: store.create(
-      title,
-      req.body.share ? res.locals.book : undefined,
-      req.body.branch ? res.locals.book : undefined,
-    ),
-  });
-});
 const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
 app.put("/api/project", (req, res) => {
@@ -483,7 +702,25 @@ app.put("/api/project", (req, res) => {
     });
     return;
   }
-  const parsed = schema.safeParse(req.body?.project);
+  // Autosave sends a patch against the revision it last saved. A patch for an
+  // older revision conflicts, exactly like a full upload would.
+  let input = req.body?.project;
+  if (req.body?.patch !== undefined) {
+    if (req.body.rev !== store.latest(res.locals.book)) {
+      res.status(409).json({ error: conflict });
+      return;
+    }
+    try {
+      input = apply(
+        store.load(req.body.rev, res.locals.book)!.project,
+        req.body.patch,
+      );
+    } catch {
+      res.status(400).json({ error: "Invalid project changes" });
+      return;
+    }
+  }
+  const parsed = schema.safeParse(input);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid project data" });
     return;
@@ -516,6 +753,7 @@ app.put("/api/project", (req, res) => {
           "Shared Codex changes need editing rights in every linked project.",
       });
   }
+  const moved = hasInlineMedia(parsed.data);
   const rev = store.save(
     req.body.rev,
     parsed.data,
@@ -535,7 +773,9 @@ app.put("/api/project", (req, res) => {
       client.write("data: changed\n\n");
   res.json({
     rev,
-    ...(label === "Import" || label === "Restore"
+    // The stored copy differs when imports, restores or older clients sent
+    // embedded media: return it so the client continues from that version.
+    ...(label === "Import" || label === "Restore" || moved
       ? { project: parsed.data }
       : {}),
   });
@@ -553,8 +793,7 @@ app.post(["/api/recall", "/api/passages"], async (req, res) => {
         corpus.push({ ...x, book: other.id, label: p.title + " · " + x.label });
     }
   if (req.path === "/api/passages") return res.json(corpus);
-  const ctl = new AbortController();
-  res.on("close", () => ctl.abort());
+  const ctl = controller(res);
   if (relay.local() && res.locals.user.role === "owner") {
     const result = await relay.run(
       { kind: "search", corpus, query: String(req.body.query || "") },
@@ -569,18 +808,92 @@ app.get("/api/godot-status", (_req, res) =>
 );
 app.get("/api/providers", (_req, res) => {
   if (res.locals.user.role !== "owner") return res.json({ bridge: false });
-  res.json({ bridge: false, ...relay.diagnostics(), ...relay.providers(), serverVersion: pkg.version });
+  res.json({
+    bridge: false,
+    ...relay.diagnostics(),
+    ...relay.providers(),
+    serverVersion: pkg.version,
+  });
 });
+// Editors estimate request sizes against the local context window.
+app.use("/api/models", (_req, res, next) => {
+  res.set(
+    "X-Ollama-Context",
+    String(Number(process.env.OLLAMA_CONTEXT) || 16384),
+  );
+  next();
+});
+
 app.get("/api/models", async (_req, res) => {
+  const role = res.locals.user.role;
+  const [local, remote] = await Promise.all([
+    models().catch((error) => {
+      // A standalone installation can run without an inference service.
+      logEvery("ollama-models", 300000, "info", "Ollama unavailable", {
+        endpoint: safeUrl(ollamaUrl),
+        error,
+      });
+      return [] as string[];
+    }),
+    endpoint.models(role),
+  ]);
+  res.json([
+    ...new Set([
+      ...(relay.online() && role === "owner" ? relay.models() : []),
+      ...local,
+      ...remote,
+    ]),
+  ]);
+});
+// Owner settings for an OpenAI-compatible endpoint. The key is write-only.
+app.get("/api/ai-endpoint", (_req, res) =>
+  res.locals.user.role === "owner"
+    ? res.json(endpoint.describe())
+    : res.sendStatus(403),
+);
+app.put("/api/ai-endpoint", (req, res) => {
+  const { user, book } = res.locals;
+  if (user.role !== "owner") return res.sendStatus(403);
   try {
-    if (relay.online() && res.locals.user.role === "owner")
-      return res.json([
-        ...new Set([...relay.models(), ...(await models().catch(() => []))]),
-      ]);
-    res.json(await models());
-  } catch {
-    // A standalone installation can run without an inference service.
-    res.json([]);
+    const result = endpoint.save(req.body || {});
+    audit(
+      db,
+      book,
+      user.name,
+      "AI endpoint",
+      result.baseUrl
+        ? result.baseUrl +
+            (result.editors ? " · editors allowed" : " · owner only")
+        : "Disconnected",
+    );
+    log("info", "AI endpoint settings saved", {
+      requestId: res.locals.requestId,
+      endpoint: result.baseUrl || "none",
+      editors: result.editors,
+      allowlist: result.models.length,
+    });
+    res.json(result);
+  } catch (e) {
+    res
+      .status(400)
+      .json({ error: e instanceof Error ? e.message : "Check the settings." });
+  }
+});
+app.post("/api/ai-endpoint/test", async (_req, res) => {
+  if (res.locals.user.role !== "owner") return res.sendStatus(403);
+  try {
+    res.json({ models: (await endpoint.list(true)).map((m) => prefix + m) });
+  } catch (error) {
+    log("warn", "AI endpoint test failed", {
+      requestId: res.locals.requestId,
+      error,
+    });
+    res.status(502).json({
+      error:
+        error instanceof Error && /returned \d/.test(error.message)
+          ? error.message
+          : "Could not reach the AI endpoint. Check the address and that the service is running.",
+    });
   }
 });
 app.post(["/api/chat", "/api/prompt"], async (req, res) => {
@@ -594,8 +907,23 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
     res.status(409).json({ error: conflict });
     return;
   }
-  const ctl = new AbortController();
-  res.on("close", () => ctl.abort());
+  if (!outline(project).some((r) => r.scene.id === validated.data.scene))
+    return res
+      .status(404)
+      .json({ error: "Scene not found. Reload the project and retry." });
+  const { model } = validated.data,
+    owner = res.locals.user.role === "owner",
+    viaRelay = owner && relay.models().includes(model),
+    viaApi = endpoint.owns(model);
+  if (
+    viaApi &&
+    req.path === "/api/chat" &&
+    !endpoint.allowed(res.locals.user.role)
+  )
+    return res.status(403).json({
+      error: "The workspace owner has not shared the API models with you.",
+    });
+  const ctl = controller(res);
   try {
     if (req.path === "/api/prompt") {
       const { messages, sources } = context(project, validated.data);
@@ -609,10 +937,7 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
       return;
     }
     const writer = output(res, !!validated.data.stream);
-    if (
-      res.locals.user.role === "owner" &&
-      relay.models().includes(validated.data.model)
-    ) {
+    if (viaRelay) {
       const { messages, sources } = context(project, validated.data);
       return writer.finish(
         await relay.run(
@@ -622,34 +947,122 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
         ),
       );
     }
-    if (/^(ChatGPT|Claude) /.test(validated.data.model))
+    if (/^(ChatGPT|Claude) /.test(model))
       return writer.finish({
         error:
           "Subscription unavailable. Check owner access and the paired Desktop Bridge.",
       });
+    if (viaApi) {
+      const { messages, sources } = context(project, validated.data);
+      return writer.finish(
+        await endpoint.complete(
+          endpoint.strip(model),
+          messages,
+          sources,
+          ctl.signal,
+          writer.delta,
+        ),
+      );
+    }
     writer.finish(
       await answer(project, validated.data, ctl.signal, writer.delta),
     );
-  } catch {
+  } catch (error) {
+    // A closed browser tab or a shutdown aborts the request on purpose.
+    if (!ctl.signal.aborted)
+      log("error", "Assistant request failed", {
+        requestId: res.locals.requestId,
+        model,
+        provider: viaRelay ? "bridge" : viaApi ? "api" : "ollama",
+        error,
+      });
     if (res.headersSent) {
       res.end();
       return;
     }
-    res
-      .status(502)
-      .json({ error: "Local AI unavailable. Check Ollama and try again." });
+    res.status(502).json({
+      error: viaRelay
+        ? "The paired computer is unavailable or busy. Check Desktop Bridge and retry."
+        : viaApi
+          ? "The AI endpoint is unavailable. Check Connect AI and try again."
+          : "Local AI unavailable. Check Ollama and try again.",
+      requestId: res.locals.requestId,
+    });
   }
 });
-const onError: express.ErrorRequestHandler = (err, _req, res, _next) => {
-  res.status(err.status === 413 ? 413 : 500).json({
+const onError: express.ErrorRequestHandler = (err, req, res, _next) => {
+  const requestId = String(res.locals.requestId || "");
+  const status = Number(err?.status ?? err?.statusCode) || 500;
+  const client = status >= 400 && status < 500;
+  const where = { requestId, method: req.method, path: pathOf(req) };
+  res.locals.logged = true;
+  if (client)
+    // Body parser messages can quote the request, so only the type is kept.
+    log("warn", "Request rejected", { ...where, status, type: err?.type });
+  else log("error", "Request failed", { ...where, status: 500, error: err });
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  res.status(client ? status : 500).json({
     error:
-      err.status === 413
+      status === 413
         ? "File too large"
-        : "Request failed. Check your data and server storage.",
+        : err?.type === "entity.parse.failed"
+          ? "The request was not valid JSON."
+          : client
+            ? "Invalid request."
+            : "Request failed. Check your data and server storage. Reference " +
+              requestId +
+              ".",
+    requestId,
   });
 };
 app.use(onError);
-const port = Number(process.env.PORT || 3000);
-app.listen(port, process.env.HOST || "127.0.0.1", () =>
-  console.log("Script Orchard ready on port " + port),
+const port = Number(process.env.PORT || 3000),
+  host = process.env.HOST || "127.0.0.1";
+process.on("uncaughtExceptionMonitor", (error, origin) =>
+  log("error", "Uncaught exception", { origin, error }),
 );
+const server = app.listen(port, host, (error?: Error) => {
+  if (error) {
+    log("error", "Server failed to start", { host, port, error });
+    process.exit(1);
+  }
+  // Nothing is written to stdout before the server accepts connections.
+  log("info", "Script Orchard ready on port " + port, {
+    version: pkg.version,
+    revision: process.env.WRITER_REVISION || "development",
+    node: process.version,
+    host,
+    port,
+    dataDir: dir,
+    backups:
+      backupSchedule === "off"
+        ? { schedule: "off", dir: backupDir }
+        : { schedule: "daily", dir: backupDir, keep: backupKeep },
+    secureSession: opts.secure,
+    proxy: process.env.TRUST_PROXY || "none",
+    desktopCompute: process.env.DESKTOP_COMPUTE === "1",
+    bridgeOnly: !!bridgeToken,
+    ollama: safeUrl(ollamaUrl),
+    aiEndpoint: endpoint.summary() || "none",
+    logLevel: process.env.LOG_LEVEL || "info",
+  });
+  if (backupSchedule !== "off") backups = schedule(db, backupDir, backupKeep);
+});
+graceful(server, {
+  stop: async () => {
+    stopping = true;
+    for (const client of subscriptions.keys()) client.end();
+    subscriptions.clear();
+    for (const ctl of inflight) ctl.abort();
+    await Promise.all([jobs.close(), backups?.stop()]);
+  },
+  close: () => {
+    // Fold the write-ahead log into the database before closing it.
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    closeIndex();
+    store.close();
+  },
+});

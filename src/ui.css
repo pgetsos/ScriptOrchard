@@ -801,7 +801,8 @@ dialog .codex-editor {
   position: relative;
   border: 1px solid var(--edge-soft);
   border-radius: var(--radius-lg);
-  background: radial-gradient(var(--edge-soft) 1px, transparent 1px) 0 0 / 20px 20px;
+  background: radial-gradient(var(--edge-soft) 1px, transparent 1px) 0 0 / 20px
+    20px;
   overflow: hidden;
 }
 .rel-graph svg {
@@ -1240,7 +1241,8 @@ input.thread-name {
 }
 
 /* Paper forces ink on every button; keep link-style buttons linked. */
-:root[data-theme="Paper"] :is(button.link-entry, .appearances button, button.codex-back) {
+:root[data-theme="Paper"]
+  :is(button.link-entry, .appearances button, button.codex-back) {
   color: var(--accent);
 }
 :root[data-theme="Paper"] .worldmap > button.pin[aria-pressed="true"] {

@@ -227,7 +227,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     wav.writeUInt16LE(16, 34);
     wav.write("data", 36);
     wav.writeUInt32LE(1600, 40);
-    await field("Attach take (2 MiB maximum)").setInputFiles({
+    await field("Attach take").setInputFiles({
       name: "voice.wav",
       mimeType: "audio/wav",
       buffer: wav,

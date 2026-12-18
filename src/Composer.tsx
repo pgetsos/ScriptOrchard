@@ -5,7 +5,10 @@ import {
   remember,
   expand,
   recall,
+  modelList,
+  ollamaContext,
 } from "./generation";
+import { ContextMeter } from "./ContextMeter";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, X, RefreshCw, Plus } from "lucide-react";
 import { api, today, type Studio } from "./store";
@@ -161,7 +164,8 @@ export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
     </small>
   );
 }
-export const cloud = (model: string) => /^(ChatGPT|Claude) · /.test(model);
+// Remote providers need consent before sending text. API endpoints may be hosted.
+export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
 export function Composer({ s, task }: { s: Studio; task: Task }) {
   const ref = useRef<HTMLDialogElement>(null),
     ctl = useRef<AbortController | null>(null);
@@ -184,15 +188,17 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     [status, notify] = useState(""),
     [title, label] = useState("");
   const [backup, setBackup] = useState(preference(name).backup),
-    [memory, useMemory] = useState(false),
+    [memory, setMemory] = useState(false),
     [partials, partial] = useState<Record<string, string>>({});
   const [persona, choosePersona] = useState("");
+  const [contextSize, setContextSize] = useState(ollamaContext);
   const library = s.p.prompts || [];
   async function refresh() {
     try {
       fail("");
-      const m: string[] = await api("models");
+      const { names: m, context } = await modelList();
       set(m);
+      setContextSize(context);
       const last =
         preference(name).preferred || localStorage.getItem("model") || "";
       pick(m.includes(last) ? last : m[0] || "");
@@ -561,7 +567,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
           <input
             type="checkbox"
             checked={memory}
-            onChange={(e) => useMemory(e.target.checked)}
+            onChange={(e) => setMemory(e.target.checked)}
           />
           Recall earlier passages from story memory
         </label>
@@ -595,6 +601,28 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             selected backup receives the same material.
           </small>
         </details>
+        <ContextMeter
+          s={s}
+          model={model}
+          context={contextSize}
+          request={{
+            scene: task.scene,
+            scope,
+            prompt:
+              (s.p.assistants?.find((a) => a.id === persona)?.body || "") +
+              "\n" +
+              text +
+              (task.original ? "\nSelected passage\n" + task.original : ""),
+            extra: [],
+            auto: true,
+            ...context,
+          }}
+          note={
+            memory
+              ? "Recalled story memory is added when you generate."
+              : undefined
+          }
+        />
         {[...selected, ...(!compare ? [backup] : [])].some(cloud) && (
           <small>
             Generate sends this instruction and selected context to{" "}

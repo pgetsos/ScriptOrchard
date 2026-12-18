@@ -130,16 +130,12 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     await button("Manuscript").click();
     await button("Settings").focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("main")).toHaveAccessibleName("Settings");
+    await expect(button("Settings")).toHaveAttribute("aria-current", "page");
     await audit("Settings");
-    await page.keyboard.press("Escape");
-    await expect(button("Settings")).toBeFocused();
-    await button("Settings").click();
-    await button("Connect AI").click();
-    await expect(
-      page.getByRole("dialog", { name: "Connect AI" }),
-    ).toContainText("ScriptOrchard.exe");
-    const connections = page.getByRole("dialog", { name: "Connect AI" });
+    await button("AI").click();
+    const connections = page.getByRole("region", { name: "Connect AI" });
+    await expect(connections).toContainText("ScriptOrchard.exe");
     await expect(connections).toContainText("Website pairing is off");
     await expect(button("Pair subscriptions")).toHaveCount(0);
     await audit("Bridge setup");
@@ -164,7 +160,6 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     await expect(button("Pair subscriptions")).toHaveCount(0);
     await page.unroute("**/api/providers");
     await page.unroute("**/api/pair-subscriptions");
-    await page.keyboard.press("Escape");
     for (const name of [
       "Codex",
       "Snippets",
@@ -178,9 +173,7 @@ test("source, keyboard access, responsive navigation and live update recovery", 
       "Manuscript",
     ]) {
       await button(name).click();
-      if (name === "Projects")
-        await expect(page.getByRole("dialog")).toBeVisible();
-      else await expect(page.getByRole("main")).toHaveAccessibleName(name);
+      await expect(page.getByRole("main")).toHaveAccessibleName(name);
       await expect(page.locator(".loading-view")).toHaveCount(0);
       if (name === "Codex") {
         await expect(page.getByText("Start your story bible")).toBeVisible();
@@ -189,10 +182,10 @@ test("source, keyboard access, responsive navigation and live update recovery", 
         await expect(page.getByLabel("Search codex")).toHaveValue("");
       }
       await audit(name);
-      if (name === "Projects") await page.keyboard.press("Escape");
     }
     await expect.poll(() => polls).toBeGreaterThan(2);
     await button("Settings").click();
+    await button("Appearance").click();
     await page
       .getByText("Layout, theme and shortcuts", { exact: true })
       .click();
@@ -210,7 +203,8 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.focus();
     await page.keyboard.press("Enter");
-    await expect(button("Manuscript")).toBeFocused();
+    // Focus moves to the current page, here Settings in the sidebar footer.
+    await expect(button("Settings")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(toggle).toBeFocused();
     for (const name of ["Game", "World", "Board", "Review", "Manuscript"]) {

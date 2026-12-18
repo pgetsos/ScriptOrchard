@@ -1,0 +1,236 @@
+/* Writing goals in the editor footer. */
+.paper footer .goals {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.paper footer .goals progress {
+  width: 64px;
+  height: 6px;
+  cursor: pointer;
+}
+.paper footer .goals progress.scene-goal {
+  width: 40px;
+}
+.paper footer .goals .goal-meter {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 500;
+}
+.paper footer .goals .goal-meter span {
+  display: inline;
+}
+.paper footer .goals .goal-meter small {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.paper footer .goals .goal-meter svg {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  align-self: center;
+}
+.goal-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 20;
+  width: min(330px, 86vw);
+  white-space: normal;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 22px var(--shadow);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.goal-popover p {
+  margin: 0;
+}
+.goal-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+.goal-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-xs);
+}
+.goal-fields input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 660px) {
+  .paper footer .goals .goal-meter small,
+  .paper footer .goals progress.scene-goal {
+    display: none;
+  }
+  .paper footer .goals progress {
+    width: 40px;
+  }
+}
+
+/* Board cards: words toward a scene target. */
+.scene-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+.scene-target meter {
+  flex: 1;
+  min-width: 40px;
+  height: 6px;
+}
+
+/* Find and replace inside the scene editor. */
+.find-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--rail);
+}
+.find-bar input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.find-bar .find-row {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.find-bar button {
+  min-height: 30px;
+  padding-inline: 7px;
+}
+.find-bar button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.find-bar output,
+.find-bar small {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.tiptap .find-match {
+  background: color-mix(in srgb, var(--series-4) 38%, transparent);
+  border-radius: 2px;
+}
+.tiptap .find-current {
+  background: color-mix(in srgb, var(--series-1) 70%, transparent);
+  outline: 1px solid var(--series-1);
+}
+
+/* Project-wide find and replace in Review and Codex renames. */
+.find-replace .find-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.find-replace .find-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 460px;
+  overflow: auto;
+}
+.find-replace .find-hit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: start;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--edge-soft);
+}
+.find-replace .find-hit p {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: var(--fs-sm);
+}
+.find-replace .find-hit mark {
+  background: color-mix(in srgb, var(--series-4) 45%, transparent);
+  color: inherit;
+}
+.find-replace .find-hit ins {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--series-2) 35%, transparent);
+}
+.find-replace .find-hit > button {
+  justify-self: start;
+  grid-column: 2;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  text-align: left;
+}
+
+/* Estimated request size before sending to a model. */
+.context-meter {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+.context-meter summary {
+  cursor: pointer;
+}
+.context-meter[data-over="true"] summary {
+  color: var(--danger);
+}
+.context-meter ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.reference-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* Reviewing a Workshop revision paragraph by paragraph. */
+.revision-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.revision-review .revision-hunks {
+  max-height: 420px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.revision-review .revision-hunk {
+  border-left: 3px solid var(--edge);
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  font-size: var(--fs-sm);
+}
+.revision-review .revision-hunk[data-changed="true"] {
+  border-color: var(--accent);
+}
+.revision-review .revision-hunk p {
+  margin: 2px 0;
+}
+.revision-review .revision-hunk[data-accepted="false"] ins,
+.revision-review .revision-hunk[data-accepted="true"] del {
+  opacity: 0.5;
+}

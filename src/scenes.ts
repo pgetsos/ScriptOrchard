@@ -6,6 +6,7 @@ import {
   type Scene,
 } from "../server/model.ts";
 import { readingTime } from "./author.ts";
+import { wordCount } from "./text.ts";
 
 export const threadNames = (value?: string) =>
   (value || "")
@@ -41,11 +42,8 @@ export function scenePlace(p: Project, scene: Scene) {
 }
 
 export function measures(scene: Scene, lines: Line[]) {
-  const text = scene.html
-    ? scene.body.replace(/<[^>]*>|&nbsp;/gi, " ")
-    : scene.body;
   return {
-    words: text.split(/\s+/).filter(Boolean).length,
+    words: wordCount(scene),
     seconds: lines.reduce((t, l) => t + readingTime(l), 0),
     branches: lines.filter((l) => l.choices.length > 1).length,
   };

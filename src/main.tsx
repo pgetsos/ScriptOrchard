@@ -24,7 +24,6 @@ import {
   Download,
   Sparkles,
   ChevronDown,
-  X,
   RotateCw,
   Search,
 } from "lucide-react";
@@ -35,9 +34,12 @@ import "./styles.css";
 import "./studio.css";
 import "./next.css";
 import "./ui.css";
-import { Toasts, AskHost, ask } from "./ui";
+import "./pages.css";
+import { Toasts, AskHost, ask, notify } from "./ui";
 import { Palette } from "./Palette";
-import { api, download, useStudio, type Snapshot } from "./store";
+import { api, download, useStudio, type Snapshot, type Studio } from "./store";
+import { readRoute, useRouter } from "./router";
+import { format, parse, projectAddress } from "./route";
 import { Sidebar, Library } from "./Library";
 import { Assistant } from "./Assistant";
 
@@ -60,6 +62,12 @@ const Compare = lazy(() =>
 );
 const Dialogs = lazy(() =>
   import("./Dialogs").then((m) => ({ default: m.Dialogs })),
+);
+const SettingsPage = lazy(() =>
+  import("./Settings").then((m) => ({ default: m.SettingsPage })),
+);
+const ProjectsPage = lazy(() =>
+  import("./Planning").then((m) => ({ default: m.ProjectsPage })),
 );
 class WorkspaceRecovery extends Component<
   { children: ReactNode; project: Snapshot["project"] },
@@ -237,7 +245,8 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
   );
 }
 function Workspace({ initial }: { initial: Snapshot }) {
-  const s = useStudio(initial);
+  const s = useStudio(initial, readRoute());
+  useRouter(s);
   useTextSizes(s);
   useEffect(() => {
     // Pre-cache offline screens only for writers who have opened a workspace.
@@ -266,7 +275,11 @@ function Workspace({ initial }: { initial: Snapshot }) {
         e.key.toLowerCase() === "k"
       ) {
         e.preventDefault();
-        if (document.querySelector("dialog[open]:not(.palette):not([data-workspace-dialog])"))
+        if (
+          document.querySelector(
+            "dialog[open]:not(.palette):not([data-workspace-dialog])",
+          )
+        )
           return;
         showPalette((open) => !open);
       }
@@ -287,9 +300,12 @@ function Workspace({ initial }: { initial: Snapshot }) {
     const opener = document.querySelector<HTMLElement>(
       '[title="Toggle sidebar"]',
     );
-    document
-      .querySelector<HTMLElement>('#navigation nav [aria-current="page"]')
-      ?.focus();
+    // Focus the current page, which may be Settings in the sidebar footer.
+    const sidebar = document.getElementById("navigation");
+    (
+      sidebar?.querySelector<HTMLElement>('[aria-current="page"]') ??
+      sidebar?.querySelector<HTMLElement>("nav button")
+    )?.focus();
     return () => {
       requestAnimationFrame(() => {
         if (
@@ -366,12 +382,25 @@ function Workspace({ initial }: { initial: Snapshot }) {
               <span>Search</span>
               <kbd aria-hidden="true">Ctrl K</kbd>
             </button>
-            <button onClick={() => open("Export")} aria-label={s.page==="Game"?"Project export":"Export"} title="Project export">
-              <Download />
-              <span>{s.page==="Game"?"Project export":"Export"}</span>
+            <button
+              className="header-action"
+              data-action="export"
+              onClick={() => open("Export")}
+              aria-label={s.page === "Game" ? "Project export" : "Export"}
+              title="Project export"
+            >
+              <Download aria-hidden="true" />
+              {s.page === "Game" ? (
+                <span>
+                  <span className="full-label">Project export</span>
+                  <span className="short-label">Export</span>
+                </span>
+              ) : (
+                <span>Export</span>
+              )}
             </button>
             <button
-              className="primary"
+              className="primary header-action"
               aria-label="Assistant"
               aria-expanded={ai}
               onClick={() => (ai ? s.toggleAI(false) : s.assistant())}
@@ -386,7 +415,8 @@ function Workspace({ initial }: { initial: Snapshot }) {
             This browser has an unsynced encrypted draft.
             <button
               onClick={() => {
-                s.open("Settings");
+                s.open("Settings", "Project");
+                s.setView("Settings:focus", "offline");
                 notice(false);
               }}
             >
@@ -467,6 +497,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             tabIndex={-1}
           >
             <Tabs s={s} />
+            {s.page === "Manuscript" && <SampleOffer s={s} />}
             <Suspense fallback={<Loading />}>
               {s.page === "Manuscript" ? (
                 <Writing s={s} />
@@ -484,6 +515,10 @@ function Workspace({ initial }: { initial: Snapshot }) {
                     <Desk s={s} />
                   ) : s.page === "Game" ? (
                     <GameStudio s={s} />
+                  ) : s.page === "Settings" ? (
+                    <SettingsPage s={s} />
+                  ) : s.page === "Projects" ? (
+                    <ProjectsPage s={s} />
                   ) : (
                     s.page !== "Workshop" && <Library s={s} />
                   )}
@@ -513,6 +548,66 @@ function Workspace({ initial }: { initial: Snapshot }) {
     </WorkspaceRecovery>
   );
 }
+// On a fresh workspace, offer the sample project once.
+function SampleOffer({ s }: { s: Studio }) {
+  const [offer, setOffer] = useState(false);
+  const [busy, wait] = useState(false);
+  const { p, rows } = s;
+  const pristine =
+    s.user.role === "owner" &&
+    p.title === "Untitled project" &&
+    !p.entries.length &&
+    rows.length === 1 &&
+    !rows[0].scene.body.replace(/<[^>]*>/g, "").trim();
+  useEffect(() => {
+    if (!pristine || localStorage.getItem("sample-offer")) return;
+    api<unknown[]>("projects")
+      .then((list) => setOffer(list.length === 1))
+      .catch(() => {});
+  }, []);
+  // Retire the offer at the first keystroke. Waiting for the text to be
+  // saved would remove it during a later click, moving the page under the
+  // pointer so the click lands somewhere else.
+  const started = s.status === "Editing…";
+  useEffect(() => {
+    if (!offer || !started) return;
+    localStorage.setItem("sample-offer", "started");
+    setOffer(false);
+  }, [offer, started]);
+  if (!offer || !pristine) return null;
+  const dismiss = () => {
+    localStorage.setItem("sample-offer", "dismissed");
+    setOffer(false);
+  };
+  return (
+    <section className="sample-offer" aria-label="Sample project">
+      <p>
+        <strong>New here?</strong> Open <em>The Lantern Tide</em>, a short
+        sample with linked Codex entries and a branching conversation. It is
+        created as a separate project, so this one stays empty.
+      </p>
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={async () => {
+          wait(true);
+          try {
+            await s.save();
+            const { id } = await api("projects", "POST", { sample: true });
+            localStorage.setItem("sample-offer", "opened");
+            location.assign(projectAddress(id));
+          } catch (e: any) {
+            notify(e.message, { tone: "error" });
+            wait(false);
+          }
+        }}
+      >
+        Open sample project
+      </button>
+      <button onClick={dismiss}>Not now</button>
+    </section>
+  );
+}
 function App() {
   const [initial, set] = useState<Snapshot>(),
     [error, fail] = useState("");
@@ -521,13 +616,23 @@ function App() {
     api<Snapshot | null>("workspace")
       .then((data) => {
         if (data && "redirectBook" in data) {
-          location.replace(
+          // Keep the destination of a deep link, without the other
+          // project's scene or entry.
+          const id = String(data.redirectBook),
+            route = parse(location.hash);
+          const target =
             "/?book=" +
-              encodeURIComponent(String(data.redirectBook)) +
-              (incoming === null
-                ? ""
-                : "#capture=" + encodeURIComponent(incoming)),
-          );
+            encodeURIComponent(id) +
+            (incoming !== null
+              ? "#capture=" + encodeURIComponent(incoming)
+              : route
+                ? format({ ...route, book: id, item: undefined })
+                : "");
+          // A change to the hash alone would not reopen the workspace.
+          if (target.split("#")[0] === location.pathname + location.search) {
+            history.replaceState(null, "", target);
+            location.reload();
+          } else location.replace(target);
           return;
         }
         if (data) set(data);
@@ -616,8 +721,20 @@ function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
   );
 }
 // Use resize-on-keyboard where the browser exposes virtual keyboard control.
-const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+const viewport = document.querySelector<HTMLMetaElement>(
+  'meta[name="viewport"]',
+);
 if (viewport && "virtualKeyboard" in navigator)
   viewport.content += ", interactive-widget=resizes-content";
 
+// After an upgrade, a tab opened earlier asks for screens from the previous
+// build, which no longer exist. Reload once to pick up the new version instead
+// of showing an error. The page asks first if anything is unsaved.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("reloaded-for-update")) || 0;
+  if (Date.now() - last < 60000) return;
+  sessionStorage.setItem("reloaded-for-update", String(Date.now()));
+  event.preventDefault();
+  location.reload();
+});
 createRoot(document.getElementById("root")!).render(<App />);

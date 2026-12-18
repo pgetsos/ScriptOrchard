@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mediaSrc, uploadMedia } from "./media";
 import {
   ArrowLeft,
   BookOpen,
@@ -7,22 +8,19 @@ import {
   List,
   MessagesSquare,
   Plus,
+  Replace,
   Search,
   Trash2,
 } from "lucide-react";
-import {
-  id,
-  mentions,
-  type Entry,
-  type Position,
-  type Project,
-} from "../server/model";
+import { id, type Entry, type Position, type Project } from "../server/model";
 import { api, book, type Studio } from "./store";
 import { FilePicker, Menu, sceneLabel, notify } from "./ui";
 import { EntryRelations } from "./Relations";
 import { speakerMatches } from "./scenes";
 import { discard } from "./Workspace";
-import DOMPurify from "dompurify";
+import { nameMatcher, namesKey } from "./names";
+import { sceneText } from "./text";
+import { RenameEverywhere } from "./FindReplace";
 
 export const defaultCategories = [
   "Characters",
@@ -37,63 +35,44 @@ const split = (v: string) =>
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-function plain(body: string, html: boolean) {
-  if (!html) return body;
-  const root = DOMPurify.sanitize(body, {
-    RETURN_DOM: true,
-    FORBID_TAGS: ["img", "svg", "style"],
-  });
-  root?.querySelectorAll("br,p,li,h1,h2,h3,div").forEach((el) => el.after(" "));
-  return root?.textContent || "";
-}
 /** Scenes where each entry is cast or mentioned by name or alias. */
 export function useAppearances(s: Studio) {
-  // Matching depends only on names/aliases and scene text. Every edit makes
-  // new objects, so cache each scene's hits and redo a scene only when its
-  // text or the names changed; typing a description re-scans nothing.
-  const names = s.p.entries
-    .map((e) => e.id + "\u0001" + e.title + "\u0001" + e.aliases.join("\u0002"))
-    .join("\u0003");
-  const cache = useRef(
-    new Map<string, { text: string; names: string; hits: string[] }>(),
-  );
-  return useMemo(() => {
-    const map = new Map<string, Position[]>(
-      s.p.entries.map((e) => [e.id, []]),
+  // Names are matched with one shared matcher. While a name or alias is being
+  // typed the scan waits for a pause; scene text and matches are cached by
+  // body, so other edits only look up unchanged scenes.
+  const names = namesKey(s.p.entries);
+  const [settled, settle] = useState({ names, entries: s.p.entries });
+  useEffect(() => {
+    if (names === settled.names) return;
+    const timer = setTimeout(
+      () => settle({ names, entries: s.p.entries }),
+      350,
     );
-    const live = new Set<string>();
+    return () => clearTimeout(timer);
+  }, [names]);
+  const matcher = nameMatcher(settled.entries);
+  return useMemo(() => {
+    const map = new Map<string, Position[]>(s.p.entries.map((e) => [e.id, []]));
     for (const r of s.rows) {
       const { scene } = r;
-      const text =
-        scene.body + "\u0001" + scene.summary + "\u0001" + (scene.cast || []).join(",") + (scene.html ? "1" : "0");
-      let c = cache.current.get(scene.id);
-      if (!c || c.text !== text || c.names !== names) {
-        const body = plain(scene.body, scene.html) + " " + scene.summary;
-        c = {
-          text,
-          names,
-          hits: s.p.entries
-            .filter((e) => scene.cast?.includes(e.id) || mentions(e, body))
-            .map((e) => e.id),
-        };
-        cache.current.set(scene.id, c);
-      }
-      live.add(scene.id);
-      for (const key of c.hits) map.get(key)?.push(r);
+      const hits = new Set([
+        ...(scene.cast || []),
+        ...matcher.find(sceneText(scene)),
+        ...matcher.find(scene.summary),
+      ]);
+      for (const key of hits) map.get(key)?.push(r);
     }
-    for (const key of cache.current.keys())
-      if (!live.has(key)) cache.current.delete(key);
     return map;
-  }, [s.rows, names]);
+  }, [s.rows, matcher]);
 }
 const lineMatches = (p: Project, e: Entry) =>
-  (p.game?.lines || []).filter(l => speakerMatches(l,e));
+  (p.game?.lines || []).filter((l) => speakerMatches(l, e));
 
 function Avatar({ e, size = 36 }: { e: Entry; size?: number }) {
   return e.portrait ? (
     <img
       className="avatar"
-      src={e.portrait}
+      src={mediaSrc(e.portrait)}
       alt=""
       style={{ width: size, height: size }}
     />
@@ -166,10 +145,7 @@ export function CodexPage({ s }: { s: Studio }) {
           </button>
         </div>
         <div className="chips" role="group" aria-label="Filter by category">
-          <button
-            aria-pressed={!category}
-            onClick={() => setCategory("")}
-          >
+          <button aria-pressed={!category} onClick={() => setCategory("")}>
             All <small>{p.entries.length}</small>
           </button>
           {cats.map((c) => (
@@ -178,7 +154,8 @@ export function CodexPage({ s }: { s: Studio }) {
               aria-pressed={category === c}
               onClick={() => setCategory(category === c ? "" : c)}
             >
-              {c} <small>{p.entries.filter((e) => e.category === c).length}</small>
+              {c}{" "}
+              <small>{p.entries.filter((e) => e.category === c).length}</small>
             </button>
           ))}
         </div>
@@ -277,7 +254,9 @@ export function CodexPage({ s }: { s: Studio }) {
                     {n ? (
                       <small
                         className="mentions"
-                        title={"Appears in " + n + (n === 1 ? " scene" : " scenes")}
+                        title={
+                          "Appears in " + n + (n === 1 ? " scene" : " scenes")
+                        }
                       >
                         {n}
                         <span className="sr-only">
@@ -342,9 +321,15 @@ export function NewEntry({
   ];
   useEffect(() => {
     dirty.current = !!(
-      title.trim() || body.trim() || aliases.trim() || template || category !== "Characters"
+      title.trim() ||
+      body.trim() ||
+      aliases.trim() ||
+      template ||
+      category !== "Characters"
     );
-    return () => { dirty.current = false; };
+    return () => {
+      dirty.current = false;
+    };
   }, [dirty, title, body, aliases, template, category]);
   return (
     <form
@@ -457,7 +442,10 @@ export function NewEntry({
 }
 
 async function portraitFrom(file: File) {
-  if (file.size > 64 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(file.type))
+  if (
+    file.size > 64 * 1024 * 1024 ||
+    !/^image\/(jpeg|png|webp)$/.test(file.type)
+  )
     throw Error();
   const image = await createImageBitmap(file);
   const canvas = document.createElement("canvas"),
@@ -466,9 +454,17 @@ async function portraitFrom(file: File) {
   canvas.height = Math.max(1, image.height * ratio);
   canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  const portrait = canvas.toDataURL("image/webp", 0.82);
-  if (portrait.length > 450000) throw Error();
-  const media = await api("media?title=" + encodeURIComponent(file.name), "POST", file);
+  // Browsers without WebP encoding (older Safari) produce PNG instead.
+  const small = await new Promise<Blob | null>((done) =>
+    canvas.toBlob(done, "image/webp", 0.82),
+  );
+  if (!small || small.size > 330000) throw Error();
+  const media = await api(
+    "media?title=" + encodeURIComponent(file.name),
+    "POST",
+    file,
+  );
+  const portrait = await uploadMedia(small, "Portrait of " + file.name);
   return { portrait, imageId: media.id as string };
 }
 
@@ -504,7 +500,13 @@ function ListField({
   );
 }
 
-const tabs = ["Overview", "Relationships", "Appearances", "Arc", "AI & sharing"];
+const tabs = [
+  "Overview",
+  "Relationships",
+  "Appearances",
+  "Arc",
+  "AI & sharing",
+];
 /** The Codex entry editor. Every change saves as you type. */
 export function CodexEditor({
   s,
@@ -521,6 +523,7 @@ export function CodexEditor({
   const [error, fail] = useState("");
   const seen = useAppearances(s).get(key) || [];
   const [dialogueQuery, findDialogue] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const viewer = s.user.role === "viewer";
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   if (!e)
@@ -535,7 +538,9 @@ export function CodexEditor({
       x.edited = new Date().toISOString();
     });
   const lines = lineMatches(s.p, e);
-  const pins = (s.p.maps || []).filter((m) => m.pins.some((x) => x.place === key));
+  const pins = (s.p.maps || []).filter((m) =>
+    m.pins.some((x) => x.place === key),
+  );
   const cats = [
     ...new Set([...defaultCategories, ...s.p.entries.map((x) => x.category)]),
   ];
@@ -593,15 +598,24 @@ export function CodexEditor({
               )}
               <button
                 role="menuitem"
+                disabled={viewer || !e.title.trim()}
+                onClick={() => {
+                  close();
+                  setRenaming(true);
+                }}
+              >
+                <Replace /> Rename everywhere…
+              </button>
+              <button
+                role="menuitem"
                 className="danger"
                 disabled={viewer}
                 onClick={() => {
                   close();
                   if (s.entry === key) s.setEntry("");
                   if (s.modal === "Codex entry") s.show("");
-                  s.undoable(
-                    (e.title || "Entry") + " moved to trash",
-                    (p) => discard(p, key),
+                  s.undoable((e.title || "Entry") + " moved to trash", (p) =>
+                    discard(p, key),
                   );
                 }}
               >
@@ -610,6 +624,9 @@ export function CodexEditor({
             </>
           )}
         </Menu>
+        {renaming && (
+          <RenameEverywhere s={s} entry={e} close={() => setRenaming(false)} />
+        )}
       </header>
       <div
         className="entry-tabs"
@@ -693,12 +710,18 @@ export function CodexEditor({
                   change((x) => Object.assign(x, result));
                   fail("");
                 } catch {
-                  fail("Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.");
+                  fail(
+                    "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                  );
                 }
               }}
             >
               {e.portrait && (
-                <img className="portrait" src={e.portrait} alt={"Portrait of " + e.title} />
+                <img
+                  className="portrait"
+                  src={mediaSrc(e.portrait)}
+                  alt={"Portrait of " + e.title}
+                />
               )}
               <div className="stack">
                 <FilePicker
@@ -711,14 +734,21 @@ export function CodexEditor({
                       change((x) => Object.assign(x, result));
                       fail("");
                     } catch {
-                      fail("Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.");
+                      fail(
+                        "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                      );
                     }
                   }}
                 />
                 <small>Or drop an image here.</small>
                 {e.portrait && e.imageId && (
                   <a
-                    href={"/api/media/" + e.imageId + "?book=" + encodeURIComponent(book)}
+                    href={
+                      "/api/media/" +
+                      e.imageId +
+                      "?book=" +
+                      encodeURIComponent(book)
+                    }
                     target="_blank"
                     rel="noopener"
                   >
@@ -829,7 +859,11 @@ export function CodexEditor({
               </p>
             )}
             <h3>Dialogue</h3>
-            {e.voice && <p className="preserve"><strong>Voice profile</strong> · {e.voice}</p>}
+            {e.voice && (
+              <p className="preserve">
+                <strong>Voice profile</strong> · {e.voice}
+              </p>
+            )}
             {lines.length ? (
               <div className="flow">
                 <span>
@@ -846,19 +880,45 @@ export function CodexEditor({
             ) : (
               <small>No dialogue lines use this entry as the speaker.</small>
             )}
-            {!!lines.length && <>
-              <input type="search" aria-label="Search character dialogue" placeholder="Search dialogue, emotion or direction"
-                 value={dialogueQuery} onChange={ev=>findDialogue(ev.target.value)} />
-              <ul className="appearances">
-                {lines.filter(l=>[l.text,l.emotion,l.direction,l.cue].join(" ").toLowerCase().includes(dialogueQuery.toLowerCase().trim())).map(l=>{
-                  const row = s.rows.find(r=>r.scene.id===l.scene);
-                  return <li key={l.id}>
-                    <button onClick={()=>s.showLine(l.id)}>{l.text || "Visual beat"}</button>
-                    <small>{[row ? sceneLabel(row) : "Missing scene", l.emotion, l.direction].filter(Boolean).join(" · ")}</small>
-                  </li>;
-                })}
-              </ul>
-            </>}
+            {!!lines.length && (
+              <>
+                <input
+                  type="search"
+                  aria-label="Search character dialogue"
+                  placeholder="Search dialogue, emotion or direction"
+                  value={dialogueQuery}
+                  onChange={(ev) => findDialogue(ev.target.value)}
+                />
+                <ul className="appearances">
+                  {lines
+                    .filter((l) =>
+                      [l.text, l.emotion, l.direction, l.cue]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(dialogueQuery.toLowerCase().trim()),
+                    )
+                    .map((l) => {
+                      const row = s.rows.find((r) => r.scene.id === l.scene);
+                      return (
+                        <li key={l.id}>
+                          <button onClick={() => s.showLine(l.id)}>
+                            {l.text || "Visual beat"}
+                          </button>
+                          <small>
+                            {[
+                              row ? sceneLabel(row) : "Missing scene",
+                              l.emotion,
+                              l.direction,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </>
+            )}
             {pins.length > 0 && (
               <>
                 <h3>Maps</h3>
@@ -935,7 +995,9 @@ export function CodexEditor({
                     s.undoable("Turning point removed", (p) => {
                       const x = p.entries.find((y) => y.id === key);
                       if (x)
-                        x.progression = x.progression?.filter((z) => z.id !== r.id);
+                        x.progression = x.progression?.filter(
+                          (z) => z.id !== r.id,
+                        );
                     })
                   }
                 >
@@ -959,7 +1021,9 @@ export function CodexEditor({
               <Plus /> Add turning point
             </button>
             <h3>What they know</h3>
-            <small>Facts this character learns, and the scene they learn them in.</small>
+            <small>
+              Facts this character learns, and the scene they learn them in.
+            </small>
             {knowledge.map((f) => (
               <div className="arc-row" key={f.id}>
                 <select
@@ -996,7 +1060,8 @@ export function CodexEditor({
                   onClick={() =>
                     s.undoable("Fact removed", (p) => {
                       const x = p.entries.find((y) => y.id === key);
-                      if (x) x.knowledge = x.knowledge?.filter((z) => z.id !== f.id);
+                      if (x)
+                        x.knowledge = x.knowledge?.filter((z) => z.id !== f.id);
                     })
                   }
                 >

@@ -27,7 +27,7 @@ export function reply(g: Game, from: string, branch?: string) {
     next.character = incoming[0].character;
   }
   if (edge) edge.target = next.id;
-  else parent.choices.push({ ...choice(), text: "Continue", target: next.id });
+  else parent.choices.push({ ...choice(), auto: true, target: next.id });
   g.lines.splice(i + 1, 0, next);
   return next;
 }

@@ -13,7 +13,7 @@ import {
   rmSync,
   chmodSync,
 } from "node:fs";
-import { basename, join, relative, resolve, dirname } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { unzipSync, zipSync } from "fflate";
 import * as tar from "tar";
@@ -129,15 +129,18 @@ function copyApp(root) {
     "packaging/tray.py",
     "package.json",
     "server/jobs.ts",
+    "server/log.ts",
     "server/ai.ts",
     "server/model.ts",
     "server/production.ts",
+    "server/csv.ts",
     "server/storyboard.ts",
     "server/screenplay.ts",
     "server/exchange.ts",
     "server/game.ts",
     "server/schema.ts",
     "server/memory.ts",
+    "server/voice.ts",
     "src/storyboard.gd",
     "src/script_orchard.gd",
     "LICENSE",

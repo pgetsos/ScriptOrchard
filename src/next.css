@@ -1716,7 +1716,10 @@ dialog .reader {
   border: 1px solid var(--edge);
   border-radius: 12px;
   box-shadow: 0 8px 26px #0003;
-  font: 500 15px/1.35 "Inter Variable", system-ui, sans-serif;
+  font:
+    500 15px/1.35 "Inter Variable",
+    system-ui,
+    sans-serif;
 }
 .codex-picker [role="option"] {
   display: flex;
@@ -1729,10 +1732,21 @@ dialog .reader {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.codex-picker small {color: var(--dim);font-size: var(--fs-xs)}
-.codex-picker [role="option"] > small {max-width: 40%;text-align: right}
-.codex-picker [aria-selected="true"] {background: var(--active);color:var(--accent)}
-.codex-picker [role="option"]:hover {box-shadow: inset 0 0 0 1px var(--accent)}
+.codex-picker small {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.codex-picker [role="option"] > small {
+  max-width: 40%;
+  text-align: right;
+}
+.codex-picker [aria-selected="true"] {
+  background: var(--active);
+  color: var(--accent);
+}
+.codex-picker [role="option"]:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* Keep the conversation and the message field in the same column at any width. */
 .assistant .chat-bar {
@@ -1925,20 +1939,34 @@ dialog .reader {
     transform: rotate(360deg);
   }
 }
-.assistant .conversation {position:relative}
-.reply-progress {
-  display:flex;
-  align-items:center;
-  gap:4px;
-  flex:none;
-  background:var(--active);
-  border-radius:10px;
-  padding-right:6px;
+.assistant .conversation {
+  position: relative;
 }
-.reply-progress .chat-activity {flex:1}
-.reply-progress button {gap:5px; background:var(--card);color:var(--ink);font-size:var(--fs-ui)}
-.reply-progress button svg {width:15px;height:15px}
-.reply-progress button:hover:not(:disabled) {background:var(--rail)}
+.reply-progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  background: var(--active);
+  border-radius: 10px;
+  padding-right: 6px;
+}
+.reply-progress .chat-activity {
+  flex: 1;
+}
+.reply-progress button {
+  gap: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+.reply-progress button svg {
+  width: 15px;
+  height: 15px;
+}
+.reply-progress button:hover:not(:disabled) {
+  background: var(--rail);
+}
 .assistant .manual-prompt {
   font-size: var(--fs-sm);
   padding: 4px;
@@ -2025,43 +2053,56 @@ dialog.chat-window {
 }
 
 /* Rich text transferred from Assistant uses the manuscript's own typography. */
-:is(.tiptap,.reader) table {
+:is(.tiptap, .reader) table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
   margin-block: 0.8em;
 }
-:is(.tiptap,.reader) :is(td,th) {
+:is(.tiptap, .reader) :is(td, th) {
   border: 1px solid var(--edge);
-  padding: .35em .6em;
+  padding: 0.35em 0.6em;
   vertical-align: top;
   text-align: left;
   overflow-wrap: anywhere;
 }
-:is(.tiptap,.reader) th, .tiptap .selectedCell {
+:is(.tiptap, .reader) th,
+.tiptap .selectedCell {
   background: var(--active);
 }
-:is(.tiptap,.reader) :is(th,td) > :last-child {margin-bottom:0}
-:is(.tiptap,.reader) a[href] {color:var(--accent); text-decoration:underline}
+:is(.tiptap, .reader) :is(th, td) > :last-child {
+  margin-bottom: 0;
+}
+:is(.tiptap, .reader) a[href] {
+  color: var(--accent);
+  text-decoration: underline;
+}
 
 .reply-insert {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  margin-top:12px;
-  flex-wrap:wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
 }
 .assistant .reply-insert button {
-  float:none;
-  gap:6px;
-  min-height:36px;
-  padding:6px 10px;
-  border:1px solid var(--edge);
-  color:var(--accent);
-  font-size:var(--fs-ui);
+  float: none;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  color: var(--accent);
+  font-size: var(--fs-ui);
 }
-.reply-insert button svg {width:16px;height:16px}
-.reply-insert small {overflow-wrap:anywhere}
-@media (pointer:coarse) {
-  .assistant .reply-insert button {min-height:44px}
+.reply-insert button svg {
+  width: 16px;
+  height: 16px;
+}
+.reply-insert small {
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .assistant .reply-insert button {
+    min-height: 44px;
+  }
 }

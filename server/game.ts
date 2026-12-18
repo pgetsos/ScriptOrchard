@@ -2,10 +2,13 @@ import {
   id,
   type Game,
   type Choice,
+  type Comparison,
+  type Condition,
   type Line,
   type Project,
   outline,
 } from "./model.ts";
+import { toCsv } from "./csv.ts";
 export const freshGame = (): Game => ({ lines: [], variables: [], quests: [] });
 export const line = (scene: string): Line => ({
   id: id(),
@@ -47,45 +50,72 @@ export const start = (g: Game, at = g.lines[0]?.id || ""): State => ({
             values: Object.fromEntries(
               g.variables.map((v) => [v.id, v.initial]),
             ),
-            at: "",
-            done: [],
-            log: [],
           },
           q.failure,
         ),
     )
     .map((q) => q.id),
 });
-export function meets(s: State, conditions: Choice["conditions"]) {
-  return conditions.every((c) => {
-    if (!Object.hasOwn(s.values, c.variable)) return false;
-    const a = s.values[c.variable],
-      b = c.value;
-    return {
-      "=": a === b,
-      "!=": a !== b,
-      ">": a > b,
-      "<": a < b,
-      ">=": a >= b,
-      "<=": a <= b,
-    }[c.op];
-  });
+function compare(s: Pick<State, "values">, c: Comparison) {
+  if (!Object.hasOwn(s.values, c.variable)) return false;
+  const a = s.values[c.variable],
+    b = c.value;
+  return {
+    "=": a === b,
+    "!=": a !== b,
+    ">": a > b,
+    "<": a < b,
+    ">=": a >= b,
+    "<=": a <= b,
+  }[c.op];
+}
+/** Every item must hold. An { any } group holds when one comparison does. */
+export function meets(s: Pick<State, "values">, conditions: Condition[]) {
+  return conditions.every((c) =>
+    "any" in c ? c.any.some((x) => compare(s, x)) : compare(s, c),
+  );
+}
+/** Every comparison in a condition list, including those in OR groups. */
+export function comparisons(conditions: Condition[]): Comparison[] {
+  return conditions.flatMap((c) => ("any" in c ? c.any : [c]));
+}
+/**
+ * A handoff between NPC lines that the game advances without a player
+ * choice. It must be the line's only choice. Older projects stored these as
+ * an unconditional choice labelled "Continue".
+ */
+export function isAuto(
+  c: Pick<Choice, "id" | "auto" | "text" | "conditions" | "effects" | "quest">,
+  l: { choices: { id: string }[] },
+) {
+  if (l.choices.length !== 1 || l.choices[0].id !== c.id) return false;
+  if (c.auto !== undefined) return c.auto;
+  return (
+    c.text === "Continue" &&
+    !c.conditions.length &&
+    !c.effects.length &&
+    !c.quest
+  );
 }
 export function reasons(g: Game, s: State, c: Choice) {
   const out: string[] = [];
-  const check = (rules: Choice["conditions"]) => {
+  const explain = (r: Comparison) =>
+    (g.variables.find((v) => v.id === r.variable)?.title ||
+      "Unknown variable") +
+    " needs " +
+    r.op +
+    " " +
+    r.value +
+    " (now " +
+    (s.values[r.variable] ?? "missing") +
+    ")";
+  const check = (rules: Condition[]) => {
     for (const r of rules)
       if (!meets(s, [r]))
         out.push(
-          (g.variables.find((v) => v.id === r.variable)?.title ||
-            "Unknown variable") +
-            " needs " +
-            r.op +
-            " " +
-            r.value +
-            " (now " +
-            (s.values[r.variable] ?? "missing") +
-            ")",
+          "any" in r
+            ? "One of: " + r.any.map(explain).join(" or ")
+            : explain(r),
         );
   };
   check(g.lines.find((l) => l.id === s.at)?.requirements || []);
@@ -160,7 +190,7 @@ export function advance(g: Game, s: State, c: Choice): State {
     log: [
       ...s.log,
       node.speaker + " · " + node.text,
-      "› " + c.text,
+      ...(isAuto(c, node) ? [] : ["› " + c.text]),
       ...[
         c.consequence,
         q && "Completed " + q.title + " · " + q.rewards,
@@ -205,14 +235,15 @@ export function continuity(p: Project) {
           "Missing cast member in " + (r.scene.title || "chapter " + r.n),
         );
   const check = (c: Pick<Choice, "conditions" | "effects">, label: string) => {
-    for (const r of [...c.conditions, ...c.effects])
+    for (const r of [...comparisons(c.conditions), ...c.effects])
       if (!g.variables.some((v) => v.id === r.variable))
         issues.push(label + " has an unknown variable");
-    for (const r of c.conditions.filter((x) => x.op === "="))
+    const plain = c.conditions.filter((x): x is Comparison => !("any" in x));
+    for (const r of plain.filter((x) => x.op === "="))
       if (
         !meets(
-          { values: { [r.variable]: r.value }, at: "", done: [], log: [] },
-          c.conditions.filter((x) => x.variable === r.variable),
+          { values: { [r.variable]: r.value } },
+          plain.filter((x) => x.variable === r.variable),
         )
       )
         issues.push(label + " has contradictory requirements");
@@ -261,8 +292,12 @@ export function continuity(p: Project) {
   }
   return [...new Set(issues)];
 }
+/** Lines and the player choices that need wording, without handoffs. */
+export function wording(g: Game) {
+  return g.lines.flatMap((l) => [l, ...l.choices.filter((c) => !isAuto(c, l))]);
+}
 export function dialogueCsv(g: Game) {
-  const all = g.lines.flatMap((l) => [l, ...l.choices]);
+  const all = wording(g);
   const langs = [
     ...new Set(all.flatMap((l) => Object.keys(l.translations))),
   ].sort();
@@ -303,7 +338,7 @@ export function dialogueCsv(g: Game) {
       l.recording || "",
       ...langs.map((k) => l.translations[k] || ""),
     ]);
-    for (const c of l.choices)
+    for (const c of l.choices.filter((c) => !isAuto(c, l)))
       rows.push([
         c.id,
         l.id,
@@ -322,19 +357,108 @@ export function dialogueCsv(g: Game) {
         ...langs.map((k) => c.translations[k] || ""),
       ]);
   }
-  return rows
-    .map((row) =>
-      row
-        .map(
-          (cell) =>
-            '"' +
-            (/^\s*[=+@-]/.test(cell) ? "'" : "") +
-            cell.replaceAll('"', '""') +
-            '"',
-        )
-        .join(","),
-    )
-    .join("\r\n");
+  return toCsv(rows);
+}
+/**
+ * Start names Godot cannot load: a repeated name makes the runtime reject
+ * the whole file. A name of only spaces is ignored at runtime.
+ */
+export function entryIssues(g: Game) {
+  const seen = new Map<string, Line>();
+  const issues: { line: string; name: string; message: string }[] = [];
+  for (const l of g.lines) {
+    if (!l.entry) continue;
+    const name = l.entry.trim();
+    const prior = seen.get(name);
+    if (!name)
+      issues.push({
+        line: l.id,
+        name,
+        message: "Start name has only spaces. Clear it or enter a name.",
+      });
+    else if (prior)
+      issues.push({
+        line: l.id,
+        name,
+        message:
+          "Start name “" +
+          name +
+          "” is also used by " +
+          (prior.speaker || "another line") +
+          " · " +
+          (prior.text.slice(0, 40) || prior.id) +
+          ". Godot rejects repeated start names.",
+      });
+    else seen.set(name, l);
+  }
+  return issues;
+}
+/** Every place a condition or effect refers to the variable. */
+export function variableUsages(g: Game, variable: string) {
+  const places: string[] = [];
+  const uses = (rules: { variable: string }[]) =>
+    rules.some((r) => r.variable === variable);
+  const label = (l: Line) =>
+    (l.speaker || "Narration") + " · " + (l.text.slice(0, 40) || l.id);
+  for (const l of g.lines) {
+    if (uses(comparisons(l.requirements || [])))
+      places.push(label(l) + " requirements");
+    for (const c of l.choices)
+      if (uses([...comparisons(c.conditions), ...c.effects]))
+        places.push(label(l) + " → " + (c.text || "handoff"));
+  }
+  for (const q of g.quests) {
+    const name = q.title || "Untitled quest";
+    if (uses([...comparisons(q.conditions), ...q.effects]))
+      places.push(name + " rules");
+    if (uses(comparisons(q.failure || []))) places.push(name + " failure");
+    for (const step of q.steps || [])
+      if (uses(comparisons(step.conditions)))
+        places.push(name + " · " + (step.title || "objective"));
+  }
+  return places;
+}
+const keyPattern = /^[a-z][a-z0-9_]*$/;
+type Keyed = { id: string; key?: string };
+/** Why a code key cannot be used for this record, or an empty string. */
+export function keyProblem(list: Keyed[], id: string, key: string) {
+  if (!key) return "";
+  if (key.length > 64) return "Use at most 64 characters.";
+  if (!keyPattern.test(key))
+    return "Start with a lowercase letter, then use lowercase letters, digits or underscores.";
+  if (list.some((r) => r.id !== id && (r.key === key || r.id === key)))
+    return "Another item already uses this key.";
+  return "";
+}
+/** A free code key derived from a title, e.g. "Trust in Mira" → trust_in_mira. */
+export function suggestKey(
+  title: string,
+  list: Keyed[],
+  id: string,
+  prefix: string,
+) {
+  let base = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 56)
+    .replace(/_+$/, "");
+  if (!base) return "";
+  if (!/^[a-z]/.test(base)) base = prefix + "_" + base;
+  for (let n = 1; ; n++) {
+    const key = n === 1 ? base : base + "_" + n;
+    if (!keyProblem(list, id, key)) return key;
+  }
+}
+/** A short content hash so a game can tell which export a save came from. */
+export function revisionOf(g: Game) {
+  let hash = 0x811c9dc5;
+  const text = JSON.stringify(g);
+  for (let i = 0; i < text.length; i++)
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, "0");
 }
 export function parseBranches(raw: string, g: Game): Choice[] {
   const data = JSON.parse(raw.trim().replace(/^```(?:json)?|```$/gi, ""));

@@ -46,6 +46,10 @@ const test = base.extend<{ workspace: Page }>({
 });
 
 async function reloadWorkspace(page: Page) {
+  // Reopen the workspace without a deep link, which starts in the manuscript.
+  await page.evaluate(() =>
+    history.replaceState(null, "", location.pathname + location.search),
+  );
   await page.reload();
   await expect(
     page.getByRole("textbox", { name: "Scene text" }).first(),
@@ -200,6 +204,8 @@ test("sidebar labels stay put and the outline has its own pane", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(button("Expand sidebar")).toBeVisible();
   await button("Settings").click();
+  // Settings sections are in the page, not the sidebar.
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByText("Layout, theme and shortcuts", { exact: true }).click();
   await page.getByRole("button", { name: "Reset layout", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -517,8 +523,9 @@ test("draft guards, modal Undo and Codex autosave across Escape and reload", asy
   await expect(note).toHaveValue("Do not lose this");
   await command(page, "Settings");
   await button("Discard").click();
+  await expect(page.getByRole("main")).toHaveAccessibleName("Settings");
+  await button("Appearance").click();
   await page.getByLabel("Highlight Codex references in scenes").check();
-  await page.getByTitle("Close", { exact: true }).click();
 
   await button("Codex").click();
   await button("New entry").click();
