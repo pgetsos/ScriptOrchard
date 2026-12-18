@@ -1,10 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdtempDisposableSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { openStore, readRevision } from "../server/storage.ts";
+import { migrate } from "../server/migrate.ts";
 import { apply, diff } from "../server/patch.ts";
 import { externalize, internalize, referenced } from "../server/media.ts";
 import { withVoiceFiles, readInline } from "../server/voice.ts";
@@ -213,6 +221,116 @@ test("revisions are compressed, legacy rows are compacted and history thins by a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("failed schema upgrades reuse the original copy and reject a changed copy", () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "so-migration-"));
+  const file = join(dir.path, "test.sqlite");
+  using db = new DatabaseSync(file);
+  db.exec("CREATE TABLE revisions(id INTEGER PRIMARY KEY, body TEXT)");
+  const fail = () =>
+    migrate(db, file, ["CREATE TABLE extras(id INT)", "INVALID"]);
+  const copies = () =>
+    readdirSync(dir.path).filter((f) => f.startsWith("test.sqlite.v0-"));
+  assert.throws(fail, /syntax error/);
+  const originals = copies();
+  assert.equal(originals.length, 1);
+  assert.throws(fail, /syntax error/);
+  assert.deepEqual(copies(), originals);
+  const copy = join(dir.path, originals[0]);
+  const before = readFileSync(copy);
+  {
+    using changed = new DatabaseSync(copy);
+    changed.exec("INSERT INTO revisions(body) VALUES('changed')");
+  }
+  assert.throws(() => migrate(db, file), /Pre-upgrade copy missing or changed/);
+  rmSync(copy);
+  assert.throws(() => migrate(db, file), /Restore .*test\.sqlite\.v0-/);
+  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 0);
+  writeFileSync(copy, before);
+  migrate(db, file);
+  assert.deepEqual(copies(), originals);
+  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 1);
+  migrate(db, file, ["", "CREATE TABLE extras(id INT)"]);
+  assert.equal(
+    readdirSync(dir.path).filter((f) => f.startsWith("test.sqlite.v1-")).length,
+    1,
+  );
+});
+
+for (const numbered of [true, false]) {
+  test(`failed compression retries keep one original copy ${numbered ? "with" : "without"} a numbered upgrade`, () => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), "so-compression-"));
+    const file = join(dir.path, "test.sqlite");
+    const copies = () =>
+      readdirSync(dir.path).filter(
+        (f) => f.startsWith("test.sqlite.") && f.endsWith(".sqlite"),
+      );
+    const body = JSON.stringify(blank());
+    {
+      using db = new DatabaseSync(file);
+      if (!numbered) migrate(db, file);
+      db.exec(
+        "CREATE TABLE revisions(id INTEGER PRIMARY KEY, created TEXT, label TEXT, body TEXT)",
+      );
+      const insert = db.prepare(
+        "INSERT INTO revisions(created,label,body) VALUES('now','Autosave',?)",
+      );
+      for (let i = 0; i < 25; i++) insert.run(body);
+      insert.run("invalid");
+    }
+
+    // The first batch commits before the malformed second batch fails.
+    assert.throws(() => openStore(file), SyntaxError);
+    const originals = copies();
+    assert.equal(originals.length, 1);
+    assert.ok(
+      originals[0].startsWith(
+        numbered ? "test.sqlite.v0-" : "test.sqlite.pre-compression-",
+      ),
+    );
+    const copy = join(dir.path, originals[0]);
+    const before = readFileSync(copy);
+    assert.throws(() => openStore(file), SyntaxError);
+    assert.deepEqual(copies(), originals);
+
+    {
+      using repair = new DatabaseSync(file);
+      assert.equal(
+        repair
+          .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='blob'")
+          .get()!.n,
+        25,
+      );
+      repair.prepare("UPDATE revisions SET body=? WHERE id=26").run(body);
+    }
+    const store = openStore(file);
+    try {
+      assert.equal(store.load()!.rev, 26);
+      assert.equal(
+        store.db
+          .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='text'")
+          .get()!.n,
+        0,
+      );
+    } finally {
+      store.close();
+    }
+    openStore(file).close();
+    assert.deepEqual(copies(), originals);
+    assert.deepEqual(readFileSync(copy), before);
+    using original = new DatabaseSync(copy, { readOnly: true });
+    assert.equal(
+      original
+        .prepare("SELECT count(*) n FROM revisions WHERE typeof(body)='text'")
+        .get()!.n,
+      26,
+    );
+    assert.equal(
+      original.prepare("PRAGMA user_version").get()!.user_version,
+      numbered ? 0 : 1,
+    );
+  });
+}
 
 test("saving moves media out and shares portraits with linked projects", () => {
   const dir = temp();

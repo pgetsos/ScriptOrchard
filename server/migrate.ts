@@ -1,6 +1,8 @@
-import type { DatabaseSync } from "node:sqlite";
-import { chmodSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, openSync, readSync, unlinkSync } from "node:fs";
 import { outline, type Project } from "./model.ts";
+import { log } from "./log.ts";
 const upgrades = [
   `
 CREATE TABLE audit(stamp INTEGER,book TEXT,actor TEXT,action TEXT,detail TEXT);
@@ -10,18 +12,87 @@ CREATE TABLE media(book TEXT,id TEXT,title TEXT,mime TEXT,body BLOB,PRIMARY KEY(
 CREATE TABLE rooms(book TEXT,scene TEXT,base TEXT,state BLOB,PRIMARY KEY(book,scene));
 `,
 ];
+
+function checksum(path: string) {
+  const hash = createHash("sha256");
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(path, "r");
+  try {
+    for (;;) {
+      const n = readSync(fd, buffer);
+      if (!n) return hash.digest("hex");
+      hash.update(buffer.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Track the original snapshot in the live database, outside the transactions
+// that may roll back. Restoring the original copy starts a fresh upgrade.
+function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
+  if (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name='pending_upgrade'").get()
+  ) {
+    const pending = db
+      .prepare("SELECT suffix, digest FROM pending_upgrade")
+      .get();
+    const suffix = String(pending?.suffix);
+    if (!/^\.(v\d+|pre-compression)-\d+\.sqlite$/.test(suffix))
+      throw Error("Invalid pre-upgrade copy filename in pending_upgrade");
+    const copy = path + suffix;
+    if (!existsSync(copy) || checksum(copy) !== pending?.digest)
+      throw Error(
+        `Pre-upgrade copy missing or changed. Restore ${copy} before retrying.`,
+      );
+    return;
+  }
+
+  const suffix = "." + label + "-" + Date.now() + ".sqlite";
+  const copy = path + suffix;
+  closeSync(openSync(copy, "wx", 0o600));
+  try {
+    db.prepare("VACUUM INTO ?").run(copy);
+    const snapshot = new DatabaseSync(copy, { readOnly: true });
+    try {
+      if (snapshot.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+        throw Error("Pre-upgrade copy failed integrity check");
+    } finally {
+      snapshot.close();
+    }
+    db.prepare(
+      "CREATE TABLE pending_upgrade AS SELECT ? AS suffix, ? AS digest",
+    ).run(suffix, checksum(copy));
+  } catch (error) {
+    unlinkSync(copy);
+    throw error;
+  }
+  log("info", "Saved a pre-upgrade copy", { copy });
+}
+
+export function finishUpgrade(db: DatabaseSync) {
+  db.exec("DROP TABLE IF EXISTS pending_upgrade");
+}
+
 export function migrate(db: DatabaseSync, path: string, steps = upgrades) {
   const n = Number(db.prepare("PRAGMA user_version").get()?.user_version);
   if (n > steps.length) throw Error("Newer database. Use a matching release.");
-  if (n === steps.length) return;
-  if (
-    path !== ":memory:" &&
-    db.prepare("SELECT name FROM sqlite_master WHERE name='revisions'").get()
-  ) {
-    const copy = path + ".v" + n + "-" + Date.now() + ".sqlite";
-    db.prepare("VACUUM INTO ?").run(copy);
-    chmodSync(copy, 0o600);
-  }
+  const existing = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='revisions'")
+    .get();
+  const compress =
+    !!existing &&
+    !!db
+      .prepare("SELECT 1 FROM revisions WHERE typeof(body)='text' LIMIT 1")
+      .get();
+  if (path !== ":memory:" && existing && (n < steps.length || compress))
+    saveUpgradeCopy(db, path, n < steps.length ? "v" + n : "pre-compression");
+  if (n < steps.length) applySteps(db, n, steps);
+  if (!compress) finishUpgrade(db);
+  return compress;
+}
+
+function applySteps(db: DatabaseSync, n: number, steps: string[]) {
   db.exec("BEGIN IMMEDIATE");
   try {
     for (let i = n; i < steps.length; i++) {

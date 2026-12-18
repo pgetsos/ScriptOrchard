@@ -1,7 +1,7 @@
-import { migrate, audit, changes } from "./migrate.ts";
+import { migrate, finishUpgrade, audit, changes } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { DatabaseSync } from "node:sqlite";
-import { chmodSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { blank, type Project } from "./model.ts";
 import { importArchive } from "./import.ts";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -23,7 +23,16 @@ const HOUR = 3600000,
 
 export function openStore(path: string, seed?: string) {
   const db = new DatabaseSync(path);
-  migrate(db, path);
+  try {
+    return initializeStore(db, path, seed);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function initializeStore(db: DatabaseSync, path: string, seed?: string) {
+  const needsCompression = migrate(db, path);
   db.exec(
     "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY, created TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL)",
   );
@@ -51,7 +60,10 @@ export function openStore(path: string, seed?: string) {
         .lastInsertRowid,
     );
   }
-  compact();
+  if (needsCompression) {
+    compact();
+    finishUpgrade(db);
+  }
   /**
    * One-time upgrade of revisions written before compression and media
    * storage: moves embedded recordings and portraits into media and stores
@@ -62,14 +74,6 @@ export function openStore(path: string, seed?: string) {
       "SELECT id,book,body FROM revisions WHERE typeof(body)='text' ORDER BY id LIMIT 25",
     );
     const update = db.prepare("UPDATE revisions SET body=? WHERE id=?");
-    // Older releases can't read compressed revisions, so keep a copy of the
-    // database as it was, as numbered upgrades do.
-    if (path !== ":memory:" && batch.get()) {
-      const copy = path + ".pre-compression-" + Date.now() + ".sqlite";
-      db.prepare("VACUUM INTO ?").run(copy);
-      chmodSync(copy, 0o600);
-      log("info", "Saved a copy before compressing revisions", { copy });
-    }
     let total = 0;
     for (;;) {
       const rows = batch.all() as { id: number; book: string; body: string }[];
