@@ -9,15 +9,18 @@ const {
 const { join, dirname, basename } = require("node:path");
 const fs = require("node:fs");
 const { profile, write, read } = require("./profile.cjs");
-function prompt(mode) {
+function prompt(mode, smoke = false) {
   if (mode === "recover" || mode === "missing") return recover(mode);
   return new Promise((resolve, reject) => {
     const win = new BrowserWindow({
       width: 490,
       height: 425,
       resizable: false,
+      show: !smoke,
       autoHideMenuBar: true,
       webPreferences: {
+        // The editor only allows its loopback origin. Keep local prompts isolated.
+        partition: "orchard-credentials",
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -42,10 +45,19 @@ function prompt(mode) {
       ipcMain.removeListener("orchard-unlock", submit);
       resolve(null);
     });
-    win.loadFile(join(__dirname, "unlock.html"), { hash: mode }).catch((e) => {
-      reject(e);
-      win.destroy();
-    });
+    win
+      .loadFile(join(__dirname, "unlock.html"), { hash: mode })
+      .then(async () => {
+        if (smoke)
+          await win.webContents.executeJavaScript(`
+       for(const input of document.querySelectorAll("input"))input.value="Temporary smoke passphrase";
+       document.querySelector("form").requestSubmit();
+      `);
+      })
+      .catch((e) => {
+        reject(e);
+        if (!win.isDestroyed()) win.destroy();
+      });
   });
 }
 async function recover(mode) {
@@ -126,7 +138,7 @@ function connect(editor, origin, home, vault, password, smoke) {
       case "protect": {
         const settings = vault.settings();
         if (settings.lock) {
-          const current = await prompt("unlock");
+          const current = await prompt("unlock", smoke);
           if (!current) return settings;
           const confirmed = await vault.open(async (mode) =>
             mode === "unlock" ? current : null,
@@ -145,7 +157,7 @@ function connect(editor, origin, home, vault, password, smoke) {
             }
           }
         }
-        const phrase = await prompt("create");
+        const phrase = await prompt("create", smoke);
         if (phrase) vault.save(password, phrase);
         return vault.settings();
       }

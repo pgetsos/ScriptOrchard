@@ -1105,7 +1105,11 @@ server.once("listening", () => {
     backups:
       backupSchedule === "off"
         ? { schedule: "off", dir: backupDir }
-        : { schedule: "daily", dir: backupDir, keep: backupKeep },
+        : {
+            schedule: backupSchedule === "hourly" ? "hourly" : "daily",
+            dir: backupDir,
+            keep: backupKeep,
+          },
     secureSession: opts.secure,
     proxy: process.env.TRUST_PROXY || "none",
     desktopCompute: process.env.DESKTOP_COMPUTE === "1",

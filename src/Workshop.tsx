@@ -648,9 +648,11 @@ export function Workshop({ s }: { s: Studio }) {
           {!model && (
             <div className="model-help">
               <p>
-                Use the Desktop Bridge for Codex or Claude, or connect an Ollama
-                writing model. Your manuscript and planning tools work without
-                AI.
+                {window.orchard
+                  ? "Sign in to Codex or Claude on this computer"
+                  : "Use the Desktop Bridge for Codex or Claude"}
+                , or connect an Ollama writing model. Your manuscript and
+                planning tools work without AI.
               </p>
               {s.user.role === "owner" && (
                 <button onClick={() => s.open("Connect AI")}>Connect AI</button>

@@ -151,7 +151,7 @@ export function Controls({
               Snapshots include all projects and images. Restore affects the
               open project only.{" "}
               {desktop
-                ? "Before restoring, a safety copy is made. Keep the newest 20"
+                ? "The app makes a safety copy before restoring and keeps the newest 20"
                 : "The server keeps a daily copy and the newest 20"}
               manual or pre-restore copies.
             </p>

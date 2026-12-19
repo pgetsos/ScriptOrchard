@@ -145,7 +145,11 @@ export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
       <br />
       ChatGPT (Codex) ·{" "}
       {info.codexStatus ??
-        (info.chatgpt ? "connected" : "sign in on the bridge computer")}{" "}
+        (info.chatgpt
+          ? "connected"
+          : window.orchard
+            ? "sign in to Codex on this computer"
+            : "sign in on the bridge computer")}{" "}
       {info.limits?.map((w: any, i: number) => (
         <span key={i}>
           {" "}
@@ -156,7 +160,11 @@ export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
       <br />
       Claude Code ·{" "}
       {info.claudeStatus ??
-        (info.anthropic ? "connected" : "sign in on the bridge computer")}
+        (info.anthropic
+          ? "connected"
+          : window.orchard
+            ? "sign in to Claude Code on this computer"
+            : "sign in on the bridge computer")}
       <br />
       Ollama ·{" "}
       {info.local.join(", ") ||
@@ -212,7 +220,12 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       choose(
         m.filter((x) => x !== (m.includes(last) ? last : m[0])).slice(0, 1),
       );
-      if (!m.length) fail("Start Ollama or sign in from the bridge tray.");
+      if (!m.length)
+        fail(
+          window.orchard
+            ? "Start Ollama or connect a provider in Settings → AI."
+            : "Start Ollama or sign in from the bridge tray.",
+        );
     } catch (e: any) {
       fail(e.message);
     }

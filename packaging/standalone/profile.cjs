@@ -174,6 +174,16 @@ function profile(home, storage) {
       });
     }
   }
-  return { open, save, settings, configure, journal };
+  function pendingBook() {
+    const folder = join(home, "recovery");
+    if (!fs.existsSync(folder)) return;
+    const latest = fs
+      .readdirSync(folder, { withFileTypes: true })
+      .filter((f) => f.isFile() && /^[a-f0-9]{64}\.json$/.test(f.name))
+      .map((f) => join(folder, f.name))
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (latest) return read(latest).book;
+  }
+  return { open, save, settings, configure, journal, pendingBook };
 }
 module.exports = { profile, write, read };

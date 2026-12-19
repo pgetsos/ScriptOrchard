@@ -55,7 +55,9 @@ export function Insights({ s }: { s: Studio }) {
       if (!model)
         throw Error(
           manual
-            ? "Open the Desktop Bridge for Codex or Claude."
+            ? window.orchard
+              ? "Connect Codex or Claude in Settings → AI."
+              : "Open the Desktop Bridge for Codex or Claude."
             : "Automatic checks require a local model. Use Check chapters now for subscriptions.",
         );
       if (

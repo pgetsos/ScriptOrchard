@@ -945,9 +945,11 @@ export function ProjectsPage({ s }: { s: Studio }) {
             })}
           </>
         )}
-        <small>
-          Your collaboration display name is under Settings · Account.
-        </small>
+        {!window.orchard && (
+          <small>
+            Your collaboration display name is under Settings · Account.
+          </small>
+        )}
       </section>
     </div>
   );

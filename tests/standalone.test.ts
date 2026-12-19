@@ -186,9 +186,11 @@ test("draft acknowledgements may not clear newer or unrelated work", (t) => {
     journal("main", { id, rev: 3, project: { title: id } });
   journal("main", { id: "a", clear: true });
   assert.equal(journal("second"), undefined);
+  assert.equal(profile(home, null).pendingBook(), "main");
   assert.equal(profile(home, null).journal("main").project.title, "b");
   journal("main", { id: "b", clear: true });
   assert.equal(journal("main"), undefined);
+  assert.equal(profile(home, null).pendingBook(), undefined);
 });
 test("desktop hourly snapshots honor the chosen folder and retention", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "orchard-copies-"));

@@ -77,7 +77,7 @@ async function launch() {
     ? async (mode) => {
         if (mode !== "create" && mode !== "unlock")
           throw Error("Unexpected smoke prompt");
-        return "Temporary smoke passphrase";
+        return prompt(mode, true);
       }
     : prompt;
   const password = await vault.open(challenge);
@@ -165,7 +165,10 @@ async function launch() {
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     ),
   );
-  await editor.loadURL(origin);
+  const pending = vault.pendingBook();
+  await editor.loadURL(
+    pending ? origin + "/?book=" + encodeURIComponent(pending) : origin,
+  );
   if (!smoke) return editor.show();
   const owner = await web.executeJavaScript(
     `fetch("/api/workspace").then(r=>r.json()).then(w=>w?.user?.role)`,
@@ -184,7 +187,9 @@ async function launch() {
     const api=async(path,method="GET",body)=>{const response=await fetch("/api/"+path,{method,headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify(body)});if(!response.ok)throw Error(path);return response.json()};
     const data=await api("workspace");
     const native=window.orchard;
-    if((await native.settings()).keep!==14)throw Error("Missing desktop settings");
+    const options=await native.settings();
+    if(options.keep!==14)throw Error("Missing desktop settings");
+    if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
     await native.journal("main",{id:"test",rev:data.rev,project:data.project});
     if((await native.journal("main")).id!=="test")throw Error("Missing draft");
     await native.journal("main",{id:"test",clear:true});
@@ -193,6 +198,28 @@ async function launch() {
     return true;
   })()`);
   if (!result) throw Error("Desktop integration failed");
+  if ((await createProfile(home).open(challenge)) !== password)
+    throw Error("Unlock failed");
+  // Simulate an interrupted edit, then recover through the real startup UI.
+  await web.executeJavaScript(`(async()=>{
+    const snapshot=await fetch("/api/workspace").then(r=>r.json());
+    snapshot.project.title="Recover this manuscript";
+    await window.orchard.journal("main",{id:"restart",rev:snapshot.rev,project:snapshot.project});
+  })()`);
+  await web.loadURL(origin + "/?book=main");
+  await web.executeJavaScript(`new Promise((resolve,reject)=>{
+    const timer=setInterval(()=>{
+      const button=[...document.querySelectorAll("button")].find(b=>b.textContent==="Recover draft");
+      if(button){clearInterval(timer);button.click();resolve(true)}
+    },100);
+    setTimeout(()=>reject(new Error("Missing recovery prompt")),15000);
+  })`);
+  await web.executeJavaScript(`new Promise((resolve,reject)=>{
+    const timer=setInterval(()=>{
+      if(document.querySelector("#root button")&&!document.querySelector(".connection-card")){clearInterval(timer);resolve(true)}
+    },100);
+    setTimeout(()=>reject(new Error("Recovery did not return to the editor")),15000);
+  })`);
   web.send("orchard-command", "backups");
   await web.executeJavaScript(`new Promise((resolve,reject)=>{
     const timer=setInterval(()=>{if(document.querySelector('[data-setting="desktop-backups"]')){clearInterval(timer);resolve(true)}},100);
@@ -216,7 +243,8 @@ async function launch() {
   const exported = JSON.parse(
     require("node:fs").readFileSync(join(home, "test-download"), "utf8"),
   );
-  if (!exported.title) throw Error("Export failed");
+  if (exported.title !== "Recover this manuscript")
+    throw Error("Export after recovery failed");
   console.log("Desktop smoke passed");
   await finish(0);
 }
