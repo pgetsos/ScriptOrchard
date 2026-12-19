@@ -11,6 +11,10 @@ on:
         description: Existing stable release tag (vX.Y.Z)
         type: string
         required: true
+      test_revision:
+        description: Test an existing RPM revision (e.g. 1) without building or publishing
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -24,10 +28,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Fetch an existing RPM for compatibility testing
+        if: inputs.test_revision != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.test_revision }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$REVISION" =~ ^[1-9][0-9]*$ ]]
+          file="script-orchard-desktop-bridge-${TAG#v}-$REVISION.x86_64.rpm"
+          gh release download "$TAG" --pattern "$file" --pattern "$file.sha256" --dir rpm
+          cd rpm
+          test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: inputs.test_revision == ''
         with:
           persist-credentials: false
       - name: Verify the published Linux bridge
+        if: inputs.test_revision == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -37,6 +55,7 @@ jobs:
           gh release download "$TAG" --pattern "$file" --pattern SHA256SUMS
           awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
       - name: Build the x86-64 RPM
+        if: inputs.test_revision == ''
         run: |
           set -euo pipefail
           if ! command -v rpmbuild; then
@@ -52,10 +71,42 @@ jobs:
           file="script-orchard-desktop-bridge-${TAG#v}-1.x86_64.rpm"
           rpm -qpR "$file"
           sha256sum "$file" > "$file.sha256"
-      - name: Install, run as an unprivileged user and remove on openSUSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bridge-rpm
+          path: rpm/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - opensuse/tumbleweed:latest
+          - opensuse/leap:16.0
+          - opensuse/leap:16.1
+          - registry.access.redhat.com/ubi9/ubi:latest
+          - registry.access.redhat.com/ubi10/ubi:latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: bridge-rpm
+          path: rpm
+      - name: Install, run as an unprivileged user and remove
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          docker run --rm -i -v "$PWD/rpm:/packages:ro" -e TAG opensuse/tumbleweed:latest bash -eu <<'EOF'
-          zypper --non-interactive install --allow-unsigned-rpm --no-recommends /packages/*.rpm
+          docker run --rm -i -v "$PWD/rpm:/packages:ro" -e TAG "$IMAGE" bash -eu <<'EOF'
+          cat /etc/os-release
+          if command -v zypper; then
+            zypper --non-interactive install --allow-unsigned-rpm --no-recommends /packages/*.rpm
+          else
+            dnf -y --setopt=install_weak_deps=False install /packages/*.rpm
+          fi
           python3 -c 'import gi; gi.require_version("Gtk","3.0"); from gi.repository import Gtk'
           python3 - <<'PY'
           import os, pathlib, subprocess, tempfile
@@ -79,15 +130,9 @@ jobs:
           rpm -e script-orchard-desktop-bridge
           test ! -e /usr/bin/script-orchard-desktop-bridge
           EOF
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: bridge-rpm
-          path: rpm/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
   publish:
-    needs: build
+    if: inputs.test_revision == ''
+    needs: smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
