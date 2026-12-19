@@ -16,14 +16,14 @@ Start the Script Orchard server first. Choose a matching [release](https://githu
 
 ### openSUSE and RHEL x86-64
 
-Download the highest RPM revision and its matching `.rpm.sha256` file into the same folder. For 0.10.0, use revision 2 on both distributions. It adds a fallback for systems without `xdg-utils`. Run the checksum command in the download folder, changing the filename to match your release.
+Download the highest RPM revision and its matching `.rpm.sha256` and `.rpm.pub.asc` files into the same folder. For 0.10.0, use signed revision 3 on both distributions. It includes the fallback for systems without `xdg-utils`. Run the checksum command in the download folder, changing the filename to match your release.
 
 ```sh
-file=script-orchard-desktop-bridge-0.10.0-2.x86_64.rpm
+file=script-orchard-desktop-bridge-0.10.0-3.x86_64.rpm
 sha256sum -c "$file.sha256"
 ```
 
-For signed releases, also download `$file.pub.asc`. Run `gpg --show-keys --fingerprint "$file.pub.asc"` and compare the full fingerprint with the publisher’s fingerprint from a separate trusted source. Only if they match, run `sudo rpmkeys --import "$file.pub.asc"` and then `rpmkeys --checksig --verbose "$file"`. Check that the signature from the expected key passes.
+Run `gpg --show-keys --fingerprint "$file.pub.asc"` and compare the full fingerprint with the publisher’s fingerprint from a separate trusted source. The 0.10.0 revision 3 signing key is `A107 387D 8201 C727 C2DD 5C05 4708 044D 703E B4B1`. Only if they match, run `sudo rpmkeys --import "$file.pub.asc"` and then `rpmkeys --checksig --verbose "$file"`. Check that the signature from the expected key passes.
 
 Install in the same terminal once verification succeeds. The original 0.10.0 revisions 1 and 2 are unsigned and may trigger a package manager warning.
 

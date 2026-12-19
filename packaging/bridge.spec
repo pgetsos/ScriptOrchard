@@ -6,7 +6,7 @@
 
 Name: script-orchard-desktop-bridge
 Version: %{bridge_version}
-Release: 2
+Release: 3
 Summary: Connect Script Orchard to local AI tools and Godot
 License: AGPL-3.0-only
 URL: https://github.com/pgetsos/ScriptOrchard

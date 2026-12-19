@@ -134,7 +134,7 @@ Open **Settings → AI → Connect AI** to configure a provider. The request met
 
 **Windows x64** · Download the `-Setup.exe` from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). Choose a server and optionally start the bridge at sign-in. Open the workspace from the system tray.
 
-**openSUSE and RHEL x86-64** · Download the highest revision of the `.rpm` and its matching `.rpm.sha256` file from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). [Verify and install with Zypper or DNF](packaging/BRIDGE.md#opensuse-and-rhel-x86-64), then open **Script Orchard Desktop Bridge** from the applications menu.
+**openSUSE and RHEL x86-64** · Download the latest signed `.rpm`, its `.rpm.sha256` checksum and `.rpm.pub.asc` public key from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). [Verify and install with Zypper or DNF](packaging/BRIDGE.md#opensuse-and-rhel-x86-64), then open **Script Orchard Desktop Bridge** from the applications menu.
 
 **Portable** · Choose the Windows x64 ZIP or Linux x64 tarball instead. See [Desktop Bridge setup](packaging/BRIDGE.md) for launch instructions, SSH, provider sign-ins and updates.
 
