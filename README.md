@@ -8,7 +8,7 @@ So, taking advantage of a free trial of Codex and Astra 6.3, I created this app 
 
 I am fully open for comments, issues, critique or improvements. Also open to your PRs if they add meaningful features to the app and are properly tested.
 
-[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Writing guide](GUIDE.md)
+[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
 ![Manuscript editor showing the opening scene of The Lantern Tide beside its chapter outline](docs/manuscript.png)
 
@@ -35,7 +35,7 @@ On a phone, open your workspace over HTTPS and choose **More → Install Script 
 
 **Docker Hub** · [hub.docker.com/r/pgetsos/script-orchard](https://hub.docker.com/r/pgetsos/script-orchard) · [Available versions](https://hub.docker.com/r/pgetsos/script-orchard/tags)
 
-Use Docker on Linux x86-64 or Docker Desktop with Linux containers. Both options below download the prebuilt server and editor. Choose one.
+Use Docker on Linux x86-64 or Docker Desktop with Linux containers. Both options below download the prebuilt server and editor. Choose one and replace the example version with the Docker Hub tag you want to install.
 
 In a new folder, create a private `.env` file. On one line, type `WRITER_PASSWORD=` followed by a unique, randomly generated password of at least 16 letters and digits. Open a terminal in that folder.
 
@@ -46,7 +46,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.9.1
+    image: pgetsos/script-orchard:0.10.0
     restart: unless-stopped
     init: true
     env_file: .env
@@ -76,7 +76,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.9.1
+docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.10.0
 ```
 
 ### Sign in
