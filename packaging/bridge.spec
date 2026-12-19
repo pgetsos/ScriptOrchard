@@ -15,7 +15,8 @@ Source1: rpm-launcher.sh
 ExclusiveArch: x86_64
 Requires: /usr/bin/python3
 Requires: python3-gobject
-Requires: (typelib-1_0-Gtk-3_0 or gtk3)
+# openSUSE splits the GTK introspection data out of the GTK runtime.
+Requires: (gtk3 if redhat-release else typelib-1_0-Gtk-3_0)
 Requires: xdg-utils
 Recommends: python3-gobject-Gdk
 
