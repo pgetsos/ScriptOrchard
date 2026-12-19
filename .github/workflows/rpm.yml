@@ -68,7 +68,9 @@ jobs:
           mkdir rpm
           cp "$RUNNER_TEMP"/rpmbuild/RPMS/x86_64/*.rpm rpm/
           cd rpm
-          file="script-orchard-desktop-bridge-${TAG#v}-1.x86_64.rpm"
+          set -- script-orchard-desktop-bridge-"${TAG#v}"-*.x86_64.rpm
+          test "$#" -eq 1
+          file="$1"
           rpm -qpR "$file"
           sha256sum "$file" > "$file.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -106,6 +108,10 @@ jobs:
             zypper --non-interactive install --allow-unsigned-rpm --no-recommends /packages/*.rpm
           else
             dnf -y --setopt=install_weak_deps=False install /packages/*.rpm
+          fi
+          if ! command -v xdg-open; then
+            test -x /opt/script-orchard-desktop-bridge/bin/xdg-open
+            /usr/bin/gio version
           fi
           python3 -c 'import gi; gi.require_version("Gtk","3.0"); from gi.repository import Gtk'
           python3 - <<'PY'

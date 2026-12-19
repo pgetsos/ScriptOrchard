@@ -6,7 +6,7 @@
 
 Name: script-orchard-desktop-bridge
 Version: %{bridge_version}
-Release: 1
+Release: 2
 Summary: Connect Script Orchard to local AI tools and Godot
 License: AGPL-3.0-only
 URL: https://github.com/pgetsos/ScriptOrchard
@@ -17,7 +17,8 @@ Requires: /usr/bin/python3
 Requires: python3-gobject
 # openSUSE splits the GTK introspection data out of the GTK runtime.
 Requires: (gtk3 if redhat-release else typelib-1_0-Gtk-3_0)
-Requires: xdg-utils
+Requires: (xdg-utils or /usr/bin/gio)
+Recommends: xdg-utils
 Recommends: python3-gobject-Gdk
 
 %description
@@ -32,6 +33,13 @@ mkdir -p %{buildroot}/opt/%{name} %{buildroot}%{_datadir}/applications
 cp -a . %{buildroot}/opt/%{name}/
 chmod -R u+rwX,go+rX,go-w %{buildroot}/opt/%{name}
 install -Dm755 %{SOURCE1} %{buildroot}%{_bindir}/%{name}
+# Red Hat UBI includes GIO but has no xdg-utils. Only the bridge sees this shim.
+mkdir -p %{buildroot}/opt/%{name}/bin
+cat > %{buildroot}/opt/%{name}/bin/xdg-open <<'EOF'
+#!/bin/sh
+exec /usr/bin/gio open "$@"
+EOF
+chmod 755 %{buildroot}/opt/%{name}/bin/xdg-open
 install -Dm644 app/dist/writer.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 cat > %{buildroot}%{_datadir}/applications/%{name}.desktop <<'EOF'
 [Desktop Entry]

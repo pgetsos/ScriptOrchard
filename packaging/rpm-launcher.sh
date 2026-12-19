@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 base=/opt/script-orchard-desktop-bridge
+export PATH="$PATH:$base/bin"
 home=${XDG_DATA_HOME:-"$HOME/.local/share"}/script-orchard-desktop-bridge
 
 # The portable entry point locates settings and update slots beside the app.
