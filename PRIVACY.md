@@ -17,7 +17,9 @@ Workspace administrators and people with access to the host or backups can acces
 
 ## Standalone Desktop preview
 
-The desktop app starts the workspace and integration services on this computer's loopback interface. The editor runs in an embedded window. The first launch signs you in locally. **Workspace → Show local files** opens the directory containing the workspace database, backups, integration settings and a plain-text owner password. Anyone with access to that directory can access the workspace. Keep it and any copies private. Use separate operating system accounts on a shared device.
+The desktop app runs the workspace and local integrations on this computer's loopback interface. The editor runs in an embedded window. **Workspace → Show local files** opens the directory containing the workspace database, backups, integration settings and credentials. Use separate operating system accounts on a shared device.
+
+Preview 1 stores its owner password in plain text. Preview 2 on staging migrates it to operating system protection or a startup passphrase. An exported recovery key is plain text. Keep it separate from the workspace. Draft recovery files, manuscripts, media and database backups are not encrypted by the app. Preview 2 remembers the directories used for file dialogs and writes automatic backups to the location you select. Earlier copies remain in place when you change folders.
 
 Desktop stores session cookies and editor data in its per-user profile. Removing the application can leave that profile on disk. To erase it, locate the profile before uninstalling, close the app and remove the profile only after saving any work you want to keep. Delete exported copies separately. Desktop prompts for microphone access. Optional online services still receive data when used as described below.
 

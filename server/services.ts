@@ -2,6 +2,7 @@ import express from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
+  existsSync,
   readdirSync,
   mkdirSync,
   chmodSync,
@@ -56,7 +57,9 @@ export function services(
       .filter(
         (x) =>
           x.isFile() &&
-          /^writer-(?:\d{4}-\d\d-\d\d|manual-\d+)\.sqlite$/.test(x.name),
+          /^writer-(?:\d{4}-\d\d-\d\d(?:T\d\d)?|manual-\d+)\.sqlite$/.test(
+            x.name,
+          ),
       )
       .map((x) => x.name)
       .sort()
@@ -112,7 +115,7 @@ export function services(
         chmodSync(file + ".partial", 0o600);
         renameSync(file + ".partial", file);
       } catch (error) {
-        unlinkSync(file + ".partial");
+        if (existsSync(file + ".partial")) unlinkSync(file + ".partial");
         log("error", "Manual backup failed", {
           requestId: res.locals.requestId,
           dir: folder,

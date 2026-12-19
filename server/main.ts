@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
 import { audit } from "./migrate.ts";
@@ -40,6 +41,14 @@ import { word } from "./word.ts";
 import { importWord } from "./word-import.ts";
 import { apply } from "./patch.ts";
 import { hasInlineMedia, internalize } from "./media.ts";
+// Desktop is started through private IPC. Never allow a network client to select this mode.
+const windowKey = process.connected && process.env.ORCHARD_WINDOW_TOKEN;
+if (windowKey) process.umask(0o077);
+const local = windowKey
+  ? await import(
+      new URL("../packaging/standalone/service.mjs", import.meta.url).href
+    )
+  : undefined;
 const dir = process.env.DATA_DIR || "data";
 const pass = process.env.WRITER_PASSWORD;
 if (!pass || pass.length < 16)
@@ -50,13 +59,31 @@ const backupKeep = Number(process.env.BACKUP_KEEP || 14);
 if (!Number.isInteger(backupKeep) || backupKeep < 1)
   throw Error("Set BACKUP_KEEP to a whole number of at least 1");
 const backupSchedule = String(process.env.BACKUP_SCHEDULE || "daily");
-if (!["daily", "on", "off"].includes(backupSchedule))
+if (
+  !(local && backupSchedule === "hourly") &&
+  !["daily", "on", "off"].includes(backupSchedule)
+)
   throw Error("Set BACKUP_SCHEDULE to daily or off");
 const ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const store = openStore(dir + "/writer.sqlite", process.env.SEED_PATH);
 const app = express();
 app.enable("case sensitive routing");
 app.disable("x-powered-by");
+if (windowKey)
+  app.use((req, res, next) => {
+    const address = server.address();
+    const host =
+      address && typeof address !== "string" ? "127.0.0.1:" + address.port : "";
+    if (
+      !host ||
+      req.get("host") !== host ||
+      req.get("X-Orchard-Window") !== windowKey ||
+      req.get("sec-fetch-site") === "cross-site" ||
+      (req.get("origin") && req.get("origin") !== "http://" + host)
+    )
+      return res.sendStatus(403);
+    next();
+  });
 // Behind a reverse proxy, rate limits and logs need the client address.
 if (process.env.TRUST_PROXY)
   app.set(
@@ -495,7 +522,7 @@ services(
   app,
   store,
   backupDir,
-  (pw) => timingSafeEqual(digest(pw), digest(pass)),
+  (pw) => !!local || timingSafeEqual(digest(pw), digest(pass)),
   (book, event, data) => {
     for (const [client, sub] of subscriptions)
       if (sub.book === book && sub.check())
@@ -659,20 +686,32 @@ app.post(
 );
 app.use(express.json({ limit: "32mb" }));
 const endpoint = openai(db, pass);
-const jobs = createQueue(db, async (model, messages, signal) => {
-  const r = relay.models().includes(model)
-    ? await relay.run({ kind: "chat", model, messages, sources: [] }, signal)
-    : endpoint.owns(model)
-      ? await endpoint.complete(endpoint.strip(model), messages, [], signal)
-      : (await models()).includes(model)
-        ? await completeLocal(model, messages, [], signal)
-        : { error: model + " is no longer available. Choose another model." };
-  if (!r?.content)
-    throw Object.assign(Error(r?.error || "The model returned no text."), {
-      expose: !!r?.error,
-    });
-  return r.content;
-});
+if (local) local.install(app, store, backupDir);
+const jobs = createQueue(
+  local?.queue || db,
+  async (model, messages, signal) => {
+    if (local?.supports(model))
+      return local.generate(
+        model,
+        messages
+          .map((m) => m.role.toUpperCase() + "\n" + m.content)
+          .join("\n\n"),
+        signal,
+      );
+    const r = relay.models().includes(model)
+      ? await relay.run({ kind: "chat", model, messages, sources: [] }, signal)
+      : endpoint.owns(model)
+        ? await endpoint.complete(endpoint.strip(model), messages, [], signal)
+        : (await models()).includes(model)
+          ? await completeLocal(model, messages, [], signal)
+          : { error: model + " is no longer available. Choose another model." };
+    if (!r?.content)
+      throw Object.assign(Error(r?.error || "The model returned no text."), {
+        expose: !!r?.error,
+      });
+    return r.content;
+  },
+);
 app.all("/api/jobs", (req, res) => {
   if (res.locals.user.role !== "owner") return res.sendStatus(403);
   const book = res.locals.book;
@@ -825,7 +864,8 @@ app.use("/api/models", (_req, res, next) => {
 
 app.get("/api/models", async (_req, res) => {
   const role = res.locals.user.role;
-  const [local, remote] = await Promise.all([
+  const localProviders = local ? await local.providers(false) : undefined;
+  const [ollamaModels, remote] = await Promise.all([
     models().catch((error) => {
       // A standalone installation can run without an inference service.
       logEvery("ollama-models", 300000, "info", "Ollama unavailable", {
@@ -838,8 +878,9 @@ app.get("/api/models", async (_req, res) => {
   ]);
   res.json([
     ...new Set([
+      ...(localProviders && role === "owner" ? localProviders.models : []),
       ...(relay.online() && role === "owner" ? relay.models() : []),
-      ...local,
+      ...ollamaModels,
       ...remote,
     ]),
   ]);
@@ -936,6 +977,26 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
       return;
     }
     const writer = output(res, !!validated.data.stream);
+    if (owner && local?.supports(model)) {
+      const { messages } = context(project, validated.data);
+      const prompt = messages
+        .map((m) => m.role.toUpperCase() + "\n" + m.content)
+        .join("\n\n");
+      try {
+        return writer.finish({
+          content: await local.generate(
+            model,
+            prompt,
+            ctl.signal,
+            writer.delta,
+          ),
+        });
+      } catch {
+        return writer.finish({
+          error: "Subscription request failed. Check your local CLI sign-in.",
+        });
+      }
+    }
     if (viaRelay) {
       const { messages, sources } = context(project, validated.data);
       return writer.finish(
@@ -1023,11 +1084,16 @@ const port = Number(process.env.PORT || 3000),
 process.on("uncaughtExceptionMonitor", (error, origin) =>
   log("error", "Uncaught exception", { origin, error }),
 );
-export const server = app.listen(port, host, (error?: Error) => {
-  if (error) {
-    log("error", "Server failed to start", { host, port, error });
-    process.exit(1);
+export const server = createServer(app);
+server.once("error", (error: NodeJS.ErrnoException) => {
+  if (local && error.code === "EADDRINUSE" && port) {
+    server.listen(0, host);
+    return;
   }
+  log("error", "Server failed to start", { host, port, error });
+  process.exit(1);
+});
+server.once("listening", () => {
   // Nothing is written to stdout before the server accepts connections.
   log("info", "Script Orchard ready on port " + port, {
     version: pkg.version,
@@ -1048,9 +1114,22 @@ export const server = app.listen(port, host, (error?: Error) => {
     aiEndpoint: endpoint.summary() || "none",
     logLevel: process.env.LOG_LEVEL || "info",
   });
-  if (backupSchedule !== "off") backups = schedule(db, backupDir, backupKeep);
+  if (backupSchedule !== "off")
+    backups = schedule(
+      db,
+      backupDir,
+      backupKeep,
+      backupSchedule === "hourly",
+      local?.backupStatus,
+    );
+  if (local) {
+    const address = server.address();
+    if (address && typeof address !== "string")
+      process.send?.({ port: address.port, factor: !!auth.row("owner") });
+  }
 });
-graceful(server, {
+server.listen(port, host);
+const lifecycle = graceful(server, {
   stop: async () => {
     stopping = true;
     for (const client of subscriptions.keys()) client.end();
@@ -1061,7 +1140,13 @@ graceful(server, {
   close: () => {
     // Fold the write-ahead log into the database before closing it.
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    local?.queue.close();
     closeIndex();
     store.close();
   },
 });
+if (local) {
+  if (process.connected)
+    process.once("disconnect", () => void lifecycle.shutdown("disconnect"));
+  else void lifecycle.shutdown("disconnect");
+}

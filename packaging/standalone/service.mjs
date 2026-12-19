@@ -1,23 +1,92 @@
-// Use the bundled stock Node runtime for SQLite and TypeScript on both platforms.
-import { once } from "node:events";
-
-process.umask(0o077);
-const workspace = process.argv[2] === "workspace";
-const service = workspace
-  ? await import("../../server/main.ts")
-  : await import("../../bridge.mjs");
-const listener = workspace ? service.server : service.listener;
-if (!listener.listening) await once(listener, "listening");
-async function stop() {
-  if (workspace) process.emit("SIGTERM", "SIGTERM");
-  else {
-    await service.closeBridge();
-    // Let pending network and IPC handles drain before Node exits on Windows.
-    process.exitCode = 0;
-  }
+// Loaded only inside the private desktop backend. Keep the Preview 1 jobs database.
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { queueTables } from "../../server/jobs.ts";
+import {
+  godotDirectory,
+  exchangeStoryboard,
+  syncGame,
+} from "../../sync-game.mjs";
+import { providers, options } from "../../providers.mjs";
+import { models } from "../../server/ai.ts";
+export { generate, providers } from "../../providers.mjs";
+export const supports = (model) => options.includes(model);
+const folder = join(process.env.DATA_DIR, "../integrations");
+mkdirSync(folder, { recursive: true });
+export const queue = new DatabaseSync(join(folder, "assistant.sqlite"));
+queue.exec(queueTables);
+let backupOK;
+export function backupStatus(ok) {
+  backupOK = ok;
 }
-if (!process.connected) await stop();
-else {
-  process.once("disconnect", stop);
-  process.send({ port: listener.address().port });
+export function install(app, store, backupDir) {
+  app.get("/api/desktop-backups", (_req, res) =>
+    res.json({
+      ok: backupOK,
+      folder: backupDir,
+      schedule: process.env.BACKUP_SCHEDULE,
+      keep: Number(process.env.BACKUP_KEEP),
+    }),
+  );
+  app.get("/api/providers", async (_req, res) => {
+    if (res.locals.user.role !== "owner") return res.sendStatus(403);
+    const [status, local] = await Promise.all([
+      providers(true),
+      models().catch(() => []),
+    ]);
+    res.json({ ...status, local, bridge: true, desktop: true });
+  });
+  app.get("/api/godot-status", async (_req, res) =>
+    res.json({
+      bridge: true,
+      configured: await godotDirectory().then(
+        () => true,
+        () => false,
+      ),
+    }),
+  );
+  app.post(["/api/storyboard", "/api/sync-game"], async (req, res) => {
+    const { book, user } = res.locals;
+    if (user.role !== "owner") return res.sendStatus(403);
+    const { project, rev } = store.load(undefined, book);
+    const storyboard = req.path === "/api/storyboard";
+    const read = storyboard && req.body?.action === "read";
+    if (!read && req.body?.rev !== rev)
+      return res
+        .status(409)
+        .json({ error: "Project changed. Save it before syncing." });
+    try {
+      if (storyboard) {
+        if (!read && req.body?.action !== "write") return res.sendStatus(400);
+        const result = await exchangeStoryboard(read ? null : req.body);
+        if (result.conflict)
+          return res.status(409).json({
+            error: "Storyboard changed. Reload from Godot before writing.",
+          });
+        return res.json(result);
+      }
+      if (!project.game?.lines.length)
+        return res
+          .status(409)
+          .json({ error: "Save at least one dialogue first." });
+      res.json(
+        await syncGame(project, rev, async (value) => {
+          const id = /^media:([A-Za-z0-9-]{8,64})$/.exec(value)?.[1];
+          if (!id) throw Error();
+          const item = store.db
+            .prepare("SELECT body,mime FROM media WHERE book=? AND id=?")
+            .get(book, id);
+          return { bytes: item.body, mime: item.mime };
+        }),
+      );
+    } catch (e) {
+      res.status(400).json({
+        error:
+          e?.code === "GAME_INVALID"
+            ? e.message
+            : "Check the Godot project folder, media and write permissions.",
+      });
+    }
+  });
 }

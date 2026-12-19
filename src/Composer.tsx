@@ -97,10 +97,16 @@ export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
     );
   return (
     <small>
-      Bridge {info.version} connected ·{" "}
-      {info.remote
-        ? "Paired computer via SSH"
-        : info.address || "local workspace"}
+      {window.orchard ? (
+        "This computer"
+      ) : (
+        <>
+          Bridge {info.version} connected ·{" "}
+          {info.remote
+            ? "Paired computer via SSH"
+            : info.address || "local workspace"}
+        </>
+      )}
       {info.lastSeen && (
         <> · Last contact {new Date(info.lastSeen).toLocaleTimeString()}</>
       )}
@@ -110,7 +116,7 @@ export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
           {info.pairing.message}
         </>
       )}
-      {!info.remote && !info.pairing && (
+      {!window.orchard && !info.remote && !info.pairing && (
         <>
           <br />
           Local workspace only. Use SSH to share subscriptions with the website.

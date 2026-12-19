@@ -22,14 +22,23 @@ const resources = join(dir, "resources"),
 mkdirSync(app);
 mkdirSync(root);
 cpSync("runtime", join(resources, "runtime"), { recursive: true });
-for (const name of ["main.cjs", "session.cjs"])
+for (const name of [
+  "main.cjs",
+  "session.cjs",
+  "profile.cjs",
+  "native.cjs",
+  "preload.cjs",
+  "unlock.html",
+  "unlock.js",
+  "secret.cjs",
+])
   cpSync("packaging/standalone/" + name, join(app, name));
 writeFileSync(
   join(app, "package.json"),
   JSON.stringify({
     name: "script-orchard-desktop",
     productName: "Script Orchard Desktop",
-    version: pkg.version + "-preview.1",
+    version: pkg.version + "-preview.2",
     main: "main.cjs",
   }),
 );

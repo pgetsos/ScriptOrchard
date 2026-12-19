@@ -158,6 +158,29 @@ export function useDocument(initial: Snapshot) {
     pending.current.set(key, commit);
     setStatus("Editing…");
   }
+  const journalId = useRef("");
+  const draftTimer = useRef(0);
+  function recordDraft() {
+    if (!window.orchard) return;
+    clearTimeout(draftTimer.current);
+    draftTimer.current = 0;
+    const desktop = window.orchard;
+    if (current.current === saved.current) {
+      const id = journalId.current;
+      journalId.current = "";
+      if (id)
+        void desktop
+          .journal(book, { id, clear: true })
+          .catch(() => setError("Could not clear the recovery draft."));
+      return;
+    }
+    const id = (journalId.current = crypto.randomUUID());
+    void desktop
+      .journal(book, { id, project: current.current, rev: rev.current })
+      .catch(() =>
+        setError("Could not save your recovery draft. Check disk space."),
+      );
+  }
   const localTimer = useRef(0);
   function cache() {
     return cacheDraft({
@@ -213,6 +236,11 @@ export function useDocument(initial: Snapshot) {
   // Encrypting the offline copy is costly on large projects: write only the
   // latest state once edits pause.
   function local(now = false) {
+    if (window.orchard) {
+      if (now || current.current === saved.current) recordDraft();
+      else if (!draftTimer.current)
+        draftTimer.current = window.setTimeout(recordDraft, 140);
+    }
     if (!isUnlocked()) return;
     clearTimeout(localTimer.current);
     const write = () => {
@@ -226,6 +254,7 @@ export function useDocument(initial: Snapshot) {
   }
   /** Writes a pending offline copy straight away, as the page goes away. */
   function flushLocal() {
+    if (draftTimer.current) recordDraft();
     if (localTimer.current) local(true);
   }
   function acceptRemote(snapshot: Snapshot, discard = false) {

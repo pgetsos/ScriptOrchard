@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { DesktopPreferences } from "./Desktop";
 import { version } from "../package.json";
 import { Sections } from "./Sections";
 import { settingsSections } from "./route";
@@ -45,6 +46,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function SettingsPage({ s }: { s: Studio }) {
+  const desktop = !!window.orchard;
   const owner = s.user.role === "owner";
   const sections = settingsSections.filter((x) => owner || x !== "Workspace");
   const chosen = s.view("Settings", "Account");
@@ -63,12 +65,20 @@ export function SettingsPage({ s }: { s: Studio }) {
     <div className="game scroll settings-page">
       <Sections
         name="Settings"
-        items={sections}
-        value={section}
-        select={(t) => s.setView("Settings", t)}
+        items={sections.map((x) =>
+          desktop && x === "Account" ? "Desktop" : x,
+        )}
+        value={desktop && section === "Account" ? "Desktop" : section}
+        select={(t) => s.setView("Settings", t === "Desktop" ? "Account" : t)}
       />
       {section === "Account" ? (
-        <Account s={s} />
+        desktop ? (
+          <Panel title="Desktop">
+            <DesktopPreferences />
+          </Panel>
+        ) : (
+          <Account s={s} />
+        )
       ) : section === "Appearance" ? (
         <Appearance s={s} />
       ) : section === "Project" ? (
@@ -88,16 +98,22 @@ export function SettingsPage({ s }: { s: Studio }) {
         </Panel>
       ) : (
         <Panel title="Workspace">
-          <p>
-            Accounts, backups and the audit log cover every project on this
-            server.
-          </p>
-          <Team />
+          {desktop ? (
+            <DesktopPreferences backups />
+          ) : (
+            <>
+              <p>
+                Accounts, backups and the audit log cover every project on this
+                server.
+              </p>
+              <Team />
+            </>
+          )}
           <Controls s={s} section="owner" />
         </Panel>
       )}
       <small className="release-info">
-        Script Orchard {version}{" "}
+        Script Orchard {desktop ? "Desktop " + version + " Preview 2" : version}{" "}
         <a href="/license.txt" target="_blank" rel="noopener">
           AGPLv3
         </a>{" "}
@@ -180,9 +196,11 @@ function Appearance({ s }: { s: Studio }) {
           Highlight Codex references in scenes
         </label>
       </Item>
-      <Item name="install">
-        <Install />
-      </Item>
+      {!window.orchard && (
+        <Item name="install">
+          <Install />
+        </Item>
+      )}
     </Panel>
   );
 }
@@ -208,7 +226,7 @@ function ProjectSettings({ s }: { s: Studio }) {
         </div>
       </Item>
       <Trash s={s} />
-      <LocalCopy s={s} />
+      {!window.orchard && <LocalCopy s={s} />}
     </Panel>
   );
 }

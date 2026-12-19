@@ -140,14 +140,33 @@ function items(s: Studio): Item[] {
     if (owner || section !== "Workspace")
       list.push({
         group: "Go to",
-        label: "Settings › " + section,
+        label:
+          "Settings › " +
+          (window.orchard && section === "Account" ? "Desktop" : section),
         run: () => s.open("Settings", section),
       });
   for (const item of settingItems)
-    if (owner || !item.owner)
+    if (
+      (owner || !item.owner) &&
+      !(
+        window.orchard &&
+        [
+          "name",
+          "password",
+          "two-step",
+          "sign-out",
+          "install",
+          "offline",
+          "accounts",
+        ].includes(item.key)
+      )
+    )
       list.push({
         group: "Settings",
-        label: item.label,
+        label:
+          window.orchard && item.key === "backups"
+            ? "Back up and restore"
+            : item.label,
         hint: "Settings › " + item.section,
         run: () => {
           s.open("Settings", item.section);

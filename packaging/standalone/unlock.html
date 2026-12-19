@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"
+    />
+    <title>Script Orchard Desktop</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 15px/1.5 system-ui;
+      }
+      body {
+        margin: 28px;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 0;
+      }
+      p {
+        margin: 8px 0 16px;
+      }
+      input,
+      button {
+        font: inherit;
+        border: 1px solid #87958a;
+        border-radius: 6px;
+        padding: 8px 12px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        margin-bottom: 12px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button[type="submit"] {
+        background: #276044;
+        color: white;
+        border-color: #276044;
+      }
+      footer {
+        display: flex;
+        gap: 8px;
+        justify-content: end;
+        margin-top: 8px;
+      }
+      small {
+        color: #bd5627;
+      }
+    </style>
+  </head>
+  <body>
+    <h1></h1>
+    <p></p>
+    <form>
+      <input
+        type="password"
+        aria-label="Passphrase or code"
+        autocomplete="off"
+        required
+        autofocus
+      /><input
+        type="password"
+        aria-label="Repeat passphrase"
+        autocomplete="off"
+        hidden
+        placeholder="Repeat passphrase"
+      /><small role="alert"></small>
+      <footer>
+        <button type="button">Cancel</button
+        ><button type="submit">Continue</button>
+      </footer>
+    </form>
+    <script src="unlock.js"></script>
+  </body>
+</html>

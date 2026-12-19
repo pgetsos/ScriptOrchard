@@ -1,3 +1,5 @@
+import { Recovery, useDesktopMenu, type Draft } from "./Desktop";
+import { book } from "./store";
 import { Mobile, useTextSizes, incoming } from "./Mobile";
 import { Workshop } from "./Workshop";
 import { SidebarToggle, Tabs } from "./Workspace";
@@ -256,11 +258,12 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
 }
 function Workspace({ initial }: { initial: Snapshot }) {
   const s = useStudio(initial, readRoute());
+  useDesktopMenu(s);
   useRouter(s);
   useTextSizes(s);
   useEffect(() => {
     // Pre-cache offline screens only for writers who have opened a workspace.
-    if ("serviceWorker" in navigator && import.meta.env.PROD)
+    if (!window.orchard && "serviceWorker" in navigator && import.meta.env.PROD)
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
   const { p, open, focus, setFocus, side, toggleSide, ai, toggleAI } = s;
@@ -738,12 +741,13 @@ function SampleOffer({ s }: { s: Studio }) {
   );
 }
 function App() {
+  const [recovery, recover] = useState<{ draft: Draft; snapshot: Snapshot }>();
   const [initial, set] = useState<Snapshot>(),
     [error, fail] = useState("");
   function load() {
     fail("");
     api<Snapshot | null>("workspace")
-      .then((data) => {
+      .then(async (data) => {
         if (data && "redirectBook" in data) {
           // Keep the destination of a deep link, without the other
           // project's scene or entry.
@@ -764,13 +768,39 @@ function App() {
           } else location.replace(target);
           return;
         }
-        if (data) set(data);
-        else fail("Sign in to continue");
+        if (data) {
+          const draft = await window.orchard?.journal(book);
+          if (draft) {
+            if (
+              JSON.stringify(data.project) !== JSON.stringify(draft.project)
+            ) {
+              recover({ draft, snapshot: data });
+              return;
+            }
+            await window.orchard!.journal(book, { id: draft.id, clear: true });
+          }
+          set(data);
+        } else fail("Sign in to continue");
       })
       .catch((e) => fail(e.message));
   }
   useEffect(load, []);
   if (initial) return <Workspace initial={initial} />;
+  if (recovery) return <Recovery {...recovery} done={set} />;
+  if (window.orchard && error)
+    return (
+      <main className="login">
+        <div className="connection-card">
+          <Brand />
+          <h1>Local workspace unavailable</h1>
+          <p role="alert">
+            Reopen Script Orchard to reconnect. If the problem continues, check
+            your free disk space and backup folder.
+          </p>
+          <button onClick={load}>Try again</button>
+        </div>
+      </main>
+    );
   const local = window.isSecureContext && <OfflineUnlock done={set} />;
   if (error === "Sign in to continue")
     return <Login done={load}>{local}</Login>;

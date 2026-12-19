@@ -603,7 +603,7 @@ export function Cutscenes({
           )}
           {connected && !parsed && (
             <div className="game-sync">
-              <b>Desktop Bridge</b>
+              <b>{window.orchard ? "Local Godot project" : "Desktop Bridge"}</b>
               <button disabled={busy} onClick={() => exchange(false)}>
                 Load from Godot
               </button>

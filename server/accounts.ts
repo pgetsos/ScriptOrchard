@@ -78,11 +78,12 @@ export async function dailyBackup(
   dir: string,
   date = new Date(),
   keep = 14,
+  hourly = false,
 ) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const target = join(
     dir,
-    "writer-" + date.toISOString().slice(0, 10) + ".sqlite",
+    "writer-" + date.toISOString().slice(0, hourly ? 13 : 10) + ".sqlite",
   );
   if (existsSync(target)) return;
   const tmp = target + ".partial";
@@ -102,21 +103,29 @@ export async function dailyBackup(
     throw e;
   }
   for (const name of readdirSync(dir)
-    .filter((n) => /^writer-\d{4}-\d\d-\d\d\.sqlite$/.test(n))
+    .filter((n) => /^writer-\d{4}-\d\d-\d\d(?:T\d\d)?\.sqlite$/.test(n))
     .sort()
     .slice(0, -Math.max(1, keep)))
     unlinkSync(join(dir, name));
   return target;
 }
 // Checks for a new UTC date at startup and hourly.
-export function schedule(db: DatabaseSync, dir: string, keep = 14) {
+export function schedule(
+  db: DatabaseSync,
+  dir: string,
+  keep = 14,
+  hourly = false,
+  report?: (ok: boolean) => void,
+) {
   let running: Promise<void> | undefined;
   function run() {
     running ??= (async () => {
       try {
-        const file = await dailyBackup(db, dir, new Date(), keep);
+        const file = await dailyBackup(db, dir, new Date(), keep, hourly);
+        report?.(true);
         if (file) log("info", "Daily backup written", { file, keep });
       } catch (error) {
+        report?.(false);
         log("error", "Daily backup failed", { dir, error });
       } finally {
         running = undefined;

@@ -10,6 +10,7 @@ export function Controls({
   s: Studio;
   section?: "factor" | "owner";
 }) {
+  const desktop = !!window.orchard;
   const [backupPassword, setBackupPassword] = useState("");
   const [password, pw] = useState(""),
     [code, otp] = useState(""),
@@ -64,7 +65,7 @@ export function Controls({
     if (
       !(await ask({
         title: "Delete " + name + "?",
-        body: "The server copy is removed permanently. This can’t be undone.",
+        body: "The backup is removed permanently. This can’t be undone.",
         confirm: "Delete backup",
         danger: true,
       }))
@@ -143,36 +144,46 @@ export function Controls({
                 run(async () => list(await api("copies")));
             }}
           >
-            <summary>Server backups</summary>
+            <summary>
+              {desktop ? "Back up and restore" : "Server backups"}
+            </summary>
             <p>
               Snapshots include all projects and images. Restore affects the
-              open project only. The server keeps a daily copy and the newest 20
+              open project only.{" "}
+              {desktop
+                ? "Before restoring, a safety copy is made. Keep the newest 20"
+                : "The server keeps a daily copy and the newest 20"}
               manual or pre-restore copies.
             </p>
-            <label>
-              Owner password
-              <input
-                type="password"
-                value={backupPassword}
-                autoComplete="current-password"
-                onChange={(e) => setBackupPassword(e.target.value)}
-              />
-            </label>
-            <button disabled={busy || !backupPassword} onClick={() => copy()}>
+            {!desktop && (
+              <label>
+                Owner password
+                <input
+                  type="password"
+                  value={backupPassword}
+                  autoComplete="current-password"
+                  onChange={(e) => setBackupPassword(e.target.value)}
+                />
+              </label>
+            )}
+            <button
+              disabled={busy || (!desktop && !backupPassword)}
+              onClick={() => copy()}
+            >
               Create backup
             </button>
             {files.map((f) => (
               <div key={f} className="flow">
                 <small>{f}</small>
                 <button
-                  disabled={busy || !backupPassword}
+                  disabled={busy || (!desktop && !backupPassword)}
                   onClick={() => copy(f)}
                 >
                   Restore project
                 </button>
                 <button
                   className="danger"
-                  disabled={busy || !backupPassword}
+                  disabled={busy || (!desktop && !backupPassword)}
                   onClick={() => remove(f)}
                 >
                   Delete

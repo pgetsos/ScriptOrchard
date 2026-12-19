@@ -1,3 +1,4 @@
+import { desktopFile, takeImport } from "./Desktop";
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
 import { ApiEndpoint } from "./ApiEndpoint";
@@ -54,47 +55,60 @@ export function Connections() {
       </section>
       <details open>
         <summary>Use a Codex or Claude subscription</summary>
-        <ol>
-          <li>
-            Download Desktop Bridge {version} from the Releases page. Run the
-            Windows installer or extract the portable archive for Windows or
-            Linux.
-          </li>
-          <li>
-            Install Codex or Claude Code and sign in to the provider you want to
-            use.
-          </li>
-          <li>
-            Open Script Orchard Desktop Bridge from Start, run{" "}
-            <code>ScriptOrchard.exe</code> on portable Windows or{" "}
-            <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a
-            remote server, edit <code>bridge.json</code> (copy the example if
-            needed) and set <code>appUrl</code> to your HTTPS address or
-            configure <code>ssh</code> and <code>port</code>. Use{" "}
-            <code>tokenFile</code> only if the server requires a bridge token.
-            Remote HTTP requires explicit <code>allowInsecureHttp</code> consent
-            and exposes passwords and writing in transit.
-          </li>
-          <li>
-            Choose Open workspace from the tray and sign in as owner. In
-            Assistant, choose a model and review the context before sending.
-          </li>
-        </ol>
-        <small>
-          The tray shows provider status and checks GitHub Releases daily.
-          Choose Update now or enable automatic installation. Use{" "}
-          <code>--check</code> with the command-line launcher for diagnostics.
-          To use subscriptions on the website or phone, open Connect AI from the
-          SSH bridge workspace and choose Pair subscriptions. For manual setup
-          see OPERATIONS.md. Keep the computer awake and sign in as owner.
-          Provider usage limits apply.
-        </small>
+        {window.orchard ? (
+          <p>
+            Install Codex or Claude Code on this computer and sign in to the
+            provider. Choose Recheck, then select a model in Assistant.
+          </p>
+        ) : (
+          <>
+            <ol>
+              <li>
+                Download Desktop Bridge {version} from the Releases page. Run
+                the Windows installer or extract the portable archive for
+                Windows or Linux.
+              </li>
+              <li>
+                Install Codex or Claude Code and sign in to the provider you
+                want to use.
+              </li>
+              <li>
+                Open Script Orchard Desktop Bridge from Start, run{" "}
+                <code>ScriptOrchard.exe</code> on portable Windows or{" "}
+                <code>./script-orchard-desktop-bridge.sh</code> on Linux. For a
+                remote server, edit <code>bridge.json</code> (copy the example
+                if needed) and set <code>appUrl</code> to your HTTPS address or
+                configure <code>ssh</code> and <code>port</code>. Use{" "}
+                <code>tokenFile</code> only if the server requires a bridge
+                token. Remote HTTP requires explicit{" "}
+                <code>allowInsecureHttp</code> consent and exposes passwords and
+                writing in transit.
+              </li>
+              <li>
+                Choose Open workspace from the tray and sign in as owner. In
+                Assistant, choose a model and review the context before sending.
+              </li>
+            </ol>
+            <small>
+              The tray shows provider status and checks GitHub Releases daily.
+              Choose Update now or enable automatic installation. Use{" "}
+              <code>--check</code> with the command-line launcher for
+              diagnostics. To use subscriptions on the website or phone, open
+              Connect AI from the SSH bridge workspace and choose Pair
+              subscriptions. For manual setup see OPERATIONS.md. Keep the
+              computer awake and sign in as owner. Provider usage limits apply.
+            </small>
+          </>
+        )}
       </details>
       <details>
         <summary>Use Ollama</summary>
         <p>
-          Start Ollama with a writing model on the server or the computer
-          running the bridge. Return to Assistant and choose Refresh models.
+          Start Ollama with a writing model{" "}
+          {window.orchard
+            ? "on this computer"
+            : "on the server or the computer running the bridge"}
+          . Return to Assistant and choose Refresh models.
         </p>
       </details>
       <ApiEndpoint />
@@ -329,6 +343,13 @@ function Transfer({ s }: { s: Studio }) {
   const [preview, set] = useState<Project>();
   const [busy, wait] = useState(false);
   const importing = s.modal === "Export";
+  async function previewFile(file: File) {
+    set(
+      /\.fountain$/i.test(file.name)
+        ? fromFountain(await file.text())
+        : await api<Project>("preview", "POST", file),
+    );
+  }
   async function run(task: () => Promise<void>) {
     wait(true);
     fail("");
@@ -346,6 +367,10 @@ function Transfer({ s }: { s: Studio }) {
   }
   const load = useEffectEvent(() => {
     if (!importing) void run(() => refresh());
+    else {
+      const file = takeImport();
+      if (file) void run(() => previewFile(file));
+    }
   });
   useEffect(() => load(), []);
   return (
@@ -473,7 +498,11 @@ function Transfer({ s }: { s: Studio }) {
           </button>
           <small>
             Project JSON includes the current text and image references. For
-            revision history and original images, use Settings → Server backups.
+            revision history and original images, use Settings →{" "}
+            {window.orchard
+              ? "Workspace → Back up and restore"
+              : "Server backups"}
+            .
           </small>
           <hr />
           <h3>
@@ -482,22 +511,29 @@ function Transfer({ s }: { s: Studio }) {
           <label>
             Word DOCX, Script Orchard JSON, NovelCrafter Markdown ZIP or
             Fountain
-            <input
-              type="file"
-              accept=".zip,.json,.docx,.fountain"
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file)
-                  void run(async () =>
-                    set(
-                      /\.fountain$/i.test(file.name)
-                        ? fromFountain(await file.text())
-                        : await api<Project>("preview", "POST", file),
-                    ),
-                  );
-              }}
-            />
+            {window.orchard ? (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const file = await desktopFile();
+                    if (file) await previewFile(file);
+                  })
+                }
+              >
+                Choose file…
+              </button>
+            ) : (
+              <input
+                type="file"
+                accept=".zip,.json,.docx,.fountain"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void run(() => previewFile(file));
+                }}
+              />
+            )}
           </label>
         </>
       ) : (

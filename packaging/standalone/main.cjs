@@ -10,6 +10,7 @@ const { join } = require("node:path");
 const { mkdtempSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { start } = require("./session.cjs");
+const { prompt, createProfile, connect } = require("./native.cjs");
 
 const smoke = process.argv.includes("--desktop-smoke");
 if (smoke)
@@ -71,22 +72,37 @@ async function launch() {
     "runtime",
     process.platform === "win32" ? "node.exe" : "node",
   );
-  services = await start({ root, node, home, onFailure: fail });
-  const { origin, headers, cookie, credentials } = services;
+  const vault = createProfile(home);
+  const challenge = smoke
+    ? async (mode) => {
+        if (mode !== "create" && mode !== "unlock")
+          throw Error("Unexpected smoke prompt");
+        return "Temporary smoke passphrase";
+      }
+    : prompt;
+  const password = await vault.open(challenge);
+  if (!password) return finish(0);
+  if (smoke && (await createProfile(home).open(challenge)) !== password)
+    throw Error("Credential persistence failed");
+  services = await start({
+    root,
+    node,
+    home,
+    password,
+    settings: vault.settings(),
+    prompt: challenge,
+    onFailure: fail,
+  });
+  if (!services) return finish(0);
+  const { origin, headers, cookie } = services;
   const ses = session.defaultSession;
   secureSession(ses, origin, headers);
-  if (cookie) {
-    await ses.cookies.set({
-      url: origin + "/api",
-      name: "nw_session",
-      value: cookie,
-      path: "/api",
-      httpOnly: true,
-      sameSite: "strict",
-      expirationDate: Math.floor(Date.now() / 1000) + 30 * 86400,
-    });
-    await ses.cookies.flushStore();
-  }
+  // Never leave an authenticated cookie behind on a reusable localhost port.
+  headers.Cookie = "nw_session=" + cookie;
+  await ses.clearStorageData({
+    origin,
+    storages: ["serviceworkers", "cachestorage", "cookies"],
+  });
   editor = new BrowserWindow({
     width: 1340,
     height: 890,
@@ -98,6 +114,7 @@ async function launch() {
     show: false,
     webPreferences: {
       sandbox: true,
+      preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
@@ -105,18 +122,7 @@ async function launch() {
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      {
-        label: "Workspace",
-        submenu: [
-          { label: "Show local files", click: () => shell.openPath(home) },
-          {
-            label: "Locate owner password",
-            click: () => shell.showItemInFolder(credentials),
-          },
-          { type: "separator" },
-          { role: "quit" },
-        ],
-      },
+      ...connect(editor, origin, home, vault, password, smoke),
       { role: "editMenu" },
       {
         label: "View",
@@ -130,7 +136,15 @@ async function launch() {
     ]),
   );
   const web = editor.webContents;
-  web.setWindowOpenHandler(() => ({ action: "deny" }));
+  web.setWindowOpenHandler(({ url }) => {
+    const target = new URL(url);
+    if (
+      target.origin === origin &&
+      ["/license.txt", "/godot-license.txt"].includes(target.pathname)
+    )
+      void shell.openPath(join(root, "dist", target.pathname.slice(1)));
+    return { action: "deny" };
+  });
   web.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
@@ -165,6 +179,44 @@ async function launch() {
     const timer=setInterval(()=>{if(document.querySelector("#root button")){clearInterval(timer);resolve(true)}},100);
     setTimeout(()=>reject(new Error("Editor failed to mount")),20000);
   })`);
+  const result = await web.executeJavaScript(`(async()=>{
+    if(typeof window.require!=="undefined"||typeof window.process!=="undefined")throw Error("Renderer is privileged");
+    const api=async(path,method="GET",body)=>{const response=await fetch("/api/"+path,{method,headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify(body)});if(!response.ok)throw Error(path);return response.json()};
+    const data=await api("workspace");
+    const native=window.orchard;
+    if((await native.settings()).keep!==14)throw Error("Missing desktop settings");
+    await native.journal("main",{id:"test",rev:data.rev,project:data.project});
+    if((await native.journal("main")).id!=="test")throw Error("Missing draft");
+    await native.journal("main",{id:"test",clear:true});
+    const files=await api("copies","POST",{rev:data.rev});
+    if(!files.some(s=>s.includes("manual-")))throw Error("Backup failed");
+    return true;
+  })()`);
+  if (!result) throw Error("Desktop integration failed");
+  web.send("orchard-command", "backups");
+  await web.executeJavaScript(`new Promise((resolve,reject)=>{
+    const timer=setInterval(()=>{if(document.querySelector('[data-setting="desktop-backups"]')){clearInterval(timer);resolve(true)}},100);
+    setTimeout(()=>reject(new Error("Workspace menu failed")),15000);
+  })`);
+  const downloaded = new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(Error("Timed out saving the project")),
+      15000,
+    );
+    ses.once("will-download", (_, item) =>
+      item.once("done", (_, state) => {
+        clearTimeout(timer);
+        if (state === "completed") resolve();
+        else reject(Error(state));
+      }),
+    );
+  });
+  web.downloadURL(origin + "/api/backup");
+  await downloaded;
+  const exported = JSON.parse(
+    require("node:fs").readFileSync(join(home, "test-download"), "utf8"),
+  );
+  if (!exported.title) throw Error("Export failed");
   console.log("Desktop smoke passed");
   await finish(0);
 }
@@ -176,7 +228,9 @@ else {
       editor.focus();
     }
   });
-  app.on("window-all-closed", () => void finish(0));
+  app.on("window-all-closed", () => {
+    if (editor?.isDestroyed()) void finish(0);
+  });
   app.on("will-quit", (event) => {
     event.preventDefault();
     void finish(0);

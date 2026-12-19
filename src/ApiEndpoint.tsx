@@ -116,14 +116,16 @@ export function ApiEndpoint() {
               onChange={(e) => setModels(e.target.value)}
             />
           </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={editors}
-              onChange={(e) => setEditors(e.target.checked)}
-            />
-            Allow editors to use these models
-          </label>
+          {!window.orchard && (
+            <label>
+              <input
+                type="checkbox"
+                checked={editors}
+                onChange={(e) => setEditors(e.target.checked)}
+              />
+              Allow editors to use these models
+            </label>
+          )}
           <div className="flow">
             <button className="primary" disabled={busy}>
               Save

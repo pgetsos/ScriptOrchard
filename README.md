@@ -56,6 +56,19 @@ Back up the workspace under **Settings → Workspace → Server backups** before
 
 ## Standalone Desktop preview
 
+### Preview 2 on staging
+
+Preview 2 is a test build for Windows and Linux x64. The [desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml) produces standalone-Windows and standalone-Linux artifacts. Install only one format at a time. The current public preview is still Preview 1.
+
+**Before testing an upgrade**, quit Preview 1 and make a private copy of the entire local folder, including `owner-password.txt`. Preview 2 uses the same workspace and automatically replaces that file with a protected key. Keep the original backup if you plan to return to Preview 1.
+
+- **Unlock** — Open the app with your system sign-in. If the desktop keyring is unavailable, choose a startup passphrase. Existing authenticator codes are still required. Use **Settings → Desktop** to manage the passphrase and save a recovery key somewhere private. A passphrase protects the workspace key and saved provider credentials. It does not encrypt manuscripts or backup files.
+- **Write** — Use **File → Projects**, **Import**, **Save**, **Save a copy** or **Export**. Imports open a comparison before replacing the current project. Save a copy produces portable project JSON. After an interruption, choose whether to recover the last recorded draft as a new revision, save a copy or discard it.
+- **Back up** — In **Settings → Workspace**, select an hourly or daily schedule, a retention count and optionally a location. Reopen the app to apply changes. Backups run while the app is open. The app creates a Script Orchard Backups subfolder at the selected location. Use **Back up and restore** to make a snapshot or recover the current project. Restore creates a safety copy first.
+- **Move computers** — Quit the app, copy the complete local folder found under **Workspace → Show local files** and bring the recovery key separately. If the new system cannot open the protected key, select the recovery file when prompted. Keep the old copy until you have checked your projects.
+
+### Preview 1 downloads
+
 [Download Desktop 0.10.0 Preview 1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-preview.1) to write on one computer. The Electron window runs the editor with a local workspace and built-in integrations. You can start writing without installing Node.js, Docker or a separate Bridge. Optional subscription features still need their respective command-line tools. For a workspace shared across devices, [run a server](#install-with-docker).
 
 Choose **one** x64 download. These preview packages are unsigned. Compare the SHA-256 hash with the preview's `SHA256SUMS` before installing.

@@ -129,7 +129,9 @@ export function Director({
       }
     } catch {
       fail(
-        "Use HTTPS or the Desktop Bridge workspace and allow microphone access. You can also attach a file.",
+        window.orchard
+          ? "Allow microphone access or attach a file."
+          : "Use HTTPS or the Desktop Bridge workspace and allow microphone access. You can also attach a file.",
       );
     }
   }
@@ -521,11 +523,17 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
               : "Set up direct sync"}
           </summary>
           <p>
-            On the computer running the bridge, put the path to the folder
-            containing <code>project.godot</code> in{" "}
-            <code>private/godot-path.txt</code>. Open Export again through the
-            bridge as the workspace owner. Only the Desktop Bridge writes to
-            your game folder.
+            {window.orchard ? (
+              "Set SCRIPT_ORCHARD_GODOT_DIR to the folder containing project.godot and restart Script Orchard."
+            ) : (
+              <>
+                On the computer running the bridge, put the path to the folder
+                containing <code>project.godot</code> in{" "}
+                <code>private/godot-path.txt</code>. Open Export again through
+                the bridge as the workspace owner. Only the Desktop Bridge
+                writes to your game folder.
+              </>
+            )}
           </p>
         </details>
       ) : (
