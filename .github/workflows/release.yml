@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -156,6 +156,13 @@ jobs:
               "$GH_REPO" "$tag" "$GH_REPO" "$tag" >> "$notes"
             gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes-file "$notes"
           fi
+  bridge-linux:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/bridge-linux.yml
+    with:
+      tag: ${{ github.ref_name }}
   rpm:
     needs: publish
     permissions:

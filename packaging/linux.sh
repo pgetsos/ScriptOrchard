@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Package either verified bridge files or the staged Electron distribution.
+set -euo pipefail
+kind=$1
+version=$2
+payload=$(realpath "$3")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
+case "$kind" in
+  bridge)
+    name=script-orchard-desktop-bridge
+    title="Script Orchard Desktop Bridge"
+    product=ScriptOrchard-DesktopBridge
+    command=script-orchard-desktop-bridge
+    dependencies="libc6 (>= 2.28), libstdc++6, python3-gi, gir1.2-gtk-3.0, xdg-utils"
+    ;;
+  desktop)
+    name=script-orchard-desktop
+    title="Script Orchard Desktop"
+    product=ScriptOrchard-Desktop
+    command=script-orchard
+    dependencies="libc6 (>= 2.28), libstdc++6, libgtk-3-0, libnss3, libasound2, libxss1, libxtst6, libgbm1, libxkbcommon0, libdrm2, libx11-xcb1, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libatk-bridge2.0-0, libatspi2.0-0, libcups2, xdg-utils"
+    ;;
+  *) exit 2 ;;
+esac
+mkdir -p release/linux
+out=$(realpath release/linux)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+debversion=${version/-preview/~preview}
+deb="${name}_${debversion}_amd64.deb"
+image="$product-$version-linux-x64.AppImage"
+mkdir -p AppDir/usr/share/{applications,icons/hicolor/512x512/apps} AppDir/usr/bin AppDir/opt control
+cp -a "$payload" "AppDir/opt/$name"
+icon="AppDir/usr/share/icons/hicolor/512x512/apps/$name.png"
+install -m 644 "$OLDPWD/server/icon-512.png" "$icon"
+cat > "AppDir/usr/share/applications/$name.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$title
+Exec=$name
+Icon=$name
+Terminal=false
+Categories=Office;
+EOF
+desktop-file-validate "AppDir/usr/share/applications/$name.desktop"
+if [[ $kind == bridge ]]; then
+  install -m 755 "$OLDPWD/packaging/rpm-launcher.sh" "AppDir/opt/$name/$command"
+fi
+ln -s "../../opt/$name/$command" "AppDir/usr/bin/$name"
+cat > control/control <<EOF
+Package: $name
+Version: $debversion
+Architecture: amd64
+Maintainer: Script Orchard <pgetsos@users.noreply.github.com>
+Section: editors
+Priority: optional
+Homepage: https://github.com/pgetsos/ScriptOrchard
+Description: $title for self-hosted writing workspaces
+Depends: $dependencies
+EOF
+mv control AppDir/DEBIAN
+dpkg-deb --root-owner-group -Zxz -z4 --build AppDir "$out/$deb"
+mv AppDir/DEBIAN control
+
+# Supply both the tool and the runtime so the packager makes no unpinned download.
+curl -fsSL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o tool
+curl -fsSL --retry 3 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o runtime
+sha256sum --strict -c <<'EOF'
+e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  tool
+617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  runtime
+EOF
+chmod +x tool runtime
+cp "$icon" "AppDir/$name.png"
+cp "AppDir/usr/share/applications/$name.desktop" AppDir/
+cat > AppDir/AppRun <<EOF
+#!/bin/sh
+set -eu
+exec "\$APPDIR/opt/$name/$command" "\$@"
+EOF
+chmod +x AppDir/AppRun
+ARCH=x86_64 ./tool --appimage-extract-and-run --runtime-file "$PWD/runtime" AppDir "$out/$image"
+cd "$out"
+chmod +x "$image"
+sha256sum "$image" > "$image.sha256"
+sha256sum "$deb" > "$deb.sha256"

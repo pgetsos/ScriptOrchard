@@ -1,6 +1,7 @@
 [
   ".dockerignore",
   ".gitattributes",
+  ".github/workflows/bridge-linux.yml",
   ".github/workflows/ci.yml",
   ".github/workflows/dockerhub-description.yml",
   ".github/workflows/release.yml",
@@ -53,6 +54,7 @@
   "packaging/entry.mjs",
   "packaging/installer.ps1",
   "packaging/launcher.mjs",
+  "packaging/linux.sh",
   "packaging/origin.mjs",
   "packaging/pairing.mjs",
   "packaging/rpm-launcher.sh",
