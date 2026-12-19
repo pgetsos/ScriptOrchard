@@ -4,7 +4,7 @@ Desktop Bridge connects a Script Orchard server to AI tools and a Godot project 
 
 ## Quick start
 
-Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The RPM has its own checksum file. The packages are unsigned.
+Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The RPM has its own checksum file and may also carry an embedded signature.
 
 ### Windows installer
 
@@ -23,7 +23,9 @@ file=script-orchard-desktop-bridge-0.10.0-2.x86_64.rpm
 sha256sum -c "$file.sha256"
 ```
 
-Only after the checksum reports `OK`, install the local RPM in the same terminal. Your package manager may prompt you to accept the unsigned package.
+For signed releases, also download `$file.pub.asc`. Run `gpg --show-keys --fingerprint "$file.pub.asc"` and compare the full fingerprint with the publisher’s fingerprint from a separate trusted source. Only if they match, run `sudo rpmkeys --import "$file.pub.asc"` and then `rpmkeys --checksig --verbose "$file"`. Check that the signature from the expected key passes.
+
+Install in the same terminal once verification succeeds. The original 0.10.0 revisions 1 and 2 are unsigned and may trigger a package manager warning.
 
 | Distribution | Install | Remove |
 | --- | --- | --- |

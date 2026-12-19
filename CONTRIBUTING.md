@@ -66,34 +66,53 @@ Add a section to `CHANGELOG.md` with the exact version heading, for example `## 
    For the Windows installer, run `.\packaging\installer.ps1` in PowerShell after packaging. Install Inno Setup 6 first or pass `-Compiler` with the full path to ISCC.exe. The script verifies the ZIP, builds the per-user installer and updates SHA256SUMS. The Windows release job tests install, startup, settings retention and uninstall before publishing the installer alongside both portable archives.
 
 5. Push a stable tag matching the version, such as `v0.10.0`, to the intended repository. The **Build release** workflow builds the source, bridges and Docker image, runs native Linux and Windows checks and verifies checksums. The publish job creates a release with that repository’s visibility and attaches the artifacts. The Docker Hub and RPM jobs follow publication. The workflow can also be run against a tag from Actions. Publishing a release for an existing tag triggers it too. Existing attachments are never overwritten.
-6. **Package Desktop Bridge RPM** verifies the published Linux archive against `SHA256SUMS`, builds the RPM and tests installation, GTK imports, unprivileged use and removal on openSUSE Leap, Tumbleweed and Red Hat UBI. All images must pass before the RPM and its separate `.sha256` file are uploaded. For a packaging-only fix, increment `Release` in `packaging/bridge.spec` and run the workflow from `master` with the existing tag. Set `test_revision` to an existing release number to test that published RPM without uploading anything. Leave it empty to build and publish.
+6. **Package Desktop Bridge RPM** verifies the published Linux archive against `SHA256SUMS`, builds the RPM, [signs it when configured](#signing-an-rpm) and tests installation, GTK imports, unprivileged use and removal on openSUSE Leap, Tumbleweed and Red Hat UBI. All images must pass before the RPM, checksum and any public key are uploaded. For a packaging-only fix, increment `Release` in `packaging/bridge.spec` and run the workflow from `master` with the existing tag. Set `test_revision` to an existing revision to test that published RPM without uploading anything. Check `signing_test` with an empty `test_revision` to build with a disposable signing key and skip publication. Leave both unset for normal publication.
 7. Verify the downloadable files using their checksums and test `docker load` on a fresh machine. For application changes, increment the version and create a new tag.
 
 The workflow uses GitHub-hosted runners and GitHub's built-in token. Only the final upload job requests write permission. Protect release tags and restrict write access to trusted maintainers. The optional Docker Hub job uses separate registry credentials. [Jenkins](OPERATIONS.md#optional-jenkins-deployment) builds, tests and deploys only the `staging` branch.
 
 ### Signing an RPM
 
-The workflow currently publishes unsigned RPMs. For a release key, use a protected signing machine with GnuPG and `rpmsign`. Generate the key once if needed, set a passphrase when prompted and keep an offline backup and revocation certificate. Keep the private key out of the repository and build artifacts.
+The release workflow can sign RPMs automatically. The signing job uses the GitHub environment `rpm-signing` on a separate runner. It checks the key against the full fingerprint, signs the RPM, verifies it in a fresh RPM database, then computes the final checksum. The public key ships as `<filename>.rpm.pub.asc`. Publish its fingerprint through a separate trusted channel so users can authenticate that key.
+
+1. In **Settings → Environments**, create `rpm-signing`. Restrict deployments to the `master` branch and trusted release tags (`v*`). Protect those refs against unauthorized changes. Add required reviewers if you want approval before signing. Keep the separate `rpm-signing-test` environment free of secrets.
+2. On a trusted machine, use a dedicated, passphrase-protected RSA signing key. Generate it once if needed. Keep an offline backup and revocation certificate. Never commit the private key or paste it into a workflow or chat.
 
 ```sh
 gpg --quick-generate-key 'Script Orchard RPM releases' rsa3072 sign 2y
 gpg --list-secret-keys --fingerprint 'Script Orchard RPM releases'
 ```
 
-Set `fingerprint` to the full fingerprint and `file` to the RPM filename. Export the public key and publish its fingerprint through an independent trusted channel.
+3. Configure the following values. Set the repository variable first to prevent an unsigned release during setup.
+
+| GitHub location | Name | Value |
+| --- | --- | --- |
+| Settings → Secrets and variables → Actions → Variables | `RPM_GPG_FINGERPRINT` | Full 40-character primary key fingerprint without spaces. This is public. |
+| Settings → Environments → rpm-signing → Environment secrets | `RPM_GPG_PRIVATE_KEY` | Complete ASCII-armored private key export, including header, footer and line breaks. |
+| Same environment | `RPM_GPG_PASSPHRASE` | The single-line passphrase protecting that key. |
+
+With GitHub CLI authenticated in this checkout, use the following commands in Bash. Replace the fingerprint with your own. The last command prompts for the passphrase.
+
+```sh
+fingerprint=YOUR_FULL_PRIMARY_KEY_FINGERPRINT
+gh variable set RPM_GPG_FINGERPRINT --body "$fingerprint"
+gpg --armor --export-secret-keys "$fingerprint" | gh secret set RPM_GPG_PRIVATE_KEY --env rpm-signing
+gh secret set RPM_GPG_PASSPHRASE --env rpm-signing
+```
+
+If all three settings are absent, releases continue to publish unsigned RPMs with a warning. A partial configuration, wrong fingerprint, signing failure or verification failure stops RPM publication. Keep the fingerprint variable in place when rotating secrets. Other release assets publish independently. The disposable-key test checks the signing process without reading the production environment.
+
+#### Existing downloads and manual signing
+
+Signing changes the bytes and checksum. To ship a natively signed RPM for an existing version, increment its RPM revision and rebuild from the published archive. Alternatively, set `file` to the verified original filename and create a detached signature. Publish the `.asc` file and exported public key alongside the unchanged RPM. Zypper and DNF do not check this separate signature automatically.
 
 ```sh
 gpg --armor --export "$fingerprint" > RPM-GPG-KEY-script-orchard.asc
-```
-
-For an already published RPM, verify the original checksum and provenance, then create a detached signature. Publish the `.asc` file alongside the unchanged RPM. Users who have authenticated and imported the public key can run the verification command. Zypper and DNF do not check this separate file automatically.
-
-```sh
 gpg --armor --local-user "$fingerprint" --detach-sign "$file"
 gpg --verify "$file.asc" "$file"
 ```
 
-For native package-manager verification, sign an unpublished RPM **before** computing its final checksum. Use a new RPM revision if an unsigned copy has already shipped. The automated upload must wait for this step if you integrate signing into the workflow.
+For manual native signing, sign an unpublished RPM **before** computing its final checksum.
 
 ```sh
 # RPM 6 with GnuPG
