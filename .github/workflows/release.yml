@@ -144,7 +144,15 @@ jobs:
             done
             gh release upload "$tag" ./*
           else
-            gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes "Windows x64 Desktop Bridge installer, portable x64 bridges for Windows and Linux, a Linux amd64 Docker image and the source archive. Check SHA256SUMS before extracting. See the included README for setup."
+            # Use the matching entry from the verified source archive. Resolve
+            # documentation links against the tag on the GitHub release page.
+            version="${tag#v}"
+            notes="$RUNNER_TEMP/notes.md"
+            unzip -p "ScriptOrchard-$version-source.zip" "ScriptOrchard-$version/CHANGELOG.md" |
+              awk -v heading="## $version" '/^## / { if (found) exit; found = ($0 == heading); next } found { print }' |
+              sed -E "s|\\]\\(([[:alnum:]_./-]+\\.md)|](https://github.com/$GH_REPO/blob/$tag/\\1|g" > "$notes"
+            grep -q '[^[:space:]]' "$notes" || { echo "Missing changelog entry for $tag" >&2; exit 1; }
+            gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes-file "$notes"
           fi
   dockerhub:
     needs: publish

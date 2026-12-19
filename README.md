@@ -1,6 +1,11 @@
 # Script Orchard
 
-Script Orchard is a self-hosted writing studio for novelists, screenwriters and narrative designers. Plan a series, write a chapter or play through a branching conversation in your browser. Work alone or invite a small team. AI is optional.
+Script Orchard is a self-hosted writing studio for novels, screenplays and narrative games. Write in your browser, keep characters and locations linked to the manuscript, and play through branching conversations. Work alone or invite a small team. AI features are optional.
+
+[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+
+<details>
+<summary>Why I built Script Orchard and how I used AI to generate 100% of the app</summary>
 
 I created this app as an open-source alternative to NovelCrafter. I have been using NovelCrafter for the past 2 years for a video game script I am writing, and I was looking for a way to move away from the subscription fees for my pretty basic needs. Unfortunately I found nothing that would let me write the script, keep the characters and locations organized together as in the Codex, and use an AI model for some basic routine work such as summarize the acts/chapters on the go, give me small ideas for re-writing a phrase or checking the consistency of a character's actions based on past chapters.
 
@@ -8,9 +13,31 @@ So, taking advantage of a free trial of Codex and Astra 6.3, I created this app 
 
 I am fully open for comments, issues, critique or improvements. Also open to your PRs if they add meaningful features to the app and are properly tested.
 
-[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+</details>
 
-![Manuscript editor showing the opening scene of The Lantern Tide beside its chapter outline](docs/manuscript.png)
+## Explore the workspace
+
+Choose **Open sample project** in a new workspace or **Projects → Create sample project** at any time. *The Lantern Tide* opens as a separate project with five scenes, a linked Codex and a playable conversation.
+
+### Write a scene
+
+Start with **Manuscript → A Letter at Dusk**. Switch from **Outline** to **References** to look up a character without leaving the scene. The bottom bar shows your word count, reading time and progress toward your daily goal. Use **More → Find and replace** to revise the scene or **Review → Find and replace** to [search the whole project](GUIDE.md#write-and-review).
+
+![The opening scene of The Lantern Tide with both chapters expanded in the outline and a daily goal of 500 words](docs/manuscript.png)
+
+### Follow a character
+
+Open **Codex → Mara Vale → Appearances** to see where Mara appears. Select a scene to jump back into the manuscript, or choose **Open in Game** to find her dialogue. [Type @ in a scene](GUIDE.md#mention-a-codex-entry) to link a character, place or object by name or alias.
+
+![Mara Vale’s Codex entry showing five scenes and her dialogue at North Quay](docs/codex.png)
+
+### Play a conversation
+
+In **Game → Write → Dialogue**, open **North Quay**. Ask who left the box or take it without a word. Switch to **Design → Flowchart** to see where the paths meet, then choose **Play from here** to try a different route. [Write your own conversation](GUIDE.md#write-a-conversation) or [connect a Godot project](GUIDE.md#godot-projects).
+
+![North Quay dialogue flowchart showing two choices, a shared turn and two endings](docs/flowchart.png)
+
+Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line or setting. Copy the page address to share that view with another writer who has access to the project.
 
 ## What you can do
 
@@ -18,18 +45,14 @@ I am fully open for comments, issues, critique or improvements. Also open to you
 - **Write and revise.** Keep two scenes open side by side, save alternate drafts and compare revisions. Review spelling, repeated phrases and continuity.
 - **Build a story bible.** Keep character portraits, relationships, locations and lore in the Codex. Pin places on maps, trace timelines and share entries across books in a series.
 - **Work with other writers.** Edit together, comment on passages and accept or reject tracked changes. Give readers view-only access.
-- **Write dialogue.** Look up a speaker by Codex name or alias, alternate lines and play the exchange from the start. Add player choices, conditions and consequences, then export JSON, CSV or a Godot 4 add-on.
+- **Deliver game dialogue.** Review translated CSV files before importing them. Use **Game → Deliver → Export** for game JSON with separate voice recordings, dialogue CSV or a Godot 4 add-on.
 - **Plan cutscenes.** Turn scenes and branching conversations into [storyboard JSON](docs/storyboard-v1.md). Refresh dialogue in a staged copy while preserving camera work, timing and routes.
-- **Write on a phone.** Capture ideas and characters, read the manuscript with your preferred text size and theme, and optionally keep an encrypted offline draft.
+- **Write on a phone.** Open the workspace over HTTPS and choose **More → Install Script Orchard**. [Capture ideas and keep an encrypted offline draft](GUIDE.md#on-a-phone).
 - **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
 
-The **Codex** keeps the people, places and clues from *The Lantern Tide* in one place. Open the sample from **Projects → Create sample project** to explore it. [Type @ in the manuscript](GUIDE.md#mention-a-codex-entry) to find a name or alias and insert a clickable reference.
+## Upgrading from 0.9.1
 
-![Codex entries for Mara Vale, North Quay and the red thread, grouped by category with searchable references](docs/codex.png)
-
-[Download the latest release](https://github.com/pgetsos/ScriptOrchard/releases/latest)
-
-On a phone, open your workspace over HTTPS and choose **More → Install Script Orchard**. See [mobile writing and offline drafts](GUIDE.md#on-a-phone) or [write a sample conversation](GUIDE.md#write-a-conversation).
+Back up the workspace under **Settings → Workspace → Server backups** before updating. The first start compresses revision history and moves embedded media into separate storage. Large projects can take several minutes. Keep the [pre-upgrade database copy](OPERATIONS.md#storage-and-access) if you need to return to the previous version.
 
 ## Install with Docker
 
@@ -101,6 +124,8 @@ Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use
 ## Optional AI and Desktop Bridge
 
 Use [Ollama](OPERATIONS.md#local-models) for local models, an [OpenAI-compatible API](OPERATIONS.md#openai-compatible-endpoints) such as LM Studio, llama.cpp, vLLM or OpenRouter, or connect a ChatGPT or Claude subscription with [Desktop Bridge](packaging/BRIDGE.md). The bridge runs the signed-in Codex or Claude Code CLI on your computer. It can also sync a local Godot project.
+
+Open **Settings → AI → Connect AI** to configure a provider. The request meter estimates how many tokens the prompt and selected context will use before you send them.
 
 - **On the bridge computer**, choose **Open workspace** from the tray and sign in as owner.
 - **On a phone, another computer or the server website**, [pair the bridge over SSH](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Keep the computer awake and the bridge running. Use the regular workspace address, sign in as owner and choose **Assistant → Refresh models**. Keep the bridge port private.

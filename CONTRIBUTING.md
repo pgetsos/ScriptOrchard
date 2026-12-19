@@ -55,6 +55,8 @@ Use plain source files and keep personal configuration outside the tracked tree.
 
 ## Build a versioned release
 
+Add a section to `CHANGELOG.md` with the exact version heading, for example `## 0.10.0`. The release workflow takes the notes for a new GitHub release from that section in the verified source archive.
+
 1. Set the stable version in `package.json`, `package-lock.json` and `src/plugin.cfg`. Update pinned image and archive examples in README.md and OPERATIONS.md. Check `packaging/BRIDGE.md` as a standalone README because the bridge archives install it under that name. Check that the release file manifest and Docker allowlist match Git. Review all generated notices and test the tagged code before publishing.
 2. Run `npm ci`, `npm test`, `npm run e2e:all` after building the editor, and `npm run package:bridge`. The latter downloads both official x64 Node distributions and verifies the pinned SHA-256 hashes before extracting the runtime. Review both hashes and update the version in `packaging/build.mjs` together for runtime upgrades.
 3. Run `npm run test:bridge` on the target operating system. The test extracts the OS-specific archive with `tar`, starts a temporary server and verifies the packaged launcher and Godot output. To exercise the release image locally use `bash ci/release-image.sh` on an amd64 Docker host after building the bridge archives.
