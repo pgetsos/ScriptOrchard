@@ -138,6 +138,10 @@ Open **Settings → AI → Connect AI** to configure a provider. The request met
 
 **Portable** · Choose the Windows x64 ZIP or Linux x64 tarball instead. See [Desktop Bridge setup](packaging/BRIDGE.md) for launch instructions, SSH, provider sign-ins and updates.
 
+## Code signing policy
+
+The Windows downloads for v0.10.0 are unsigned. We are preparing a SignPath Foundation application. See the [Code signing policy](CODE_SIGNING.md) for release responsibilities and verification, and the [Privacy policy](PRIVACY.md) for storage, update checks and optional AI connections.
+
 ## Documentation
 
 [Writing and game design](GUIDE.md) · [Game roadmap](docs/game-roadmap.md) · [Hosting and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)

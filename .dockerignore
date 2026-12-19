@@ -10,6 +10,7 @@
 !.prettierignore
 !.prettierrc.json
 !CHANGELOG.md
+!CODE_SIGNING.md
 !CONTRIBUTING.md
 !Dockerfile
 !GAME-UX-PLAN.md
@@ -17,6 +18,7 @@
 !Jenkinsfile
 !LICENSE
 !OPERATIONS.md
+!PRIVACY.md
 !README.md
 !SECURITY.md
 !ScriptOrchard-DesktopBridge.ps1

@@ -1,5 +1,7 @@
 # Security and privacy
 
+See the [Privacy policy](PRIVACY.md) for data handling and the [Code signing policy](CODE_SIGNING.md) for release verification.
+
 Script Orchard is intended for a trusted group of writers. Use an individual login per writer, restrict project access and keep the owner password and authenticator recovery codes private. Check [operations](OPERATIONS.md) for backup and network configuration.
 
 ## Report privately

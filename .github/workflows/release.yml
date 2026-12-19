@@ -152,6 +152,8 @@ jobs:
               awk -v heading="## $version" '/^## / { if (found) exit; found = ($0 == heading); next } found { print }' |
               sed -E "s|\\]\\(([[:alnum:]_./-]+\\.md)|](https://github.com/$GH_REPO/blob/$tag/\\1|g" > "$notes"
             grep -q '[^[:space:]]' "$notes" || { echo "Missing changelog entry for $tag" >&2; exit 1; }
+            printf '\n[Code signing policy](https://github.com/%s/blob/%s/CODE_SIGNING.md) · [Privacy policy](https://github.com/%s/blob/%s/PRIVACY.md)\n' \
+              "$GH_REPO" "$tag" "$GH_REPO" "$tag" >> "$notes"
             gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes-file "$notes"
           fi
   rpm:

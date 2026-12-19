@@ -4,6 +4,8 @@ Desktop Bridge connects a Script Orchard server to AI tools and a Godot project 
 
 ## Quick start
 
+[Code signing policy](https://github.com/pgetsos/ScriptOrchard/blob/master/CODE_SIGNING.md) · [Privacy policy](https://github.com/pgetsos/ScriptOrchard/blob/master/PRIVACY.md)
+
 Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The RPM has its own checksum file and may also carry an embedded signature.
 
 ### Windows installer
