@@ -22,7 +22,8 @@ const base =
 const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST
   ? connectDesktop(base)
   : undefined;
-const host = "127.0.0.1:" + port;
+const desktopToken = process.env.ORCHARD_WINDOW_TOKEN;
+const localHost = () => "127.0.0.1:" + (port || listener.address().port);
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
 const queue = new DatabaseSync(join(queueFolder, "assistant.sqlite"));
@@ -72,8 +73,9 @@ app.use((req, res, next) => {
     "Cross-Origin-Resource-Policy": "same-origin",
   });
   if (
-    req.get("host") !== host ||
-    (req.get("origin") && req.get("origin") !== "http://" + host) ||
+    (desktopToken && req.get("X-Orchard-Window") !== desktopToken) ||
+    req.get("host") !== localHost() ||
+    (req.get("origin") && req.get("origin") !== "http://" + localHost()) ||
     req.get("sec-fetch-site") === "cross-site" ||
     (req.method !== "GET" && req.get("X-Writer") !== "1")
   )
@@ -132,7 +134,7 @@ app.use(
         if (
           req.method !== "POST" ||
           !relayBusy ||
-          req.get("origin") !== "http://" + host
+          req.get("origin") !== "http://" + localHost()
         )
           return res.sendStatus(403);
         const auth = await upstream("/workspace");
@@ -182,7 +184,8 @@ app.use(
         });
       }
       if (req.path === "/storyboard" && req.method === "POST") {
-        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        if (req.get("origin") !== "http://" + localHost())
+          return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
         const w = await r.json();
@@ -212,7 +215,8 @@ app.use(
         }
       }
       if (req.path === "/sync-game" && req.method === "POST") {
-        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        if (req.get("origin") !== "http://" + localHost())
+          return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
         const w = await r.json();
@@ -292,7 +296,8 @@ app.use(
         );
       }
       if (req.path === "/chat" && req.method === "POST") {
-        if (req.get("origin") !== "http://" + host) return res.sendStatus(403);
+        if (req.get("origin") !== "http://" + localHost())
+          return res.sendStatus(403);
         const auth = await upstream("/workspace");
         if (!auth.ok) return forward(auth);
         if (
@@ -365,5 +370,11 @@ app.use(
   },
 );
 export const listener = app.listen(port, "127.0.0.1", () =>
-  console.log("Script Orchard Desktop Bridge ready at http://" + host),
+  console.log("Script Orchard Desktop Bridge ready at http://" + localHost()),
 );
+export async function closeBridge() {
+  listener.close();
+  listener.closeAllConnections();
+  await worker.close();
+  queue.close();
+}

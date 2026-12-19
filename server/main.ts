@@ -1023,7 +1023,7 @@ const port = Number(process.env.PORT || 3000),
 process.on("uncaughtExceptionMonitor", (error, origin) =>
   log("error", "Uncaught exception", { origin, error }),
 );
-const server = app.listen(port, host, (error?: Error) => {
+export const server = app.listen(port, host, (error?: Error) => {
   if (error) {
     log("error", "Server failed to start", { host, port, error });
     process.exit(1);

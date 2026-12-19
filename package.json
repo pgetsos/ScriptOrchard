@@ -21,7 +21,8 @@
     "claude:install": "npm ci --prefix integrations/claude",
     "e2e:all": "playwright test --browser=all",
     "package:bridge": "npm run build && node packaging/build.mjs",
-    "test:bridge": "node packaging/smoke.mjs"
+    "test:bridge": "node packaging/smoke.mjs",
+    "stage:desktop": "node packaging/standalone/stage.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.1",

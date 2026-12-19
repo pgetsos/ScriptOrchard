@@ -1,0 +1,114 @@
+name: Build standalone Desktop preview
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build and verify local workspace persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          node --test tests/standalone.test.ts
+          base=$(node -p "require('./package.json').version")
+          echo "VERSION=$base-preview.1" >> "$GITHUB_ENV"
+      - name: Reuse the verified Node runtime for this base version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="${VERSION%-preview.*}"
+          platform=linux-x64.tar.gz
+          if [[ "$RUNNER_OS" == Windows ]]; then platform=windows-x64.zip; fi
+          file="ScriptOrchard-DesktopBridge-$base-$platform"
+          gh release download "v$base" --pattern "$file" --pattern SHA256SUMS
+          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z x "$file" -orelease/base
+            cp -r release/base/*/runtime .
+          else
+            tar -xzf "$file" --strip-components=1 "${file%.tar.gz}/runtime"
+          fi
+      - name: Verify the Electron distribution and stage the desktop application
+        shell: bash
+        run: |
+          set -euo pipefail
+          build=linux
+          hash=fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            build=win32
+            hash=995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
+          fi
+          curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-$build-x64.zip" -o release/electron.zip
+          echo "$hash  release/electron.zip" | sha256sum --strict -c -
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z x release/electron.zip -orelease/desktop
+          else
+            unzip -q release/electron.zip -d release/desktop
+          fi
+          npm run stage:desktop
+      - name: Build and launch the DEB and AppImage
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y desktop-file-utils xvfb xauth
+          bash packaging/linux.sh desktop "$VERSION" release/desktop
+          cd release/linux
+          sha256sum --strict -c *.sha256
+          sudo apt-get install -y ./*.deb
+          timeout 120 xvfb-run -a script-orchard-desktop --desktop-smoke
+          sudo dpkg -r script-orchard-desktop
+          timeout 120 xvfb-run -a ./ScriptOrchard*.AppImage --appimage-extract-and-run --desktop-smoke
+          mkdir ../downloads
+          cp *.deb *.AppImage ../downloads/
+          cp ../source.zip "../downloads/ScriptOrchard-Desktop-$VERSION-source.zip"
+      - name: Build, install, run and remove the Windows x64 preview
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path $env:RUNNER_TEMP 'inno'
+          $install = Join-Path $env:RUNNER_TEMP 'inno.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $install
+          if ((Get-FileHash $install).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw 'Compiler checksum mismatch' }
+          function Invoke-CheckedProgram($file,$options) {
+            $p = Start-Process -FilePath $file -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode) { throw "$file failed with exit code $($p.ExitCode)" }
+          }
+          Invoke-CheckedProgram $install "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$compiler`""
+          New-Item -ItemType Directory release/downloads
+          & "$compiler/ISCC.exe" /Qp "/DVersion=$env:VERSION" "/DPayload=$PWD/release/desktop" "/DOutput=$PWD/release/downloads" packaging/standalone/desktop.iss
+          if ($LASTEXITCODE) { throw 'Compilation failed' }
+          $setup = (Get-Item release/downloads/*-Setup.exe).FullName
+          $root = Join-Path $env:LOCALAPPDATA 'Programs/Script Orchard Desktop'
+          $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          Invoke-CheckedProgram $setup $silent
+          Invoke-CheckedProgram "$root/ScriptOrchard.exe" '--desktop-smoke'
+          Invoke-CheckedProgram "$root/unins000.exe" $silent
+          if (Test-Path "$root/ScriptOrchard.exe") { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: standalone-${{ runner.os }}
+          path: release/downloads/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
