@@ -28,7 +28,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 debversion=${version/-preview/~preview}
-deb="${name}_${debversion}_amd64.deb"
+# GitHub replaces ~ with a dot in asset names. Keep ~ in the package
+# metadata so Debian sorts the preview before the final version.
+deb="${name}_${version/-preview/.preview}_amd64.deb"
 image="$product-$version-linux-x64.AppImage"
 mkdir -p AppDir/usr/share/{applications,icons/hicolor/512x512/apps} AppDir/usr/bin AppDir/opt control
 cp -a "$payload" "AppDir/opt/$name"

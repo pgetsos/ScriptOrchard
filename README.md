@@ -61,7 +61,7 @@ Back up the workspace under **Settings → Workspace → Server backups** before
 Choose **one** x64 download. These preview packages are unsigned. Compare the SHA-256 hash with the preview's `SHA256SUMS` before installing.
 
 - **Windows** — Run the Desktop `-Setup.exe` installer, then open **Script Orchard Desktop** from Start.
-- **Debian or Ubuntu** — Run `sudo apt install ./script-orchard-desktop_0.10.0~preview.1_amd64.deb` and launch **Script Orchard Desktop** from the applications menu.
+- **Debian or Ubuntu** — Run `sudo apt install ./script-orchard-desktop_0.10.0.preview.1_amd64.deb` and launch **Script Orchard Desktop** from the applications menu.
 - **Linux AppImage** — Run `chmod +x ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`, then `./ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`. If FUSE is unavailable, append `--appimage-extract-and-run`. Keep the Chromium sandbox enabled.
 
 On Ubuntu with restricted user namespaces, choose the DEB. It includes an AppArmor profile for the installed editor. The portable AppImage needs a system that allows Chromium to create its sandbox.
