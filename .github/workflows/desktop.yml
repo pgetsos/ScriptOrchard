@@ -78,7 +78,14 @@ jobs:
           sudo apt-get install -y ./*.deb
           timeout 120 xvfb-run -a script-orchard-desktop --desktop-smoke
           sudo dpkg -r script-orchard-desktop
-          timeout 120 xvfb-run -a ./ScriptOrchard*.AppImage --appimage-extract-and-run --desktop-smoke
+          # Test the extracted AppImage with its own path on this restricted runner.
+          ./ScriptOrchard*.AppImage --appimage-extract >/dev/null
+          cd squashfs-root
+          sed "s|^/opt/|$PWD/opt/|" opt/script-orchard-desktop/apparmor.profile > ../test.profile
+          sudo apparmor_parser -r ../test.profile
+          APPDIR="$PWD" timeout 120 xvfb-run -a ./AppRun --desktop-smoke
+          sudo apparmor_parser -R ../test.profile
+          cd ..
           mkdir ../downloads
           cp *.deb *.AppImage ../downloads/
           cp ../source.zip "../downloads/ScriptOrchard-Desktop-$VERSION-source.zip"

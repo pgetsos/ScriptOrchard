@@ -4,7 +4,7 @@ Script Orchard publishes official builds on [GitHub Releases](https://github.com
 
 ## Windows
 
-The Windows builds for v0.10.0 are unsigned. We are preparing an application to the [SignPath Foundation](https://signpath.org/) for Authenticode signing. We have no approval or certificate from the Foundation yet.
+The Windows builds for v0.10.0 and the standalone Desktop 0.10.0 Preview 1 installer are unsigned. We are preparing an application to the [SignPath Foundation](https://signpath.org/) for Authenticode signing. We have no approval or certificate from the Foundation yet.
 
 The following credit applies **only to future releases explicitly identified as signed through the Foundation**.
 

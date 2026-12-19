@@ -53,6 +53,14 @@ Keep credentials, personal writing, backups, model caches, deployment addresses 
 
 Use plain source files and keep personal configuration outside the tracked tree. List new source files in `source-files.json` and add a matching inclusion line to `.dockerignore`. The build reads only those files and places the archive in `release/source.zip`. Rebuild after changing code, tests, documentation or licenses. Review the uncompressed archive, build it in a fresh directory, and check its contents against the source actually deployed. Never distribute a copy of the development database or the private repository history.
 
+## Build the standalone Desktop preview
+
+Use Node.js 24 and run `npm ci`, `npm run build` and `node --test tests/standalone.test.ts`. The integration test creates a temporary local workspace and checks that edits survive a restart and that requests from outside the window are denied.
+
+Dispatch [Build standalone Desktop preview](.github/workflows/desktop.yml) on the intended commit. It uses the matching stable Bridge archive for its Node.js runtime, verifies the Electron archive, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. The artifacts include the per-user Windows installer, DEB, AppImage and matching source ZIP.
+
+Publish only the artifacts of a successful run. Include SHA-256 checksums, target the tested commit, and mark the GitHub release as a prerelease with a `desktop-v` tag. The stable release workflow uses `v` tags.
+
 ## Build a versioned release
 
 Add a section to `CHANGELOG.md` with the exact version heading, for example `## 0.10.0`. The release workflow takes the notes for a new GitHub release from that section in the verified source archive.

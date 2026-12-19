@@ -2,7 +2,7 @@
 
 Script Orchard is a self-hosted writing studio for novels, screenplays and narrative games. Write in your browser, keep characters and locations linked to the manuscript, and play through branching conversations. Work alone or invite a small team. AI features are optional.
 
-[Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+[Desktop preview](#standalone-desktop-preview) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
 <details>
 <summary>Why I built Script Orchard and how I used AI to generate 100% of the app</summary>
@@ -53,6 +53,22 @@ Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line 
 ## Upgrading from 0.9.1
 
 Back up the workspace under **Settings → Workspace → Server backups** before updating. The first start compresses revision history and moves embedded media into separate storage. Large projects can take several minutes. Keep the [pre-upgrade database copy](OPERATIONS.md#storage-and-access) if you need to return to the previous version.
+
+## Standalone Desktop preview
+
+[Download Desktop 0.10.0 Preview 1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-preview.1) to write on one computer. The Electron window runs the editor with a local workspace and built-in integrations. You can start writing without installing Node.js, Docker or a separate Bridge. Optional subscription features still need their respective command-line tools. For a workspace shared across devices, [run a server](#install-with-docker).
+
+Choose **one** x64 download. These preview packages are unsigned. Compare the SHA-256 hash with the preview's `SHA256SUMS` before installing.
+
+- **Windows** — Run the Desktop `-Setup.exe` installer, then open **Script Orchard Desktop** from Start.
+- **Debian or Ubuntu** — Run `sudo apt install ./script-orchard-desktop_0.10.0~preview.1_amd64.deb` and launch **Script Orchard Desktop** from the applications menu.
+- **Linux AppImage** — Run `chmod +x ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`, then `./ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`. If FUSE is unavailable, append `--appimage-extract-and-run`. Keep the Chromium sandbox enabled.
+
+On Ubuntu with restricted user namespaces, choose the DEB. It includes an AppArmor profile for the installed editor. The portable AppImage needs a system that allows Chromium to create its sandbox.
+
+The first launch signs you in as owner. If asked to sign in again, leave the username blank and use **Workspace → Locate owner password**. The password file is plain text. Anyone who can read it can access the workspace. Keep your operating system account and backups private.
+
+**Workspace → Show local files** opens the data directory. Before updating manually, close the app and back up that entire directory, including `owner-password.txt`. The preview starts with a separate workspace and does not sync an existing server. Try it with a copy of your work.
 
 ## Install with Docker
 
@@ -135,6 +151,8 @@ Open **Settings → AI → Connect AI** to configure a provider. The request met
 **Windows x64** · Download the `-Setup.exe` from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). Choose a server and optionally start the bridge at sign-in. Open the workspace from the system tray.
 
 **openSUSE and RHEL x86-64** · Download the latest signed `.rpm`, its `.rpm.sha256` checksum and `.rpm.pub.asc` public key from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). [Verify and install with Zypper or DNF](packaging/BRIDGE.md#opensuse-and-rhel-x86-64), then open **Script Orchard Desktop Bridge** from the applications menu.
+
+**Debian and other Linux distributions** · Download the Bridge DEB or AppImage and its matching `.sha256` file from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). [Verify and run the Bridge](packaging/BRIDGE.md#debian-and-appimage-x86-64) to connect to your server.
 
 **Portable** · Choose the Windows x64 ZIP or Linux x64 tarball instead. See [Desktop Bridge setup](packaging/BRIDGE.md) for launch instructions, SSH, provider sign-ins and updates.
 

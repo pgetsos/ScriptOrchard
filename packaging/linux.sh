@@ -59,6 +59,44 @@ Homepage: https://github.com/pgetsos/ScriptOrchard
 Description: $title for self-hosted writing workspaces
 Depends: $dependencies
 EOF
+if [[ $kind == desktop ]]; then
+  # AppArmor 4 can restrict user namespaces needed by Chromium's sandbox.
+  # Apply the exception only to the root-owned, installed executable.
+  cat > "AppDir/opt/$name/apparmor.profile" <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+/opt/script-orchard-desktop/script-orchard flags=(unconfined) {
+  userns,
+  include if exists <local/script-orchard-desktop>
+}
+EOF
+  cat > control/postinst <<'EOF'
+#!/bin/sh
+set -eu
+profile=/etc/apparmor.d/script-orchard-desktop
+source=/opt/script-orchard-desktop/apparmor.profile
+if [ "$1" = configure ] && [ -f /etc/apparmor.d/abi/4.0 ]; then
+  if [ ! -e "$profile" ] && [ ! -L "$profile" ]; then
+    ln -s "$source" "$profile"
+  fi
+  if [ "$(readlink "$profile" || true)" = "$source" ] && [ -d /sys/kernel/security/apparmor ]; then
+    apparmor_parser -r "$profile"
+  fi
+fi
+EOF
+  cat > control/prerm <<'EOF'
+#!/bin/sh
+set -eu
+profile=/etc/apparmor.d/script-orchard-desktop
+if [ "$1" = remove ] && [ "$(readlink "$profile" || true)" = /opt/script-orchard-desktop/apparmor.profile ]; then
+  if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null; then
+    apparmor_parser -R "$profile" || true
+  fi
+  unlink "$profile"
+fi
+EOF
+  chmod 755 control/postinst control/prerm
+fi
 mv control AppDir/DEBIAN
 dpkg-deb --root-owner-group -Zxz -z4 --build AppDir "$out/$deb"
 mv AppDir/DEBIAN control

@@ -15,6 +15,12 @@ Script Orchard is self-hosted writing software. Your workspace runs on a compute
 
 Workspace administrators and people with access to the host or backups can access stored information. Other writers can see material shared with them under workspace permissions. Anyone receiving an export may keep their own copy. Use HTTPS or SSH for remote access. Enabling unencrypted remote HTTP exposes credentials and content in transit.
 
+## Standalone Desktop preview
+
+The desktop app starts the workspace and integration services on this computer's loopback interface. The editor runs in an embedded window. The first launch signs you in locally. **Workspace → Show local files** opens the directory containing the workspace database, backups, integration settings and a plain-text owner password. Anyone with access to that directory can access the workspace. Keep it and any copies private. Use separate operating system accounts on a shared device.
+
+Desktop stores session cookies and editor data in its per-user profile. Removing the application can leave that profile on disk. To erase it, locate the profile before uninstalling, close the app and remove the profile only after saving any work you want to keep. Delete exported copies separately. Desktop prompts for microphone access. Optional online services still receive data when used as described below.
+
 ## Network connections
 
 **Workspace and updates.** The editor connects to the configured workspace. Desktop Bridge also checks [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) for releases at startup and every 24 hours in tray and managed console modes. GitHub receives the requesting IP address, a bridge user agent and the requested release or file. The updater does not send manuscripts or prompts. If you enable GitHub CLI access for a private repository, a retry can use that signed-in account. Automatic installation is off by default. Turning it off leaves update checks enabled. To avoid the managed updater, use the web editor directly or the [foreground bridge](packaging/BRIDGE.md#tray-and-updates) with connection arguments.

@@ -6,7 +6,7 @@ Desktop Bridge connects a Script Orchard server to AI tools and a Godot project 
 
 [Code signing policy](https://github.com/pgetsos/ScriptOrchard/blob/master/CODE_SIGNING.md) · [Privacy policy](https://github.com/pgetsos/ScriptOrchard/blob/master/PRIVACY.md)
 
-Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The RPM has its own checksum file and may also carry an embedded signature.
+Start the Script Orchard server first. Choose a matching [release](https://github.com/pgetsos/ScriptOrchard/releases/latest) and compare the download with `SHA256SUMS` using PowerShell `Get-FileHash` or Linux `sha256sum`. The DEB, AppImage and RPM have separate `.sha256` files. Only the RPM carries a package signature.
 
 ### Windows installer
 
@@ -15,6 +15,28 @@ Start the Script Orchard server first. Choose a matching [release](https://githu
 3. Choose whether to start at Windows sign-in and create a desktop shortcut. Finish setup and use the tray icon to **Open workspace**. The installer starts quietly. If the network is unavailable at sign-in, the tray retries each minute.
 4. To change shortcuts or startup, quit the tray and rerun setup. It keeps `bridge.json`. Use **Edit bridge settings** and **Restart bridge** to change connections. The default installation folder is `%LOCALAPPDATA%\Programs\Script Orchard Desktop Bridge`.
 5. To uninstall, choose **Quit** in the tray, then remove Script Orchard Desktop Bridge in Windows **Settings → Apps → Installed apps**. Settings, downloaded updates and per-server data are retained. The server and projects are separate.
+
+### Debian and AppImage x86-64
+
+Download your preferred Bridge file and its matching `.sha256` file into the same folder. Run the commands for that format from the download folder. Stop if checksum verification fails.
+
+On Debian or Ubuntu, install the package and open **Script Orchard Desktop Bridge** from the applications menu.
+
+```sh
+file=script-orchard-desktop-bridge_0.10.0_amd64.deb
+sha256sum -c "$file.sha256" && sudo apt install "./$file"
+```
+
+Remove it with `sudo apt remove script-orchard-desktop-bridge`. This keeps your personal settings.
+
+For the AppImage, run the file as your regular user.
+
+```sh
+file=ScriptOrchard-DesktopBridge-0.10.0-linux-x64.AppImage
+sha256sum -c "$file.sha256" && chmod +x "$file" && "./$file"
+```
+
+If FUSE is unavailable, use `"./$file" --appimage-extract-and-run` after verification. The graphical launcher needs Python 3 with PyGObject and GTK 3. Without them, launch from a terminal for console mode. Quit before switching formats. The AppImage, DEB and RPM share per-user settings under `$XDG_DATA_HOME/script-orchard-desktop-bridge` (normally `~/.local/share/script-orchard-desktop-bridge`).
 
 ### openSUSE and RHEL x86-64
 
