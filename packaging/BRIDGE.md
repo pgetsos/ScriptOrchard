@@ -14,18 +14,25 @@ Start the Script Orchard server first. Choose a matching [release](https://githu
 4. To change shortcuts or startup, quit the tray and rerun setup. It keeps `bridge.json`. Use **Edit bridge settings** and **Restart bridge** to change connections. The default installation folder is `%LOCALAPPDATA%\Programs\Script Orchard Desktop Bridge`.
 5. To uninstall, choose **Quit** in the tray, then remove Script Orchard Desktop Bridge in Windows **Settings → Apps → Installed apps**. Settings, downloaded updates and per-server data are retained. The server and projects are separate.
 
-### openSUSE x86-64
+### openSUSE and RHEL x86-64
 
-Download the RPM and its matching `.rpm.sha256` file into the same folder. Run these commands there, changing the filename to match your release. Continue only if the checksum reports `OK`.
+Download the highest RPM revision and its matching `.rpm.sha256` file into the same folder. For 0.10.0, use revision 2 on both distributions. It adds a fallback for systems without `xdg-utils`. Run the checksum command in the download folder, changing the filename to match your release.
 
 ```sh
-file=script-orchard-desktop-bridge-0.10.0-1.x86_64.rpm
-sha256sum -c "$file.sha256" && sudo zypper install "./$file"
+file=script-orchard-desktop-bridge-0.10.0-2.x86_64.rpm
+sha256sum -c "$file.sha256"
 ```
 
-Zypper may ask you to accept the unsigned local package. Launch **Script Orchard Desktop Bridge** from the applications menu or run `script-orchard-desktop-bridge` as your regular user. Use `--console` for a terminal session.
+Only after the checksum reports `OK`, install the local RPM in the same terminal. Your package manager may prompt you to accept the unsigned package.
 
-Choose **Edit bridge settings** to create or edit `bridge.json`. The RPM keeps settings and in-app updates in `~/.local/share/script-orchard-desktop-bridge/` (or under `$XDG_DATA_HOME`). To configure a server before first launch, run `script-orchard-desktop-bridge --version` and copy `bridge.example.json` to `bridge.json` in that directory. An in-app update takes precedence over the system version. Quit the bridge before upgrading or removing the RPM. `sudo zypper remove script-orchard-desktop-bridge` keeps your user data.
+| Distribution | Install | Remove |
+| --- | --- | --- |
+| openSUSE Leap or Tumbleweed | `sudo zypper install "./$file"` | `sudo zypper remove script-orchard-desktop-bridge` |
+| RHEL 9 or 10 | `sudo dnf install "./$file"` | `sudo dnf remove script-orchard-desktop-bridge` |
+
+Launch **Script Orchard Desktop Bridge** from the applications menu or run `script-orchard-desktop-bridge` as your regular user. Use `--console` for a terminal session. The release checks run in containers, including Red Hat Universal Base Images for RHEL. Opening a browser or text editor requires a graphical session with default applications configured.
+
+Choose **Edit bridge settings** to create or edit `bridge.json`. The RPM keeps settings and in-app updates in `~/.local/share/script-orchard-desktop-bridge/` (or under `$XDG_DATA_HOME`). To configure a server before first launch, run `script-orchard-desktop-bridge --version` and copy `bridge.example.json` to `bridge.json` in that directory. An in-app update takes precedence over the system version. Quit the bridge before upgrading or removing the RPM. Removal keeps your user data.
 
 ### Portable Windows and Linux
 
