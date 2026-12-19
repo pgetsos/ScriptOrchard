@@ -1,0 +1,107 @@
+name: Package Desktop Bridge RPM
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag (vX.Y.Z)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the published Linux bridge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="ScriptOrchard-DesktopBridge-${TAG#v}-linux-x64.tar.gz"
+          gh release download "$TAG" --pattern "$file" --pattern SHA256SUMS
+          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
+      - name: Build the x86-64 RPM
+        run: |
+          set -euo pipefail
+          if ! command -v rpmbuild; then
+            sudo apt-get update
+            sudo apt-get install -y rpm
+          fi
+          cp packaging/rpm-launcher.sh .
+          rpmbuild -bb --define "_topdir $RUNNER_TEMP/rpmbuild" --define "_sourcedir $PWD" \
+            --define "bridge_version ${TAG#v}" packaging/bridge.spec
+          mkdir rpm
+          cp "$RUNNER_TEMP"/rpmbuild/RPMS/x86_64/*.rpm rpm/
+          cd rpm
+          file="script-orchard-desktop-bridge-${TAG#v}-1.x86_64.rpm"
+          rpm -qpR "$file"
+          sha256sum "$file" > "$file.sha256"
+      - name: Install, run as an unprivileged user and remove on openSUSE
+        run: |
+          docker run --rm -i -v "$PWD/rpm:/packages:ro" -e TAG opensuse/tumbleweed:latest bash -eu <<'EOF'
+          zypper --non-interactive install --allow-unsigned-rpm --no-recommends /packages/*.rpm
+          python3 -c 'import gi; gi.require_version("Gtk","3.0"); from gi.repository import Gtk'
+          python3 - <<'PY'
+          import os, pathlib, subprocess, tempfile
+          os.setgroups([])
+          os.setgid(65534)
+          os.setuid(65534)
+          with tempfile.TemporaryDirectory() as home:
+              os.environ["HOME"] = home
+              cmd = ["script-orchard-desktop-bridge"]
+              version = subprocess.check_output(cmd + ["--version"], text=True)
+              print(version)
+              assert version.startswith("Script Orchard Desktop Bridge " + os.environ["TAG"][1:] + " ")
+              root = pathlib.Path(home, ".local/share/script-orchard-desktop-bridge")
+              config = root / "bridge.json"
+              config.write_text('{"port":0}')
+              result = subprocess.run(cmd + ["--check"], capture_output=True, text=True, timeout=10)
+              assert result.returncode and "Choose port numbers" in result.stderr, result
+              assert config.read_text() == '{"port":0}'
+          PY
+          rpm -V script-orchard-desktop-bridge
+          rpm -e script-orchard-desktop-bridge
+          test ! -e /usr/bin/script-orchard-desktop-bridge
+          EOF
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bridge-rpm
+          path: rpm/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: bridge-rpm
+          path: rpm
+      - name: Attach the RPM and its checksum without replacing release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd rpm
+          sha256sum --strict -c *.rpm.sha256
+          gh release upload "$TAG" ./*.rpm ./*.rpm.sha256

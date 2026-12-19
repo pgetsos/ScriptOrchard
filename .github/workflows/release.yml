@@ -154,6 +154,13 @@ jobs:
             grep -q '[^[:space:]]' "$notes" || { echo "Missing changelog entry for $tag" >&2; exit 1; }
             gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes-file "$notes"
           fi
+  rpm:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/rpm.yml
+    with:
+      tag: ${{ github.ref_name }}
   dockerhub:
     needs: publish
     runs-on: ubuntu-latest

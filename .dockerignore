@@ -4,6 +4,7 @@
 !.github/workflows/ci.yml
 !.github/workflows/dockerhub-description.yml
 !.github/workflows/release.yml
+!.github/workflows/rpm.yml
 !.gitignore
 !.oxlintrc.json
 !.prettierignore
@@ -44,6 +45,7 @@
 !packaging/Tray.cs
 !packaging/bridge.example.json
 !packaging/bridge.iss
+!packaging/bridge.spec
 !packaging/build.mjs
 !packaging/desktop.mjs
 !packaging/entry.mjs
@@ -51,6 +53,7 @@
 !packaging/launcher.mjs
 !packaging/origin.mjs
 !packaging/pairing.mjs
+!packaging/rpm-launcher.sh
 !packaging/script-orchard-desktop-bridge.sh
 !packaging/smoke.mjs
 !packaging/tray.py
