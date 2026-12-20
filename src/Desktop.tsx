@@ -1,10 +1,11 @@
 import policy from "../packaging/standalone/policy.json";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useEffectEvent } from "react";
 import {
   api,
   book,
   download,
   saveJSON,
+  recentBooks,
   type Snapshot,
   type Studio,
 } from "./store";
@@ -39,6 +40,8 @@ type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
     orchard?: {
+      location(action?: "choose" | "default"): Promise<string | null>;
+      diagnostics(): Promise<boolean>;
       settings(): Promise<Preferences>;
       updates(value?: "check" | boolean): Promise<Updates>;
       getUpdate(name: string): Promise<boolean>;
@@ -50,6 +53,7 @@ declare global {
       configure(settings: BackupChange): Promise<Preferences | null>;
       protect(): Promise<Preferences>;
       exportKey(): Promise<boolean>;
+      cancelIncoming(): Promise<void>;
       importFile(
         incoming?: boolean,
       ): Promise<{ name: string; bytes: Uint8Array } | null>;
@@ -69,6 +73,7 @@ export function DesktopPreferences({
   s: Studio;
   backups?: boolean;
 }) {
+  const [folder, locationInfo] = useState<string | null>();
   const [update, setUpdate] = useState<Updates>();
   const [drafts, setDrafts] = useState<RecoveryEntry[]>([]);
   const [settings, set] = useState<Preferences>(),
@@ -92,7 +97,11 @@ export function DesktopPreferences({
   useEffect(() => {
     void run(async () => {
       set(await desktop.settings());
-      setUpdate(await desktop.updates());
+      locationInfo(await desktop.location());
+      void desktop
+        .updates()
+        .then(setUpdate)
+        .catch(() => {});
       if (backups) setActive(await api("desktop-backups"));
       else {
         const projects = await api<RecentProject[]>("projects");
@@ -268,9 +277,9 @@ export function DesktopPreferences({
               </select>
             </label>
             <small>
-              Pending drafts for available projects open first. Drop a DOCX,
-              Markdown ZIP, Fountain or project JSON file into the editor to
-              preview an import.
+              Pending drafts for available projects open first. Drop a portable
+              project, DOCX, Markdown ZIP, Fountain or project JSON file into
+              the editor to preview an import.
             </small>
             <section className="stack" data-setting="recovery">
               <h3>Recovery drafts</h3>
@@ -376,6 +385,51 @@ export function DesktopPreferences({
               </>
             )}
             <h3>Local workspace</h3>
+            <details>
+              <summary>Current folder</summary>
+              <small style={{ overflowWrap: "anywhere" }}>{folder}</small>
+            </details>
+            <p>
+              Choose a parent folder to open or create a separate ScriptOrchard
+              workspace on next launch. Existing files stay in place. Use a
+              private local drive and export portable projects to transfer work.
+            </p>
+            <div className="flow">
+              {(["choose", "default"] as const).map((action) => (
+                <button
+                  key={action}
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await s.save();
+                      const path = await desktop.location(action);
+                      if (path) say("Restart to use " + path);
+                    })
+                  }
+                >
+                  {action === "choose"
+                    ? "Choose workspace folder…"
+                    : "Use default on restart"}
+                </button>
+              ))}
+            </div>
+            <h3>Diagnostics</h3>
+            <small>
+              Includes app, platform and runtime versions with recent failure
+              types and times. No manuscript text or paths. Share only if you
+              choose.
+            </small>
+            <button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (await desktop.diagnostics())
+                    say("Saved diagnostic report.");
+                })
+              }
+            >
+              Export local diagnostics…
+            </button>
             <p>
               Writing and revisions are stored on this computer. Use Workspace →
               Show local files to find your data.
@@ -453,20 +507,29 @@ async function backupNow(s: Studio) {
 }
 function importProject(s: Studio, file: File) {
   if (
-    file.size > policy.importLimit ||
+    file.size >
+      (file.name.toLowerCase().endsWith(".scriptorchard")
+        ? policy.portableLimit
+        : policy.importLimit) ||
     !policy.extensions.some((ext) =>
       file.name.toLowerCase().endsWith("." + ext),
     )
   )
-    return notify("Choose a supported file up to 32 MiB.", { tone: "error" });
+    return notify(
+      "Choose a supported file up to 32 MiB or a portable project up to 128 MiB.",
+      { tone: "error" },
+    );
   pending = file;
   s.open("Export");
 }
 export function useDesktopMenu(s: Studio) {
+  const handleStartupFile = useEffectEvent((file: File) =>
+    importProject(s, file),
+  );
   useEffect(() => {
     const desktop = window.orchard;
     const key = "visited:" + s.user.name;
-    const recent = JSON.parse(localStorage.getItem(key) || "[]") as string[];
+    const recent = recentBooks(s.user.name);
     localStorage.setItem(
       key,
       JSON.stringify([book, ...recent.filter((id) => id !== book)].slice(0, 8)),
@@ -474,7 +537,7 @@ export function useDesktopMenu(s: Studio) {
     if (!desktop) return;
     void desktopFile(true)
       .then((file) => {
-        if (file) importProject(s, file);
+        if (file) handleStartupFile(file);
       })
       .catch((e) => notify(e.message, { tone: "error" }));
     void api<RecentProject[]>("projects")
@@ -482,7 +545,7 @@ export function useDesktopMenu(s: Studio) {
       .catch(() =>
         notify("Could not update recent projects.", { tone: "error" }),
       );
-  }, []);
+  }, [s.user.name]);
   useEffect(() => {
     if (!window.orchard) return;
     function drag(event: DragEvent) {
@@ -507,6 +570,13 @@ export function useDesktopMenu(s: Studio) {
           if (command === "available")
             return notify("A desktop update is available in Settings.");
           if (command === "save") return s.saveNow();
+          if (
+            command === "incoming" &&
+            document.querySelector("dialog[open]")
+          ) {
+            await window.orchard?.cancelIncoming();
+            return notify("Close the current dialog and open the file again.");
+          }
           if (document.querySelector("dialog[open]"))
             return notify("Close the current dialog first.");
           if (command.startsWith("open:")) await openBook(s, command.slice(5));

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -542,6 +543,12 @@ test("screenwriter preset survives reload and templates preserve independent pro
     page.getByRole("button", { name, exact: true }).click();
   await press("Settings");
   await press("Appearance");
+  await page.keyboard.press("Control+Alt+c");
+  await expect(page.getByRole("main", { name: "Codex" })).toBeVisible();
+  await page.keyboard.press("Control+Alt+w");
+  await expect(page.getByRole("main", { name: "Workshop" })).toBeVisible();
+  await press("Settings");
+  await press("Appearance");
   const preset = page.getByLabel("Workspace preset", { exact: true });
   await preset.selectOption("screen");
   await expect(preset).toBeEnabled();
@@ -558,4 +565,38 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await expect(
     page.getByRole("button", { name: "Game", exact: true }),
   ).toHaveCount(0);
+});
+
+test("encrypted project opens independently without replacing the source", async ({
+  workspace: page,
+}) => {
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await scene(page).fill("An invented manuscript");
+  await press("Export");
+  await page.getByLabel("Encrypt portable backup").check();
+  const phrase = "a temporary test phrase";
+  await page.getByLabel("Backup passphrase", { exact: true }).fill(phrase);
+  await page.getByLabel("Repeat passphrase").fill(phrase);
+  const wait = page.waitForEvent("download");
+  await press("Save portable project (.scriptorchard)");
+  const file = await wait;
+  const bytes = readFileSync(await file.path());
+  expect(bytes.includes("An invented manuscript")).toBe(false);
+  await page.locator("input[type=file]").setInputFiles({
+    name: file.suggestedFilename(),
+    mimeType: "application/octet-stream",
+    buffer: bytes,
+  });
+  await page.getByLabel("Backup passphrase", { exact: true }).fill("bogus");
+  await press("Unlock backup");
+  await expect(page.getByText(/Incorrect passphrase/)).toBeVisible();
+  await page.getByLabel("Backup passphrase", { exact: true }).fill(phrase);
+  await press("Unlock backup");
+  await press("Import as new project");
+  await expect(page).toHaveURL(/\?book=[a-f0-9-]+/);
+  await expect(scene(page)).toContainText("An invented manuscript");
+  expect(
+    (await (await page.request.get(url + "api/projects")).json()).length,
+  ).toBe(2);
 });

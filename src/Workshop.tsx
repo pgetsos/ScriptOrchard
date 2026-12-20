@@ -247,6 +247,8 @@ export function Workshop({ s }: { s: Studio }) {
   recent.current = s;
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const visible = (j: Job) => s.gameTools || (!j.line && j.type !== "playtest");
+  const seen = useRef<Set<string> | undefined>(undefined);
   async function run(action = "list", data: object = {}) {
     try {
       const r = await api(
@@ -265,6 +267,27 @@ export function Workshop({ s }: { s: Studio }) {
       queue(r.jobs);
       pause(r.paused);
       metrics(r.stats);
+      if (alerts) {
+        const ready = new Set<string>(
+          (r.jobs as Job[])
+            .filter((j) => visible(j) && j.state === "ready")
+            .map((j) => j.id),
+        );
+        const fresh =
+          seen.current &&
+          Array.from(ready).some((id) => !seen.current!.has(id));
+        seen.current = ready;
+        if (fresh) {
+          if (window.orchard) void window.orchard.jobDone().catch(() => {});
+          else if (
+            "Notification" in window &&
+            Notification.permission === "granted"
+          )
+            new Notification("Script Orchard", {
+              body: "New results are ready in Workshop.",
+            });
+        }
+      }
     } catch (e: any) {
       info(e.message);
     }
@@ -293,54 +316,17 @@ export function Workshop({ s }: { s: Studio }) {
     return () => window.removeEventListener("orchard-notify", refresh);
   }, [key]);
   useEffect(() => {
-    if (!alerts || !owner) return;
-    let disposed = false,
-      seen: Set<string> | undefined;
-    async function checkReady() {
-      try {
-        const { jobs } = await api<{ jobs: Job[] }>("jobs");
-        if (disposed) return;
-        const ready = new Set(
-          jobs
-            .filter(
-              (j) =>
-                j.state === "ready" &&
-                (s.gameTools || (!j.line && j.type !== "playtest")),
-            )
-            .map((j) => j.id),
-        );
-        const fresh = seen && Array.from(ready).some((id) => !seen!.has(id));
-        seen = ready;
-        if (fresh) {
-          if (window.orchard) await window.orchard.jobDone();
-          else if (
-            "Notification" in window &&
-            Notification.permission === "granted"
-          )
-            new Notification("Script Orchard", {
-              body: "New results are ready in Workshop.",
-            });
-        }
-      } catch {
-        /* Notifications must never interrupt editing. */
-      }
-      if (!disposed) timer = window.setTimeout(checkReady, 10000);
-    }
-    let timer: number;
-    void checkReady();
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-    };
-  }, [alerts, owner, s.gameTools]);
+    seen.current = undefined;
+  }, [alerts, s.gameTools]);
+  const poll = useEffectEvent(() => run());
   if (!s.gameTools && agent === "Game designer") select("Dialogue editor");
   useEffect(() => {
-    if (!current || !owner) return;
-    void run();
-    void refreshModels();
-    const timer = setInterval(() => void run(), 3000);
+    if ((!current && !alerts) || !owner) return;
+    void poll();
+    if (current) void refreshModels();
+    const timer = setInterval(() => void poll(), current ? 3000 : 10000);
     return () => clearInterval(timer);
-  }, [current, owner]);
+  }, [current, owner, alerts]);
   const task = (row: typeof s.row, kind: string): Work => {
     const original = row.scene.body;
     return {
@@ -582,9 +568,7 @@ export function Workshop({ s }: { s: Studio }) {
   if (!current) return null;
   if (s.user.role !== "owner")
     return <p>The background worker is available to the workspace owner.</p>;
-  const jobs = s.gameTools
-    ? allJobs
-    : allJobs.filter((job) => !job.line && job.type !== "playtest");
+  const jobs = allJobs.filter(visible);
   const translated = jobs.filter((j) => j.line && j.state === "ready");
   return (
     <div className="game scroll">

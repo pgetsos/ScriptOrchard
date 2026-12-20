@@ -1,6 +1,6 @@
 # Script Orchard
 
-Script Orchard is a self-hosted writing studio for novels, screenplays and narrative games. Write in your browser, keep characters and locations linked to the manuscript, and play through branching conversations. Work alone or invite a small team. AI features are optional.
+Script Orchard is a writing studio for novels, screenplays and narrative games. Write locally with [Desktop for Windows and Linux](docs/desktop.md) or run a shared workspace in your browser. Keep characters and locations linked to the manuscript and play through branching conversations. Work alone or invite a small team. AI features are optional.
 
 [Desktop preview](#standalone-desktop-preview) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
@@ -56,22 +56,15 @@ Back up the workspace under **Settings → Workspace → Server backups** before
 
 ## Standalone Desktop preview
 
-### Writing only or writing and games
+### Previews 4 and 5 on staging
 
-On first opening a workspace, choose **Writing only** for a manuscript-focused layout or **Writing and games** for the full toolset. Change this under **Settings → Appearance → Show game tools**. The choice follows your account across projects on that installation, including hosted workspaces. Other writers can choose independently. Hiding game tools leaves branching dialogue, quests and game assets in the project and its backups.
+[Read the Desktop guide](docs/desktop.md) for installation, upgrade precautions, screenshots, backup recovery and moving between computers. The [Desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml?query=branch%3Astaging) produces temporary Windows installer and Linux DEB and AppImage artifacts. The public download below is still Preview 1.
 
-### Preview 3 on staging
+![Script Orchard Desktop with recent manuscripts and project templates](docs/desktop-projects.png)
 
-Preview 3 is a test build for Windows and Linux x64. The [desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml) produces standalone-Windows and standalone-Linux artifacts. Install only one format at a time. The current public preview is still Preview 1.
+Choose **Novelist**, **Screenwriter** or **Game writer** on first launch or in **Settings → Appearance**. Desktop and the hosted web app share these presets, project templates, configurable shortcuts, manuscript position restoration, backup comparison, selective scene recovery and portable project import and export. Use **Export → Encrypt portable backup** to protect a copy of the current project with its media.
 
-**Before testing an upgrade**, quit Preview 1 and make a private copy of the entire local folder, including `owner-password.txt`. Preview 3 uses the same workspace and automatically replaces that file with a protected key. Keep the original backup if you plan to return to Preview 1.
-
-- **Resume work** — The app remembers your window and last project. Under **Settings → Desktop**, choose to continue that project, open the project list or start with the original project. **File → Recent projects** lists other recently opened projects. The newest draft for an available project opens first. In **Workspace → Recovery drafts**, you can recover a missing project as a new project, export the draft as JSON or discard it. Media stored only in the missing project may be unavailable.
-- **Import and export** — Drop one DOCX, Markdown ZIP, Fountain or JSON project file into the desktop editor to preview it. **File → Export manuscript** saves Word, PDF, EPUB or Markdown. **Workspace → Back up now** saves a full snapshot before you make changes, and **Show backup folder** opens the current destination.
-- **Unlock** — Open the app with your system sign-in. If the desktop keyring is unavailable, choose a startup passphrase. Manage two-step sign-in under **Settings → Desktop**. If you use your last recovery code, replace the lost authenticator there before closing the app. Use **Settings → Desktop** to manage the passphrase and save a recovery key somewhere private. A passphrase protects the workspace key and saved provider credentials. It does not encrypt manuscripts or backup files.
-- **Write** — Use **File → Projects**, **Import**, **Save**, **Save a copy** or **Export**. Imports open a comparison before replacing the current project. Save a copy checks the portable JSON against the import limits. For larger projects or media, use **Workspace → Back up and restore → Create backup**. After an interruption, choose whether to recover the last recorded draft as a new revision, save a copy or discard it.
-- **Back up** — In **Settings → Workspace**, select an hourly or daily schedule, a retention count and optionally a location. Reopen the app to apply changes. Backups run while the app is open. Each workspace has a separate folder inside **Script Orchard Backups** at the selected location. Earlier unscoped copies remain in place and are excluded from automatic cleanup. Use **Back up and restore** to make a snapshot or recover the current project. Restore creates a safety copy first.
-- **Move computers** — Quit the app, copy the complete local folder found under **Workspace → Show local files** and bring the recovery key separately. If the new system cannot open the protected key, select the recovery file when prompted. Keep the old copy until you have checked your projects.
+Desktop also adds startup and workspace folder choices, native file opening, system spellchecking, recovery drafts, update checks with verified downloads and local diagnostics. Before upgrading, close Desktop and copy the entire local workspace, including the Preview 1 owner credential if present.
 
 ### Preview 1 downloads
 

@@ -29,6 +29,7 @@ function queueFile(args) {
   if (editor && !editor.isDestroyed())
     editor.webContents.send("orchard-command", "incoming");
 }
+const { locations, report } = require("./workspace.cjs");
 const recovering = process.argv.includes("--desktop-smoke-recover");
 const smoke = recovering || process.argv.includes("--desktop-smoke");
 if (smoke) {
@@ -100,7 +101,26 @@ function secureSession(ses, origin, headers) {
 }
 async function launch() {
   const root = join(process.resourcesPath, "workspace");
-  const home = join(app.getPath("userData"), "local");
+  const userData = app.getPath("userData");
+  const paths = locations(userData, root);
+  let home;
+  try {
+    home = paths.active();
+  } catch (error) {
+    if (
+      smoke ||
+      dialog.showMessageBoxSync({
+        type: "warning",
+        message: "Cannot access your workspace",
+        detail: error.message,
+        buttons: ["Quit", "Use default workspace"],
+        defaultId: 0,
+        cancelId: 0,
+      }) !== 1
+    )
+      throw error;
+    home = paths.choose(null);
+  }
   const node = join(
     process.resourcesPath,
     "runtime",
@@ -129,10 +149,14 @@ async function launch() {
     password,
     settings: vault.settings(),
     prompt: challenge,
-    onFailure: fail,
+    onFailure: (error) => {
+      report(userData, app.getVersion(), "backend");
+      fail(error);
+    },
   });
   if (!services && smoke) throw Error("Smoke session was not started");
   if (!services) return finish(0);
+  paths.initialized(home);
   const { origin, headers, cookie } = services;
   const ses = session.defaultSession;
   secureSession(ses, origin, headers);
@@ -220,6 +244,7 @@ async function launch() {
   });
   let interruptTimer;
   web.on("render-process-gone", (_, details) => {
+    report(userData, app.getVersion(), "renderer");
     if (interruptTimer && details.reason !== "clean-exit") {
       clearTimeout(interruptTimer);
       console.log(
@@ -397,5 +422,11 @@ else {
     event.preventDefault();
     void finish(0);
   });
-  app.whenReady().then(launch).catch(fail);
+  app
+    .whenReady()
+    .then(launch)
+    .catch((e) => {
+      report(app.getPath("userData"), app.getVersion(), "startup");
+      fail(e);
+    });
 }

@@ -28,5 +28,9 @@ Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTy
 Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".fountain"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".json"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".zip"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".scriptorchard"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\.scriptorchard\OpenWithProgids"; ValueType: string; ValueName: "ScriptOrchard.Project"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\ScriptOrchard.Project"; ValueType: string; ValueData: "Script Orchard project"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ScriptOrchard.Project\shell\open\command"; ValueType: string; ValueData: """{app}\ScriptOrchard.exe"" ""%1"""
 [Run]
 Filename: "{app}\ScriptOrchard.exe"; WorkingDir: "{app}"; Description: "Open Script Orchard Desktop"; Flags: postinstall nowait skipifsilent

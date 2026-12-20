@@ -2,10 +2,15 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { version, upgrades } from "../../server/migrate.ts";
 import { openai } from "../../server/openai.ts";
 
 const db = new DatabaseSync(process.argv[2], { readOnly: true });
 try {
+  if (version(db) > upgrades.length)
+    throw Error("This workspace needs a newer release.");
+  if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+    throw Error("Workspace integrity check failed.");
   const password = readFileSync(0, "utf8");
   const marker = db
     .prepare("SELECT value FROM settings WHERE key='desktop-owner'")

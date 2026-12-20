@@ -241,6 +241,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     source?: string,
     branch?: string,
     initial?: Project,
+    media: { id: string; title: string; mime: string; body: Uint8Array }[] = [],
   ) {
     const id = crypto.randomUUID();
     let parent = source && universe(source);
@@ -259,7 +260,16 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     try {
       db.prepare("INSERT INTO books VALUES(?,?)").run(id, parent || id);
       if (source && parent) copyMedia(db, source, id, referenced(p.entries));
-      insert(p, "New project", id);
+      for (const item of media)
+        db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
+          id,
+          item.id,
+          item.title,
+          item.mime,
+          item.body,
+        );
+      externalize(db, id, p);
+      insert(schema.parse(p), "New project", id);
       audit(db, id, "owner", "Created", title);
       if (branch)
         db.prepare(

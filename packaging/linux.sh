@@ -47,7 +47,14 @@ Categories=Office;
 EOF
 if [[ $kind == desktop ]]; then
   sed -i 's/^Exec=.*/& %f/' "AppDir/usr/share/applications/$name.desktop"
-  echo "MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/zip;application/json;text/x-fountain;" >> "AppDir/usr/share/applications/$name.desktop"
+  mkdir -p AppDir/usr/share/mime/packages
+  cat > AppDir/usr/share/mime/packages/script-orchard.xml <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+<mime-type type="application/x-scriptorchard"><comment>Script Orchard project</comment><glob pattern="*.scriptorchard"/></mime-type>
+</mime-info>
+EOF
+  echo "MimeType=application/x-scriptorchard;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/zip;application/json;text/x-fountain;" >> "AppDir/usr/share/applications/$name.desktop"
 fi
 desktop-file-validate "AppDir/usr/share/applications/$name.desktop"
 if [[ $kind == bridge ]]; then

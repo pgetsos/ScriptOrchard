@@ -187,7 +187,13 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
     current: version,
     version: update?.version,
     files: update?.assets.map((a) => a.name) || [],
-    automatic: read(updateFile)?.automatic !== false,
+    automatic: (() => {
+      try {
+        return read(updateFile)?.automatic !== false;
+      } catch {
+        return false;
+      }
+    })(),
   });
   async function checkUpdates() {
     update = await updates.check(version);
@@ -209,6 +215,37 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
     )
       throw Error("Invalid desktop request.");
     switch (action) {
+      case "location": {
+        const paths = require("./workspace.cjs").locations(
+          app.getPath("userData"),
+          join(process.resourcesPath, "workspace"),
+        );
+        if (args[0] === "default") return paths.choose(null);
+        if (args[0] !== "choose") return home;
+        const choice = await dialog.showOpenDialog(editor, {
+          title:
+            "Choose a parent folder for a separate ScriptOrchard workspace",
+          properties: ["openDirectory", "createDirectory"],
+        });
+        return choice.canceled ? null : paths.choose(choice.filePaths[0]);
+      }
+      case "diagnostics": {
+        const file = await dialog.showSaveDialog(editor, {
+          title: "Save local diagnostic report",
+          defaultPath: "ScriptOrchard-diagnostics.json",
+        });
+        if (file.canceled) return false;
+        const report = require("./workspace.cjs").report(
+          app.getPath("userData"),
+          version,
+        );
+        await fs.promises.writeFile(
+          file.filePath,
+          JSON.stringify(report, null, 2),
+          { flag: "wx", mode: 0o600 },
+        );
+        return true;
+      }
       case "updates": {
         if (args[0] === "check") return checkUpdates();
         if (typeof args[0] === "boolean")
@@ -317,6 +354,9 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
         });
         return true;
       }
+      case "cancelIncoming":
+        incoming.shift();
+        return;
       case "import": {
         let path;
         if (args[0] === true) {
@@ -348,12 +388,17 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
         const stat = fs.lstatSync(path);
         if (
           !stat.isFile() ||
-          stat.size > policy.importLimit ||
+          stat.size >
+            (path.toLowerCase().endsWith(".scriptorchard")
+              ? policy.portableLimit
+              : policy.importLimit) ||
           !policy.extensions.some((ext) =>
             path.toLowerCase().endsWith("." + ext),
           )
         )
-          throw Error("Choose a supported file up to 32 MiB.");
+          throw Error(
+            "Choose a supported file up to 32 MiB or a portable project up to 128 MiB.",
+          );
         updateDir("open", path);
         return {
           name: basename(path),

@@ -229,9 +229,8 @@ export function Tabs({ s }: { s: Studio }) {
       } else if (k === c.projects || k === c.codex || k === c.workshop) {
         e.preventDefault();
         s.setFocus(false);
-        s.open(
-          k === c.projects ? "Projects" : k === c.codex ? "Codex" : "Workshop",
-        );
+        if (k === c.projects) s.open("Projects");
+        else s.jump(k === c.codex ? "Codex" : "Workshop");
       } else if (k === c.focus) {
         e.preventDefault();
         s.setFocus(!s.focus);

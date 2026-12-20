@@ -22,6 +22,16 @@ import { sameFrame } from "./frame";
 import { channel, leaveDraft, notify } from "./ui";
 import { startBook, type Route } from "./route";
 export const book = startBook();
+export function recentBooks(name: string): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem("visited:" + name) || "[]");
+    return Array.isArray(ids)
+      ? ids.filter((id) => typeof id === "string").slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
 export const writer = () => localStorage.getItem("writer") || "Writer";
 export async function api<T = any>(
   path: string,
@@ -688,7 +698,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
         "split:" + (initial.user?.name || "owner") + ":" + book,
         split,
       ),
-    [split],
+    [split, initial.user?.name],
   );
   const [preset, setPreset] = useState<Preset>(
     initial.preset ?? (initial.gameTools === false ? "writing" : "all"),

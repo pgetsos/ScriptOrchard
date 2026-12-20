@@ -345,3 +345,29 @@ header .short-label {
 .canvas.screenwriter .chapter {
   letter-spacing: 0.14em;
 }
+
+.projects-page > section {
+  width: min(100%, 960px);
+  max-width: 960px;
+  margin-inline: auto;
+}
+.game.projects-page .welcome-band {
+  margin-top: 20px;
+  padding: 24px;
+}
+@media (min-width: 1200px) {
+  .project-cards {
+    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  }
+  .project-cards .project-card .flow {
+    margin-top: auto;
+  }
+}
+@media (max-width: 600px) {
+  .project-cards .project-card {
+    padding: 12px;
+  }
+  .book-thumbnail {
+    display: none;
+  }
+}

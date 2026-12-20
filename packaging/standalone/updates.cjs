@@ -19,9 +19,9 @@ function newer(a, b) {
 function candidate(releases, current, platform) {
   let choice;
   for (const release of releases) {
-    if (release.draft || !newer(release.tag_name, choice?.version || current))
-      continue;
-    const tag = release.tag_name.replace(/^v/, "");
+    if (release.draft || !/^desktop-v\d/.test(release.tag_name)) continue;
+    const tag = release.tag_name.slice("desktop-v".length);
+    if (!newer(tag, choice?.version || current)) continue;
     const names =
       platform === "win32"
         ? ["ScriptOrchard-Desktop-" + tag + "-windows-x64-Setup.exe"]

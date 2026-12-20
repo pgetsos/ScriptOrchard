@@ -382,4 +382,4 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     saveWindow: (bounds, maximized) => remember({ window: bounds, maximized }),
   };
 }
-module.exports = { profile, write, read };
+module.exports = { profile, write, read, outsideWebRoot };

@@ -280,20 +280,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     [tools],
   );
   const canvas = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const key = "scroll:" + book + ":" + scene.id;
-    const timer = requestAnimationFrame(
-      () => (el.scrollTop = Number(sessionStorage.getItem(key)) || 0),
-    );
-    const keep = () => sessionStorage.setItem(key, String(el.scrollTop));
-    el.addEventListener("scroll", keep);
-    return () => {
-      cancelAnimationFrame(timer);
-      el.removeEventListener("scroll", keep);
-    };
-  }, [scene.id]);
+
   const [automatic, automate] = useState(false),
     [proposal, propose] = useState(""),
     [message, notify] = useState("");
@@ -424,7 +411,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     if (!editor || editor.isDestroyed) return;
     const box = editor.view.dom.closest(".canvas");
     if (!box) return;
-    const key = "position:" + s.user.name + ":" + scene.id;
+    const key = "position:" + book + ":" + s.user.name + ":" + scene.id;
     const saved = localStorage.getItem(key)?.split(",").map(Number);
     if (saved?.length === 2 && saved.every(Number.isFinite)) {
       editor.commands.setTextSelection(

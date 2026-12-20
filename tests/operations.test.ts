@@ -785,4 +785,11 @@ test("preview and selective backup recovery preserve other scenes and reject sta
   assert.equal(rows[0].scene.body, "old text");
   assert.equal(rows[0].scene.drafts?.at(-1)?.body, "before restore");
   assert.equal(rows[1].scene.body, "kept");
+  saved.project.acts[0].chapters[0].scenes.shift();
+  const removed = await s.call("/api/project", owner, saved, "PUT");
+  assert.equal(removed.status, 200);
+  assert.equal((await restore((await removed.json()).rev)).status, 200);
+  const recovered = outline((await get()).project);
+  assert.equal(recovered[1].scene.body, "old text");
+  assert.notEqual(recovered[1].scene.id, scene.id);
 });

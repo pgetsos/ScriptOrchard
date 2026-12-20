@@ -25,7 +25,13 @@ Starting with Preview 3, Desktop keeps your startup preference, up to eight rece
 
 Desktop stores session cookies and editor data in its per-user profile. Removing the application can leave that profile on disk. To erase it, locate the profile before uninstalling, close the app and remove the profile only after saving any work you want to keep. Delete exported copies separately. Desktop prompts for microphone access. Optional online services still receive data when used as described below.
 
+Beginning with Preview 4, local editor preferences include recent projects, cursor and scroll positions, shortcut choices, notification settings and personal dictionary words. Proofreading sends dictionary exceptions to the workspace with the text being checked. System spellchecking uses the device’s native dictionary. Optional job notifications show a generic completion message without the manuscript or prompt.
+
+Preview 5 keeps the chosen workspace location in the app profile. A local diagnostics report records platform and runtime versions and up to 20 recent failure times and categories. It is shared only if you export and send it. Encryption is optional for portable project exports. Encryption and decryption happen in the editor. Importing sends the decrypted contents to the workspace. Other backups and working files remain unencrypted by the app.
+
 ## Network connections
+
+**Desktop preview.** Automatic update checks contact GitHub at startup and once a day while open. Disable them under Settings → Desktop. GitHub receives the IP address and release metadata request. Choosing a download also contacts GitHub’s asset service. The updater does not send writing or workspace data.
 
 **Workspace and updates.** The editor connects to the configured workspace. Desktop Bridge also checks [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) for releases at startup and every 24 hours in tray and managed console modes. GitHub receives the requesting IP address, a bridge user agent and the requested release or file. The updater does not send manuscripts or prompts. If you enable GitHub CLI access for a private repository, a retry can use that signed-in account. Automatic installation is off by default. Turning it off leaves update checks enabled. To avoid the managed updater, use the web editor directly or the [foreground bridge](packaging/BRIDGE.md#tray-and-updates) with connection arguments.
 

@@ -1,3 +1,4 @@
+import { rehearse } from "./verification.ts";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
 import { join } from "node:path";
@@ -91,13 +92,7 @@ export async function scheduledBackup(
   try {
     await backup(db, tmp);
     chmodSync(tmp, 0o600);
-    const copy = new DatabaseSync(tmp, { readOnly: true });
-    try {
-      if (copy.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-        throw Error("Invalid backup");
-    } finally {
-      copy.close();
-    }
+    await rehearse(tmp);
     renameSync(tmp, target);
   } catch (e) {
     if (existsSync(tmp)) unlinkSync(tmp);

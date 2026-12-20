@@ -221,14 +221,18 @@ export function Controls({
                     (r) => r.scene.id === scene.id,
                   )?.scene;
                   if (
-                    !current ||
-                    (current.body === scene.body && current.html === scene.html)
+                    current &&
+                    current.body === scene.body &&
+                    current.html === scene.html
                   )
                     return null;
                   return (
                     <details key={scene.id}>
                       <summary>
-                        {scene.title || "Scene " + (i + 1)} · changed
+                        {scene.title || "Scene " + (i + 1)} ·{" "}
+                        {current
+                          ? "changed"
+                          : "deleted · recover in first chapter"}
                       </summary>
                       <p className="preserve">
                         {scene.body.replace(/<[^>]+>/g, " ")}

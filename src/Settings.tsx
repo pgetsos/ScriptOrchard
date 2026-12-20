@@ -123,7 +123,7 @@ export function SettingsPage({ s }: { s: Studio }) {
         </Panel>
       )}
       <small className="release-info">
-        Script Orchard {desktop ? "Desktop " + version + " Preview 3" : version}{" "}
+        Script Orchard {desktop ? "Desktop " + version + " Preview 5" : version}{" "}
         <a href="/license.txt" target="_blank" rel="noopener">
           AGPLv3
         </a>{" "}
@@ -205,7 +205,7 @@ function GamePreference({ s }: { s: Studio }) {
           ))}
         </select>
       </label>
-      <small>{presets[s.preset].description}</small>
+      <small>{presets[s.preset]?.description}</small>
       <label>
         <input
           type="checkbox"

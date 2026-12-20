@@ -558,7 +558,7 @@ test("update checks compare preview numbers and ignore bridge files and missing 
     "../packaging/standalone/updates.cjs",
   );
   const release = (n: number) => ({
-    tag_name: "v0.10.0-preview." + n,
+    tag_name: "desktop-v0.10.0-preview." + n,
     assets: [
       {
         name:
@@ -578,7 +578,20 @@ test("update checks compare preview numbers and ignore bridge files and missing 
     "Desktop",
     "DesktopBridge",
   );
-  const all = [release(9), release(10), missing, bridge];
+  const linux = release(10);
+  linux.assets[0].name =
+    "ScriptOrchard-Desktop-0.10.0-preview.10-linux-x64.AppImage";
+  assert.equal(
+    candidate([linux], "0.10.0-preview.4", "linux").assets[0].name,
+    linux.assets[0].name,
+  );
+  const all = [
+    release(9),
+    release(10),
+    missing,
+    bridge,
+    { ...release(15), tag_name: "v0.10.0-preview.15" },
+  ];
   assert.equal(
     candidate(all, "0.10.0-preview.4", "win32").version,
     "0.10.0-preview.10",

@@ -1,3 +1,6 @@
+import { locked, seal, unlock, saveFile } from "./portable";
+import policy from "../packaging/standalone/policy.json";
+import { projectAddress } from "./route";
 import { desktopFile, takeImport } from "./Desktop";
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
@@ -343,7 +346,60 @@ function Transfer({ s }: { s: Studio }) {
   const [preview, set] = useState<Project>();
   const [busy, wait] = useState(false);
   const importing = s.modal === "Export";
+  const [phrase, secret] = useState(""),
+    [again, repeat] = useState(""),
+    [encrypted, protect] = useState(false),
+    [sealed, hold] = useState<File>(),
+    [archive, pack] = useState<{
+      format: string;
+      project: Project;
+      media: unknown[];
+    }>();
+  async function portable() {
+    if (encrypted && (!phrase || phrase !== again))
+      throw Error("Enter a matching passphrase twice.");
+    await s.save();
+    const data = await api("portable");
+    const raw = new TextEncoder().encode(JSON.stringify(data)).buffer;
+    saveFile(
+      encrypted
+        ? await seal(raw, phrase)
+        : new Blob([raw], { type: "application/octet-stream" }),
+      "ScriptOrchard-" +
+        new Date().toISOString().slice(0, 10) +
+        (encrypted ? "-locked" : "") +
+        ".scriptorchard",
+    );
+    secret("");
+    repeat("");
+  }
+  async function inspect(file: File, password?: string) {
+    if (file.size > policy.portableLimit)
+      throw Error("Choose a portable project up to 128 MiB.");
+    const data = await file.arrayBuffer();
+    const secure = locked(new Uint8Array(data));
+    if (secure && password === undefined) {
+      secret("");
+      hold(file);
+      return;
+    }
+    const input = JSON.parse(
+      new TextDecoder().decode(secure ? await unlock(data, password!) : data),
+    );
+    if (input.format !== "ScriptOrchard/1" || !Array.isArray(input.media))
+      throw Error("Unsupported portable file.");
+    const { schema } = await import("../server/schema");
+    if (!schema.safeParse(input.project).success)
+      throw Error("Invalid project data.");
+    pack({ format: input.format, project: input.project, media: input.media });
+    set(input.project);
+    hold(undefined);
+    secret("");
+    repeat("");
+  }
   async function previewFile(file: File) {
+    pack(undefined);
+    if (/\.scriptorchard$/i.test(file.name)) return inspect(file);
     set(
       /\.fountain$/i.test(file.name)
         ? fromFountain(await file.text())
@@ -376,7 +432,32 @@ function Transfer({ s }: { s: Studio }) {
   return (
     <div className="stack">
       {error && <p role="alert">{error}</p>}
-      {preview ? (
+      {sealed ? (
+        <>
+          <label>
+            Backup passphrase
+            <input
+              type="password"
+              value={phrase}
+              onChange={(e) => secret(e.target.value)}
+            />
+          </label>
+          <button
+            disabled={busy}
+            onClick={() => run(() => inspect(sealed, phrase))}
+          >
+            Unlock backup
+          </button>
+          <button
+            onClick={() => {
+              hold(undefined);
+              secret("");
+            }}
+          >
+            Cancel
+          </button>
+        </>
+      ) : preview ? (
         <>
           <strong>{preview.title}</strong>
           {!importing &&
@@ -409,27 +490,111 @@ function Transfer({ s }: { s: Studio }) {
             {outline(preview).length} scenes · {preview.entries.length} entries
             · {preview.snippets.length} snippets · {preview.chats.length} chats
           </p>
-          <p>
-            This will replace your workspace. A copy of the current revision
-            will remain in History. Existing shared Codex entries keep their
-            current universe values.
-          </p>
+          {archive ? (
+            <>
+              <p>
+                Includes {archive.media.length} media files. Opens as an
+                independent project. The current project stays intact.
+              </p>
+              <button
+                className="primary"
+                disabled={busy || s.user.role !== "owner"}
+                onClick={() =>
+                  run(async () => {
+                    await s.save();
+                    const { id } = await api(
+                      "projects/portable",
+                      "POST",
+                      archive,
+                    );
+                    location.assign(projectAddress(id));
+                  })
+                }
+              >
+                Import as new project
+              </button>
+              {s.user.role !== "owner" && (
+                <small>Only the workspace owner can create projects.</small>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                This will replace your workspace. A copy of the current revision
+                will remain in History. Existing shared Codex entries keep their
+                current universe values.
+              </p>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await s.save();
+                    s.replace(preview, importing ? "Import" : "Restore");
+                  })
+                }
+              >
+                {importing ? "Import project" : "Restore project"}
+              </button>
+            </>
+          )}
           <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await s.save();
-                s.replace(preview, importing ? "Import" : "Restore");
-              })
-            }
+            onClick={() => {
+              set(undefined);
+              pack(undefined);
+            }}
           >
-            {importing ? "Import project" : "Restore project"}
+            Back
           </button>
-          <button onClick={() => set(undefined)}>Back</button>
         </>
       ) : importing ? (
         <>
+          <h3>Portable project</h3>
+          <small>
+            Current project with linked media, up to 128 MiB. Keep a workspace
+            backup for earlier revisions and accounts.
+          </small>
+          <label>
+            <input
+              type="checkbox"
+              checked={encrypted}
+              onChange={(e) => protect(e.target.checked)}
+            />{" "}
+            Encrypt portable backup
+          </label>
+          {encrypted && (
+            <>
+              <label>
+                Backup passphrase
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={phrase}
+                  onChange={(e) => secret(e.target.value)}
+                />
+              </label>
+              <label>
+                Repeat passphrase
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={again}
+                  onChange={(e) => repeat(e.target.value)}
+                />
+              </label>
+              <small>
+                Use 12 or more characters. A lost passphrase cannot be
+                recovered.
+              </small>
+            </>
+          )}
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => run(portable)}
+          >
+            Save portable project (.scriptorchard)
+          </button>
           <button onClick={() => run(() => download(s.p))}>
             <Download />
             Project data (.json)
@@ -509,8 +674,8 @@ function Transfer({ s }: { s: Studio }) {
             <Upload /> Import project
           </h3>
           <label>
-            Word DOCX, Script Orchard JSON, NovelCrafter Markdown ZIP or
-            Fountain
+            Portable project, Word DOCX, Script Orchard JSON, NovelCrafter
+            Markdown ZIP or Fountain
             {window.orchard ? (
               <button
                 disabled={busy}
@@ -526,7 +691,7 @@ function Transfer({ s }: { s: Studio }) {
             ) : (
               <input
                 type="file"
-                accept=".zip,.json,.docx,.fountain"
+                accept=".scriptorchard,.zip,.json,.docx,.fountain"
                 disabled={busy}
                 onChange={(e) => {
                   const file = e.target.files?.[0];

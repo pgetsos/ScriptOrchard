@@ -1,3 +1,4 @@
+import { rehearse } from "./verification.ts";
 import express from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
@@ -149,6 +150,7 @@ export function services(
       try {
         await backup(db, file + ".partial");
         chmodSync(file + ".partial", 0o600);
+        await rehearse(file + ".partial");
         renameSync(file + ".partial", file);
       } catch (error) {
         if (existsSync(file + ".partial")) unlinkSync(file + ".partial");
@@ -174,6 +176,7 @@ export function services(
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
           if (
+            req.body.scene === undefined &&
             old.prepare("SELECT 1 FROM sqlite_master WHERE name='media'").get()
           )
             for (const item of old
@@ -192,19 +195,29 @@ export function services(
               (r) => r.scene.id === req.body.scene,
             )?.scene;
             target = store.load(undefined, book)!.project;
-            const dest = outline(target).find(
+            let dest = outline(target).find(
               (r) => r.scene.id === req.body.scene,
             )?.scene;
-            if (!source || !dest)
+            if (!source)
               return res
                 .status(409)
                 .json({ error: "This scene is no longer available." });
-            (dest.drafts ??= []).push({
-              id: randomUUID(),
-              title: "Before backup recovery",
-              body: dest.body,
-              html: dest.html,
-            });
+            if (!dest) {
+              dest = {
+                id: randomUUID(),
+                title: source.title,
+                summary: "",
+                body: "",
+                html: false,
+              };
+              target.acts[0].chapters[0].scenes.push(dest);
+            } else
+              (dest.drafts ??= []).push({
+                id: randomUUID(),
+                title: "Before backup recovery",
+                body: dest.body,
+                html: dest.html,
+              });
             dest.body = source.body;
             dest.html = source.html;
           }

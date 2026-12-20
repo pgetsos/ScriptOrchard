@@ -1,3 +1,5 @@
+import { pack, unpack } from "./portable.ts";
+import policy from "../packaging/standalone/policy.json" with { type: "json" };
 import express from "express";
 import { backup } from "node:sqlite";
 import { mkdirSync, chmodSync, renameSync } from "node:fs";
@@ -96,6 +98,45 @@ export function projects(
     String(value || "")
       .trim()
       .slice(0, 150);
+  app.get("/api/portable", (_, res) => {
+    const { book } = res.locals;
+    try {
+      const data = pack(
+        store.db,
+        book,
+        store.load(undefined, book)!.project,
+        policy.portableLimit - 128,
+      );
+      res.set("Cache-Control", "no-store").type("application/json").send(data);
+    } catch {
+      res.status(400).json({
+        error: "Check for missing media and the 128 MiB portable size limit.",
+      });
+    }
+  });
+  app.post(
+    "/api/projects/portable",
+    express.json({ limit: policy.portableLimit }),
+    (req, res) => {
+      if (res.locals.user.role !== "owner") return res.sendStatus(403);
+      try {
+        const { project, files } = unpack(req.body);
+        const id = store.create(
+          project.title || "Imported project",
+          undefined,
+          undefined,
+          project,
+          files,
+        );
+        res.json({ id });
+      } catch {
+        res.status(400).json({
+          error:
+            "Could not import this project. Check the file format, media and free space.",
+        });
+      }
+    },
+  );
   app.get("/api/projects", (_req, res) =>
     res.json(
       store
