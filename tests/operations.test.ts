@@ -879,3 +879,36 @@ test("restore repairs missing live media without pruning a known-good snapshot",
     db.close();
   }
 });
+
+test("personal project overrides, reset and backup health are independent of project data", async (t) => {
+  const s = await launch(39206, { BACKUP_SCHEDULE: "off" });
+  t.after(() => stop(s.child, s.root));
+  const password = s.password,
+    owner = await s.login("owner", password);
+  const pref = (preset: string | null, project = true) =>
+    s.call(
+      "/api/writing-tools",
+      owner,
+      { preset, scope: project ? "project" : undefined },
+      "PUT",
+    );
+  const workspace = async () =>
+    await (await s.call("/api/workspace", owner)).json();
+  const initial = await workspace();
+  assert.equal((await pref("writing", false)).status, 200);
+  assert.equal((await pref("screen")).status, 200);
+  assert.equal((await workspace()).preset, "screen");
+  await pref("all", false);
+  assert.equal((await workspace()).gameTools, false);
+  assert.equal((await workspace()).defaultPreset, "all");
+  assert.equal((await pref(null)).status, 200);
+  assert.equal((await workspace()).gameTools, true);
+  assert.deepEqual((await workspace()).project, initial.project);
+  assert.equal((await s.call("/api/copies", owner, { password })).status, 200);
+  const health = await (
+    await s.call("/api/backup-health?verify=1", owner)
+  ).json();
+  assert.equal(health.count, 20); // launch seeds older snapshots beyond the retention limit.
+  assert.equal(health.verified, true);
+  assert.ok(health.free > 0);
+});

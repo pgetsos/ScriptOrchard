@@ -1,3 +1,6 @@
+import { outline } from "../server/model";
+import { sceneText } from "./text";
+import { seal, unlock } from "./portable";
 import policy from "../packaging/standalone/policy.json";
 import { useEffect, useState, useEffectEvent } from "react";
 import {
@@ -19,6 +22,8 @@ type BackupChange = Pick<Backup, "schedule" | "keep"> & {
 type Updates = {
   current: string;
   version?: string;
+  installable?: boolean;
+  rollback?: string;
   files: string[];
   automatic: boolean;
 };
@@ -40,10 +45,23 @@ type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
     orchard?: {
+      archive(
+        action: "move" | "restore" | "export",
+      ): Promise<string | undefined>;
+      chooser(enabled?: boolean): Promise<boolean>;
+      bind(id: string, token: string): Promise<void>;
+      linked(id: string): Promise<{
+        name: string;
+        locked: boolean;
+        original?: Uint8Array;
+      } | null>;
+      writeBack(id: string, bytes: Uint8Array): Promise<string | null>;
+      filePhrase(): Promise<string | null>;
       location(action?: "choose" | "default"): Promise<string | null>;
       diagnostics(): Promise<boolean>;
       settings(): Promise<Preferences>;
       updates(value?: "check" | boolean): Promise<Updates>;
+      install(back: boolean): Promise<boolean>;
       getUpdate(name: string): Promise<boolean>;
       jobDone(): Promise<void>;
       startup(value: Startup): Promise<Preferences>;
@@ -56,7 +74,7 @@ declare global {
       cancelIncoming(): Promise<void>;
       importFile(
         incoming?: boolean,
-      ): Promise<{ name: string; bytes: Uint8Array } | null>;
+      ): Promise<{ name: string; bytes: Uint8Array; token?: string } | null>;
       journal(
         book: string,
         data?: Omit<Draft, "time"> | { id: string; clear: true },
@@ -73,6 +91,7 @@ export function DesktopPreferences({
   s: Studio;
   backups?: boolean;
 }) {
+  const [chooser, askFirst] = useState(false);
   const [folder, locationInfo] = useState<string | null>();
   const [update, setUpdate] = useState<Updates>();
   const [drafts, setDrafts] = useState<RecoveryEntry[]>([]);
@@ -98,6 +117,7 @@ export function DesktopPreferences({
     void run(async () => {
       set(await desktop.settings());
       locationInfo(await desktop.location());
+      askFirst(await desktop.chooser());
       void desktop
         .updates()
         .then(setUpdate)
@@ -176,6 +196,34 @@ export function DesktopPreferences({
       {settings &&
         (backups ? (
           <>
+            <h3>Workspace transfer</h3>
+            <small>
+              Include all projects, media, history, account settings and saved
+              credentials. Restore into a separate folder. Open only backups you
+              trust.
+            </small>
+            <div className="flow">
+              {(["export", "restore", "move"] as const).map((action) => (
+                <button
+                  key={action}
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await s.save();
+                      say((await desktop.archive(action)) || "");
+                    })
+                  }
+                >
+                  {
+                    {
+                      export: "Export encrypted workspace…",
+                      restore: "Restore workspace…",
+                      move: "Move workspace on exit…",
+                    }[action]
+                  }
+                </button>
+              ))}
+            </div>
             <h3>Automatic backups</h3>
             <div className="flow">
               <button
@@ -259,6 +307,18 @@ export function DesktopPreferences({
         ) : (
           <>
             <h3>Startup</h3>
+            <label>
+              <input
+                type="checkbox"
+                checked={chooser}
+                disabled={busy}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  void run(async () => askFirst(await desktop.chooser(on)));
+                }}
+              />{" "}
+              Choose local, hosted or a project file at startup
+            </label>
             <label>
               When Script Orchard opens
               <select
@@ -366,6 +426,28 @@ export function DesktopPreferences({
                 >
                   Check for updates
                 </button>
+                {[false, true].map(
+                  (back) =>
+                    (back ? update.rollback : update.installable) && (
+                      <button
+                        key={String(back)}
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            await s.save();
+                            if (await desktop.install(back))
+                              say(
+                                "Verified. Quit normally to install the selected version.",
+                              );
+                          })
+                        }
+                      >
+                        {back
+                          ? "Roll back to " + update.rollback
+                          : "Install update on exit"}
+                      </button>
+                    ),
+                )}
                 {update.files.map((name) => (
                   <button
                     disabled={busy}
@@ -482,9 +564,38 @@ export function DesktopPreferences({
   );
 }
 
+export const fileTokens = new WeakMap<File, string>();
+async function writeLinked(s: Studio) {
+  const desktop = window.orchard!;
+  if (s.modalDirty.current || s.entryDirty.current)
+    throw Error("Finish your current edit first.");
+  await s.save();
+  const source = await desktop.linked(book);
+  if (!source)
+    throw Error("Use File → Import and choose Open linked file first.");
+  let pass = "";
+  if (source.locked) {
+    pass = (await desktop.filePhrase()) || "";
+    if (!pass) return;
+    await unlock(new Uint8Array(source.original!).buffer, pass);
+  }
+  const data = new TextEncoder().encode(JSON.stringify(await api("portable")));
+  const result = await desktop.writeBack(
+    book,
+    source.locked
+      ? new Uint8Array(await (await seal(data.buffer, pass)).arrayBuffer())
+      : data,
+  );
+  if (result)
+    notify("Saved " + source.name + ". Previous version kept beside it.");
+}
 export async function desktopFile(incoming = false) {
   const file = await window.orchard!.importFile(incoming);
-  if (file) return new File([new Uint8Array(file.bytes)], file.name);
+  if (file) {
+    const result = new File([new Uint8Array(file.bytes)], file.name);
+    if (file.token) fileTokens.set(result, file.token);
+    return result;
+  }
 }
 let pending: File | undefined;
 export function takeImport() {
@@ -579,6 +690,9 @@ export function useDesktopMenu(s: Studio) {
           }
           if (document.querySelector("dialog[open]"))
             return notify("Close the current dialog first.");
+          if (command === "writeBack") await writeLinked(s);
+          if (command === "refreshRecent")
+            await window.orchard!.visit(book, await api("projects"));
           if (command.startsWith("open:")) await openBook(s, command.slice(5));
           if (command === "showBackups") await window.orchard!.showBackups();
           if (command === "backupNow") {
@@ -616,6 +730,73 @@ export function useDesktopMenu(s: Studio) {
   );
 }
 
+function CompareDraft({
+  draft,
+  snapshot,
+}: {
+  draft: Draft;
+  snapshot: Snapshot;
+}) {
+  const before = new Map(
+    outline(snapshot.project).map(({ scene }) => [scene.id, scene]),
+  );
+  const after = new Map(
+    outline(draft.project).map(({ scene }) => [scene.id, scene]),
+  );
+  const ids = Array.from(new Set([...before.keys(), ...after.keys()])).filter(
+    (k) =>
+      before.get(k)?.body !== after.get(k)?.body ||
+      before.get(k)?.title !== after.get(k)?.title,
+  );
+  const [chosen, select] = useState(ids[0]);
+  return (
+    <details>
+      <summary>Compare scene text · {ids.length} changed</summary>
+      {snapshot.project.title !== draft.project.title && (
+        <p>
+          {snapshot.project.title} → {draft.project.title}
+        </p>
+      )}
+      {ids.length > 0 && (
+        <>
+          <select
+            aria-label="Changed scene"
+            value={chosen}
+            onChange={(e) => select(e.target.value)}
+          >
+            {ids.map((k, i) => (
+              <option key={k} value={k}>
+                {after.get(k)?.title ||
+                  before.get(k)?.title ||
+                  "Scene " + (i + 1)}
+              </option>
+            ))}
+          </select>
+          {[before, after].map((set, i) => {
+            const scene = set.get(chosen);
+            return (
+              <div key={i}>
+                <strong>{i ? "Recovery draft" : "Saved revision"}</strong>
+                <div
+                  tabIndex={0}
+                  style={{
+                    textAlign: "left",
+                    whiteSpace: "pre-wrap",
+                    overflow: "auto",
+                    maxHeight: "20vh",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {scene ? sceneText(scene) || "Empty scene" : "Scene absent"}
+                </div>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </details>
+  );
+}
 export function Recovery({
   draft,
   snapshot,
@@ -647,6 +828,7 @@ export function Recovery({
     <main className="login">
       <div className="connection-card">
         <h1>Recover unsaved changes?</h1>
+        <CompareDraft draft={draft} snapshot={snapshot} />
         <p>
           {draft.project.title} · {new Date(draft.time).toLocaleString()}
         </p>

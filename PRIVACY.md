@@ -27,7 +27,9 @@ Desktop stores session cookies and editor data in its per-user profile. Removing
 
 Beginning with Preview 4, local editor preferences include recent projects, cursor and scroll positions, shortcut choices, notification settings and personal dictionary words. Proofreading sends dictionary exceptions to the workspace with the text being checked. System spellchecking uses the device’s native dictionary. Optional job notifications show a generic completion message without the manuscript or prompt.
 
-Preview 5 keeps the chosen workspace location in the app profile. A local diagnostics report records platform and runtime versions and up to 20 recent failure times and categories. It is shared only if you export and send it. Encryption is optional for portable project exports. Encryption and decryption happen in the editor. Importing sends the decrypted contents to the workspace. Other backups and working files remain unencrypted by the app.
+Preview 5 keeps the chosen workspace location in the app profile. A local diagnostics report records platform and runtime versions and up to 20 recent failure times and categories. It is shared only if you export and send it. Encryption is optional for portable project exports. Encryption and decryption happen in the editor. Importing sends the decrypted contents to the workspace. Local SQLite snapshots and working files remain unencrypted by the app.
+
+RC1 can export an encrypted workspace archive including credentials, project history, settings and the local worker queue. Desktop uses temporary local files during export and restoration. Restored data and the original workspace remain on disk. Linked project saves keep an earlier copy beside the original. Desktop stores up to eight recent project file paths and eight pinned project IDs. Hosted connections use a separate temporary browser session and send data to the server you enter. On supported installations a user-approved update or rollback downloads an installer from GitHub and records the previous version.
 
 ## Network connections
 

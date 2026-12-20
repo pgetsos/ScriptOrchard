@@ -554,6 +554,19 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await expect(preset).toBeEnabled();
   await page.reload();
   await expect(preset).toHaveValue("screen");
+  const projectPreset = page.getByLabel("Preset for this project", {
+    exact: true,
+  });
+  await projectPreset.selectOption("writing");
+  await expect(projectPreset).toBeEnabled();
+  await page.reload();
+  await expect(projectPreset).toHaveValue("writing");
+  await expect(preset).toHaveValue("screen");
+  await projectPreset.selectOption("");
+  await expect(projectPreset).toBeEnabled();
+  await page.keyboard.press("Control+Alt+b");
+  await expect(page.getByRole("main", { name: "Board" })).toBeVisible();
+  await page.keyboard.press("Control+Alt+m");
   await press("Manuscript");
   await expect(page.getByLabel("Screenplay cue")).toBeAttached();
   await press("Projects");

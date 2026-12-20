@@ -1,8 +1,19 @@
-import { manualBackup, verifyDatabase, verifyMedia } from "./verification.ts";
+import {
+  manualBackup,
+  verifyDatabase,
+  verifyMedia,
+  rehearse,
+} from "./verification.ts";
 import express from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { readdirSync, mkdirSync, unlinkSync } from "node:fs";
+import {
+  statfsSync,
+  statSync,
+  readdirSync,
+  mkdirSync,
+  unlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import * as Y from "yjs";
 import { outline } from "./model.ts";
@@ -70,6 +81,43 @@ export function services(
   }
   app.get("/api/copies", (_, res) =>
     res.locals.user.role === "owner" ? res.json(copies()) : res.sendStatus(403),
+  );
+  app.get(
+    "/api/backup-health",
+    rateLimit({ limit: 30, windowMs: 60000 }),
+    async (req, res) => {
+      if (res.locals.user.role !== "owner") return res.sendStatus(403);
+      const files = copies()
+        .map((name) => {
+          const stat = statSync(join(folder, name));
+          return { name, modified: stat.mtimeMs, size: stat.size };
+        })
+        .sort((a, b) => b.modified - a.modified);
+      const space = statfsSync(folder),
+        disk = statfsSync(process.env.DATA_DIR || "data");
+      const free = space.bavail * space.bsize,
+        localFree = disk.bavail * disk.bsize;
+      const latest = files[0];
+      let verified;
+      if (req.query.verify === "1" && latest) {
+        try {
+          await rehearse(join(folder, latest.name));
+          verified = true;
+        } catch {
+          verified = false;
+        }
+      }
+      res.set("Cache-Control", "no-store").json({
+        count: files.length,
+        latest,
+        free,
+        localFree,
+        low:
+          localFree < 256 * 1024 * 1024 ||
+          free < Math.max(256 * 1024 * 1024, (latest?.size ?? 0) * 2),
+        verified,
+      });
+    },
   );
   function backupProject(old: DatabaseSync, book: string) {
     verifyDatabase(old);

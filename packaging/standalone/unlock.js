@@ -1,5 +1,5 @@
 const mode = location.hash.slice(1);
-const creating = mode === "create";
+const creating = mode === "create"||mode==="archive";
 const [first, again] = document.querySelectorAll("input");
 document.querySelector("h1").textContent = creating
   ? "Protect your workspace key"
@@ -13,6 +13,15 @@ document.querySelector("p").textContent = creating
     : "Enter your workspace passphrase to continue.";
 again.hidden = !creating;
 first.placeholder = mode === "code" ? "Code" : "Passphrase";
+if(mode==="hosted"){
+document.querySelector("h1").textContent="Open a hosted workspace";
+document.querySelector("p").textContent="Enter your trusted Script Orchard server address. Sign in separately in the isolated window.";
+first.type="url";first.placeholder="https://writer.example.org";first.setAttribute("aria-label","Server address");
+}
+if(mode==="archive"||mode==="restore"){
+ document.querySelector("h1").textContent=creating?"Encrypt workspace backup":"Open encrypted backup";
+ document.querySelector("p").textContent=creating?"Choose a unique passphrase of at least 12 characters. It protects all projects, accounts and saved credentials. Keep a safe copy.":"Only open backups you trust. Enter the backup passphrase.";
+}
 document.querySelector("button").onclick = () => window.close();
 document.querySelector("form").onsubmit = (e) => {
   e.preventDefault();

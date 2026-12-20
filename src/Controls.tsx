@@ -14,6 +14,17 @@ export function Controls({
 }) {
   const [preview, show] = useState<{ name: string; project: Project }>();
   const desktop = !!window.orchard;
+  const [health, report] = useState<{
+    count: number;
+    latest?: { name: string; modified: number; size: number };
+    free: number;
+    localFree: number;
+    low: boolean;
+    verified?: boolean;
+  }>();
+  async function check(verify = false) {
+    report(await api("backup-health" + (verify ? "?verify=1" : "")));
+  }
   const [backupPassword, setBackupPassword] = useState("");
   const [password, pw] = useState(""),
     [code, otp] = useState(""),
@@ -79,6 +90,7 @@ export function Controls({
           scene,
         }),
       );
+      await check();
       setBackupPassword("");
       if (name) location.reload();
     });
@@ -99,6 +111,7 @@ export function Controls({
           password: backupPassword,
         }),
       );
+      await check();
     });
   }
   return (
@@ -171,12 +184,55 @@ export function Controls({
           <details
             onToggle={(e) => {
               if (e.currentTarget.open)
-                run(async () => list(await api("copies")));
+                run(async () => {
+                  list(await api("copies"));
+                  await check();
+                });
             }}
           >
             <summary>
               {desktop ? "Back up and restore" : "Server backups"}
             </summary>
+            {health && (
+              <section aria-label="Backup health" className="stack">
+                <strong>
+                  {health.count} workspace backups ·{" "}
+                  {(health.free / 1073741824).toFixed(1)} GiB free
+                </strong>
+                {health.low && (
+                  <p role="alert">
+                    Low disk space. Free space on the workspace or backup drive
+                    before continuing.
+                  </p>
+                )}
+                {health.latest ? (
+                  <>
+                    <small>
+                      Latest ·{" "}
+                      {new Date(health.latest.modified).toLocaleString()} ·{" "}
+                      {(health.latest.size / 1048576).toFixed(1)} MiB
+                    </small>
+                    <button
+                      disabled={busy}
+                      onClick={() => run(() => check(true))}
+                    >
+                      Test latest backup in isolation
+                    </button>
+                    {health.verified !== undefined && (
+                      <p role="status">
+                        {health.verified
+                          ? "Restore test passed"
+                          : "Restore test failed. Keep earlier backups."}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <small>
+                    Create your first backup before making major changes.
+                  </small>
+                )}
+              </section>
+            )}
             <p>
               Snapshots include all projects and images. Restore affects the
               open project only.{" "}

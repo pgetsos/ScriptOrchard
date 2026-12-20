@@ -1,3 +1,4 @@
+import { cue, type Cue } from "./scriptLayout.ts";
 import PDFDocument from "pdfkit";
 import { zipSync, strToU8, type Zippable } from "fflate";
 import { type Project } from "./model.ts";
@@ -101,11 +102,11 @@ export function epub(p: Project) {
   );
   return Buffer.from(zipSync(files));
 }
-export function pdf(p: Project) {
+export function pdf(p: Project, screenplay = false) {
   return new Promise<Buffer>((resolve, reject) => {
     const out: Buffer[] = [];
     const doc = new PDFDocument({
-      size: "A4",
+      size: screenplay ? "LETTER" : "A4",
       margin: 60,
       info: { Title: p.title, Author: p.author },
     });
@@ -119,27 +120,67 @@ export function pdf(p: Project) {
           lang +
           "-400-normal.woff",
       );
-    function line(text: string, size = 12) {
+    function line(text: string, size = 12, indent = 0, width?: number) {
       const parts = text.match(
         /[\u0370-\u03ff]+|[\u0400-\u04ff]+|[\u0100-\u024f]+|[^\u0100-\u024f\u0370-\u04ff]+/g,
       ) || [" "];
       parts.forEach((v, i) =>
         doc
           .font(
-            /[\u0370-\u03ff]/.test(v)
-              ? "greek"
-              : /[\u0400-\u04ff]/.test(v)
-                ? "cyrillic"
-                : /[\u0100-\u024f]/.test(v)
-                  ? "latin-ext"
-                  : "latin",
+            screenplay && /^[\x20-\x7e]*$/.test(v)
+              ? "Courier"
+              : /[\u0370-\u03ff]/.test(v)
+                ? "greek"
+                : /[\u0400-\u04ff]/.test(v)
+                  ? "cyrillic"
+                  : /[\u0100-\u024f]/.test(v)
+                    ? "latin-ext"
+                    : "latin",
           )
           .fontSize(size)
-          .text(v, { continued: i < parts.length - 1, lineGap: 3 }),
+          .text(v, {
+            continued: i < parts.length - 1,
+            lineGap: screenplay ? 1 : 3,
+            indent,
+            ...(width ? { width } : {}),
+          }),
       );
     }
     line(p.title, 28);
     line(p.author, 16);
+    if (screenplay) {
+      doc.addPage();
+      for (const act of p.acts)
+        for (const chapter of act.chapters)
+          for (const scene of chapter.scenes) {
+            let previous: Cue = "action";
+            const blocks = prose(scene).split(/\r?\n/);
+            if (scene.title && cue(blocks[0]) !== "heading")
+              line(scene.title.toUpperCase());
+            for (const block of blocks) {
+              previous = cue(block, previous);
+              const offset = {
+                character: 200,
+                dialogue: 100,
+                aside: 145,
+                heading: 0,
+                action: 0,
+                transition: 300,
+              }[previous];
+              doc.x = 60 + offset;
+              line(
+                previous === "heading" ? block.toUpperCase() : block,
+                12,
+                0,
+                previous === "dialogue" ? 260 : 492 - offset,
+              );
+            }
+            doc.x = 60;
+            doc.moveDown();
+          }
+      doc.end();
+      return;
+    }
     let n = 0;
     for (const a of p.acts)
       for (const c of a.chapters) {

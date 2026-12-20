@@ -484,14 +484,14 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
   res.json(accountList());
 });
 // Personal interface preferences belong to the authenticated writer, including viewers.
-function preset(name: string) {
+function preset(name: string, book?: string) {
   const row = db
     .prepare("SELECT value FROM settings WHERE key=?")
-    .get("tools:" + name);
+    .get(book ? "preset:" + JSON.stringify([name, book]) : "tools:" + name);
   return isPreset(row?.value) ? row.value : null;
 }
-function gameTools(name: string) {
-  const choice = preset(name);
+function gameTools(name: string, book: string) {
+  const choice = preset(name, book) ?? preset(name);
   return choice === null ? null : choice === "all";
 }
 app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
@@ -502,6 +502,24 @@ app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
         ? "all"
         : "writing"
       : null);
+  if (req.body?.scope === "project") {
+    const book = req.get("X-Project") || "main",
+      user = res.locals.user;
+    if (!store.universe(book) || acl.role(user, book) === "none")
+      return res.sendStatus(403);
+    const key = "preset:" + JSON.stringify([user.name, book]);
+    if (req.body.preset === null)
+      db.prepare("DELETE FROM settings WHERE key=?").run(key);
+    else if (isPreset(choice))
+      db.prepare(
+        "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      ).run(key, choice);
+    else return res.sendStatus(400);
+    return res.json({
+      projectPreset: preset(user.name, book),
+      defaultPreset: preset(user.name),
+    });
+  }
   if (!isPreset(choice)) return res.sendStatus(400);
   db.prepare(
     "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -659,7 +677,7 @@ app.get(["/api/pdf", "/api/epub"], async (req, res) => {
     print = req.path.endsWith("pdf");
   res
     .attachment("Manuscript." + (print ? "pdf" : "epub"))
-    .send(print ? await pdf(p) : epub(p));
+    .send(print ? await pdf(p, req.query.layout === "screenplay") : epub(p));
 });
 app.get("/api/word", async (_req, res) => {
   res
@@ -671,8 +689,12 @@ app.get(["/api/project", "/api/workspace"], (_req, res) =>
     ...store.load(undefined, res.locals.book),
     ...(_req.path === "/api/workspace"
       ? {
-          gameTools: gameTools(res.locals.user.name),
-          preset: preset(res.locals.user.name),
+          gameTools: gameTools(res.locals.user.name, res.locals.book),
+          preset:
+            preset(res.locals.user.name, res.locals.book) ??
+            preset(res.locals.user.name),
+          defaultPreset: preset(res.locals.user.name),
+          projectPreset: preset(res.locals.user.name, res.locals.book),
         }
       : {}),
     user: res.locals.user,
@@ -774,7 +796,7 @@ app.all("/api/jobs", (req, res) => {
         book,
         req.body || {},
         req.body?.tasks ? store.load(undefined, book)!.project : undefined,
-        gameTools(res.locals.user.name) !== false,
+        gameTools(res.locals.user.name, res.locals.book) !== false,
       ),
     );
   } catch {
@@ -987,7 +1009,8 @@ app.post("/api/ai-endpoint/test", async (_req, res) => {
   }
 });
 app.post(["/api/chat", "/api/prompt"], async (req, res) => {
-  const includeGames = gameTools(res.locals.user.name) !== false;
+  const includeGames =
+    gameTools(res.locals.user.name, res.locals.book) !== false;
   const validated = request.safeParse(req.body);
   if (!validated.success) {
     res.sendStatus(400);

@@ -1,7 +1,7 @@
 import { locked, seal, unlock, saveFile } from "./portable";
 import policy from "../packaging/standalone/policy.json";
 import { projectAddress } from "./route";
-import { desktopFile, takeImport } from "./Desktop";
+import { fileTokens, desktopFile, takeImport } from "./Desktop";
 import { fromFountain, fountain } from "../server/fountain";
 import { ProviderInfo } from "./Composer";
 import { ApiEndpoint } from "./ApiEndpoint";
@@ -355,6 +355,13 @@ function Transfer({ s }: { s: Studio }) {
       project: Project;
       media: unknown[];
     }>();
+  const [fileToken, linkFile] = useState<string>();
+  async function importPortable(link: boolean) {
+    await s.save();
+    const { id } = await api("projects/portable", "POST", archive);
+    if (link && fileToken) await window.orchard!.bind(id, fileToken);
+    location.assign(projectAddress(id));
+  }
   async function portable() {
     if (encrypted && (!phrase || phrase !== again))
       throw Error("Enter a matching passphrase twice.");
@@ -391,6 +398,7 @@ function Transfer({ s }: { s: Studio }) {
     const { schema } = await import("../server/schema");
     if (!schema.safeParse(input.project).success)
       throw Error("Invalid project data.");
+    linkFile(fileTokens.get(file));
     pack({ format: input.format, project: input.project, media: input.media });
     set(input.project);
     hold(undefined);
@@ -499,20 +507,24 @@ function Transfer({ s }: { s: Studio }) {
               <button
                 className="primary"
                 disabled={busy || s.user.role !== "owner"}
-                onClick={() =>
-                  run(async () => {
-                    await s.save();
-                    const { id } = await api(
-                      "projects/portable",
-                      "POST",
-                      archive,
-                    );
-                    location.assign(projectAddress(id));
-                  })
-                }
+                onClick={() => run(() => importPortable(false))}
               >
                 Import as new project
               </button>
+              {fileToken && s.user.role === "owner" && (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() => run(() => importPortable(true))}
+                  >
+                    Open linked file
+                  </button>
+                  <small>
+                    Work in a new local project. Use File → Save to linked
+                    project file to update the original during this session.
+                  </small>
+                </>
+              )}
               {s.user.role !== "owner" && (
                 <small>Only the workspace owner can create projects.</small>
               )}
@@ -623,6 +635,23 @@ function Transfer({ s }: { s: Studio }) {
             <Download />
             Word (.docx)
           </button>
+          {s.preset === "screen" && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await s.save();
+                  location.assign(
+                    "/api/pdf?layout=screenplay&book=" +
+                      encodeURIComponent(book),
+                  );
+                })
+              }
+            >
+              <Download />
+              Screenplay (.pdf)
+            </button>
+          )}
           {["pdf", "epub"].map((ext) => (
             <button
               key={ext}

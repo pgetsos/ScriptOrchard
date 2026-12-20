@@ -4,7 +4,7 @@ set -euo pipefail
 kind=$1
 version=$2
 payload=$(realpath "$3")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$ ]]
 case "$kind" in
   bridge)
     name=script-orchard-desktop-bridge
@@ -28,9 +28,10 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 debversion=${version/-preview/~preview}
+debversion=${debversion/-rc/~rc}
 # GitHub replaces ~ with a dot in asset names. Keep ~ in the package
 # metadata so Debian sorts the preview before the final version.
-deb="${name}_${version/-preview/.preview}_amd64.deb"
+deb="${name}_${version/-/.}_amd64.deb"
 image="$product-$version-linux-x64.AppImage"
 mkdir -p AppDir/usr/share/{applications,icons/hicolor/512x512/apps} AppDir/usr/bin AppDir/opt control
 cp -a "$payload" "AppDir/opt/$name"
@@ -113,6 +114,14 @@ fi
 mv control AppDir/DEBIAN
 dpkg-deb --root-owner-group -Zxz -z4 --build AppDir "$out/$deb"
 mv AppDir/DEBIAN control
+if [[ $kind == desktop && ${BUILD_DESKTOP_RPM:-0} == 1 ]]; then
+  rpmbuild -bb --define "_topdir $work/rpmbuild" --define "desktop_tree $work/AppDir" --define "desktop_version $debversion" "$OLDPWD/packaging/standalone/desktop.spec"
+  rpm="$out/$product-$version-linux-x64.rpm"
+  cp "$work"/rpmbuild/RPMS/x86_64/*.rpm "$rpm"
+  rpm -K "$rpm"
+  rpm -qpl "$rpm" > "$work/contents"
+  grep -Fx /opt/script-orchard-desktop/script-orchard "$work/contents"
+fi
 
 # Supply both the tool and the runtime so the packager makes no unpinned download.
 curl -fsSL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o tool

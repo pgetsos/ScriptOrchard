@@ -177,11 +177,11 @@ function Account({ s }: { s: Studio }) {
 function GamePreference({ s }: { s: Studio }) {
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
-  async function change(choice: Preset) {
+  async function change(choice: Preset | null, project = false) {
     wait(true);
     fail("");
     try {
-      await s.changePreset(choice);
+      await s.changePreset(choice, project);
     } catch {
       fail("Could not save your preference. Check your connection.");
     } finally {
@@ -195,7 +195,7 @@ function GamePreference({ s }: { s: Studio }) {
         <select
           disabled={busy}
           aria-label="Workspace preset"
-          value={s.preset}
+          value={s.defaultPreset}
           onChange={(e) => void change(e.target.value as Preset)}
         >
           {Object.entries(presets).map(([key, item]) => (
@@ -205,13 +205,33 @@ function GamePreference({ s }: { s: Studio }) {
           ))}
         </select>
       </label>
-      <small>{presets[s.preset]?.description}</small>
+      <label>
+        Preset for this project
+        <select
+          aria-label="Preset for this project"
+          disabled={busy}
+          value={s.projectPreset ?? ""}
+          onChange={(e) =>
+            void change((e.target.value || null) as Preset | null, true)
+          }
+        >
+          <option value="">Use workspace preset</option>
+          {Object.entries(presets).map(([k, item]) => (
+            <option key={k} value={k}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small>{presets[s.preset]?.description} Only you see this choice.</small>
       <label>
         <input
           type="checkbox"
           checked={s.gameTools}
           disabled={busy}
-          onChange={(e) => void change(e.target.checked ? "all" : "writing")}
+          onChange={(e) =>
+            void change(e.target.checked ? "all" : "writing", !!s.projectPreset)
+          }
         />
         Show game tools
       </label>

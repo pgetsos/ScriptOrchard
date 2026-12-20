@@ -4,9 +4,15 @@ const { join, dirname } = require("node:path");
 const repo = "https://api.github.com/repos/pgetsos/ScriptOrchard/releases";
 const limit = 700 * 1024 * 1024;
 function version(value) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?$/.exec(value);
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-(preview|rc)\.(\d+))?$/.exec(value);
   return match
-    ? [+match[1], +match[2], +match[3], Number(match[4] ?? Infinity)]
+    ? [
+        +match[1],
+        +match[2],
+        +match[3],
+        match[4] === "preview" ? 0 : match[4] === "rc" ? 1 : 2,
+        Number(match[5] || 0),
+      ]
     : null;
 }
 function newer(a, b) {
@@ -27,9 +33,8 @@ function candidate(releases, current, platform) {
         ? ["ScriptOrchard-Desktop-" + tag + "-windows-x64-Setup.exe"]
         : [
             "ScriptOrchard-Desktop-" + tag + "-linux-x64.AppImage",
-            "script-orchard-desktop_" +
-              tag.replace("-preview.", ".preview.") +
-              "_amd64.deb",
+            "script-orchard-desktop_" + tag.replace("-", ".") + "_amd64.deb",
+            "ScriptOrchard-Desktop-" + tag + "-linux-x64.rpm",
           ];
     const assets = release.assets.filter(
       (a) =>
@@ -43,13 +48,26 @@ function candidate(releases, current, platform) {
   }
   return choice;
 }
-async function check(current) {
+async function check(current, previous) {
   const response = await fetch(repo + "?per_page=30", {
     signal: AbortSignal.timeout(15000),
     redirect: "error",
   });
   if (!response.ok) throw Error("Could not check GitHub for updates.");
-  return candidate(await response.json(), current, process.platform);
+  const list = await response.json();
+  const match = (tag) =>
+    tag &&
+    candidate(
+      list.filter((r) => r.tag_name === "desktop-v" + tag),
+      "0.0.0",
+      process.platform,
+    );
+  return {
+    available: candidate(list, current, process.platform),
+    installed: match(current),
+    rollback:
+      previous && newer(current, previous) ? match(previous) : undefined,
+  };
 }
 async function download(asset, path) {
   const response = await fetch(repo + "/assets/" + asset.id, {
@@ -83,4 +101,32 @@ async function download(asset, path) {
     await unlink(tmp).catch(() => {});
   }
 }
-module.exports = { candidate, check, download };
+async function validateAsset(asset, path) {
+  const fs = require("node:fs");
+  const stat = await fs.promises.lstat(path);
+  if (!stat.isFile() || stat.size !== asset.size)
+    throw Error("Update file changed.");
+  const hash = createHash("sha256");
+  for await (const chunk of fs.createReadStream(path)) hash.update(chunk);
+  if ("sha256:" + hash.digest("hex") !== asset.digest)
+    throw Error("Update verification failed.");
+}
+async function replaceAppImage(current, staged, asset, installed) {
+  const fs = require("node:fs/promises");
+  if (!current.endsWith(".AppImage") || dirname(current) !== dirname(staged))
+    throw Error("Not running an installed AppImage.");
+  await validateAsset(installed, current);
+  await validateAsset(asset, staged);
+  const old = current + "." + crypto.randomUUID() + ".previous";
+  await fs.link(current, old);
+  await fs.rename(staged, current);
+  return old;
+}
+module.exports = {
+  candidate,
+  check,
+  download,
+  newer,
+  validateAsset,
+  replaceAppImage,
+};

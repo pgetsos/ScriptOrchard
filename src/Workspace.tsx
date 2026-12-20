@@ -15,6 +15,17 @@ import { X, Plus, Menu, PanelLeft } from "lucide-react";
 import DOMPurify from "dompurify";
 const defaults = {
   theme: "Midnight",
+  measure: 910,
+  gutter: 7,
+  paragraph: 1,
+  highlight: "Off",
+  manuscript: "m",
+  game: "g",
+  board: "b",
+  world: "o",
+  settings: "s",
+  search: "h",
+  exportFile: "e",
   font: "Literary",
   width: 310,
   panel: "Right",
@@ -40,7 +51,16 @@ function config() {
 }
 function apply(c: typeof defaults) {
   const root = document.documentElement;
-  root.dataset.theme = c.theme;
+  root.dataset.theme =
+    c.theme === "System"
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+        ? "Midnight"
+        : "Paper"
+      : c.theme;
+  root.dataset.highlight = c.highlight;
+  root.style.setProperty("--measure", c.measure + "px");
+  root.style.setProperty("--text-inset", c.gutter + "%");
+  root.style.setProperty("--para-gap", c.paragraph + "em");
   root.dataset.panel = c.panel;
   root.dataset.rail = c.rail;
   root.style.setProperty("--chat-size", c.chatSize + "px");
@@ -57,6 +77,27 @@ function apply(c: typeof defaults) {
   root.dataset.tabs = String(c.tabs);
 }
 apply(config());
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
+  apply(config()),
+);
+const destinations = {
+  manuscript: "Manuscript",
+  board: "Board",
+  world: "World",
+  game: "Game",
+  settings: "Settings",
+  search: "Search",
+  exportFile: "Export",
+} as const;
+const shortcuts = {
+  shortcut: "Open review",
+  focus: "Focus mode",
+  projects: "Projects",
+  codex: "Codex",
+  workshop: "Workshop",
+  ...destinations,
+};
+const keys = Object.keys(shortcuts) as (keyof typeof shortcuts)[];
 export function Preferences({ s }: { s: Studio }) {
   const [c, set] = useState(config);
   function change(p: Partial<typeof defaults>) {
@@ -85,7 +126,7 @@ export function Preferences({ s }: { s: Studio }) {
               onChange={(e) => change({ [key]: e.target.value })}
             >
               {{
-                theme: ["Midnight", "Paper", "Forest"],
+                theme: ["System", "Midnight", "Paper", "Forest"],
                 font: ["Literary", "Sans", "Mono"],
                 panel: ["Left", "Right"],
                 rail: ["Left", "Right"],
@@ -93,6 +134,52 @@ export function Preferences({ s }: { s: Studio }) {
                 <option key={v}>{v}</option>
               ))}
             </select>
+          </label>
+        ))}
+        <label>
+          Autosave interval
+          <select
+            defaultValue={localStorage.getItem("autosave-ms") || "750"}
+            onChange={(e) =>
+              localStorage.setItem("autosave-ms", e.target.value)
+            }
+          >
+            {[300, 750, 1500, 3000, 5000, 10000].map((n) => (
+              <option key={n} value={n}>
+                {n / 1000} seconds
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Highlight while writing
+          <select
+            value={c.highlight}
+            onChange={(e) => change({ highlight: e.target.value })}
+          >
+            {["Off", "Paragraph", "Sentence"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        {(
+          [
+            ["measure", "Editor width", 520, 1200, 10, "px"],
+            ["gutter", "Side margins", 2, 20, 1, "%"],
+            ["paragraph", "Paragraph spacing", 0, 2, 0.1, "em"],
+          ] as const
+        ).map(([k, title, min, max, step, unit]) => (
+          <label key={k}>
+            {title} · {c[k]}
+            {unit}
+            <input
+              type="range"
+              min={min}
+              max={max}
+              step={step}
+              value={c[k]}
+              onChange={(e) => change({ [k]: Number(e.target.value) })}
+            />
           </label>
         ))}
         <label>
@@ -142,19 +229,11 @@ export function Preferences({ s }: { s: Studio }) {
           />
           Show scene tabs
         </label>
-        {(["shortcut", "focus", "projects", "codex", "workshop"] as const).map(
-          (k) => (
+        {keys
+          .filter((k) => k !== "game" || s.gameTools)
+          .map((k) => (
             <label key={k}>
-              {
-                {
-                  shortcut: "Open review",
-                  focus: "Focus mode",
-                  projects: "Projects",
-                  codex: "Codex",
-                  workshop: "Workshop",
-                }[k]
-              }{" "}
-              · Ctrl + Alt +
+              {shortcuts[k]} · Ctrl + Alt +
               <input
                 maxLength={1}
                 value={c[k]}
@@ -164,21 +243,14 @@ export function Preferences({ s }: { s: Studio }) {
                   if (
                     key &&
                     (!/^[a-z0-9]$/.test(key) ||
-                      [
-                        c.shortcut,
-                        c.focus,
-                        c.projects,
-                        c.codex,
-                        c.workshop,
-                      ].includes(key))
+                      keys.some((name) => name !== k && c[name] === key))
                   )
                     return notify("Choose an unused letter or number.");
                   change({ [k]: key });
                 }}
               />
             </label>
-          ),
-        )}
+          ))}
         <button
           onClick={() => {
             change(defaults);
@@ -222,7 +294,19 @@ export function Tabs({ s }: { s: Studio }) {
       if (!(e.ctrlKey || e.metaKey) || !e.altKey || s.modal || s.task) return;
       const c = config(),
         k = e.key.toLowerCase();
-      if (k === c.shortcut) {
+      const action = keys.find((name) => c[name] === k);
+      if (action && Object.hasOwn(destinations, action)) {
+        if (action === "game" && !s.gameTools) return;
+        e.preventDefault();
+        s.setFocus(false);
+        const target = destinations[action as keyof typeof destinations];
+        if (target === "Search")
+          document
+            .querySelector<HTMLButtonElement>('[aria-keyshortcuts="Control+K"]')
+            ?.click();
+        else if (target === "Export" || target === "Settings") s.open(target);
+        else s.jump(target);
+      } else if (k === c.shortcut) {
         e.preventDefault();
         s.setFocus(false);
         s.jump("Review");

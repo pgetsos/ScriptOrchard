@@ -2,7 +2,7 @@
 
 Script Orchard is a writing studio for novels, screenplays and narrative games. Write locally with [Desktop for Windows and Linux](docs/desktop.md) or run a shared workspace in your browser. Keep characters and locations linked to the manuscript and play through branching conversations. Work alone or invite a small team. AI features are optional.
 
-[Desktop preview](#standalone-desktop-preview) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+[Desktop RC1](#standalone-desktop-preview) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
 <details>
 <summary>Why I built Script Orchard and how I used AI to generate 100% of the app</summary>
@@ -58,13 +58,15 @@ Back up the workspace under **Settings → Workspace → Server backups** before
 
 ### Previews 4 and 5 on staging
 
-[Read the Desktop guide](docs/desktop.md) for installation, upgrade precautions, screenshots, backup recovery and moving between computers. The [Desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml?query=branch%3Astaging) produces temporary Windows installer and Linux DEB and AppImage artifacts. The public download below is still Preview 1.
+**Desktop 0.10.0 RC1 is on staging for testing.** [Start with the desktop guide](docs/desktop.md) for screenshots, installation and recovery. You can write locally, open a linked project file or sign in to a hosted server in a separate window. The [Desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml?query=branch%3Astaging) produces temporary Windows installer and Linux DEB, AppImage, RPM and Flatpak artifacts. The public download below is still Preview 1.
 
 ![Script Orchard Desktop with recent manuscripts and project templates](docs/desktop-projects.png)
 
 Choose **Novelist**, **Screenwriter** or **Game writer** on first launch or in **Settings → Appearance**. Desktop and the hosted web app share these presets, project templates, configurable shortcuts, manuscript position restoration, backup comparison, selective scene recovery and portable project import and export. Use **Export → Encrypt portable backup** to protect a copy of the current project with its media.
 
-Desktop also adds startup and workspace folder choices, native file opening, system spellchecking, recovery drafts, update checks with verified downloads and local diagnostics. Before upgrading, close Desktop and copy the entire local workspace, including the Preview 1 owner credential if present.
+Override your preset per project. Customize the writing width, margins, paragraph spacing, line height, current sentence or paragraph highlight, autosave interval and theme. Screenwriters can export a formatted PDF and see an estimated runtime.
+
+Desktop also adds workspace relocation, encrypted workspace archives, pinned projects, system spellchecking, recovery comparison, upgrade snapshots and verified updates. Before upgrading, close Desktop and copy the entire local workspace, including the Preview 1 owner credential if present.
 
 ### Preview 1 downloads
 

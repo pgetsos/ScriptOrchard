@@ -109,7 +109,106 @@ function createProfile(home, node, root) {
     warn: (message) => void dialog.showMessageBox({ type: "warning", message }),
   });
 }
-function connect(editor, origin, home, vault, password, smoke, incoming) {
+async function hosted() {
+  const input = await prompt("hosted");
+  if (!input) return;
+  const origin = require("./library.cjs").hostedOrigin(input);
+  const win = new BrowserWindow({
+    width: 1320,
+    height: 890,
+    title: origin,
+    webPreferences: {
+      partition:
+        "hosted-" +
+        require("node:crypto")
+          .createHash("sha256")
+          .update(origin)
+          .digest("hex"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  win.setMenu(null);
+  const wc = win.webContents;
+  wc.on("page-title-updated", (e) => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.session.setPermissionRequestHandler((_w, _p, done) => done(false));
+  wc.session.setPermissionCheckHandler(() => false);
+  wc.session.webRequest.onBeforeRequest((request, done) => {
+    const u = new URL(request.url);
+    done({
+      cancel:
+        u.origin !== origin &&
+        !(u.protocol === "data:" && request.resourceType !== "mainFrame"),
+    });
+  });
+  wc.on("will-navigate", (e, url) => {
+    if (new URL(url).origin !== origin) e.preventDefault();
+  });
+  try {
+    await win.loadURL(origin);
+    return win;
+  } catch {
+    if (!win.isDestroyed()) win.destroy();
+    throw Error("Could not reach " + origin);
+  }
+}
+function connect(
+  editor,
+  origin,
+  home,
+  vault,
+  password,
+  smoke,
+  incoming,
+  workspace,
+) {
+  const links = require("./library.cjs").projectFiles();
+  const favorites = join(home, "pinned.json"),
+    fileList = join(home, "recent-files.json");
+  let currentBook;
+  const pinList = () => {
+    const ids = read(favorites);
+    return Array.isArray(ids)
+      ? ids.filter((x) => typeof x === "string").slice(0, 8)
+      : [];
+  };
+  let recentFiles = [];
+  try {
+    recentFiles = (read(fileList) || [])
+      .filter(
+        (p) =>
+          typeof p === "string" &&
+          require("node:path").isAbsolute(p) &&
+          !p.startsWith("\\\\") &&
+          /\.scriptorchard$/i.test(p),
+      )
+      .slice(0, 8);
+  } catch {}
+  const fileMenu = Array.from({ length: 8 }, (_, i) => ({
+    id: "portable-" + i,
+    visible: !!recentFiles[i],
+    label: basename(recentFiles[i] || "Project").replaceAll("&", "&&"),
+    click: () => {
+      if (recentFiles[i]) {
+        incoming.push(recentFiles[i]);
+        command("incoming");
+      }
+    },
+  }));
+  function rememberFile(path) {
+    recentFiles = [path, ...recentFiles.filter((p) => p !== path)].slice(0, 8);
+    write(fileList, recentFiles);
+    for (const [i, p] of recentFiles.entries()) {
+      const item = Menu.getApplicationMenu()?.getMenuItemById("portable-" + i);
+      if (item) {
+        item.label = basename(p).replaceAll("&", "&&");
+        item.visible = true;
+      }
+    }
+  }
   const backupFolder = vault.settings().folder;
   const dirs = join(home, "directories.json");
   const updateDir = (purpose, file) =>
@@ -164,11 +263,20 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
       ]),
     );
     if (!names.has(book)) throw Error("Project unavailable");
-    recent = vault.visit(book).filter((id) => id !== book && names.has(id));
+    currentBook = book;
+    const pins = pinList().filter((id) => names.has(id));
+    recent = [...new Set([...pins, ...vault.visit(book)])]
+      .filter((id) => id !== book && names.has(id))
+      .slice(0, 8);
     const menu = Menu.getApplicationMenu();
+    menu.getMenuItemById("pin-current").label = pins.includes(book)
+      ? "Unpin project"
+      : "Pin project";
     for (const [index, item] of recentMenu.entries()) {
       const slot = menu.getMenuItemById(item.id);
-      if (recent[index]) slot.label = names.get(recent[index]);
+      if (recent[index])
+        slot.label =
+          (pins.includes(recent[index]) ? "★ " : "") + names.get(recent[index]);
       slot.visible = !!recent[index];
     }
     menu.getMenuItemById("recent").enabled = recent.length > 0;
@@ -182,9 +290,22 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
   const updates = require("./updates.cjs");
   const version = app.getVersion();
   const updateFile = join(home, "updates.json");
-  let update;
+  let update, installed, rollback;
+  const format =
+    process.platform === "win32"
+      ? "-Setup.exe"
+      : process.env.APPIMAGE?.endsWith(".AppImage")
+        ? ".AppImage"
+        : null;
+  const installer = (release) =>
+    format && release?.assets.find((a) => a.name.endsWith(format));
   const updateInfo = () => ({
     current: version,
+    installable: !!installer(installed) && !!installer(update),
+    rollback:
+      installer(installed) && installer(rollback)
+        ? rollback.version
+        : undefined,
     version: update?.version,
     files: update?.assets.map((a) => a.name) || [],
     automatic: (() => {
@@ -196,7 +317,10 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
     })(),
   });
   async function checkUpdates() {
-    update = await updates.check(version);
+    const info = await updates.check(version, read(updateFile)?.previous);
+    update = info.available;
+    installed = info.installed;
+    rollback = info.rollback;
     if (update) command("available");
     return updateInfo();
   }
@@ -215,7 +339,67 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
     )
       throw Error("Invalid desktop request.");
     switch (action) {
+      case "archive":
+        return workspace.run(async () => {
+          const action = args[0];
+          if (action === "export") {
+            const choice = await dialog.showSaveDialog(editor, {
+              title: "Save encrypted workspace to a new file",
+              defaultPath:
+                "Orchard-" +
+                new Date().toISOString().slice(0, 10) +
+                ".orchardbackup",
+            });
+            if (choice.canceled) return;
+            const phrase = await prompt("archive");
+            if (!phrase) return;
+            await workspace.archive({
+              action,
+              phrase,
+              password,
+              target: choice.filePath,
+            });
+            return "Encrypted workspace saved.";
+          }
+          if (action !== "restore" && action !== "move")
+            throw Error("Unknown action");
+          let file, phrase;
+          if (action === "restore") {
+            const result = await dialog.showOpenDialog(editor, {
+              title: "Open a trusted workspace backup",
+              properties: ["openFile"],
+              filters: [
+                { name: "Encrypted workspace", extensions: ["orchardbackup"] },
+              ],
+            });
+            if (result.canceled) return;
+            file = result.filePaths[0];
+            phrase = await prompt("restore");
+            if (!phrase) return;
+          }
+          const dest = await dialog.showOpenDialog(editor, {
+            title:
+              "Choose a new parent folder without a ScriptOrchard subfolder",
+            properties: ["openDirectory", "createDirectory"],
+          });
+          if (dest.canceled) return;
+          const target = dest.filePaths[0];
+          if (fs.existsSync(join(target, "ScriptOrchard")))
+            throw Error(
+              "Choose a new location without a ScriptOrchard subfolder.",
+            );
+          if (action === "restore") {
+            await workspace.archive({ action, phrase, file, target });
+            return "Restored separately. Reopen Desktop and use your backup passphrase.";
+          }
+          workspace.queue(() =>
+            workspace.archive({ action, target, password }),
+          );
+          return "The workspace will be copied and switched when you quit. Keep the original until you verify the new copy.";
+        });
       case "location": {
+        if (args[0] && (workspace.busy || workspace.queued))
+          throw Error("Wait for the current operation.");
         const paths = require("./workspace.cjs").locations(
           app.getPath("userData"),
           join(process.resourcesPath, "workspace"),
@@ -249,9 +433,69 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
       case "updates": {
         if (args[0] === "check") return checkUpdates();
         if (typeof args[0] === "boolean")
-          write(updateFile, { automatic: args[0] });
+          write(updateFile, { ...read(updateFile), automatic: args[0] });
         return updateInfo();
       }
+      case "install":
+        return workspace.run(async () => {
+          const back = args[0] === true;
+          const release = back ? rollback : update;
+          const asset = installer(release),
+            current = installer(installed);
+          if (!asset || !current)
+            throw Error("Check for verified packages first.");
+          if (
+            dialog.showMessageBoxSync(editor, {
+              type: "warning",
+              message:
+                (back ? "Roll back to " : "Install ") +
+                release.version +
+                " when you quit?",
+              detail:
+                "Only proceed if you trust the GitHub release. The package is checked against its GitHub digest. A workspace snapshot will be kept. Older releases may require an earlier workspace.",
+              buttons: ["Cancel", "Install on exit"],
+              defaultId: 0,
+              cancelId: 0,
+            }) !== 1
+          )
+            return false;
+          const image = process.env.APPIMAGE;
+          const dir =
+            format === ".AppImage"
+              ? dirname(image)
+              : fs.mkdtempSync(join(app.getPath("userData"), "installer-"));
+          const path = join(
+            dir,
+            format === ".AppImage"
+              ? ".orchard-" + require("node:crypto").randomUUID() + ".AppImage"
+              : asset.name,
+          );
+          await updates.download(asset, path);
+          workspace.queue(async () => {
+            await updates.validateAsset(asset, path);
+            await workspace.archive({
+              action: "upgrade",
+              version: release.version,
+            });
+            if (format === ".AppImage")
+              await updates.replaceAppImage(image, path, asset, current);
+            else
+              await new Promise((resolve, reject) => {
+                const child = require("node:child_process").spawn(
+                  path,
+                  ["/SILENT", "/NORESTART", "/NOCLOSEAPPLICATIONS"],
+                  { stdio: "ignore", detached: true, windowsHide: true },
+                );
+                child.on("error", reject);
+                child.once("spawn", () => {
+                  child.unref();
+                  resolve();
+                });
+              });
+            write(updateFile, { ...read(updateFile), previous: version });
+          });
+          return true;
+        });
       case "getUpdate": {
         const asset = update?.assets.find((a) => a.name === args[0]);
         if (!asset) throw Error("Check for updates again.");
@@ -354,6 +598,41 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
         });
         return true;
       }
+      case "chooser": {
+        const path = join(app.getPath("userData"), "choose-at-start");
+        if (args[0] === true) write(path, true);
+        if (args[0] === false) fs.rmSync(path, { force: true });
+        return fs.existsSync(path);
+      }
+      case "filePhrase":
+        return prompt("restore");
+      case "bind":
+        return links.bind(args[0], args[1]);
+      case "linked": {
+        const link = links.source(args[0]);
+        return link
+          ? {
+              name: link.name,
+              locked: link.locked,
+              original: link.locked ? link.data : undefined,
+            }
+          : null;
+      }
+      case "writeBack": {
+        const link = links.source(args[0]);
+        if (!link) throw Error("Reopen the original file to save back.");
+        if (
+          dialog.showMessageBoxSync(editor, {
+            message: "Update this portable project?",
+            detail: link.path + "\nThe previous version will remain beside it.",
+            buttons: ["Cancel", "Save to file"],
+            defaultId: 0,
+            cancelId: 0,
+          }) !== 1
+        )
+          return null;
+        return links.writeBack(args[0], args[1]);
+      }
       case "cancelIncoming":
         incoming.shift();
         return;
@@ -400,10 +679,16 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
             "Choose a supported file up to 32 MiB or a portable project up to 128 MiB.",
           );
         updateDir("open", path);
-        return {
-          name: basename(path),
-          bytes: await fs.promises.readFile(path),
-        };
+        const bytes = await fs.promises.readFile(path);
+        if (/\.scriptorchard$/i.test(path)) {
+          rememberFile(path);
+          return {
+            name: basename(path),
+            bytes,
+            token: links.preview(path, bytes),
+          };
+        }
+        return { name: basename(path), bytes };
       }
       default:
         throw Error("Unknown desktop command");
@@ -445,6 +730,38 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
           label: "Recent projects",
           enabled: false,
           submenu: recentMenu,
+        },
+        {
+          label: "Recent files",
+          submenu: fileMenu,
+        },
+        {
+          id: "pin-current",
+          label: "Pin project",
+          click: () => {
+            if (!currentBook) return;
+            const ids = pinList();
+            const pinned = ids.includes(currentBook);
+            write(
+              favorites,
+              pinned
+                ? ids.filter((id) => id !== currentBook)
+                : [currentBook, ...ids].slice(0, 8),
+            );
+            command("refreshRecent");
+          },
+        },
+        {
+          label: "Connect to hosted workspace…",
+          click: () =>
+            void hosted().catch((e) =>
+              dialog.showErrorBox("Cannot connect", e.message),
+            ),
+        },
+        {
+          label: "Save to linked project file…",
+          accelerator: "CmdOrCtrl+Shift+P",
+          click: () => command("writeBack"),
         },
         {
           label: "Import…",
@@ -489,7 +806,7 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
         },
         {
           label: "Back up now",
-          accelerator: "CmdOrCtrl+Alt+B",
+          accelerator: "CmdOrCtrl+Shift+B",
           click: () => command("backupNow"),
         },
         { label: "Show backup folder", click: () => command("showBackups") },
@@ -501,4 +818,4 @@ function connect(editor, origin, home, vault, password, smoke, incoming) {
     },
   ];
 }
-module.exports = { prompt, connect, createProfile };
+module.exports = { hosted, prompt, connect, createProfile };

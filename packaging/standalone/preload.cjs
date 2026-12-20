@@ -2,6 +2,13 @@ const { contextBridge, ipcRenderer } = require("electron");
 const call = (command, ...args) =>
   ipcRenderer.invoke("orchard-desktop", command, ...args);
 contextBridge.exposeInMainWorld("orchard", {
+  archive: (action) => call("archive", action),
+  chooser: (on) => call("chooser", on),
+  filePhrase: () => call("filePhrase"),
+  bind: (book, token) => call("bind", book, token),
+  linked: (book) => call("linked", book),
+  writeBack: (book, data) => call("writeBack", book, data),
+  install: (back) => call("install", back),
   updates: (value) => call("updates", value),
   getUpdate: (name) => call("getUpdate", name),
   jobDone: () => call("jobDone"),

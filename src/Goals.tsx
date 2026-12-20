@@ -15,6 +15,7 @@ import {
 } from "./wordGoals";
 
 // Manuscript words when this browser tab first showed a goal, per project.
+const started = Date.now();
 const sessionStart = new Map<string, number>();
 // Editors in split view and Review share one request per save.
 let recent: { at: number; request: Promise<Activity[]> } | undefined;
@@ -308,6 +309,11 @@ export function GoalMeter({
               words
             </p>
           )}
+          <small>
+            {Math.floor((Date.now() - started) / 60000)} minutes since opening ·{" "}
+            {Math.round(session / Math.max(1, (Date.now() - started) / 60000))}{" "}
+            net words/min
+          </small>
           {plan && <p>{plan}</p>}
           <GoalFields s={s} scene={scene} />
           <small>Daily totals use UTC days and count net words saved.</small>

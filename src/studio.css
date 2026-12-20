@@ -446,3 +446,37 @@ progress {
   width: 100%;
   accent-color: var(--accent);
 }
+
+@media (min-width: 760px) {
+  .canvas article {
+    width: min(
+      calc(100% - var(--text-inset) - var(--text-inset)),
+      var(--measure)
+    );
+  }
+}
+.canvas .prose .ProseMirror > p {
+  margin-block: 0 var(--para-gap);
+}
+:root[data-highlight="Paragraph"] .canvas .ProseMirror:focus .active-line,
+:root[data-highlight="Sentence"] .canvas .ProseMirror:focus .active-sentence {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  border-radius: 3px;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="character"] {
+  margin-inline: 32% 5%;
+  text-transform: uppercase;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="dialogue"] {
+  margin-inline: 17%;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="aside"] {
+  margin-inline: 25%;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="transition"] {
+  text-align: right;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="heading"] {
+  font-weight: bold;
+  text-transform: uppercase;
+}

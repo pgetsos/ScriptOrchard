@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.pgetsos.ScriptOrchard</id>
+  <name>Script Orchard</name>
+  <summary>Write novels, screenplays and branching stories</summary>
+  <developer id="io.github.pgetsos"><name>Script Orchard contributors</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>Organize a manuscript into scenes and chapters. Keep your characters, places and notes beside the text, review revisions and track daily progress.</p>
+    <p>Write offline in a private local workspace or connect to a shared server. Screenplay and game writing presets include tools for dialogue, choices and exporting your work.</p>
+  </description>
+  <launchable type="desktop-id">io.github.pgetsos.ScriptOrchard.desktop</launchable>
+  <url type="homepage">https://github.com/pgetsos/ScriptOrchard</url>
+  <url type="bugtracker">https://github.com/pgetsos/ScriptOrchard/issues</url>
+  <url type="help">https://github.com/pgetsos/ScriptOrchard/blob/staging/docs/desktop.md</url>
+  <screenshots>
+    <screenshot type="default"><caption>Write and organize a manuscript</caption><image>https://raw.githubusercontent.com/pgetsos/ScriptOrchard/staging/docs/desktop-writing.png</image></screenshot>
+    <screenshot><caption>Open a recent project</caption><image>https://raw.githubusercontent.com/pgetsos/ScriptOrchard/staging/docs/desktop-projects.png</image></screenshot>
+  </screenshots>
+  <releases><release version="0.10.0-rc.1" type="development" date="2026-12-20"/></releases>
+</component>

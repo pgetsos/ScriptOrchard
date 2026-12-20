@@ -46,11 +46,39 @@ app.enableSandbox();
 let services,
   editor,
   closing = false;
+let afterClose;
+const workspace = {
+  busy: false,
+  get queued() {
+    return !!afterClose;
+  },
+  queue(fn) {
+    if (afterClose) throw Error("A change is already scheduled for exit.");
+    afterClose = fn;
+  },
+  async run(fn) {
+    if (this.busy || afterClose)
+      throw Error("A workspace change is already in progress.");
+    this.busy = true;
+    try {
+      return await fn();
+    } finally {
+      this.busy = false;
+    }
+  },
+};
 async function finish(code) {
   if (closing) return;
   closing = true;
   if (editor && !editor.isDestroyed()) editor.destroy();
   const clean = await services?.stop();
+  if (!code && clean !== false && afterClose)
+    try {
+      await afterClose();
+    } catch (e) {
+      dialog.showErrorBox("Workspace unchanged", e.message);
+      return app.exit(1);
+    }
   app.exit(clean === false ? 1 : code);
 }
 function fail(error) {
@@ -103,6 +131,41 @@ async function launch() {
   const root = join(process.resourcesPath, "workspace");
   const userData = app.getPath("userData");
   const paths = locations(userData, root);
+  if (
+    !smoke &&
+    !incoming.length &&
+    ((!existsSync(join(userData, "location.json")) &&
+      !existsSync(join(userData, "local", "workspace", "writer.sqlite"))) ||
+      existsSync(join(userData, "choose-at-start")))
+  ) {
+    const choice = dialog.showMessageBoxSync({
+      message: "How would you like to write?",
+      buttons: [
+        "Local workspace",
+        "Hosted workspace",
+        "Open a project file",
+        "Quit",
+      ],
+      defaultId: 0,
+      cancelId: 3,
+    });
+    if (choice === 3) return finish(0);
+    if (choice === 1) {
+      const win = await require("./native.cjs").hosted();
+      if (!win) return finish(0);
+      win.once("closed", () => void finish(0));
+      return;
+    }
+    if (choice === 2) {
+      const result = await dialog.showOpenDialog({
+        title: "Open portable project",
+        properties: ["openFile"],
+        filters: [{ name: "Script Orchard", extensions: ["scriptorchard"] }],
+      });
+      if (result.canceled) return finish(0);
+      incoming.push(result.filePaths[0]);
+    }
+  }
   let home;
   try {
     home = paths.active();
@@ -126,6 +189,21 @@ async function launch() {
     "runtime",
     process.platform === "win32" ? "node.exe" : "node",
   );
+  const version = app.getVersion();
+  workspace.archive = (options) =>
+    require("./library.cjs").runArchive(node, root, {
+      home,
+      userData,
+      root: join(root, "dist"),
+      version,
+      ...options,
+    });
+  if (
+    existsSync(join(home, "workspace", "writer.sqlite")) &&
+    require("./profile.cjs").read(join(home, "desktop-version.json"))
+      ?.version !== version
+  )
+    await workspace.archive({ action: "upgrade" });
   paths.begin(home);
   const vault = createProfile(home, node, root);
   const challenge = smoke
@@ -158,6 +236,9 @@ async function launch() {
   if (!services && smoke) throw Error("Smoke session was not started");
   if (!services) return finish(0);
   paths.initialized(home);
+  require("./profile.cjs").write(join(home, "desktop-version.json"), {
+    version,
+  });
   const { origin, headers, cookie } = services;
   const ses = session.defaultSession;
   secureSession(ses, origin, headers);
@@ -208,7 +289,15 @@ async function launch() {
     ]).popup({ window: editor });
   });
   if (vault.maximized()) editor.maximize();
-  editor.on("close", () => {
+  editor.on("close", (e) => {
+    if (workspace.busy) {
+      e.preventDefault();
+      dialog.showErrorBox(
+        "Workspace busy",
+        "Wait for the current operation to finish.",
+      );
+      return;
+    }
     try {
       vault.saveWindow(editor.getNormalBounds(), editor.isMaximized());
     } catch {
@@ -217,7 +306,16 @@ async function launch() {
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      ...connect(editor, origin, home, vault, password, smoke, incoming),
+      ...connect(
+        editor,
+        origin,
+        home,
+        vault,
+        password,
+        smoke,
+        incoming,
+        workspace,
+      ),
       { role: "editMenu" },
       {
         label: "View",

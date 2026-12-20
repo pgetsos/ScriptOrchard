@@ -1,3 +1,4 @@
+import { cue, pageEstimate, type Cue } from "../server/scriptLayout";
 import { TableKit } from "@tiptap/extension-table";
 import { Menu, sceneLabel, sceneTitle } from "./ui";
 import { openOverview, previewScene } from "./SceneOverview";
@@ -10,7 +11,14 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import Typography from "@tiptap/extension-typography";
 import type { Cursor } from "./store";
-import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useEffectEvent,
+} from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Extension, getHTMLFromFragment, type Editor } from "@tiptap/core";
@@ -60,6 +68,64 @@ export function safeBody(scene: Scene) {
     scene.html ? scene.body : marked.parse(scene.body, { async: false }),
     { FORBID_TAGS: ["img", "style", "svg"] },
   );
+}
+function writingGuides(screen: () => boolean) {
+  return Extension.create({
+    name: "writingGuides",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          props: {
+            decorations(state) {
+              const { doc, selection } = state;
+              const marks: Decoration[] = [];
+              let prior: Cue = "action";
+              const script = screen();
+              const mode = document.documentElement.dataset.highlight;
+              if (!script && mode === "Off") return null;
+              doc.descendants((node, pos) => {
+                if (!node.isTextblock) return;
+                const active =
+                  selection.head > pos && selection.head < pos + node.nodeSize;
+                const attrs: Record<string, string> = {};
+                if (active) attrs.class = "active-line";
+                if (script) {
+                  prior = cue(node.textContent, prior);
+                  attrs["data-cue"] = prior;
+                }
+                if (active || script)
+                  marks.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+                if (active && mode === "Sentence") {
+                  const text = node.textBetween(0, node.content.size, " ", " ");
+                  const head = selection.head - pos - 1;
+                  for (const part of text.matchAll(
+                    /[^.!?。！？]+[.!?。！？]*\s*/gu,
+                  )) {
+                    const start = part.index,
+                      end = start + part[0].length;
+                    if (
+                      head >= start &&
+                      (head < end ||
+                        (head === text.length && end === text.length))
+                    ) {
+                      marks.push(
+                        Decoration.inline(pos + 1 + start, pos + 1 + end, {
+                          class: "active-sentence",
+                        }),
+                      );
+                      break;
+                    }
+                  }
+                }
+                return false;
+              });
+              return DecorationSet.create(doc, marks);
+            },
+          },
+        }),
+      ];
+    },
+  });
 }
 function presence(get: () => Cursor[]) {
   return Extension.create({
@@ -344,6 +410,10 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   // Options that differ make the editor apply them all again, which also puts
   // back its last known selection. Keep the same ones for every render; what
   // changes is read through refs.
+  const screenplay = useRef(s.preset === "screen");
+  useLayoutEffect(() => {
+    screenplay.current = s.preset === "screen";
+  }, [s.preset]);
   const [options] = useState(() => ({
     extensions: [
       StarterKit.configure({
@@ -356,6 +426,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       Superscript,
       Subscript,
       Typography,
+      writingGuides(() => screenplay.current),
       presence(() => cursors.current),
       annotations(() => notes.current),
       references(
@@ -935,6 +1006,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         }
       >
         <article>
+          {s.preset === "screen" && <ScreenLength s={s} />}
           <div className="chapter">
             {s.preset === "screen" ? "Sequence" : "Chapter"} {n}
           </div>
@@ -1182,5 +1254,29 @@ function Proof({
           </button>
         ))}
     </details>
+  );
+}
+
+const lines = new WeakMap<Scene, string>();
+function ScreenLength({ s }: { s: Studio }) {
+  const pages = pageEstimate(
+    s.rows.map(({ scene }) => {
+      if (!lines.has(scene))
+        lines.set(
+          scene,
+          scene.html
+            ? scene.body
+                .replace(/<\/(p|div)>|<br\s*\/?>/gi, "\n")
+                .replace(/<[^>]+>/g, "")
+            : scene.body,
+        );
+      return lines.get(scene)!;
+    }),
+  );
+  return (
+    <small>
+      Estimated script · {pages} {pages === 1 ? "page" : "pages"} · about{" "}
+      {pages} min
+    </small>
   );
 }

@@ -30,6 +30,10 @@ Unit tests run with Node's test runner. Browser tests create disposable workspac
 
 For optional deployment checks, `node --env-file=.env tests/staging.mjs` verifies login and compares the current project with its JSON export. It uses loopback on `WRITER_PORT` (default 3000). Set it to the actual HTTP port, which may differ from the Docker port recorded in `.env`. Use a disposable workspace. This creates a temporary session and an audit event.
 
+For a stability run, use `node --expose-gc tests/desktop-soak.mjs 600`. It creates a temporary million-word manuscript, repeatedly saves, checks the word count, verifies scheduled snapshots and reopens the database. The result reports retained JavaScript heap and peak sampled RSS in MiB.
+
+For the desktop release candidate, use the artifact-only workflow on staging. The Flatpak build follows the [Electron BaseApp and Zypak packaging guidance](https://docs.flatpak.org/en/latest/electron.html). Validate the generated bundle and permissions before any store submission.
+
 ### Mobile and editor checks
 
 Run `npx playwright test tests/mobile.spec.ts --browser=all` after building. The suite checks that selecting text leaves the editor in place, Board expansion and text sizes survive reloads, and capture and reading work at phone widths. Chromium also exercises the share target and a three-turn conversation. Check installation, the on-screen keyboard and sharing from another app on a real phone separately. Try disconnecting and reconnecting a disposable project with encrypted drafts enabled.

@@ -1,4 +1,4 @@
-name: Build standalone Desktop preview
+name: Build standalone Desktop candidate
 on:
   workflow_dispatch:
 
@@ -29,14 +29,14 @@ jobs:
           npm run build
           node --test tests/standalone.test.ts
           base=$(node -p "require('./package.json').version")
-          echo "VERSION=$base-preview.5" >> "$GITHUB_ENV"
+          echo "VERSION=$base-rc.1" >> "$GITHUB_ENV"
       - name: Reuse the verified Node runtime for this base version
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          base="${VERSION%-preview.*}"
+          base="${VERSION%-rc.*}"
           platform=linux-x64.tar.gz
           if [[ "$RUNNER_OS" == Windows ]]; then platform=windows-x64.zip; fi
           file="ScriptOrchard-DesktopBridge-$base-$platform"
@@ -71,8 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y desktop-file-utils xvfb xauth
-          bash packaging/linux.sh desktop "$VERSION" release/desktop
+          sudo apt-get install -y desktop-file-utils xvfb xauth rpm cpio flatpak
+          BUILD_DESKTOP_RPM=1 bash packaging/linux.sh desktop "$VERSION" release/desktop
           cd release/linux
           sha256sum --strict -c *.sha256
           sudo apt-get install -y ./*.deb
@@ -91,9 +91,24 @@ jobs:
           sudo apparmor_parser -R ../test.profile
           cd ..
           mkdir ../downloads
-          cp *.deb *.AppImage ../downloads/
+          cp *.deb *.AppImage *.rpm ../downloads/
+          mkdir rpm-test
+          rpm2cpio ./*.rpm | (cd rpm-test && cpio -idm --quiet)
+          sed "s|^/opt/|$PWD/rpm-test/opt/|" rpm-test/opt/script-orchard-desktop/apparmor.profile > rpm.profile
+          sudo apparmor_parser -r rpm.profile
+          export ORCHARD_SMOKE_ID=$(cat /proc/sys/kernel/random/uuid)
+          timeout 120 xvfb-run -a rpm-test/opt/script-orchard-desktop/script-orchard --desktop-smoke
+          timeout 120 xvfb-run -a rpm-test/opt/script-orchard-desktop/script-orchard --desktop-smoke-recover
+          sudo apparmor_parser -R rpm.profile
           cp ../source.zip "../downloads/ScriptOrchard-Desktop-$VERSION-source.zip"
-      - name: Build, install, run and remove the Windows x64 preview
+      - name: Build unpublished Flatpak with the Electron BaseApp
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/standalone/flatpak.sh
+          cd release/downloads
+          sha256sum *.AppImage *.deb *.rpm *.flatpak > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Build, install, run and remove the Windows x64 candidate
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -118,6 +133,8 @@ jobs:
           Invoke-CheckedProgram "$root/ScriptOrchard.exe" '--desktop-smoke-recover'
           Invoke-CheckedProgram "$root/unins000.exe" $silent
           if (Test-Path "$root/ScriptOrchard.exe") { throw 'Uninstall failed' }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $setup -Leaf)" | Set-Content release/downloads/SHA256SUMS -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: standalone-${{ runner.os }}

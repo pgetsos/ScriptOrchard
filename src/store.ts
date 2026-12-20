@@ -103,6 +103,8 @@ export type Cursor = {
 export type Snapshot = {
   gameTools?: boolean | null;
   preset?: Preset | null;
+  defaultPreset?: Preset | null;
+  projectPreset?: Preset | null;
   rev: number;
   project: Project;
   base?: Project;
@@ -143,7 +145,12 @@ function createDocument(initial: Snapshot) {
     requests: channel(0),
   };
 }
-export function useDocument(initial: Snapshot, preset: Preset) {
+export function useDocument(
+  initial: Snapshot,
+  preset: Preset,
+  defaultPreset: Preset = preset,
+  projectPreset: Preset | null = null,
+) {
   const [store] = useState(() => createDocument(initial));
   const setP = store.project.set,
     setStatus = store.status.set;
@@ -214,6 +221,8 @@ export function useDocument(initial: Snapshot, preset: Preset) {
     return cacheDraft({
       gameTools: preset === "all",
       preset,
+      defaultPreset,
+      projectPreset,
       project: current.current,
       rev: rev.current,
       user,
@@ -456,7 +465,13 @@ export function useDocument(initial: Snapshot, preset: Preset) {
     local();
     setStatus("Editing…");
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void save().catch(() => {}), 750);
+    timer.current = window.setTimeout(
+      () => void save().catch(() => {}),
+      Math.min(
+        10000,
+        Math.max(300, Number(localStorage.getItem("autosave-ms")) || 750),
+      ),
+    );
   }
   /**
    * Apply a removal and offer Undo. Undo restores the exact earlier project
@@ -700,21 +715,45 @@ export function useStudio(initial: Snapshot, start?: Route) {
       ),
     [split, initial.user?.name],
   );
-  const [preset, setPreset] = useState<Preset>(
-    initial.preset ?? (initial.gameTools === false ? "writing" : "all"),
+  const [defaultPreset, setDefault] = useState<Preset>(
+    initial.defaultPreset ??
+      initial.preset ??
+      (initial.gameTools === false ? "writing" : "all"),
   );
+  const [projectPreset, setOverride] = useState<Preset | null>(
+    initial.projectPreset ?? null,
+  );
+  const preset = projectPreset ?? defaultPreset;
   const gameTools = preset === "all";
-  async function changePreset(value: Preset) {
-    setPreset(value);
+  async function changePreset(value: Preset | null, project = false) {
     try {
-      await saveTools(value);
-    } catch (e) {
-      setPreset(preset);
-      throw e;
+      if (project) {
+        setOverride(value);
+        const result = await api("writing-tools", "PUT", {
+          scope: "project",
+          preset: value,
+        });
+        if (!Object.hasOwn(result, "projectPreset"))
+          throw Error("Server update required");
+        setOverride(result.projectPreset);
+        if (result.defaultPreset) setDefault(result.defaultPreset);
+      } else if (value) {
+        setDefault(value);
+        await saveTools(value);
+      }
+    } catch (error) {
+      setDefault(defaultPreset);
+      setOverride(projectPreset);
+      throw error;
     }
-    if (value !== "all" && page === "Game") setPage("Manuscript");
+    if (
+      (project ? (value ?? defaultPreset) : (projectPreset ?? value)) !==
+        "all" &&
+      page === "Game"
+    )
+      setPage("Manuscript");
   }
-  const doc = useDocument(initial, preset);
+  const doc = useDocument(initial, preset, defaultPreset, projectPreset);
   const { p, update } = doc;
   const analysisProject = useMemo(
     () => (gameTools ? p : { ...p, game: undefined }),
@@ -921,6 +960,8 @@ export function useStudio(initial: Snapshot, start?: Route) {
     analysisProject,
     gameTools,
     preset,
+    defaultPreset,
+    projectPreset,
     changePreset,
     task,
     compose,
