@@ -14,10 +14,13 @@ mkdir -p "$base/bin" "$base/share/applications"
 cp -a release/desktop "$base/orchard"
 cat > "$base/bin/script-orchard" <<'EOF'
 #!/bin/sh
-exec zypak-wrapper /app/orchard/script-orchard "$@"
+exec /app/bin/zypak-wrapper.sh /app/orchard/script-orchard "$@"
 EOF
 chmod +x "$base/bin/script-orchard"
-test -x "$base/bin/zypak-wrapper"
+# The extensionless alias points to /app inside the sandbox, not the build root.
+test -x "$base/bin/zypak-wrapper.sh"
+test -x "$base/bin/zypak-helper"
+test -x "$base/orchard/script-orchard"
 cat > "$base/share/applications/$id.desktop" <<EOF
 [Desktop Entry]
 Type=Application

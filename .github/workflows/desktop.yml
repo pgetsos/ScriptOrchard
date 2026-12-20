@@ -108,6 +108,11 @@ jobs:
           cd release/downloads
           sha256sum *.AppImage *.deb *.rpm *.flatpak > SHA256SUMS
           sha256sum -c SHA256SUMS
+          flatpak install --user --noninteractive -y --bundle --no-deps --no-related ./*.flatpak
+          location=$(flatpak info --user --show-location io.github.pgetsos.ScriptOrchard//beta)
+          test -x "$location/files/bin/script-orchard"
+          test -x "$location/files/bin/zypak-wrapper.sh"
+          test -x "$location/files/orchard/script-orchard"
       - name: Build, install, run and remove the Windows x64 candidate
         if: runner.os == 'Windows'
         shell: pwsh
