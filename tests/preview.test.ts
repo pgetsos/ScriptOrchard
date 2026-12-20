@@ -170,6 +170,18 @@ test("delete safety copies require a verified snapshot and unchanged project and
     .run(book, "scene", "", Buffer.from("state"));
   assert.equal(await writing, null);
   assert.ok(await deletionBackup(store, dir, book));
+  // A concurrent edit can interrupt the copy itself. Simulate an interrupted
+  // backup deterministically with an unavailable destination.
+  const blocked = join(dir, "unavailable");
+  writeFileSync(blocked, "occupied");
+  const failed = deletionBackup(store, blocked, book);
+  assert.ok(
+    store.save(store.latest(book), templateProject("novel"), "Edit", book),
+  );
+  assert.equal(await failed, null);
+  await assert.rejects(deletionBackup(store, blocked, book));
+  assert.equal(readFileSync(blocked, "utf8"), "occupied");
+  assert.ok(store.universe(book));
   const prior = readdirSync(dir);
   store.db.exec("UPDATE revisions SET body='bad' WHERE book='main'");
   await assert.rejects(deletionBackup(store, dir, book));

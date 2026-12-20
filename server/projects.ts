@@ -53,8 +53,15 @@ export async function deletionBackup(
         .all(book),
     ]);
   const before = snapshot();
-  const name = await manualBackup(store.db, folder);
-  return before === snapshot() ? name : null;
+  try {
+    const name = await manualBackup(store.db, folder);
+    return before === snapshot() ? name : null;
+  } catch (error) {
+    // SQLite can interrupt its online backup when the source connection
+    // writes. The same conflict must stop deletion whether the copy finished or not.
+    if (before !== snapshot()) return null;
+    throw error;
+  }
 }
 type Summary = { rev: number; title: string; words: number; edited: string };
 
