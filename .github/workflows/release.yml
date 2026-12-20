@@ -165,11 +165,33 @@ jobs:
       tag: ${{ github.ref_name }}
   rpm:
     needs: publish
+    # Dispatch on the verified tag so the signing job runs in its own protected
+    # environment. No signing credentials are passed through this workflow.
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
     permissions:
-      contents: write
-    uses: ./.github/workflows/rpm.yml
-    with:
-      tag: ${{ github.ref_name }}
+      actions: write
+    steps:
+      - name: Start the Bridge RPM workflow and require a successful run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run=$(gh api "$api/workflows/rpm.yml/dispatches" -X POST \
+            -H "X-GitHub-Api-Version: 2026-03-10" -f ref="$tag" -f "inputs[tag]=$tag" --jq .workflow_run_id)
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "Bridge RPM workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          while true; do
+            result=$(gh api "$api/runs/$run" --jq '.conclusion // "pending"')
+            case "$result" in
+              success) break ;;
+              pending) sleep 20 ;;
+              *) echo "::error::Bridge RPM workflow $run ended with $result"; exit 1 ;;
+            esac
+          done
   dockerhub:
     needs: publish
     runs-on: ubuntu-latest
