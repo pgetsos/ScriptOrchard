@@ -98,6 +98,7 @@ async function launch() {
       }
     : prompt;
   const password = await vault.open(challenge);
+  if (!password && smoke) throw Error("Smoke profile was not unlocked");
   if (!password) return finish(0);
   if (
     smoke &&
@@ -113,6 +114,7 @@ async function launch() {
     prompt: challenge,
     onFailure: fail,
   });
+  if (!services && smoke) throw Error("Smoke session was not started");
   if (!services) return finish(0);
   const { origin, headers, cookie } = services;
   const ses = session.defaultSession;
@@ -168,9 +170,18 @@ async function launch() {
   web.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
-  let interrupting = false;
+  let interruptTimer;
   web.on("render-process-gone", (_, details) => {
-    if (interrupting && details.reason !== "clean-exit") return void finish(0);
+    if (interruptTimer && details.reason !== "clean-exit") {
+      clearTimeout(interruptTimer);
+      console.log(
+        "Desktop smoke observed renderer termination",
+        details.reason,
+      );
+      // Let Chromium finish dispatching the event before destroying its window.
+      setImmediate(() => void finish(0));
+      return;
+    }
     fail(
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     );
@@ -241,8 +252,20 @@ async function launch() {
       () => vault.journal("main")?.project.title === "Recover this manuscript",
       "Editor did not journal the change",
     );
-    interrupting = true;
-    web.forcefullyCrashRenderer();
+    const pid = web.getOSProcessId();
+    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid)
+      throw Error("Invalid smoke renderer process");
+    console.log(
+      "Desktop smoke verified the draft on disk. Interrupting the renderer.",
+    );
+    interruptTimer = setTimeout(
+      () =>
+        fail(Error("Renderer did not terminate after the interrupted edit")),
+      15000,
+    );
+    // Avoid waiting for Chromium crash reporting on headless Linux runners.
+    if (process.platform === "linux") process.kill(pid, "SIGKILL");
+    else web.forcefullyCrashRenderer();
     return;
   }
   await waitFor(
