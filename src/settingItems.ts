@@ -1,3 +1,4 @@
+import { settingsSections } from "./route.ts";
 // Settings that search can open, by section. Labels match what the page shows.
 export const settingItems: {
   key: string;
@@ -39,3 +40,27 @@ export const settingItems: {
   },
   { key: "audit", label: "Audit log", section: "Workspace", owner: true },
 ];
+
+export function settingsNavigation(owner: boolean, desktop: boolean) {
+  const sections = settingsSections.filter((x) => owner || x !== "Workspace");
+  const label = (section: string) =>
+    desktop && section === "Account" ? "Desktop" : section;
+  const hidden = new Set([
+    "name",
+    "password",
+    "sign-out",
+    "install",
+    "offline",
+    "accounts",
+  ]);
+  const items = settingItems
+    .filter(
+      (item) => (owner || !item.owner) && !(desktop && hidden.has(item.key)),
+    )
+    .map((item) =>
+      desktop && item.key === "backups"
+        ? { ...item, label: "Back up and restore" }
+        : item,
+    );
+  return { sections, label, items };
+}

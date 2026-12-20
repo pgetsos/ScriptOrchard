@@ -3,17 +3,16 @@ import { api, book, download, type Snapshot, type Studio } from "./store";
 import { notify } from "./ui";
 
 type Backup = { folder: string; schedule: string; keep: number };
+type BackupChange = Pick<Backup, "schedule" | "keep"> & {
+  folderAction?: "choose" | "default";
+};
 type Preferences = Backup & { lock: boolean; system: boolean };
 type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
     orchard?: {
       settings(): Promise<Preferences>;
-      configure(
-        schedule: string,
-        keep: number,
-        folder?: string,
-      ): Promise<Preferences | null>;
+      configure(settings: BackupChange): Promise<Preferences | null>;
       protect(): Promise<Preferences>;
       exportKey(): Promise<boolean>;
       importFile(): Promise<{ name: string; bytes: Uint8Array } | null>;
@@ -51,11 +50,11 @@ export function DesktopPreferences({ backups = false }: { backups?: boolean }) {
       if (backups) setActive(await api("desktop-backups"));
     });
   }, [desktop, backups]);
-  function apply(location?: string) {
+  function apply(folderAction?: BackupChange["folderAction"]) {
     if (!settings) return;
     const { schedule, keep } = settings;
     void run(async () => {
-      const changed = await desktop.configure(schedule, keep, location);
+      const changed = await desktop.configure({ schedule, keep, folderAction });
       if (changed) {
         set(changed);
         say("Saved. Reopen Script Orchard to apply backup changes.");

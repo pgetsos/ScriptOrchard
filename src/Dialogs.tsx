@@ -430,7 +430,7 @@ function Transfer({ s }: { s: Studio }) {
         </>
       ) : importing ? (
         <>
-          <button onClick={() => download(s.p)}>
+          <button onClick={() => run(() => download(s.p))}>
             <Download />
             Project data (.json)
           </button>

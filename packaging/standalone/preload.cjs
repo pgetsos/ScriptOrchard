@@ -3,8 +3,7 @@ const call = (command, ...args) =>
   ipcRenderer.invoke("orchard-desktop", command, ...args);
 contextBridge.exposeInMainWorld("orchard", {
   settings: () => call("settings"),
-  configure: (schedule, keep, folder) =>
-    call("configure", schedule, keep, folder),
+  configure: (settings) => call("configure", settings),
   protect: () => call("protect"),
   exportKey: () => call("exportKey"),
   importFile: () => call("import"),

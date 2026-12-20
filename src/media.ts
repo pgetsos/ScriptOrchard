@@ -62,7 +62,12 @@ export async function inlineMedia<T>(project: T): Promise<T> {
                   reader.readAsDataURL(new Blob([bytes], { type: mime }));
                 });
               },
-              () => {},
+              () => {
+                if (window.orchard)
+                  throw Error(
+                    "A recording or portrait could not be read. Check your workspace media and try again.",
+                  );
+              },
             ),
           );
       } else visit(value);

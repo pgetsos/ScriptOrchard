@@ -76,14 +76,18 @@ jobs:
           cd release/linux
           sha256sum --strict -c *.sha256
           sudo apt-get install -y ./*.deb
+          export ORCHARD_SMOKE_ID=$(cat /proc/sys/kernel/random/uuid)
           timeout 120 xvfb-run -a script-orchard-desktop --desktop-smoke
+          timeout 120 xvfb-run -a script-orchard-desktop --desktop-smoke-recover
           sudo dpkg -r script-orchard-desktop
           # Test the extracted AppImage with its own path on this restricted runner.
           ./ScriptOrchard*.AppImage --appimage-extract >/dev/null
           cd squashfs-root
           sed "s|^/opt/|$PWD/opt/|" opt/script-orchard-desktop/apparmor.profile > ../test.profile
           sudo apparmor_parser -r ../test.profile
+          export ORCHARD_SMOKE_ID=$(cat /proc/sys/kernel/random/uuid)
           APPDIR="$PWD" timeout 120 xvfb-run -a ./AppRun --desktop-smoke
+          APPDIR="$PWD" timeout 120 xvfb-run -a ./AppRun --desktop-smoke-recover
           sudo apparmor_parser -R ../test.profile
           cd ..
           mkdir ../downloads
@@ -109,7 +113,9 @@ jobs:
           $root = Join-Path $env:LOCALAPPDATA 'Programs/Script Orchard Desktop'
           $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           Invoke-CheckedProgram $setup $silent
+          $env:ORCHARD_SMOKE_ID = [guid]::NewGuid().ToString()
           Invoke-CheckedProgram "$root/ScriptOrchard.exe" '--desktop-smoke'
+          Invoke-CheckedProgram "$root/ScriptOrchard.exe" '--desktop-smoke-recover'
           Invoke-CheckedProgram "$root/unins000.exe" $silent
           if (Test-Path "$root/ScriptOrchard.exe") { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

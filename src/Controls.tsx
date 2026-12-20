@@ -16,6 +16,7 @@ export function Controls({
     [code, otp] = useState(""),
     [factor, change] = useState<{
       enabled?: boolean;
+      recovered?: boolean;
       image?: string;
       key?: string;
       codes?: string[];
@@ -36,6 +37,17 @@ export function Controls({
   }
   function manage(action: string) {
     run(async () => {
+      if (
+        action === "disable" &&
+        factor.recovered &&
+        !(await ask({
+          title: "Disable two-step sign-in?",
+          body: "You signed in with a recovery code. Set up a new authenticator after disabling the old one.",
+          confirm: "Disable",
+          danger: true,
+        }))
+      )
+        return;
       change(await api("factor", "POST", { action, password, code }));
       otp("");
       if (action !== "setup") pw("");
@@ -89,15 +101,23 @@ export function Controls({
           }}
         >
           <summary>Two-step sign-in</summary>
-          <label>
-            Current password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => pw(e.target.value)}
-            />
-          </label>
+          {!desktop && (
+            <label>
+              Current password
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => pw(e.target.value)}
+              />
+            </label>
+          )}
+          {factor.recovered && (
+            <p>
+              You signed in with a recovery code. You can disable the lost
+              authenticator and set up a new one before closing the app.
+            </p>
+          )}
           {factor.codes?.length ? (
             <section>
               Save these single-use recovery codes now.
@@ -110,7 +130,7 @@ export function Controls({
               <p>{factor.key}</p>
             </>
           )}
-          {(factor.enabled || factor.image) && (
+          {!factor.recovered && (factor.enabled || factor.image) && (
             <label>
               Code
               <input
@@ -121,7 +141,7 @@ export function Controls({
             </label>
           )}
           <button
-            disabled={busy || !password}
+            disabled={busy || (!desktop && !password)}
             onClick={() =>
               manage(
                 factor.enabled ? "disable" : factor.image ? "confirm" : "setup",

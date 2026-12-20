@@ -72,6 +72,7 @@
 !packaging/standalone/stage.mjs
 !packaging/standalone/unlock.html
 !packaging/standalone/unlock.js
+!packaging/standalone/verify.mjs
 !packaging/tray.py
 !packaging/updates.mjs
 !packaging/updates.test.mjs

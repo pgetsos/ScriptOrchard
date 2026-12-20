@@ -38,6 +38,10 @@ function base32(secret: Buffer) {
     .join("");
 }
 export function factors(db: DatabaseSync) {
+  // A desktop user who entered the last recovery code can still replace a
+  // lost authenticator during this session. Never carry this across restarts.
+  let recoveredSession: string | undefined;
+  const recovered = (token: string) => !!token && token === recoveredSession;
   const pending = new Map<string, { secret: Buffer; expiry: number }>();
   const row = (name: string) =>
     db.prepare("SELECT * FROM factors WHERE name=?").get(name);
@@ -57,7 +61,7 @@ export function factors(db: DatabaseSync) {
    * each time up to a day. Recovery codes are too long to guess, so they work
    * throughout and let the writer back in.
    */
-  function verify(name: string, code: string) {
+  function verify(name: string, code: string, onRecovery?: () => void) {
     const f = row(name);
     if (!f || !code) return false;
     const codes: string[] = JSON.parse(String(f.codes));
@@ -67,6 +71,7 @@ export function factors(db: DatabaseSync) {
         name,
       );
       unlock(name);
+      onRecovery?.();
       return true;
     }
     if (locked(name)) return false;
@@ -117,7 +122,10 @@ export function factors(db: DatabaseSync) {
     check: (user: string, password: string) => Promise<boolean>,
   ) {
     app.get("/api/factor", (_, r) =>
-      r.json({ enabled: !!row(r.locals.user.name) }),
+      r.json({
+        enabled: !!row(r.locals.user.name),
+        ...(recovered(r.locals.session) ? { recovered: true } : {}),
+      }),
     );
     app.post(
       "/api/factor",
@@ -149,10 +157,11 @@ export function factors(db: DatabaseSync) {
         }
         let codes: string[] = [];
         if (row(name) && req.body.action === "disable") {
-          if (!verify(name, code)) {
+          if (!recovered(token) && !verify(name, code)) {
             const { status, error } = refusal(name);
             return res.status(status).json({ error });
           }
+          if (recovered(token)) recoveredSession = undefined;
           db.prepare("DELETE FROM factors WHERE name=?").run(name);
         } else {
           const item = pending.get(name);
@@ -198,6 +207,9 @@ export function factors(db: DatabaseSync) {
   }
   return {
     verify,
+    recoveryLogin(token: string) {
+      recoveredSession = token;
+    },
     refusal,
     unlock,
     row,

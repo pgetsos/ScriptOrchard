@@ -7,14 +7,23 @@ const {
   shell,
 } = require("electron");
 const { join } = require("node:path");
-const { mkdtempSync } = require("node:fs");
+const { mkdirSync, existsSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { start } = require("./session.cjs");
 const { prompt, createProfile, connect } = require("./native.cjs");
 
-const smoke = process.argv.includes("--desktop-smoke");
-if (smoke)
-  app.setPath("userData", mkdtempSync(join(tmpdir(), "orchard-smoke-")));
+const recovering = process.argv.includes("--desktop-smoke-recover");
+const smoke = recovering || process.argv.includes("--desktop-smoke");
+if (smoke) {
+  const id = process.env.ORCHARD_SMOKE_ID;
+  if (!/^[a-f0-9-]{36}$/.test(id))
+    throw Error("Set ORCHARD_SMOKE_ID to a new UUID for each smoke test.");
+  const dir = join(tmpdir(), "orchard-smoke-" + id);
+  if (!recovering) mkdirSync(dir, { mode: 0o700 });
+  else if (!existsSync(join(dir, "local/owner.key")))
+    throw Error("Missing first-launch smoke profile");
+  app.setPath("userData", dir);
+}
 app.enableSandbox();
 let services,
   editor,
@@ -35,6 +44,14 @@ function fail(error) {
 function secureSession(ses, origin, headers) {
   ses.webRequest.onBeforeRequest((details, done) => {
     const url = new URL(details.url);
+    // Hold off autosave while the packaged test interrupts a real edit.
+    if (
+      smoke &&
+      !recovering &&
+      details.method === "PUT" &&
+      url.pathname === "/api/project"
+    )
+      return done({ cancel: true });
     done({ cancel: url.origin !== origin && url.protocol !== "data:" });
   });
   ses.webRequest.onBeforeSendHeaders((details, done) => {
@@ -72,7 +89,7 @@ async function launch() {
     "runtime",
     process.platform === "win32" ? "node.exe" : "node",
   );
-  const vault = createProfile(home);
+  const vault = createProfile(home, node, root);
   const challenge = smoke
     ? async (mode) => {
         if (mode !== "create" && mode !== "unlock")
@@ -82,7 +99,10 @@ async function launch() {
     : prompt;
   const password = await vault.open(challenge);
   if (!password) return finish(0);
-  if (smoke && (await createProfile(home).open(challenge)) !== password)
+  if (
+    smoke &&
+    (await createProfile(home, node, root).open(challenge)) !== password
+  )
     throw Error("Credential persistence failed");
   services = await start({
     root,
@@ -148,24 +168,16 @@ async function launch() {
   web.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
-  web.on("will-prevent-unload", (event) => {
-    if (
-      dialog.showMessageBoxSync(editor, {
-        type: "warning",
-        message: "Some edits have not been saved.",
-        buttons: ["Keep writing", "Discard and close"],
-        defaultId: 0,
-        cancelId: 0,
-      }) === 1
-    )
-      event.preventDefault();
-  });
-  web.on("render-process-gone", () =>
+  let interrupting = false;
+  web.on("render-process-gone", (_, details) => {
+    if (interrupting && details.reason !== "clean-exit") return void finish(0);
     fail(
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
-    ),
-  );
+    );
+  });
   const pending = vault.pendingBook();
+  if (recovering && pending !== "main")
+    throw Error("Restart did not find the interrupted book");
   await editor.loadURL(
     pending ? origin + "/?book=" + encodeURIComponent(pending) : origin,
   );
@@ -178,53 +190,84 @@ async function launch() {
     (await fetch(origin + "/api/workspace")).status !== 403
   )
     throw Error("Session isolation failed");
-  await web.executeJavaScript(`new Promise((resolve,reject)=>{
-    const timer=setInterval(()=>{if(document.querySelector("#root button")){clearInterval(timer);resolve(true)}},100);
-    setTimeout(()=>reject(new Error("Editor failed to mount")),20000);
-  })`);
-  const result = await web.executeJavaScript(`(async()=>{
-    if(typeof window.require!=="undefined"||typeof window.process!=="undefined")throw Error("Renderer is privileged");
-    const api=async(path,method="GET",body)=>{const response=await fetch("/api/"+path,{method,headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify(body)});if(!response.ok)throw Error(path);return response.json()};
-    const data=await api("workspace");
-    const native=window.orchard;
-    const options=await native.settings();
-    if(options.keep!==14)throw Error("Missing desktop settings");
-    if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
-    await native.journal("main",{id:"test",rev:data.rev,project:data.project});
-    if((await native.journal("main")).id!=="test")throw Error("Missing draft");
-    await native.journal("main",{id:"test",clear:true});
-    const files=await api("copies","POST",{rev:data.rev});
-    if(!files.some(s=>s.includes("manual-")))throw Error("Backup failed");
+  async function waitFor(check, message) {
+    const until = Date.now() + 20000;
+    do {
+      if (await check()) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } while (Date.now() < until);
+    throw Error(message);
+  }
+  const visible = (selector) => () =>
+    web.executeJavaScript(
+      "!!document.querySelector(" + JSON.stringify(selector) + ")",
+    );
+  if (!recovering) {
+    await waitFor(visible("header button.project"), "Editor failed to mount");
+    await web.executeJavaScript(`(async()=>{
+      if(typeof window.require!=="undefined"||typeof window.process!=="undefined")throw Error("Renderer is privileged");
+      const data=await fetch("/api/workspace").then(r=>r.json());
+      const native=window.orchard;
+      const options=await native.settings();
+      if(options.keep!==14)throw Error("Missing desktop settings");
+      if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
+      const files=await fetch("/api/copies",{method:"POST",headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify({rev:data.rev})}).then(r=>r.json());
+      if(!files.some(s=>s.includes("manual-")))throw Error("Backup failed");
+    })()`);
+    if ((await createProfile(home, node, root).open(challenge)) !== password)
+      throw Error("Unlock failed");
+    web.send("orchard-command", "settings");
+    await waitFor(
+      () =>
+        web.executeJavaScript(
+          `[...document.querySelectorAll(".settings-page summary")].some(x=>x.textContent==="Two-step sign-in")`,
+        ),
+      "Missing desktop authenticator controls",
+    );
+    await web.executeJavaScript(
+      'document.querySelector("header button.project").click()',
+    );
+    await waitFor(
+      visible("dialog[open] input[autofocus],dialog[open] label input"),
+      "Missing project title",
+    );
+    await web.executeJavaScript(`(()=>{
+      const input=[...document.querySelectorAll("dialog[open] label")].find(x=>x.textContent.trim()==="Title")?.querySelector("input");
+      if(!input)throw Error("Missing project title field");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Recover this manuscript");
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    })()`);
+    await waitFor(
+      () => vault.journal("main")?.project.title === "Recover this manuscript",
+      "Editor did not journal the change",
+    );
+    interrupting = true;
+    web.forcefullyCrashRenderer();
+    return;
+  }
+  await waitFor(
+    () =>
+      web.executeJavaScript(`(()=>{
+    const button=[...document.querySelectorAll("button")].find(b=>b.textContent==="Recover draft");
+    if(!button)return false;
+    button.click();
     return true;
-  })()`);
-  if (!result) throw Error("Desktop integration failed");
-  if ((await createProfile(home).open(challenge)) !== password)
-    throw Error("Unlock failed");
-  // Simulate an interrupted edit, then recover through the real startup UI.
-  await web.executeJavaScript(`(async()=>{
-    const snapshot=await fetch("/api/workspace").then(r=>r.json());
-    snapshot.project.title="Recover this manuscript";
-    await window.orchard.journal("main",{id:"restart",rev:snapshot.rev,project:snapshot.project});
-  })()`);
-  await web.loadURL(origin + "/?book=main");
-  await web.executeJavaScript(`new Promise((resolve,reject)=>{
-    const timer=setInterval(()=>{
-      const button=[...document.querySelectorAll("button")].find(b=>b.textContent==="Recover draft");
-      if(button){clearInterval(timer);button.click();resolve(true)}
-    },100);
-    setTimeout(()=>reject(new Error("Missing recovery prompt")),15000);
-  })`);
-  await web.executeJavaScript(`new Promise((resolve,reject)=>{
-    const timer=setInterval(()=>{
-      if(document.querySelector("#root button")&&!document.querySelector(".connection-card")){clearInterval(timer);resolve(true)}
-    },100);
-    setTimeout(()=>reject(new Error("Recovery did not return to the editor")),15000);
-  })`);
+  })()`),
+    "Missing recovery prompt",
+  );
+  await waitFor(
+    () =>
+      web.executeJavaScript(
+        `document.querySelector("header button.project span")?.textContent==="Recover this manuscript"`,
+      ),
+    "Recovery did not return to the edited project",
+  );
+  if (vault.pendingBook()) throw Error("Recovered journal was not cleared");
   web.send("orchard-command", "backups");
-  await web.executeJavaScript(`new Promise((resolve,reject)=>{
-    const timer=setInterval(()=>{if(document.querySelector('[data-setting="desktop-backups"]')){clearInterval(timer);resolve(true)}},100);
-    setTimeout(()=>reject(new Error("Workspace menu failed")),15000);
-  })`);
+  await waitFor(
+    visible('[data-setting="desktop-backups"]'),
+    "Workspace menu failed",
+  );
   const downloaded = new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(Error("Timed out saving the project")),
@@ -238,7 +281,7 @@ async function launch() {
       }),
     );
   });
-  web.downloadURL(origin + "/api/backup");
+  web.send("orchard-command", "copy");
   await downloaded;
   const exported = JSON.parse(
     require("node:fs").readFileSync(join(home, "test-download"), "utf8"),

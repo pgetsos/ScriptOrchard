@@ -181,6 +181,17 @@ app.use(express.static("dist"));
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const { db } = store,
   users = accounts(db);
+if (local) {
+  const marker = digest(pass).toString("hex");
+  db.prepare("INSERT OR IGNORE INTO settings VALUES('desktop-owner',?)").run(
+    marker,
+  );
+  if (
+    db.prepare("SELECT value FROM settings WHERE key='desktop-owner'").get()
+      ?.value !== marker
+  )
+    throw Error("The protected key does not match this workspace.");
+}
 const fingerprint = (token: string) =>
   createHmac("sha256", pass!).update(token).digest("hex");
 let backups: ReturnType<typeof schedule> | undefined;
@@ -244,9 +255,13 @@ app.post(
       res.sendStatus(401);
       return;
     }
+    let recovered = false;
+    const code = String(req.body.code || "").trim();
     if (
       auth.row(name) &&
-      !auth.verify(name, String(req.body.code || "").trim())
+      !auth.verify(name, code, () => {
+        recovered = true;
+      })
     ) {
       failed("Missing or invalid two-step code");
       const { status, error } = auth.refusal(name);
@@ -255,6 +270,8 @@ app.post(
     audit(db, "*", name, "Sign in", user.role);
     db.prepare("DELETE FROM sessions WHERE expiry<=?").run(Date.now());
     const token = randomBytes(32).toString("hex");
+    if (local && name === "owner" && recovered)
+      auth.recoveryLogin(fingerprint(token));
     const maxAge = 30 * 86400000;
     db.prepare("INSERT INTO sessions VALUES (?,?,?,?)").run(
       fingerprint(token),
@@ -316,7 +333,7 @@ app.get("/api/source", (_req, res) => {
 });
 auth.routes(app, async (name, password) =>
   name === "owner"
-    ? timingSafeEqual(digest(password), digest(pass))
+    ? !!local || timingSafeEqual(digest(password), digest(pass))
     : !!(await users.verify(name, password)),
 );
 // Account routes come before project access checks, so viewers and writers
@@ -687,17 +704,16 @@ app.post(
 app.use(express.json({ limit: "32mb" }));
 const endpoint = openai(db, pass);
 if (local) local.install(app, store, backupDir);
+function formatPrompt(messages: { role: string; content: string }[]) {
+  return messages
+    .map((m) => m.role.toUpperCase() + "\n" + m.content)
+    .join("\n\n");
+}
 const jobs = createQueue(
   local?.queue || db,
   async (model, messages, signal) => {
     if (local?.supports(model))
-      return local.generate(
-        model,
-        messages
-          .map((m) => m.role.toUpperCase() + "\n" + m.content)
-          .join("\n\n"),
-        signal,
-      );
+      return local.generate(model, formatPrompt(messages), signal);
     const r = relay.models().includes(model)
       ? await relay.run({ kind: "chat", model, messages, sources: [] }, signal)
       : endpoint.owns(model)
@@ -970,31 +986,35 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
       res.json({
         sources,
         messages,
-        prompt: messages
-          .map((m) => m.role.toUpperCase() + "\n" + m.content)
-          .join("\n\n"),
+        prompt: formatPrompt(messages),
       });
       return;
     }
     const writer = output(res, !!validated.data.stream);
     if (owner && local?.supports(model)) {
-      const { messages } = context(project, validated.data);
-      const prompt = messages
-        .map((m) => m.role.toUpperCase() + "\n" + m.content)
-        .join("\n\n");
+      const { messages, sources } = context(project, validated.data);
+      const started = Date.now();
+      let content = "";
       try {
-        return writer.finish({
-          content: await local.generate(
-            model,
-            prompt,
-            ctl.signal,
-            writer.delta,
-          ),
-        });
+        content = await local.generate(
+          model,
+          formatPrompt(messages),
+          ctl.signal,
+          writer.delta,
+        );
+        return writer.finish({ content, sources });
       } catch {
         return writer.finish({
           error: "Subscription request failed. Check your local CLI sign-in.",
         });
+      } finally {
+        jobs.log(
+          res.locals.book,
+          model,
+          Date.now() - started,
+          content.length,
+          !!content,
+        );
       }
     }
     if (viaRelay) {

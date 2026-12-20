@@ -102,7 +102,11 @@ class WorkspaceRecovery extends Component<
           </p>
           <button
             className="primary"
-            onClick={() => download(this.props.project.current)}
+            onClick={() =>
+              download(this.props.project.current).catch((e) =>
+                window.alert(e.message),
+              )
+            }
           >
             Download project JSON
           </button>
@@ -433,7 +437,9 @@ function Workspace({ initial }: { initial: Snapshot }) {
             <button
               onClick={() => {
                 s.flushEdits();
-                void download(s.latest.current);
+                void download(s.latest.current).catch((e) =>
+                  notify(e.message, { tone: "error" }),
+                );
               }}
             >
               Download unsaved copy

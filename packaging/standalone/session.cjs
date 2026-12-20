@@ -1,8 +1,17 @@
-const { fork } = require("node:child_process");
+const { fork, execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { join } = require("node:path");
 const fs = require("node:fs");
 const { write } = require("./profile.cjs");
+
+const checkWorkspaceKey = (node, root) => (db, password) =>
+  execFileSync(node, [join(root, "packaging/standalone/verify.mjs"), db], {
+    input: password,
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 15000,
+    env: { SystemRoot: process.env.SystemRoot },
+  });
 
 async function start({
   root,
@@ -125,4 +134,4 @@ async function start({
     throw error;
   }
 }
-module.exports = { start };
+module.exports = { start, checkWorkspaceKey };

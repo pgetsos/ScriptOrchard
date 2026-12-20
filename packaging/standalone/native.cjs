@@ -9,6 +9,7 @@ const {
 const { join, dirname, basename } = require("node:path");
 const fs = require("node:fs");
 const { profile, write, read } = require("./profile.cjs");
+const { checkWorkspaceKey } = require("./session.cjs");
 function prompt(mode, smoke = false) {
   if (mode === "recover" || mode === "missing") return recover(mode);
   return new Promise((resolve, reject) => {
@@ -88,7 +89,7 @@ async function recover(mode) {
     throw Error("Choose a workspace recovery key.");
   return fs.readFileSync(path, "utf8").trim();
 }
-function createProfile(home) {
+function createProfile(home, node, root) {
   const secure =
     safeStorage.isEncryptionAvailable() &&
     (process.platform !== "linux" ||
@@ -99,13 +100,44 @@ function createProfile(home) {
         "gnome_libsecret",
         "gnome-libsecret",
       ].includes(safeStorage.getSelectedStorageBackend()));
-  return profile(home, secure ? safeStorage : null);
+  return profile(home, secure ? safeStorage : null, {
+    root: join(root, "dist"),
+    checkKey: checkWorkspaceKey(node, root),
+    warn: (message) => void dialog.showMessageBox({ type: "warning", message }),
+  });
 }
 function connect(editor, origin, home, vault, password, smoke) {
   const dirs = join(home, "directories.json");
   const updateDir = (purpose, file) =>
     write(dirs, { ...read(dirs), [purpose]: dirname(file) });
   const web = editor.webContents;
+  let activeDraft;
+  web.on("did-navigate", () => {
+    activeDraft = undefined;
+  });
+  web.on("will-prevent-unload", (event) => {
+    if (
+      dialog.showMessageBoxSync(editor, {
+        type: "warning",
+        message: "Some edits have not been saved.",
+        buttons: ["Keep writing", "Discard and close"],
+        defaultId: 0,
+        cancelId: 0,
+      }) !== 1
+    )
+      return;
+    try {
+      if (activeDraft)
+        vault.journal(activeDraft.book, { id: activeDraft.id, clear: true });
+      activeDraft = undefined;
+      event.preventDefault();
+    } catch {
+      dialog.showErrorBox(
+        "Could not discard draft",
+        "Check recovery folder permissions and try again.",
+      );
+    }
+  });
   const command = (name) => web.send("orchard-command", name);
   ipcMain.handle("orchard-desktop", async (e, action, ...args) => {
     if (
@@ -117,23 +149,30 @@ function connect(editor, origin, home, vault, password, smoke) {
     switch (action) {
       case "settings":
         return vault.settings();
-      case "journal":
-        return vault.journal(args[0], args[1]);
+      case "journal": {
+        const [book, data] = args;
+        const result = vault.journal(book, data);
+        if (data && !data.clear) activeDraft = { book, id: data.id };
+        else if (
+          data?.clear &&
+          activeDraft?.book === book &&
+          activeDraft.id === data.id
+        )
+          activeDraft = undefined;
+        return result;
+      }
       case "configure": {
-        const [schedule, keep, folder] = args;
+        const [settings] = args;
         let target;
-        if (folder === "choose") {
+        if (settings.folderAction === "choose") {
           const choice = await dialog.showOpenDialog(editor, {
             title: "Choose a location for Script Orchard backups",
             properties: ["openDirectory", "createDirectory"],
           });
           if (choice.canceled) return null;
           target = join(choice.filePaths[0], "Script Orchard Backups");
-          fs.mkdirSync(target, { recursive: true, mode: 0o700 });
-          fs.accessSync(target, fs.constants.W_OK);
-        } else if (folder === "default")
-          target = join(home, "workspace/backups");
-        return vault.configure({ schedule, keep }, target);
+        }
+        return vault.configure(settings, target);
       }
       case "protect": {
         const settings = vault.settings();

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Studio } from "./store";
 import { leaveDraft, sceneLabel } from "./ui";
-import { settingsSections } from "./route";
-import { settingItems } from "./settingItems";
+import { settingsNavigation } from "./settingItems";
 
 export const worldTabs = ["Timeline", "Relationships", "Maps"];
 export const boardViews = [
@@ -136,43 +135,27 @@ function items(s: Studio): Item[] {
     },
   );
   const owner = s.user.role === "owner";
-  for (const section of settingsSections)
-    if (owner || section !== "Workspace")
-      list.push({
-        group: "Go to",
-        label:
-          "Settings › " +
-          (window.orchard && section === "Account" ? "Desktop" : section),
-        run: () => s.open("Settings", section),
-      });
-  for (const item of settingItems)
-    if (
-      (owner || !item.owner) &&
-      !(
-        window.orchard &&
-        [
-          "name",
-          "password",
-          "two-step",
-          "sign-out",
-          "install",
-          "offline",
-          "accounts",
-        ].includes(item.key)
-      )
-    )
-      list.push({
-        group: "Settings",
-        label:
-          window.orchard && item.key === "backups"
-            ? "Back up and restore"
-            : item.label,
-        hint: "Settings › " + item.section,
-        run: () => {
-          s.open("Settings", item.section);
-          s.setView("Settings:focus", item.key);
-        },
-      });
+  const {
+    sections: settingSections,
+    label: sectionLabel,
+    items: settingActions,
+  } = settingsNavigation(owner, !!window.orchard);
+  for (const section of settingSections)
+    list.push({
+      group: "Go to",
+      label: "Settings › " + sectionLabel(section),
+      run: () => s.open("Settings", section),
+    });
+  for (const item of settingActions)
+    list.push({
+      group: "Settings",
+      label: item.label,
+      hint: "Settings › " + sectionLabel(item.section),
+      run: () => {
+        s.open("Settings", item.section);
+        s.setView("Settings:focus", item.key);
+      },
+    });
   for (const r of s.rows)
     list.push({
       group: "Scenes",

@@ -2,8 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
 import { version } from "../package.json";
 import { Sections } from "./Sections";
-import { settingsSections } from "./route";
-import { settingItems } from "./settingItems";
+import { settingsNavigation } from "./settingItems";
 import { Install } from "./Mobile";
 import { Preferences, Trash } from "./Workspace";
 import { Controls } from "./Controls";
@@ -13,8 +12,7 @@ import { Connections } from "./Dialogs";
 import { api, writer, type Studio } from "./store";
 
 // Search can open one item. Collapsible settings are found by their summary.
-function reveal(key: string) {
-  const label = settingItems.find((i) => i.key === key)?.label;
+function reveal(key: string, label?: string) {
   const page = document.querySelector(".settings-page");
   const summary = [...(page?.querySelectorAll("summary") || [])].find(
     (x) => label && x.textContent?.trim().startsWith(label),
@@ -48,10 +46,11 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 export function SettingsPage({ s }: { s: Studio }) {
   const desktop = !!window.orchard;
   const owner = s.user.role === "owner";
-  const sections = settingsSections.filter((x) => owner || x !== "Workspace");
+  const { sections, label, items } = settingsNavigation(owner, desktop);
   const chosen = s.view("Settings", "Account");
   const section = sections.includes(chosen) ? chosen : "Account";
   const focus = s.view("Settings:focus", "");
+  const focusedLabel = items.find((i) => i.key === focus)?.label;
   const { setView } = s;
   useEffect(() => {
     if (chosen !== section) setView("Settings", section);
@@ -59,30 +58,40 @@ export function SettingsPage({ s }: { s: Studio }) {
   useEffect(() => {
     if (!focus) return;
     setView("Settings:focus", "");
-    requestAnimationFrame(() => reveal(focus));
-  }, [focus, setView]);
+    requestAnimationFrame(() => reveal(focus, focusedLabel));
+  }, [focus, setView, focusedLabel]);
   return (
     <div className="game scroll settings-page">
       <Sections
         name="Settings"
-        items={sections.map((x) =>
-          desktop && x === "Account" ? "Desktop" : x,
-        )}
-        value={desktop && section === "Account" ? "Desktop" : section}
-        select={(t) => s.setView("Settings", t === "Desktop" ? "Account" : t)}
+        items={sections.map(label)}
+        value={label(section)}
+        select={(t) =>
+          s.setView(
+            "Settings",
+            sections.find((x) => label(x) === t) || "Account",
+          )
+        }
       />
       {section === "Account" ? (
         desktop ? (
           <Panel title="Desktop">
             <DesktopPreferences />
+            <Controls s={s} section="factor" />
           </Panel>
         ) : (
           <Account s={s} />
         )
       ) : section === "Appearance" ? (
-        <Appearance s={s} />
+        <Appearance
+          s={s}
+          install={items.some((item) => item.key === "install")}
+        />
       ) : section === "Project" ? (
-        <ProjectSettings s={s} />
+        <ProjectSettings
+          s={s}
+          offline={items.some((item) => item.key === "offline")}
+        />
       ) : section === "AI" ? (
         <Panel title="AI">
           <section aria-label="Connect AI" data-setting="connect">
@@ -164,7 +173,7 @@ function Account({ s }: { s: Studio }) {
   );
 }
 
-function Appearance({ s }: { s: Studio }) {
+function Appearance({ s, install }: { s: Studio; install: boolean }) {
   return (
     <Panel title="Appearance">
       <Preferences s={s} />
@@ -196,7 +205,7 @@ function Appearance({ s }: { s: Studio }) {
           Highlight Codex references in scenes
         </label>
       </Item>
-      {!window.orchard && (
+      {install && (
         <Item name="install">
           <Install />
         </Item>
@@ -205,7 +214,7 @@ function Appearance({ s }: { s: Studio }) {
   );
 }
 
-function ProjectSettings({ s }: { s: Studio }) {
+function ProjectSettings({ s, offline }: { s: Studio; offline: boolean }) {
   return (
     <Panel title="Project">
       <p>
@@ -226,7 +235,7 @@ function ProjectSettings({ s }: { s: Studio }) {
         </div>
       </Item>
       <Trash s={s} />
-      {!window.orchard && <LocalCopy s={s} />}
+      {offline && <LocalCopy s={s} />}
     </Panel>
   );
 }

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
-import { accounts, dailyBackup } from "../server/accounts.ts";
+import { accounts, scheduledBackup } from "../server/accounts.ts";
 import { migrate } from "../server/migrate.ts";
 import { epub, pdf } from "../server/publish.ts";
 import { blank, newScene } from "../server/model.ts";
@@ -81,9 +81,9 @@ test("writer accounts and daily backup survive a verified SQLite restore", async
     await users.add("test-user", password, "editor");
     assert.equal(await users.verify("test-user", "wrong"), null);
     for (let i = 1; i <= 31; i++)
-      await dailyBackup(db, dir, new Date(Date.UTC(2026, 0, i)));
+      await scheduledBackup(db, dir, new Date(Date.UTC(2026, 0, i)));
     users.remove("test-user");
-    await dailyBackup(db, dir, new Date(Date.UTC(2026, 0, 31)));
+    await scheduledBackup(db, dir, new Date(Date.UTC(2026, 0, 31)));
     // BACKUP_KEEP defaults to 14 daily copies.
     assert.equal(
       readdirSync(dir).filter((n) => n.endsWith(".sqlite")).length,

@@ -58,10 +58,21 @@ export async function download(project: Project) {
   // Backups embed recordings and portraits so they restore anywhere. If the
   // server is unreachable the references are kept.
   project = await inlineMedia(project);
+  const copy = new Blob([JSON.stringify(project, null, 2)], {
+    type: "application/json",
+  });
+  if (window.orchard) {
+    // The preview and subsequent import must both fit, including the save envelope.
+    if (
+      copy.size > 32 * 1024 * 1024 - 1024 ||
+      !(await import("../server/schema.ts")).schema.safeParse(project).success
+    )
+      throw Error(
+        "This project or its media exceeds the portable JSON limits. Save your changes and use Workspace → Back up and restore → Create backup.",
+      );
+  }
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }),
-  );
+  link.href = URL.createObjectURL(copy);
   link.download =
     "ScriptOrchard-" + new Date().toISOString().slice(0, 10) + ".json";
   link.click();

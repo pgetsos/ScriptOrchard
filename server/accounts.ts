@@ -7,6 +7,7 @@ import {
   renameSync,
   chmodSync,
   readdirSync,
+  statSync,
   unlinkSync,
 } from "node:fs";
 import { log } from "./log.ts";
@@ -72,8 +73,8 @@ export function accounts(db: DatabaseSync) {
     },
   };
 }
-// Returns the file name when a new daily copy was written.
-export async function dailyBackup(
+// Returns the file name when a new scheduled copy was written.
+export async function scheduledBackup(
   db: DatabaseSync,
   dir: string,
   date = new Date(),
@@ -102,11 +103,19 @@ export async function dailyBackup(
     if (existsSync(tmp)) unlinkSync(tmp);
     throw e;
   }
-  for (const name of readdirSync(dir)
-    .filter((n) => /^writer-\d{4}-\d\d-\d\d(?:T\d\d)?\.sqlite$/.test(n))
-    .sort()
-    .slice(0, -Math.max(1, keep)))
-    unlinkSync(join(dir, name));
+  // Hourly and daily filenames do not sort in creation order. Never prune the new copy.
+  const previous = readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        /^writer-\d{4}-\d\d-\d\d(?:T\d\d)?\.sqlite$/.test(entry.name),
+    )
+    .map((entry) => join(dir, entry.name))
+    .filter((file) => file !== target)
+    .map((file) => ({ file, time: statSync(file).mtimeMs }))
+    .sort((a, b) => b.time - a.time || b.file.localeCompare(a.file));
+  for (const { file } of previous.slice(Math.max(0, keep - 1)))
+    unlinkSync(file);
   return target;
 }
 // Checks for a new UTC date at startup and hourly.
@@ -117,16 +126,17 @@ export function schedule(
   hourly = false,
   report?: (ok: boolean) => void,
 ) {
+  const frequency = hourly ? "Hourly" : "Daily";
   let running: Promise<void> | undefined;
   function run() {
     running ??= (async () => {
       try {
-        const file = await dailyBackup(db, dir, new Date(), keep, hourly);
+        const file = await scheduledBackup(db, dir, new Date(), keep, hourly);
         report?.(true);
-        if (file) log("info", "Daily backup written", { file, keep });
+        if (file) log("info", frequency + " backup written", { file, keep });
       } catch (error) {
         report?.(false);
-        log("error", "Daily backup failed", { dir, error });
+        log("error", frequency + " backup failed", { dir, error });
       } finally {
         running = undefined;
       }

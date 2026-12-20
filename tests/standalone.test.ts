@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  utimesSync,
+  symlinkSync,
   rmSync,
   readFileSync,
   writeFileSync,
@@ -10,14 +14,17 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const { start } = createRequire(import.meta.url)(
+const { start, checkWorkspaceKey } = createRequire(import.meta.url)(
   "../packaging/standalone/session.cjs",
 );
 
 import { createServer } from "node:net";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
+import { openai } from "../server/openai.ts";
+import { settingsNavigation } from "../src/settingItems.ts";
 import { DatabaseSync } from "node:sqlite";
-import { dailyBackup } from "../server/accounts.ts";
+import { scheduledBackup } from "../server/accounts.ts";
 const { profile } = createRequire(import.meta.url)(
   "../packaging/standalone/profile.cjs",
 );
@@ -201,16 +208,248 @@ test("desktop hourly snapshots honor the chosen folder and retention", async (t)
   });
   db.exec("CREATE TABLE texts(body TEXT)");
   const vault = profile(home, null);
-  const folder = join(home, "external");
-  vault.configure({ schedule: "hourly", keep: 2 }, folder);
+  const folder = vault.configure(
+    { schedule: "hourly", keep: 2 },
+    join(home, "external"),
+  ).folder;
   assert.equal(profile(home, null).settings().folder, folder);
   assert.throws(() => vault.configure({ schedule: "weekly", keep: 0 }));
   const run = (hour: number) =>
-    dailyBackup(db, folder, new Date(Date.UTC(2026, 1, 1, hour)), 2, true);
+    scheduledBackup(db, folder, new Date(Date.UTC(2026, 1, 1, hour)), 2, true);
   const oldest = await run(1);
   assert.equal(await run(1), undefined);
   const second = await run(2);
   const latest = await run(3);
   assert.equal(existsSync(oldest!), false);
   assert.ok(existsSync(second!) && existsSync(latest!));
+});
+
+test("missing owner.key rejects a foreign key before changing credentials, including legacy encrypted settings", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-key-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const password = "e".repeat(64),
+    foreign = "c".repeat(64);
+  const options = {
+    checkKey: checkWorkspaceKey(process.execPath, process.cwd()),
+  };
+  const key = join(home, "owner.key");
+  mkdirSync(join(home, "workspace"));
+  const file = join(home, "workspace/writer.sqlite");
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");
+  db.close();
+  const attempt = (value: string) =>
+    profile(home, null, options).open(async (mode: string) =>
+      mode === "missing" ? value : phrase,
+    );
+  await assert.rejects(attempt(foreign), /Cannot verify/);
+  assert.equal(existsSync(key), false);
+  for (const version of ["legacy", "current"]) {
+    const store = new DatabaseSync(file);
+    try {
+      if (version === "legacy")
+        openai(store, password, {}).save({
+          baseUrl: "https://example.org",
+          apiKey: "test-value",
+        });
+      else {
+        store.exec("DELETE FROM settings");
+        store
+          .prepare("INSERT INTO settings VALUES('desktop-owner',?)")
+          .run(createHash("sha256").update(password).digest("hex"));
+      }
+    } finally {
+      store.close();
+    }
+    await assert.rejects(attempt(foreign), /does not match/);
+    assert.equal(existsSync(key), false);
+    assert.equal(await attempt(password), password);
+    assert.equal(
+      await profile(home, null, options).open(async () => phrase),
+      password,
+    );
+    rmSync(key);
+  }
+});
+test("shared external destinations isolate workspace retention and preserve unowned legacy copies", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-shared-"));
+  const db = new DatabaseSync(":memory:");
+  t.after(() => {
+    db.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  db.exec("CREATE TABLE texts(body TEXT); INSERT INTO texts VALUES('A')");
+  const location = join(home, "Script Orchard Backups");
+  mkdirSync(location);
+  const legacy = join(location, "writer-2026-02-01T10.sqlite");
+  writeFileSync(legacy, "legacy");
+  const settings = { schedule: "hourly", keep: 1 };
+  const a = join(home, "a"),
+    b = join(home, "b");
+  mkdirSync(a);
+  writeFileSync(
+    join(a, "preferences.json"),
+    JSON.stringify({ ...settings, folder: location }),
+  );
+  const first = profile(a, null).settings().folder;
+  const second = profile(b, null).configure(settings, location).folder;
+  assert.notEqual(first, second);
+  assert.equal(profile(a, null).configure(settings, location).folder, first);
+  assert.equal(profile(b, null).settings().folder, second);
+  const take = (folder: string, hour: number) =>
+    scheduledBackup(db, folder, new Date(Date.UTC(2026, 1, 1, hour)), 1, true);
+  const original = await take(first, 11);
+  db.exec("UPDATE texts SET body='B'");
+  const older = await take(second, 11);
+  assert.ok(original && older);
+  assert.ok(await take(second, 12));
+  assert.equal(existsSync(older), false);
+  const preserved = new DatabaseSync(original, { readOnly: true });
+  try {
+    assert.equal(preserved.prepare("SELECT body FROM texts").get()?.body, "A");
+  } finally {
+    preserved.close();
+  }
+  assert.equal(readFileSync(legacy, "utf8"), "legacy");
+});
+test("a broken latest journal is preserved and skipped at launch and when opening a book", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-damage-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const warnings: string[] = [];
+  const vault = profile(home, null, {
+    warn: (message: string) => warnings.push(message),
+  });
+  const data = { id: "draft", rev: 5, project: { title: "still here" } };
+  vault.journal("second", data);
+  vault.journal("main", data);
+  const dir = join(home, "recovery");
+  const file = join(
+    dir,
+    createHash("sha256").update("main").digest("hex") + ".json",
+  );
+  writeFileSync(file, '{"project":');
+  utimesSync(file, new Date(), new Date(Date.now() + 10000));
+  assert.equal(vault.pendingBook(), "second");
+  assert.equal(vault.journal("main"), undefined);
+  assert.equal(vault.journal("second").project.title, "still here");
+  assert.equal(warnings.length, 1);
+  const broken = readdirSync(dir).find((x) => x.endsWith(".damaged"));
+  assert.ok(broken);
+  assert.equal(readFileSync(join(dir, broken), "utf8"), '{"project":');
+  writeFileSync(file, "null");
+  assert.equal(vault.journal("main"), undefined);
+  assert.equal(
+    readdirSync(dir).filter((x) => x.endsWith(".damaged")).length,
+    2,
+  );
+  assert.equal(warnings.length, 1); // Warn once per affected book.
+});
+test("a Preview 1 owner can replace a lost authenticator after using the last recovery code", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-factor-"));
+  const password = "a".repeat(64);
+  const code = "0123456789abcdef";
+  const boot = (entry: string) =>
+    start({
+      root: process.cwd(),
+      node: process.execPath,
+      home,
+      password,
+      settings: { ...profile(home, null).settings(), schedule: "off" },
+      prompt: async (mode: string) => {
+        assert.equal(mode, "code");
+        return entry;
+      },
+      onFailure: assert.fail,
+    });
+  let app = await boot("");
+  t.after(async () => {
+    await app.stop();
+    rmSync(home, { recursive: true, force: true });
+  });
+  await app.stop();
+  const db = new DatabaseSync(join(home, "workspace/writer.sqlite"));
+  try {
+    db.prepare("INSERT INTO factors VALUES(?,?,?,?)").run(
+      "owner",
+      Buffer.alloc(20),
+      0,
+      JSON.stringify([createHash("sha256").update(code).digest("hex")]),
+    );
+  } finally {
+    db.close();
+  }
+  await assert.rejects(boot("invalid"), /authenticator/);
+  app = await boot(code);
+  const factor = async (action?: string) => {
+    const response = await fetch(app.origin + "/api/factor", {
+      method: action ? "POST" : "GET",
+      headers: {
+        ...app.headers,
+        cookie: "nw_session=" + app.cookie,
+        "X-Writer": "1",
+        origin: app.origin,
+        "content-type": "application/json",
+      },
+      body: action ? JSON.stringify({ action }) : undefined,
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.ok(
+    settingsNavigation(true, true).items.some(
+      (item) => item.key === "two-step",
+    ),
+  );
+  assert.deepEqual(await factor(), { enabled: true, recovered: true });
+  assert.equal((await factor("disable")).enabled, false);
+  assert.deepEqual(await factor(), { enabled: false });
+  assert.ok((await factor("setup")).key);
+  await app.stop();
+  app = await boot("");
+  assert.equal((await factor()).enabled, false);
+});
+test("switching hourly to daily retains the newly written snapshot", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "orchard-retention-"));
+  const db = new DatabaseSync(":memory:");
+  t.after(() => {
+    db.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  db.exec("CREATE TABLE texts(body TEXT)");
+  const earlier = await scheduledBackup(
+    db,
+    folder,
+    new Date("2026-02-01T11:00Z"),
+    1,
+    true,
+  );
+  db.exec("INSERT INTO texts VALUES('new')");
+  const latest = await scheduledBackup(
+    db,
+    folder,
+    new Date("2026-02-01T12:00Z"),
+    1,
+    false,
+  );
+  assert.ok(latest && existsSync(latest));
+  assert.ok(earlier && !existsSync(earlier));
+});
+test("backup locations cannot resolve inside dist even through a junction", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-root-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const root = join(home, "dist"),
+    link = join(home, "alias");
+  mkdirSync(root);
+  symlinkSync(root, link, "junction");
+  const vault = profile(home, null, { root });
+  for (const path of [root, link])
+    assert.throws(
+      () =>
+        vault.configure(
+          { schedule: "daily", keep: 3 },
+          join(path, "Script Orchard Backups"),
+        ),
+      /web root/,
+    );
+  assert.deepEqual(readdirSync(root), []);
 });

@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { join, dirname } = require("node:path");
+const { join, dirname, relative, isAbsolute, sep } = require("node:path");
 const {
   randomBytes,
   createHash,
@@ -67,7 +67,19 @@ function unlock(record, storage, phrase) {
   ]).toString("utf8");
 }
 
-function profile(home, storage) {
+// Resolve existing ancestors too, so junctions cannot redirect a new folder into dist.
+function outsideWebRoot(folder, root) {
+  if (!root) return;
+  let parent = folder;
+  while (!fs.existsSync(parent) && parent !== dirname(parent))
+    parent = dirname(parent);
+  const resolved = join(fs.realpathSync(parent), relative(parent, folder));
+  const path = relative(fs.realpathSync(root), resolved);
+  if (!isAbsolute(path) && path !== ".." && !path.startsWith(".." + sep))
+    throw Error("Choose a backup location outside the application web root.");
+}
+
+function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
   const file = join(home, "owner.key"),
     legacy = join(home, "owner-password.txt");
   const db = join(home, "workspace/writer.sqlite");
@@ -122,6 +134,15 @@ function profile(home, storage) {
           ? undefined
           : await prompt("create");
       if (phrase === null || (!storage && !phrase)) return null;
+      if (fs.existsSync(db)) {
+        const evidence = checkKey?.(db, password);
+        if (evidence === "mismatch")
+          throw Error("This recovery key does not match the workspace.");
+        if (evidence !== "match" && !record && !fs.existsSync(legacy))
+          throw Error(
+            "Cannot verify this key. Restore the original owner.key or Preview 1 owner-password.txt alongside the workspace.",
+          );
+      }
       save(password, phrase);
     }
     if (fs.existsSync(legacy)) {
@@ -131,17 +152,36 @@ function profile(home, storage) {
     }
     return password;
   }
+  const defaultFolder = join(home, "workspace/backups");
+  let warnedBackup = false;
   function settings() {
+    const saved = read(preferences);
+    if (saved?.folder && saved.folder !== defaultFolder) {
+      try {
+        outsideWebRoot(saved.folder, root);
+        if (!saved.workspaceId) return configure(saved, saved.folder);
+      } catch {
+        // A missing drive or an unsafe old preference must not lock out the editor.
+        if (!warnedBackup)
+          warn(
+            "The selected backup folder cannot be used. Using the default folder for this session. Check Settings → Workspace.",
+          );
+        warnedBackup = true;
+        saved.folder = defaultFolder;
+      }
+    }
+    const folder = saved?.folder || defaultFolder;
+    outsideWebRoot(folder, root);
     return {
-      folder: join(home, "workspace/backups"),
       schedule: "daily",
       keep: 14,
-      ...read(preferences),
+      ...saved,
+      folder,
       lock: record?.kind === "phrase",
       system: !!storage,
     };
   }
-  function configure({ schedule, keep }, folder = settings().folder) {
+  function configure({ schedule, keep, folderAction }, destination) {
     if (
       !["daily", "hourly", "off"].includes(schedule) ||
       !Number.isInteger(keep) ||
@@ -149,19 +189,68 @@ function profile(home, storage) {
       keep > 365
     )
       throw Error("Choose a schedule and keep 1 to 365 backups.");
-    write(preferences, { schedule, keep, folder });
+    const saved = read(preferences);
+    const workspaceId = saved?.workspaceId || randomBytes(16).toString("hex");
+    if (!/^[a-f0-9]{32}$/.test(workspaceId))
+      throw Error("Invalid workspace ID");
+    const folder = destination
+      ? join(destination, workspaceId)
+      : folderAction === "default"
+        ? defaultFolder
+        : settings().folder;
+    outsideWebRoot(folder, root);
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    outsideWebRoot(folder, root);
+    fs.accessSync(folder, fs.constants.W_OK);
+    write(preferences, { schedule, keep, folder, workspaceId });
     return settings();
   }
   // A journal belongs to a single book. Only clear the revision acknowledged by the editor.
   const draftFile = (book) => join(home, "recovery", hash(book) + ".json");
+  const warned = new Set();
+  function damaged(file) {
+    if (warned.has(file)) return;
+    warned.add(file);
+    warn(
+      "A recovery draft could not be read. The saved project is still available. Check the recovery folder under Workspace → Show local files.",
+    );
+  }
+  function readDraft(file) {
+    try {
+      const draft = read(file);
+      if (draft === undefined) return;
+      if (
+        typeof draft?.book !== "string" ||
+        !draft.book ||
+        draft.book.length > 256 ||
+        draftFile(draft.book) !== file ||
+        typeof draft.id !== "string" ||
+        !Number.isInteger(draft.rev) ||
+        !Number.isFinite(draft.time) ||
+        typeof draft.project?.title !== "string"
+      )
+        throw Error("Invalid recovery draft");
+      return draft;
+    } catch {
+      try {
+        fs.renameSync(
+          file,
+          file + "." + randomBytes(8).toString("hex") + ".damaged",
+        );
+      } catch {
+        // A locked file must not prevent startup either.
+      }
+      damaged(file);
+    }
+  }
   function journal(book, data) {
     if (typeof book !== "string" || !book || book.length > 256)
       throw Error("Invalid project");
     const target = draftFile(book);
-    if (!data) return read(target);
+    if (!data) return readDraft(target);
     if (typeof data.id !== "string") throw Error("Invalid draft");
     if (data.clear) {
-      if (read(target)?.id === data.id) fs.unlinkSync(target);
+      if (readDraft(target)?.id === data.id) fs.unlinkSync(target);
     } else {
       if (!Number.isInteger(data.rev) || !data.project)
         throw Error("Incomplete draft");
@@ -177,12 +266,24 @@ function profile(home, storage) {
   function pendingBook() {
     const folder = join(home, "recovery");
     if (!fs.existsSync(folder)) return;
-    const latest = fs
-      .readdirSync(folder, { withFileTypes: true })
-      .filter((f) => f.isFile() && /^[a-f0-9]{64}\.json$/.test(f.name))
-      .map((f) => join(folder, f.name))
-      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-    if (latest) return read(latest).book;
+    const files = [];
+    try {
+      for (const f of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (!f.isFile() || !/^[a-f0-9]{64}\.json$/.test(f.name)) continue;
+        const file = join(folder, f.name);
+        try {
+          files.push({ file, time: fs.statSync(file).mtimeMs });
+        } catch {
+          damaged(file);
+        }
+      }
+    } catch {
+      damaged(folder);
+    }
+    for (const { file } of files.sort((a, b) => b.time - a.time)) {
+      const draft = readDraft(file);
+      if (draft) return draft.book;
+    }
   }
   return { open, save, settings, configure, journal, pendingBook };
 }
