@@ -8,7 +8,7 @@
 - Move a project with its media in a portable `.scriptorchard` file, optionally protected by a passphrase.
 - Check backup health, compare snapshots and restore a single scene or a whole project with a safety copy. Co-writing also handles delayed save responses more reliably.
 
-**Upgrading** — Back up your workspace before updating. See the [server upgrade guide](OPERATIONS.md#storage-and-access). The server and Desktop Bridge downloads are for hosted use. For the full local application, see [Desktop RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-rc.1).
+**Upgrading** — Back up your workspace before updating. See the [server upgrade guide](OPERATIONS.md#storage-and-access). The server and Desktop Bridge downloads are for hosted use. For the full local application, see [Desktop 1.0 RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.1).
 
 ## 0.10.0
 

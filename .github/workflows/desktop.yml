@@ -28,16 +28,17 @@ jobs:
           npm ci
           npm run build
           node --test tests/standalone.test.ts
-          base=$(node -p "require('./package.json').version")
-          suffix=$(node -p "require('./packaging/standalone/policy.json').versionSuffix")
-          echo "VERSION=$base$suffix" >> "$GITHUB_ENV"
-      - name: Reuse the verified Node runtime for this base version
+          version=$(node -p "require('./packaging/standalone/policy.json').desktopVersion")
+          grep -Fq "release version=\"$version\"" packaging/standalone/io.github.pgetsos.ScriptOrchard.metainfo.xml
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Reuse the verified Node runtime from the published Bridge
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          base=$(node -p "require('./package.json').version")
+          # Only the bundled Node 24.24.0 runtime is reused, independently of the editor version.
+          base=0.10.0
           platform=linux-x64.tar.gz
           if [[ "$RUNNER_OS" == Windows ]]; then platform=windows-x64.zip; fi
           file="ScriptOrchard-DesktopBridge-$base-$platform"

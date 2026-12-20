@@ -8,7 +8,6 @@
   ".github/workflows/dockerhub-description.yml",
   ".github/workflows/release.yml",
   ".github/workflows/rpm.yml",
-  ".github/workflows/sign-rpm.yml",
   ".gitignore",
   ".oxlintrc.json",
   ".prettierignore",

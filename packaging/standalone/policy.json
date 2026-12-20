@@ -1,5 +1,5 @@
 {
-  "versionSuffix": "-rc.1",
+  "desktopVersion": "1.0.0-rc.1",
   "startup": {
     "last": "Continue the last project",
     "projects": "Show all projects",

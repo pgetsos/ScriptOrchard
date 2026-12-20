@@ -53,7 +53,9 @@ test("scene, dialogue and staged cutscene round trip", async ({
     if (
       browserName === "firefox" &&
       m.type() === "warning" &&
-      m.text() ===
+      m
+        .text()
+        .replace(/#\/main\/game\/cutscenes\/[a-f0-9-]{36}(?=" line: 0)/, "") ===
         '[JavaScript Warning: "The execution of microtasks on this page was reordered to avoid unsafe execution." {file: "http://127.0.0.1:31971/" line: 0}]'
     ) {
       testInfo.annotations.push({

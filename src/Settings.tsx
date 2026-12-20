@@ -1,7 +1,7 @@
 import { presets, type Preset } from "../server/presets";
 import { useEffect, useState, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
-import { versionSuffix } from "../packaging/standalone/policy.json";
+import { desktopVersion } from "../packaging/standalone/policy.json";
 import { version } from "../package.json";
 import { Sections } from "./Sections";
 import { settingsNavigation } from "./settingItems";
@@ -124,8 +124,7 @@ export function SettingsPage({ s }: { s: Studio }) {
         </Panel>
       )}
       <small className="release-info">
-        Script Orchard{" "}
-        {desktop ? "Desktop " + version + versionSuffix : version}{" "}
+        Script Orchard {desktop ? "Desktop " + desktopVersion : version}{" "}
         <a href="/license.txt" target="_blank" rel="noopener">
           AGPLv3
         </a>{" "}

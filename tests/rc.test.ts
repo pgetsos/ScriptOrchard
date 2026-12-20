@@ -124,7 +124,7 @@ test("encrypted workspace transfer, relocation and upgrade snapshots keep histor
       userData,
       password,
       phrase,
-      version: "0.10.0-rc.1",
+      version: "1.0.0-rc.1",
       ...options,
     });
   await run({ action: "upgrade" });
@@ -280,9 +280,10 @@ test("RC update order, tamper rejection and AppImage rollback keep a working bin
   const { newer, replaceAppImage } = load(
     "../packaging/standalone/updates.cjs",
   );
-  assert.ok(newer("0.10.0-rc.1", "0.10.0-preview.50"));
-  assert.ok(newer("0.10.0", "0.10.0-rc.5"));
-  assert.ok(!newer("0.10.0-preview.1", "0.10.0-rc.1"));
+  assert.ok(newer("1.0.0-rc.1", "0.10.0-preview.50"));
+  assert.ok(newer("1.0.0", "1.0.0-rc.1"));
+  assert.ok(newer("1.0.0-rc.1", "0.10.0-rc.1"));
+  assert.ok(!newer("0.10.0-preview.1", "1.0.0-rc.1"));
   const dir = scratch(t),
     current = join(dir, "Writer.AppImage"),
     staged = join(dir, "new.AppImage");

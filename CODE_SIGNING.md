@@ -4,7 +4,7 @@ Script Orchard publishes official builds on [GitHub Releases](https://github.com
 
 ## Windows
 
-The Windows builds through Desktop Bridge v0.11.0 and standalone Desktop 0.10.0 RC1 are unsigned. We submitted our application for Authenticode signing to the [SignPath Foundation](https://signpath.org/) on 20 December 2026. We are awaiting review and have no approval or certificate from the Foundation yet.
+The Windows builds through Desktop Bridge v0.11.0 and standalone Desktop 1.0 RC1 are unsigned. We submitted our application for Authenticode signing to the [SignPath Foundation](https://signpath.org/) on 20 December 2026. We are awaiting review and have no approval or certificate from the Foundation yet.
 
 The following credit applies **only to future releases explicitly identified as signed through the Foundation**.
 
@@ -28,7 +28,7 @@ The [release workflow](.github/workflows/release.yml) builds from tagged source,
 
 ## Linux and other downloads
 
-The project signs RPMs with OpenPGP, starting with Desktop Bridge v0.10.0 revision 3 and standalone Desktop 0.10.0 RC1. The [RPM instructions](packaging/BRIDGE.md#opensuse-and-rhel-x86-64) cover fingerprint verification, installation and removal. The RPM signing key does not identify a Windows publisher.
+The project signs RPMs with OpenPGP, starting with Desktop Bridge v0.10.0 revision 3 and standalone Desktop 1.0 RC1. The [RPM instructions](packaging/BRIDGE.md#opensuse-and-rhel-x86-64) cover fingerprint verification, installation and removal. The RPM signing key does not identify a Windows publisher.
 
 Use the matching checksum in `SHA256SUMS` or the file’s separate `.sha256` download. For example, run `Get-FileHash -Algorithm SHA256 .\filename.exe` on Windows or `sha256sum filename` on Linux. Compare the entire result with the published value. Do not run a file that fails verification.
 

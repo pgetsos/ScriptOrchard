@@ -44,7 +44,7 @@ writeFileSync(
   JSON.stringify({
     name: "script-orchard-desktop",
     productName: "Script Orchard Desktop",
-    version: pkg.version + policy.versionSuffix,
+    version: policy.desktopVersion,
     main: "main.cjs",
   }),
 );
