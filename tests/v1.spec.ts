@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { totp } from "../server/factors";
+// The race below depends on intercepting the publish POST. WebKit can
+// bypass page.route once a service worker takes control of the page.
+test.use({ serviceWorkers: "block" });
 test("two live editors merge, publish and restore, MFA, audit and maps", async ({
   page,
   browser,
