@@ -1,4 +1,9 @@
-import { projectPresetKey, type Preset } from "./presets.ts";
+import {
+  projectPresetKey,
+  bookPresetSuffix,
+  presetPrefix,
+  type Preset,
+} from "./presets.ts";
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -307,9 +312,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         "holds",
       ])
         db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
+      const suffix = bookPresetSuffix(book);
       db.prepare(
-        "DELETE FROM settings WHERE key GLOB 'preset:*' AND substr(key,-length(?))=?",
-      ).run("," + JSON.stringify(book) + "]", "," + JSON.stringify(book) + "]");
+        "DELETE FROM settings WHERE instr(key,?)=1 AND substr(key,-length(?))=?",
+      ).run(presetPrefix, suffix, suffix);
       db.prepare("DELETE FROM books WHERE id=?").run(book);
       audit(db, "*", actor, "Deleted project", detail);
       db.exec("COMMIT");

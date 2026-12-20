@@ -1,4 +1,4 @@
-import { projectPresetKey, isPreset } from "./presets.ts";
+import { projectPresetKey, isPreset, writerPresetPrefix } from "./presets.ts";
 import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
@@ -461,7 +461,7 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
     auth.remove(name);
     db.prepare("DELETE FROM settings WHERE key=? OR instr(key,?)=1").run(
       "tools:" + name,
-      "preset:[" + JSON.stringify(name) + ",",
+      writerPresetPrefix(name),
     );
     db.prepare("DELETE FROM sessions WHERE name=?").run(name);
   } else

@@ -10,14 +10,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const url = "http://127.0.0.1:31951/";
-const test = base.extend<{ data: string; workspace: Page }>({
+const test = base.extend<{
+  data: string;
+  workspace: Page;
+  ownerPassword: string;
+}>({
+  ownerPassword: async ({ browserName }, use) => {
+    await use(browserName + "-" + crypto.randomUUID());
+  },
   data: async ({ browserName }, use) => {
     const dir = mkdtempSync(join(tmpdir(), `orchard-${browserName}-`));
     await use(dir);
     rmSync(dir, { recursive: true, force: true });
   },
-  workspace: async ({ page, data: dir }, use) => {
-    const password = crypto.randomUUID();
+  workspace: async ({ page, data: dir, ownerPassword: password }, use) => {
     const server = spawn(process.execPath, ["server/main.ts"], {
       env: {
         ...process.env,
@@ -239,6 +245,97 @@ test("Escape never throws away suggestions without asking", async ({
   await scene(page).click();
   await page.keyboard.press("Escape");
   await expect(focused).toHaveCount(0);
+});
+
+test("search opens directly from focus and existing shortcuts take precedence", async ({
+  workspace: page,
+}) => {
+  await page.evaluate(() =>
+    localStorage.setItem("desk-v1", JSON.stringify({ shortcut: "m" })),
+  );
+  await page.reload();
+  await button(page, "Focus mode").click();
+  await page.keyboard.press("Control+Alt+h");
+  await expect(page.locator("dialog.palette input")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Alt+m");
+  await expect(page.getByRole("main", { name: "Review" })).toBeVisible();
+  await button(page, "Settings").click();
+  await button(page, "Appearance").click();
+  await page.getByText("Layout, theme and shortcuts", { exact: true }).click();
+  await expect(page.getByLabel(/Manuscript · Ctrl/)).toHaveValue("");
+  await expect(page.getByLabel(/Open review · Ctrl/)).toHaveValue("m");
+});
+
+test("a failed backup status refresh cannot mask a completed restore", async ({
+  workspace: page,
+  ownerPassword,
+}) => {
+  await scene(page).fill("Original draft");
+  await page.keyboard.press("Control+s");
+  await expect
+    .poll(async () => firstScene(await stored(page)).body)
+    .toContain("Original draft");
+  await page.route("**/api/backup-health*", (r) => r.fulfill({ status: 429 }));
+  const backups = async () => {
+    await button(page, "Settings").click();
+    await button(page, "Workspace").click();
+    await page.getByText("Server backups", { exact: true }).click();
+    await page
+      .getByLabel("Owner password", { exact: true })
+      .fill(ownerPassword);
+  };
+  await backups();
+  await button(page, "Create backup").click();
+  await expect(page.getByLabel("Owner password", { exact: true })).toHaveValue(
+    "",
+  );
+  const row = page
+    .locator(".flow")
+    .filter({ has: page.getByText(/^writer-manual-/) })
+    .last();
+  await expect(row).toBeVisible();
+  await button(page, "Manuscript").click();
+  await scene(page).fill("A later draft");
+  await page.keyboard.press("Control+s");
+  await expect
+    .poll(async () => firstScene(await stored(page)).body)
+    .toContain("A later draft");
+  await backups();
+  await row.getByRole("button", { name: "Restore project" }).click();
+  const reload = page.waitForEvent("load");
+  await page
+    .locator("dialog.ask")
+    .getByRole("button", { name: "Restore project" })
+    .click();
+  await reload;
+  await button(page, "Manuscript").click();
+  await expect(scene(page)).toHaveText("Original draft");
+});
+
+test("temporary hosted windows never promise a durable offline save", async ({
+  workspace: page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "orchardTemporarySession", { value: true }),
+  );
+  await page.reload();
+  await button(page, "Settings").click();
+  await button(page, "Project").click();
+  await expect(page.getByText(/Offline writing is unavailable/)).toBeVisible();
+  await expect(page.getByLabel("Offline passphrase")).toHaveCount(0);
+  await button(page, "Manuscript").click();
+  await page.context().setOffline(true);
+  try {
+    await scene(page).fill("An unsynced edit");
+    await expect(button(page, "Unsaved")).toBeVisible();
+    await expect(button(page, "Saved offline")).toHaveCount(0);
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await page.keyboard.press("Control+s");
+  await expect(button(page, "Saved")).toBeVisible();
+  expect(firstScene(await stored(page)).body).toContain("An unsynced edit");
 });
 
 test("a reload asks for the offline passphrase to keep the copy current", async ({

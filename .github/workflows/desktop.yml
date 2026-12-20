@@ -29,14 +29,15 @@ jobs:
           npm run build
           node --test tests/standalone.test.ts
           base=$(node -p "require('./package.json').version")
-          echo "VERSION=$base-rc.1" >> "$GITHUB_ENV"
+          suffix=$(node -p "require('./packaging/standalone/policy.json').versionSuffix")
+          echo "VERSION=$base$suffix" >> "$GITHUB_ENV"
       - name: Reuse the verified Node runtime for this base version
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          base="${VERSION%-rc.*}"
+          base=$(node -p "require('./package.json').version")
           platform=linux-x64.tar.gz
           if [[ "$RUNNER_OS" == Windows ]]; then platform=windows-x64.zip; fi
           file="ScriptOrchard-DesktopBridge-$base-$platform"

@@ -272,7 +272,12 @@ function Workspace({ initial }: { initial: Snapshot }) {
   useTextSizes(s);
   useEffect(() => {
     // Pre-cache offline screens only for writers who have opened a workspace.
-    if (!window.orchard && "serviceWorker" in navigator && import.meta.env.PROD)
+    if (
+      !window.orchard &&
+      !window.orchardTemporarySession &&
+      "serviceWorker" in navigator &&
+      import.meta.env.PROD
+    )
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
   const { p, open, focus, setFocus, side, toggleSide, ai, toggleAI } = s;
@@ -520,7 +525,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             aria-label={s.page}
             tabIndex={-1}
           >
-            <Tabs s={s} />
+            <Tabs s={s} showPalette={showPalette} />
             <Live s={s}>
               {(s) => (
                 <>
@@ -886,7 +891,9 @@ function App() {
         </div>
       </main>
     );
-  const local = window.isSecureContext && <OfflineUnlock done={set} />;
+  const local = !window.orchardTemporarySession && window.isSecureContext && (
+    <OfflineUnlock done={set} />
+  );
   if (error === "Sign in to continue")
     return <Login done={load}>{local}</Login>;
   return (

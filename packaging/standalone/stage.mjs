@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { unzipSync } from "fflate";
+import policy from "./policy.json" with { type: "json" };
 import pkg from "../../package.json" with { type: "json" };
 
 const dir = resolve("release/desktop");
@@ -32,6 +33,7 @@ for (const name of [
   "workspace.cjs",
   "library.cjs",
   "preload.cjs",
+  "hosted.cjs",
   "unlock.html",
   "unlock.js",
   "secret.cjs",
@@ -42,7 +44,7 @@ writeFileSync(
   JSON.stringify({
     name: "script-orchard-desktop",
     productName: "Script Orchard Desktop",
-    version: pkg.version + "-rc.1",
+    version: pkg.version + policy.versionSuffix,
     main: "main.cjs",
   }),
 );

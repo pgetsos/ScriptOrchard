@@ -1,6 +1,11 @@
 import type { Snapshot } from "./store";
 import { startBook } from "./route";
 import { channel } from "./ui";
+declare global {
+  interface Window {
+    readonly orchardTemporarySession?: boolean;
+  }
+}
 const key = startBook();
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -11,6 +16,8 @@ const db = () =>
     req.onerror = () => reject(req.error);
   });
 async function access(value?: unknown) {
+  if (window.orchardTemporarySession)
+    throw Error("Offline writing requires persistent storage.");
   const connection = await db();
   return new Promise<any>((resolve, reject) => {
     const transaction = connection.transaction(
@@ -117,6 +124,7 @@ export async function unlock(phrase: string) {
  */
 export const lockedCopy = channel<"" | "paused" | "unsynced">("");
 export async function findLockedCopy() {
+  if (window.orchardTemporarySession) return;
   const item = secret ? undefined : await access();
   if (item && !secret) lockedCopy.set(item.pending ? "unsynced" : "paused");
 }

@@ -6,6 +6,13 @@ import { ResetPassword } from "./Account";
 export function LocalCopy({ s }: { s: Studio }) {
   const [phrase, set] = useState(""),
     [status, info] = useState("");
+  if (window.orchardTemporarySession)
+    return (
+      <small>
+        Offline writing is unavailable in this temporary window. Use a local
+        workspace or open the hosted site in your browser.
+      </small>
+    );
   if (!window.isSecureContext || !("serviceWorker" in navigator))
     return (
       <small>

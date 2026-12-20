@@ -13,7 +13,7 @@ This guide covers **0.10.0 RC1 on staging**. No public RC has been released. The
 
 ## Choose where to work
 
-On a fresh install choose **Local workspace**, **Hosted workspace** or **Open a project file**. Enable the chooser again under **Settings → Desktop**. You can also use **File → Connect to hosted workspace**. Enter a trusted HTTPS origin such as `https://writer.example.org`. HTTP is allowed only on loopback. Hosted mode uses its own temporary browser session with no local Desktop controls or automatic sync. It requires the server to be reachable. For offline work use a local workspace.
+On a fresh install choose **Local workspace**, **Hosted workspace** or **Open a project file**. Enable the chooser again under **Settings → Desktop**. You can also use **File → Connect to hosted workspace**. Enter a trusted HTTPS origin such as `https://writer.example.org`. HTTP is allowed only on loopback. Hosted mode uses its own temporary browser session with no local Desktop controls or automatic sync. It requires the server to be reachable. This temporary window cannot save offline drafts. For offline work use a local workspace or enable offline writing in your regular browser.
 
 ## First launch
 
@@ -32,7 +32,7 @@ From **Projects**, choose **Start a project**, pick a template, then enter a tit
 - **File → Pin project** keeps a book at the top of **Recent projects**. Up to eight pinned projects and eight recent file paths are remembered.
 - **File → Recent projects** reopens a manuscript. Under **Settings → Desktop**, choose the last project, project list or original project at startup. Available recovery drafts take priority. Scene tabs, the split view, cursor and scroll position are remembered locally.
 - In **Appearance → Layout, theme and shortcuts**, choose System to follow your device. Adjust width, margins, spacing, autosave and paragraph or sentence highlighting. The goals panel shows the session word change, elapsed minutes and net words per minute. Use Search for project-wide replacement and review the matches before applying changes.
-- Use **More → Typewriter mode** to keep the current line centered in focus mode. Escape leaves focus. Under **Settings → Appearance → Layout, theme and shortcuts**, reassign the Ctrl+Alt keys for Review (K), Focus (F), Projects (P), Codex (C) and Workshop (W).
+- Use **More → Typewriter mode** to keep the current line centered in focus mode. Escape leaves focus. Under **Settings → Appearance → Layout, theme and shortcuts**, reassign the Ctrl+Alt keys for Review (K), Focus (F), Projects (P), Codex (C), Workshop (W), Manuscript (M), Board (B), World (O), Game (G), Settings (S), Search (H) and Export (E). Earlier custom shortcuts take priority. If a new shortcut conflicts, its field starts empty.
 - Right-click a word for system spelling suggestions when available. The personal dictionary under **Appearance** supplies exceptions for Script Orchard proofreading. Native spelling and the proofreading dictionary are independent.
 - Enable background AI notifications under **Appearance**. While the app is running and your project is open, newly completed jobs can show a generic Workshop notification. In a browser, grant notifications permission. Provider accounts and optional local tools still require their own setup.
 

@@ -71,6 +71,7 @@
   "packaging/standalone/desktop.iss",
   "packaging/standalone/desktop.spec",
   "packaging/standalone/flatpak.sh",
+  "packaging/standalone/hosted.cjs",
   "packaging/standalone/io.github.pgetsos.ScriptOrchard.metainfo.xml",
   "packaging/standalone/library.cjs",
   "packaging/standalone/main.cjs",

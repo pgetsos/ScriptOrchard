@@ -1,4 +1,5 @@
 {
+  "versionSuffix": "-rc.1",
   "startup": {
     "last": "Continue the last project",
     "projects": "Show all projects",

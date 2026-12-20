@@ -16,7 +16,7 @@ first.placeholder = mode === "code" ? "Code" : "Passphrase";
 if (mode === "hosted") {
   document.querySelector("h1").textContent = "Open a hosted workspace";
   document.querySelector("p").textContent =
-    "Enter your trusted Script Orchard server address. Sign in separately in the isolated window.";
+    "Enter your trusted Script Orchard server address. Sign in separately. This temporary window cannot save offline drafts.";
   first.type = "url";
   first.placeholder = "https://writer.example.org";
   first.setAttribute("aria-label", "Server address");

@@ -41,10 +41,19 @@ const defaults = {
 };
 function config() {
   try {
-    return {
-      ...defaults,
-      ...JSON.parse(localStorage.getItem("desk-v1") || "{}"),
-    } as typeof defaults;
+    const saved = JSON.parse(localStorage.getItem("desk-v1") || "{}");
+    const values = { ...defaults, ...saved } as typeof defaults;
+    // Previously customized bindings take priority over new default keys.
+    const used = new Set<string>();
+    const ordered = [...keys].sort(
+      (a, b) =>
+        Number(Object.hasOwn(saved, b)) - Number(Object.hasOwn(saved, a)),
+    );
+    for (const name of ordered) {
+      if (used.has(values[name])) values[name] = "";
+      else used.add(values[name]);
+    }
+    return values;
   } catch {
     return defaults;
   }
@@ -76,10 +85,6 @@ function apply(c: typeof defaults) {
   root.style.setProperty("--sidebar-size", c.width + "px");
   root.dataset.tabs = String(c.tabs);
 }
-apply(config());
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
-  apply(config()),
-);
 const destinations = {
   manuscript: "Manuscript",
   board: "Board",
@@ -98,6 +103,10 @@ const shortcuts = {
   ...destinations,
 };
 const keys = Object.keys(shortcuts) as (keyof typeof shortcuts)[];
+apply(config());
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
+  apply(config()),
+);
 export function Preferences({ s }: { s: Studio }) {
   const [c, set] = useState(config);
   function change(p: Partial<typeof defaults>) {
@@ -243,10 +252,20 @@ export function Preferences({ s }: { s: Studio }) {
                   if (
                     key &&
                     (!/^[a-z0-9]$/.test(key) ||
-                      keys.some((name) => name !== k && c[name] === key))
+                      keys.some(
+                        (name) =>
+                          name !== k &&
+                          (name !== "game" || s.gameTools) &&
+                          c[name] === key,
+                      ))
                   )
                     return notify("Choose an unused letter or number.");
-                  change({ [k]: key });
+                  change({
+                    [k]: key,
+                    ...(!s.gameTools && key && key === c.game
+                      ? { game: "" }
+                      : {}),
+                  });
                 }}
               />
             </label>
@@ -277,7 +296,13 @@ export function SidebarToggle({ s }: { s: Studio }) {
     </button>
   );
 }
-export function Tabs({ s }: { s: Studio }) {
+export function Tabs({
+  s,
+  showPalette,
+}: {
+  s: Studio;
+  showPalette: (open: boolean) => void;
+}) {
   const key = "tabs:" + book;
   const active = s.row.scene.id;
   const [tabs, set] = useState<string[]>(() =>
@@ -300,10 +325,7 @@ export function Tabs({ s }: { s: Studio }) {
         e.preventDefault();
         s.setFocus(false);
         const target = destinations[action as keyof typeof destinations];
-        if (target === "Search")
-          document
-            .querySelector<HTMLButtonElement>('[aria-keyshortcuts="Control+K"]')
-            ?.click();
+        if (target === "Search") showPalette(true);
         else if (target === "Export" || target === "Settings") s.open(target);
         else s.jump(target);
       } else if (k === c.shortcut) {
@@ -322,7 +344,7 @@ export function Tabs({ s }: { s: Studio }) {
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [s]);
+  }, [s, showPalette]);
   useEffect(() => {
     document
       .querySelector(".docstrip [data-current=true]")

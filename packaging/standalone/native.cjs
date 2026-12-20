@@ -109,15 +109,17 @@ function createProfile(home, node, root) {
     warn: (message) => void dialog.showMessageBox({ type: "warning", message }),
   });
 }
-async function hosted() {
-  const input = await prompt("hosted");
+async function hosted(smokeOrigin) {
+  const input = smokeOrigin || (await prompt("hosted"));
   if (!input) return;
   const origin = require("./library.cjs").hostedOrigin(input);
   const win = new BrowserWindow({
     width: 1320,
     height: 890,
     title: origin,
+    show: !smokeOrigin,
     webPreferences: {
+      preload: join(__dirname, "hosted.cjs"),
       partition:
         "hosted-" +
         require("node:crypto")
@@ -132,6 +134,20 @@ async function hosted() {
   });
   win.setMenu(null);
   const wc = win.webContents;
+  wc.on("will-prevent-unload", (event) => {
+    if (
+      dialog.showMessageBoxSync(win, {
+        type: "warning",
+        message: "Leave this hosted workspace?",
+        detail:
+          "Unsaved changes will be lost. This window has no offline storage.",
+        buttons: ["Keep writing", "Discard changes"],
+        defaultId: 0,
+        cancelId: 0,
+      }) === 1
+    )
+      event.preventDefault();
+  });
   wc.on("page-title-updated", (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.session.setPermissionRequestHandler((_w, _p, done) => done(false));
@@ -140,8 +156,10 @@ async function hosted() {
     const u = new URL(request.url);
     done({
       cancel:
-        u.origin !== origin &&
-        !(u.protocol === "data:" && request.resourceType !== "mainFrame"),
+        // Older servers also require this worker before enabling offline writing.
+        u.pathname === "/sw.js" ||
+        (u.origin !== origin &&
+          !(u.protocol === "data:" && request.resourceType !== "mainFrame")),
     });
   });
   wc.on("will-navigate", (e, url) => {

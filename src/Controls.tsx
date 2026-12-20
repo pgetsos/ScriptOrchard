@@ -23,7 +23,16 @@ export function Controls({
     verified?: boolean;
   }>();
   async function check(verify = false) {
-    report(await api("backup-health" + (verify ? "?verify=1" : "")));
+    try {
+      report(await api("backup-health" + (verify ? "?verify=1" : "")));
+    } catch {
+      report(undefined);
+      fail(
+        verify
+          ? "Could not test this backup. Try again."
+          : "Backup status is unavailable. Reopen this panel to refresh.",
+      );
+    }
   }
   const [backupPassword, setBackupPassword] = useState("");
   const [password, pw] = useState(""),
@@ -90,9 +99,9 @@ export function Controls({
           scene,
         }),
       );
-      await check();
       setBackupPassword("");
-      if (name) location.reload();
+      if (name) return location.reload();
+      await check();
     });
   }
   async function remove(name: string) {
@@ -111,6 +120,8 @@ export function Controls({
           password: backupPassword,
         }),
       );
+      setBackupPassword("");
+      if (preview?.name === name) show(undefined);
       await check();
     });
   }

@@ -128,6 +128,34 @@ function secureSession(ses, origin, headers) {
     done(answer.response === 1);
   });
 }
+async function checkHostedSession() {
+  // Check the packaged preload in a separate, disposable origin without any
+  // real server or credentials.
+  const server = require("node:http").createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    response.end("<!doctype html><title>Hosted test</title>");
+  });
+  server.listen(0, "127.0.0.1");
+  let remote;
+  try {
+    await require("node:events").once(server, "listening");
+    remote = await require("./native.cjs").hosted(
+      "http://127.0.0.1:" + server.address().port,
+    );
+    const web = remote.webContents;
+    if (
+      web.session.isPersistent() ||
+      !(await web.executeJavaScript(
+        'window.orchardTemporarySession === true && typeof window.orchard === "undefined" && typeof window.require === "undefined"',
+      ))
+    )
+      throw Error("Hosted window isolation failed");
+    console.log("Hosted session isolation verified");
+  } finally {
+    remote?.destroy();
+    server.close();
+  }
+}
 async function launch() {
   const root = join(process.resourcesPath, "workspace");
   const userData = app.getPath("userData");
@@ -392,6 +420,7 @@ async function launch() {
       "!!document.querySelector(" + JSON.stringify(selector) + ")",
     );
   if (!recovering) {
+    await checkHostedSession();
     await waitFor(
       visible('.tool-choice button[data-choice="writing"]'),
       "Missing first launch writing choice",
@@ -418,6 +447,13 @@ async function launch() {
     if ((await createProfile(home, node, root).open(challenge)) !== password)
       throw Error("Unlock failed");
     web.send("orchard-command", "settings");
+    await waitFor(
+      () =>
+        web.executeJavaScript(
+          `document.querySelector(".release-info")?.textContent.includes(${JSON.stringify(app.getVersion())})`,
+        ),
+      "Desktop version label mismatch",
+    );
     await waitFor(
       () =>
         web.executeJavaScript(

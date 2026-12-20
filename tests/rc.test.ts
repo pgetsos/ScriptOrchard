@@ -68,6 +68,23 @@ test("linked files reject stale tokens, concurrent edits and encryption changes 
   links.bind("main", links.preview(file, encrypted));
   assert.throws(() => links.writeBack("main", data), /encryption/);
 });
+test("encrypted backups on drives without hard links preserve existing files", async (t) => {
+  const dir = scratch(t);
+  const staged = join(dir, "partial"),
+    target = join(dir, "book.orchardbackup");
+  const archiveModule = "../packaging/standalone/archive.mjs";
+  const { publishArchive } = await import(archiveModule);
+  const unsupported = () => {
+    throw Object.assign(Error("unsupported"), { code: "ENOTSUP" });
+  };
+  writeFileSync(staged, "first");
+  publishArchive(staged, target, unsupported);
+  writeFileSync(staged, "second");
+  assert.throws(() => publishArchive(staged, target, unsupported), {
+    code: "EEXIST",
+  });
+  assert.equal(readFileSync(target, "utf8"), "first");
+});
 test("encrypted workspace transfer, relocation and upgrade snapshots keep history, settings and the original database", async (t) => {
   const userData = scratch(t),
     root = join(userData, "dist"),
@@ -112,7 +129,25 @@ test("encrypted workspace transfer, relocation and upgrade snapshots keep histor
     });
   await run({ action: "upgrade" });
   assert.equal(readdirSync(join(home, "upgrades")).length, 1);
+  const webPath = join(root, "private.orchardbackup");
+  await assert.rejects(run({ action: "export", target: webPath }));
+  assert.ok(!existsSync(webPath));
+  const queuePath = join(home, "integrations", "assistant.sqlite");
+  const damaged = new DatabaseSync(queuePath);
+  damaged.exec("DROP TABLE holds");
+  damaged.close();
+  await assert.rejects(run({ action: "export", target: file }));
+  assert.ok(!existsSync(file));
+  const repaired = new DatabaseSync(queuePath);
+  repaired.exec(queueTables);
+  repaired.close();
   await run({ action: "export", target: file });
+  const live = new DatabaseSync(queuePath, { readOnly: true });
+  assert.equal(live.prepare("SELECT count(*) n FROM holds").get()?.n, 0);
+  live.close();
+  const original = new DatabaseSync(dbfile, { readOnly: true });
+  assert.equal(original.prepare("SELECT count(*) n FROM sessions").get()?.n, 1);
+  original.close();
   // Simulate interruption after authenticated decryption, before SQLite materialization.
   const interrupted = join(userData, "interrupted");
   mkdirSync(join(interrupted, "workspace"), { recursive: true });

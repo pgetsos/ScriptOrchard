@@ -19,5 +19,10 @@ export type Preset = keyof typeof presets;
 export function isPreset(value: unknown): value is Preset {
   return typeof value === "string" && Object.hasOwn(presets, value);
 }
+export const presetPrefix = "preset:[";
+const writerPart = (name: string) => presetPrefix + JSON.stringify(name);
+export const writerPresetPrefix = (name: string) => writerPart(name) + ",";
+export const bookPresetSuffix = (book: string) =>
+  "," + JSON.stringify(book) + "]";
 export const projectPresetKey = (name: string, book: string) =>
-  "preset:" + JSON.stringify([name, book]);
+  writerPart(name) + bookPresetSuffix(book);

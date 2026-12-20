@@ -68,6 +68,49 @@ export async function beforeUpgrade(home, version) {
   validate(path, verifyDatabase);
   return path;
 }
+// Run on private copies only. Exercise the same recovery operations before
+// sealing so an incomplete queue cannot strand a valid manuscript on restore.
+function pauseJobs(db) {
+  db.prepare(
+    "SELECT id,book,stamp,model,state,task,messages,answer,problem,tag,elapsed FROM jobs LIMIT 0",
+  );
+  db.prepare(
+    "SELECT book,model,stamp,duration,chars,success FROM measurements LIMIT 0",
+  );
+  db.exec(
+    "INSERT OR IGNORE INTO holds(book) SELECT DISTINCT book FROM jobs WHERE state IN ('working','queued')",
+  );
+}
+function prepareQueue(db) {
+  verifyDatabase(db);
+  pauseJobs(db);
+}
+function preparePrimary(db, password) {
+  check(db, password);
+  db.exec("DELETE FROM sessions");
+  pauseJobs(db);
+}
+
+export function publishArchive(tmp, target, link = fs.linkSync) {
+  try {
+    link(tmp, target);
+  } catch (error) {
+    // Removable drives may lack hard links. Never overwrite an existing backup.
+    if (
+      ![
+        "EPERM",
+        "ENOTSUP",
+        "EOPNOTSUPP",
+        "ENOSYS",
+        "EINVAL",
+        "EXDEV",
+        "UNKNOWN",
+      ].includes(error.code)
+    )
+      throw error;
+    fs.copyFileSync(tmp, target, fs.constants.COPYFILE_EXCL);
+  }
+}
 async function seal(home, password, phrase, target) {
   const temp = fs.mkdtempSync(join(home, ".backup-"));
   const tmp = join(dirname(target), ".orchard-" + randomUUID() + ".partial");
@@ -75,9 +118,12 @@ async function seal(home, password, phrase, target) {
     const primary = join(temp, "primary"),
       jobs = join(temp, "jobs");
     await snapshot(database(home), primary);
-    validate(primary, (db) => check(db, password));
+    validate(primary, (db) => preparePrimary(db, password));
     const queue = join(home, "integrations", "assistant.sqlite");
-    if (fs.existsSync(queue)) await snapshot(queue, jobs);
+    if (fs.existsSync(queue)) {
+      await snapshot(queue, jobs);
+      validate(jobs, prepareQueue);
+    }
     const salt = randomBytes(16),
       iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key(phrase, salt), iv);
@@ -110,7 +156,7 @@ async function seal(home, password, phrase, target) {
       fs.createWriteStream(tmp, { flags: "a" }),
     );
     fs.appendFileSync(tmp, cipher.getAuthTag(), { flush: true });
-    fs.linkSync(tmp, target);
+    publishArchive(tmp, target);
   } finally {
     fs.rmSync(tmp, { force: true });
     fs.rmSync(temp, { recursive: true, force: true });
@@ -166,24 +212,12 @@ export async function unseal(file, phrase, home) {
   }
   if (credential?.kind !== "phrase") throw Error("Invalid credentials");
   const password = unlock(credential, null, phrase);
-  const pause =
-    "INSERT OR IGNORE INTO holds(book) SELECT DISTINCT book FROM jobs WHERE state IN ('working','queued')";
   await extract(database(home), 4 + n, primary);
-  validate(database(home), (db) => check(db, password));
-  const db = new DatabaseSync(database(home));
-  try {
-    db.exec("DELETE FROM sessions");
-    db.exec(pause);
-  } finally {
-    db.close();
-  }
+  validate(database(home), (db) => preparePrimary(db, password));
   if (jobs) {
     const queue = join(home, "integrations", "assistant.sqlite");
     await extract(queue, 4 + n + primary, jobs);
-    validate(queue, (db) => {
-      verifyDatabase(db);
-      db.exec(pause);
-    });
+    validate(queue, prepareQueue);
   }
   fs.unlinkSync(raw);
   write(join(home, "owner.key"), credential);
@@ -214,7 +248,10 @@ export async function archive({
   version,
 }) {
   if (action === "upgrade") return beforeUpgrade(home, version);
-  if (action === "export") return seal(home, password, phrase, target);
+  if (action === "export") {
+    outsideWebRoot(dirname(target), root);
+    return seal(home, password, phrase, target);
+  }
   if (!["move", "restore"].includes(action)) throw Error("Unknown action");
   const parent = fs.realpathSync(target);
   outsideWebRoot(parent, root);
