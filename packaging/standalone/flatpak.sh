@@ -7,7 +7,7 @@ out=$(realpath release/downloads)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y --noninteractive --no-related flathub "org.freedesktop.Platform//$branch" "org.electronjs.Electron2.BaseApp//$branch"
+flatpak install --user -y --noninteractive --no-related flathub "org.freedesktop.Sdk//$branch" "org.freedesktop.Platform//$branch" "org.electronjs.Electron2.BaseApp//$branch"
 flatpak build-init --base=org.electronjs.Electron2.BaseApp --base-version="$branch" "$work/app" "$id" org.freedesktop.Sdk org.freedesktop.Platform "$branch"
 base="$work/app/files"
 mkdir -p "$base/bin" "$base/share/applications"
