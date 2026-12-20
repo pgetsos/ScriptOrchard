@@ -1,5 +1,6 @@
 const policy = require("./policy.json");
 const {
+  Notification,
   BrowserWindow,
   ipcMain,
   Menu,
@@ -108,7 +109,7 @@ function createProfile(home, node, root) {
     warn: (message) => void dialog.showMessageBox({ type: "warning", message }),
   });
 }
-function connect(editor, origin, home, vault, password, smoke) {
+function connect(editor, origin, home, vault, password, smoke, incoming) {
   const backupFolder = vault.settings().folder;
   const dirs = join(home, "directories.json");
   const updateDir = (purpose, file) =>
@@ -178,6 +179,28 @@ function connect(editor, origin, home, vault, password, smoke) {
     const message = await shell.openPath(backupFolder);
     if (message) throw Error("Could not open the active backup folder.");
   }
+  const updates = require("./updates.cjs");
+  const version = app.getVersion();
+  const updateFile = join(home, "updates.json");
+  let update;
+  const updateInfo = () => ({
+    current: version,
+    version: update?.version,
+    files: update?.assets.map((a) => a.name) || [],
+    automatic: read(updateFile)?.automatic !== false,
+  });
+  async function checkUpdates() {
+    update = await updates.check(version);
+    if (update) command("available");
+    return updateInfo();
+  }
+  if (!smoke) {
+    const automatic = () => {
+      if (updateInfo().automatic) void checkUpdates().catch(() => {});
+    };
+    web.once("did-finish-load", automatic);
+    setInterval(automatic, 86400000).unref();
+  }
   ipcMain.handle("orchard-desktop", async (e, action, ...args) => {
     if (
       e.sender !== web ||
@@ -186,6 +209,30 @@ function connect(editor, origin, home, vault, password, smoke) {
     )
       throw Error("Invalid desktop request.");
     switch (action) {
+      case "updates": {
+        if (args[0] === "check") return checkUpdates();
+        if (typeof args[0] === "boolean")
+          write(updateFile, { automatic: args[0] });
+        return updateInfo();
+      }
+      case "getUpdate": {
+        const asset = update?.assets.find((a) => a.name === args[0]);
+        if (!asset) throw Error("Check for updates again.");
+        const target = await dialog.showSaveDialog(editor, {
+          title: "Save verified update to a new file",
+          defaultPath: join(app.getPath("downloads"), asset.name),
+        });
+        if (target.canceled) return false;
+        await updates.download(asset, target.filePath);
+        return true;
+      }
+      case "jobDone":
+        if (Notification.isSupported())
+          new Notification({
+            title: "Script Orchard",
+            body: "New results are ready in Workshop.",
+          }).show();
+        return;
       case "visit":
         return refreshRecent(args[0], args[1]);
       case "startup":
@@ -271,20 +318,34 @@ function connect(editor, origin, home, vault, password, smoke) {
         return true;
       }
       case "import": {
-        const choice = await dialog.showOpenDialog(editor, {
-          title: "Import into Script Orchard",
-          defaultPath: read(dirs)?.open,
-          properties: ["openFile"],
-          filters: [
-            {
-              name: "Manuscripts and projects",
-              extensions: policy.extensions,
-            },
-          ],
-        });
-        if (choice.canceled) return null;
-        const path = choice.filePaths[0],
-          stat = fs.statSync(path);
+        let path;
+        if (args[0] === true) {
+          path = incoming.shift();
+          if (!path) return null;
+          const option = await dialog.showMessageBox(editor, {
+            message: "Preview this file in Script Orchard?",
+            detail: path,
+            buttons: ["Cancel", "Preview"],
+            defaultId: 1,
+            cancelId: 0,
+          });
+          if (option.response !== 1) return null;
+        } else {
+          const choice = await dialog.showOpenDialog(editor, {
+            title: "Import into Script Orchard",
+            defaultPath: read(dirs)?.open,
+            properties: ["openFile"],
+            filters: [
+              {
+                name: "Manuscripts and projects",
+                extensions: policy.extensions,
+              },
+            ],
+          });
+          if (choice.canceled) return null;
+          path = choice.filePaths[0];
+        }
+        const stat = fs.lstatSync(path);
         if (
           !stat.isFile() ||
           stat.size > policy.importLimit ||
@@ -305,6 +366,7 @@ function connect(editor, origin, home, vault, password, smoke) {
   });
   web.session.on("will-download", (event, item, source) => {
     if (source !== web || new URL(item.getURL()).origin !== origin) {
+      /* Only editor exports. */
       event.preventDefault();
       return;
     }

@@ -1,3 +1,4 @@
+import { isPreset } from "./presets.ts";
 import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
@@ -483,19 +484,29 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
   res.json(accountList());
 });
 // Personal interface preferences belong to the authenticated writer, including viewers.
-function gameTools(name: string) {
+function preset(name: string) {
   const row = db
     .prepare("SELECT value FROM settings WHERE key=?")
     .get("tools:" + name);
-  return row ? row.value === "all" : null;
+  return isPreset(row?.value) ? row.value : null;
+}
+function gameTools(name: string) {
+  const choice = preset(name);
+  return choice === null ? null : choice === "all";
 }
 app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
-  const enabled = req.body?.gameTools;
-  if (typeof enabled !== "boolean") return res.sendStatus(400);
+  const choice =
+    req.body?.preset ??
+    (typeof req.body?.gameTools === "boolean"
+      ? req.body.gameTools
+        ? "all"
+        : "writing"
+      : null);
+  if (!isPreset(choice)) return res.sendStatus(400);
   db.prepare(
     "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-  ).run("tools:" + res.locals.user.name, enabled ? "all" : "writing");
-  res.json({ gameTools: enabled });
+  ).run("tools:" + res.locals.user.name, choice);
+  res.json({ gameTools: choice === "all", preset: choice });
 });
 const peers = new Map<
   string,
@@ -659,7 +670,10 @@ app.get(["/api/project", "/api/workspace"], (_req, res) =>
   res.json({
     ...store.load(undefined, res.locals.book),
     ...(_req.path === "/api/workspace"
-      ? { gameTools: gameTools(res.locals.user.name) }
+      ? {
+          gameTools: gameTools(res.locals.user.name),
+          preset: preset(res.locals.user.name),
+        }
       : {}),
     user: res.locals.user,
   }),

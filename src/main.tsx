@@ -1,3 +1,5 @@
+import { presets, type Preset } from "../server/presets";
+import { Clapperboard } from "lucide-react";
 import { Recovery, useDesktopMenu, type Draft } from "./Desktop";
 import { book } from "./store";
 import { Mobile, useTextSizes, incoming } from "./Mobile";
@@ -758,10 +760,10 @@ function SampleOffer({ s }: { s: Studio }) {
     </section>
   );
 }
-function WritingChoice({ choose }: { choose: (gameTools: boolean) => void }) {
+function WritingChoice({ choose }: { choose: (preset: Preset) => void }) {
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
-  async function select(value: boolean) {
+  async function select(value: Preset) {
     if (busy) return;
     wait(true);
     try {
@@ -782,36 +784,29 @@ function WritingChoice({ choose }: { choose: (gameTools: boolean) => void }) {
           <strong>Settings → Appearance</strong>.
         </p>
         <div className="tool-options">
-          {[
-            {
-              all: false,
-              Icon: BookOpen,
-              title: "Writing only",
-              detail:
-                "Write novels, short stories and screenplays. Plan scenes, build your world and revise without game tools.",
-            },
-            {
-              all: true,
-              Icon: Gamepad2,
-              title: "Writing and games",
-              detail:
-                "Include all writing tools plus branching dialogue, quests, playtesting and Godot export.",
-            },
-          ].map(({ all, Icon, title, detail }) => (
-            <button
-              key={title}
-              data-choice={all ? "all" : "writing"}
-              disabled={busy}
-              onClick={() => select(all)}
-            >
-              <Icon aria-hidden="true" />
-              <span>
-                <strong>{title}</strong>
-                {detail}
-              </span>
-              <ChevronRight aria-hidden="true" />
-            </button>
-          ))}
+          {(Object.keys(presets) as Preset[]).map((choice) => {
+            const { name: title, description: detail } = presets[choice];
+            const Icon = {
+              writing: BookOpen,
+              screen: Clapperboard,
+              all: Gamepad2,
+            }[choice];
+            return (
+              <button
+                key={title}
+                data-choice={choice}
+                disabled={busy}
+                onClick={() => select(choice)}
+              >
+                <Icon aria-hidden="true" />
+                <span>
+                  <strong>{title}</strong>
+                  {detail}
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </button>
+            );
+          })}
         </div>
         {error && <p role="alert">{error}</p>}
         <small>
@@ -869,7 +864,11 @@ function App() {
   useEffect(load, []);
   if (initial?.gameTools === null)
     return (
-      <WritingChoice choose={(gameTools) => set({ ...initial, gameTools })} />
+      <WritingChoice
+        choose={(preset) =>
+          set({ ...initial, preset, gameTools: preset === "all" })
+        }
+      />
     );
   if (initial) return <Workspace initial={initial} />;
   if (recovery) return <Recovery {...recovery} done={set} />;

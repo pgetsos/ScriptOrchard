@@ -740,3 +740,49 @@ test("Ollama receives the previewed prompt for both writing preferences", async 
     assert.deepEqual(received, preview.messages);
   }
 });
+
+test("preview and selective backup recovery preserve other scenes and reject stale restores", async (t) => {
+  const s = await launch(39204);
+  t.after(() => stop(s.child, s.root));
+  const owner = await s.login("owner", s.password);
+  const get = async () => await (await s.call("/api/project", owner)).json();
+  const initial = await get();
+  const scene = outline(initial.project)[0].scene;
+  scene.body = "old text";
+  initial.project.acts[0].chapters[0].scenes.push({
+    ...scene,
+    id: crypto.randomUUID(),
+    body: "kept",
+  });
+  assert.equal(
+    (await s.call("/api/project", owner, initial, "PUT")).status,
+    200,
+  );
+  const password = s.password;
+  const files = await (await s.call("/api/copies", owner, { password })).json();
+  const name = files.find((x: string) => x.includes("manual"));
+  const next = await get();
+  next.project.title = "New title";
+  next.project.acts[0].chapters[0].scenes[0].body = "before restore";
+  assert.equal((await s.call("/api/project", owner, next, "PUT")).status, 200);
+  assert.equal(
+    (await s.call("/api/copies/preview", owner, { password: "wrong", name }))
+      .status,
+    403,
+  );
+  const preview = await (
+    await s.call("/api/copies/preview", owner, { password, name })
+  ).json();
+  assert.equal(outline(preview)[0].scene.body, "old text");
+  const restore = (rev: number) =>
+    s.call("/api/copies", owner, { password, name, rev, scene: scene.id });
+  assert.equal((await restore(next.rev)).status, 409);
+  const current = await get();
+  assert.equal((await restore(current.rev)).status, 200);
+  const saved = await get();
+  const rows = outline(saved.project);
+  assert.equal(saved.project.title, "New title");
+  assert.equal(rows[0].scene.body, "old text");
+  assert.equal(rows[0].scene.drafts?.at(-1)?.body, "before restore");
+  assert.equal(rows[1].scene.body, "kept");
+});

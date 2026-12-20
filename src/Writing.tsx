@@ -335,7 +335,9 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const cursors = useRef<Cursor[]>([]);
   cursors.current = peers.filter((c) => c.scene === scene.id);
   const [inline, enableInline] = useState(false);
-  const [typewriter, center] = useState(false);
+  const [typewriter, center] = useState(
+    () => localStorage.getItem("typewriter") === "on",
+  );
   const [finding, find] = useState({ open: false, replace: false });
   function trackSelection({
     editor,
@@ -418,6 +420,43 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       else commitTimer.current = window.setTimeout(s.flushEdits, 400);
     },
   });
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const box = editor.view.dom.closest(".canvas");
+    if (!box) return;
+    const key = "position:" + s.user.name + ":" + scene.id;
+    const saved = localStorage.getItem(key)?.split(",").map(Number);
+    if (saved?.length === 2 && saved.every(Number.isFinite)) {
+      editor.commands.setTextSelection(
+        Math.max(1, Math.min(saved[0], editor.state.doc.content.size - 1)),
+      );
+      box.scrollTop = saved[1];
+    }
+    let timer: number;
+    function persist() {
+      if (editor && !editor.isDestroyed && box)
+        try {
+          localStorage.setItem(
+            key,
+            editor.state.selection.head + "," + box.scrollTop,
+          );
+        } catch {}
+    }
+    function remember() {
+      clearTimeout(timer);
+      timer = window.setTimeout(persist, 180);
+    }
+    editor.on("selectionUpdate", remember);
+    box.addEventListener("scroll", remember);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      clearTimeout(timer);
+      persist();
+      box.removeEventListener("scroll", remember);
+      editor.off("selectionUpdate", remember);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [editor, scene.id, s.user.name]);
   const { setReplyTarget } = s;
   useEffect(() => {
     if (!editor || !editor.isEditable) return;
@@ -587,6 +626,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     else if (k === "continue") compose(false, true);
     else if (k === "find") find({ open: true, replace: true });
     else if (k === "typewriter") {
+      localStorage.setItem("typewriter", typewriter ? "off" : "on");
       center(!typewriter);
       setFocus(!typewriter);
     }
@@ -661,6 +701,34 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           {tools ? "Hide tools" : "Format"}
           <ChevronDown />
         </button>
+        {s.preset === "screen" && editor.isEditable && (
+          <select
+            style={{ maxWidth: "9em" }}
+            aria-label="Screenplay cue"
+            value=""
+            onChange={(e) => {
+              editor
+                .chain()
+                .focus()
+                .insertContent([
+                  {
+                    type: "paragraph",
+                    content: [{ type: "text", text: e.target.value }],
+                  },
+                ])
+                .run();
+            }}
+          >
+            <option value="" disabled>
+              Insert cue
+            </option>
+            {["INT. ", "EXT. ", "CUT TO:", "FADE OUT.", "(beat)"].map((cue) => (
+              <option key={cue} value={cue}>
+                {cue}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           title="Undo"
           disabled={!editor.can().undo()}
@@ -873,10 +941,16 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       )}
       <div
         ref={canvas}
-        className={"canvas " + (typewriter && focus ? "typewriter" : "")}
+        className={
+          "canvas " +
+          (s.preset === "screen" ? "screenwriter " : "") +
+          (typewriter && focus ? "typewriter" : "")
+        }
       >
         <article>
-          <div className="chapter">Chapter {n}</div>
+          <div className="chapter">
+            {s.preset === "screen" ? "Sequence" : "Chapter"} {n}
+          </div>
           <h1>
             <button onClick={() => open("Chapter", chapter.id)}>
               {chapter.title || "Untitled chapter"}
@@ -1037,9 +1111,10 @@ function Proof({
   const [enabled, toggle] = useState(localStorage.getItem("proof") !== "off"),
     [list, show] = useState<{ at: number; word: string; hint: string }[]>([]),
     [error, fail] = useState(false);
-  const names = useEffectEvent(() =>
-    s.p.entries.flatMap((x) => [x.title, ...x.aliases]),
-  );
+  const names = useEffectEvent(() => [
+    ...(localStorage.getItem("words:" + s.user.name) || "").split(/\s+/),
+    ...s.p.entries.flatMap((x) => [x.title, ...x.aliases]),
+  ]);
   useEffect(() => {
     if (!enabled) return;
     const ctl = new AbortController();

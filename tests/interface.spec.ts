@@ -534,3 +534,28 @@ test("writing only hides game navigation and restores it without changing the ma
   await expect(games).toBeChecked();
   expect(await (await page.request.get(projectUrl)).json()).toEqual(before);
 });
+
+test("screenwriter preset survives reload and templates preserve independent projects", async ({
+  workspace: page,
+}) => {
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await press("Settings");
+  await press("Appearance");
+  const preset = page.getByLabel("Workspace preset", { exact: true });
+  await preset.selectOption("screen");
+  await expect(preset).toBeEnabled();
+  await page.reload();
+  await expect(preset).toHaveValue("screen");
+  await press("Manuscript");
+  await expect(page.getByLabel("Screenplay cue")).toBeAttached();
+  await press("Projects");
+  await expect(page.getByText("Welcome back", { exact: true })).toBeVisible();
+  await page.locator("#template-picker").selectOption("screenplay");
+  await page.getByPlaceholder("New project title").fill("After the rain");
+  await press("Create project");
+  await expect(scene(page)).toContainText("INT. LOCATION");
+  await expect(
+    page.getByRole("button", { name: "Game", exact: true }),
+  ).toHaveCount(0);
+});

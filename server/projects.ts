@@ -3,9 +3,42 @@ import { backup } from "node:sqlite";
 import { mkdirSync, chmodSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { openStore } from "./storage.ts";
-import { outline, type Project } from "./model.ts";
+import { freshGame, line, choice } from "./game.ts";
+import { blank, newAct, outline, type Project } from "./model.ts";
 import { sampleProject } from "./sample.ts";
 
+export function templateProject(kind: unknown) {
+  const p = blank();
+  const scene = p.acts[0].chapters[0].scenes[0];
+  if (kind === "novel" || kind === "screenplay") {
+    p.acts = ["Setup", "Confrontation", "Resolution"].map((title, i) => {
+      const act = newAct();
+      act.title = title;
+      act.chapters[0].title =
+        (kind === "novel" ? "Chapter " : "Sequence ") + (i + 1);
+      const opening = act.chapters[0].scenes[0];
+      opening.title = ["Opening", "Turning point", "Final scene"][i];
+      if (kind === "screenplay") opening.body = "INT. LOCATION - DAY\n\n";
+      return act;
+    });
+  } else if (kind === "game") {
+    scene.title = "Opening choice";
+    const game = freshGame(),
+      start = line(scene.id),
+      left = line(scene.id),
+      right = line(scene.id);
+    start.text = "Which path will you take?";
+    start.choices = [
+      { ...choice(), text: "Left", target: left.id },
+      { ...choice(), text: "Right", target: right.id },
+    ];
+    left.text = "The trail climbs.";
+    right.text = "The path descends.";
+    game.lines = [start, left, right];
+    p.game = game;
+  }
+  return p;
+}
 type Store = ReturnType<typeof openStore>;
 type Summary = { rev: number; title: string; words: number; edited: string };
 
@@ -91,7 +124,7 @@ export function projects(
         name,
         req.body.share && !sample && !branch ? res.locals.book : undefined,
         sample ? undefined : branch,
-        sample ? sampleProject() : undefined,
+        sample ? sampleProject() : templateProject(req.body.template),
       ),
     });
   });

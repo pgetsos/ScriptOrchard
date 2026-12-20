@@ -28,6 +28,7 @@ for (const name of [
   "profile.cjs",
   "native.cjs",
   "policy.json",
+  "updates.cjs",
   "preload.cjs",
   "unlock.html",
   "unlock.js",
@@ -39,7 +40,7 @@ writeFileSync(
   JSON.stringify({
     name: "script-orchard-desktop",
     productName: "Script Orchard Desktop",
-    version: pkg.version + "-preview.3",
+    version: pkg.version + "-preview.4",
     main: "main.cjs",
   }),
 );

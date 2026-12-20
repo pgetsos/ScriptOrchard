@@ -21,6 +21,9 @@ const defaults = {
   rail: "Left",
   chatSize: 360,
   line: 1.75,
+  projects: "p",
+  codex: "c",
+  workshop: "w",
   shortcut: "k",
   focus: "f",
   tabs: true,
@@ -139,16 +142,43 @@ export function Preferences({ s }: { s: Studio }) {
           />
           Show scene tabs
         </label>
-        {(["shortcut", "focus"] as const).map((k) => (
-          <label key={k}>
-            {k === "shortcut" ? "Open review" : "Focus mode"} · Ctrl + Alt +
-            <input
-              maxLength={1}
-              value={c[k]}
-              onChange={(e) => change({ [k]: e.target.value.toLowerCase() })}
-            />
-          </label>
-        ))}
+        {(["shortcut", "focus", "projects", "codex", "workshop"] as const).map(
+          (k) => (
+            <label key={k}>
+              {
+                {
+                  shortcut: "Open review",
+                  focus: "Focus mode",
+                  projects: "Projects",
+                  codex: "Codex",
+                  workshop: "Workshop",
+                }[k]
+              }{" "}
+              · Ctrl + Alt +
+              <input
+                maxLength={1}
+                value={c[k]}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => {
+                  const key = e.target.value.toLowerCase();
+                  if (
+                    key &&
+                    (!/^[a-z0-9]$/.test(key) ||
+                      [
+                        c.shortcut,
+                        c.focus,
+                        c.projects,
+                        c.codex,
+                        c.workshop,
+                      ].includes(key))
+                  )
+                    return notify("Choose an unused letter or number.");
+                  change({ [k]: key });
+                }}
+              />
+            </label>
+          ),
+        )}
         <button
           onClick={() => {
             change(defaults);
@@ -196,6 +226,12 @@ export function Tabs({ s }: { s: Studio }) {
         e.preventDefault();
         s.setFocus(false);
         s.jump("Review");
+      } else if (k === c.projects || k === c.codex || k === c.workshop) {
+        e.preventDefault();
+        s.setFocus(false);
+        s.open(
+          k === c.projects ? "Projects" : k === c.codex ? "Codex" : "Workshop",
+        );
       } else if (k === c.focus) {
         e.preventDefault();
         s.setFocus(!s.focus);

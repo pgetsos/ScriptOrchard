@@ -285,6 +285,54 @@ export function Workshop({ s }: { s: Studio }) {
       .finally(() => check(false));
   }
   const owner = s.user.role === "owner";
+  const key = "notify:" + s.user.name;
+  const [alerts, enableAlerts] = useState(localStorage.getItem(key) === "on");
+  useEffect(() => {
+    const refresh = () => enableAlerts(localStorage.getItem(key) === "on");
+    window.addEventListener("orchard-notify", refresh);
+    return () => window.removeEventListener("orchard-notify", refresh);
+  }, [key]);
+  useEffect(() => {
+    if (!alerts || !owner) return;
+    let disposed = false,
+      seen: Set<string> | undefined;
+    async function checkReady() {
+      try {
+        const { jobs } = await api<{ jobs: Job[] }>("jobs");
+        if (disposed) return;
+        const ready = new Set(
+          jobs
+            .filter(
+              (j) =>
+                j.state === "ready" &&
+                (s.gameTools || (!j.line && j.type !== "playtest")),
+            )
+            .map((j) => j.id),
+        );
+        const fresh = seen && Array.from(ready).some((id) => !seen!.has(id));
+        seen = ready;
+        if (fresh) {
+          if (window.orchard) await window.orchard.jobDone();
+          else if (
+            "Notification" in window &&
+            Notification.permission === "granted"
+          )
+            new Notification("Script Orchard", {
+              body: "New results are ready in Workshop.",
+            });
+        }
+      } catch {
+        /* Notifications must never interrupt editing. */
+      }
+      if (!disposed) timer = window.setTimeout(checkReady, 10000);
+    }
+    let timer: number;
+    void checkReady();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [alerts, owner, s.gameTools]);
   if (!s.gameTools && agent === "Game designer") select("Dialogue editor");
   useEffect(() => {
     if (!current || !owner) return;

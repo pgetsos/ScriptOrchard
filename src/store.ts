@@ -1,3 +1,4 @@
+import type { Preset } from "../server/presets";
 import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
 import { updateCast } from "../server/conversations";
@@ -91,6 +92,7 @@ export type Cursor = {
 };
 export type Snapshot = {
   gameTools?: boolean | null;
+  preset?: Preset | null;
   rev: number;
   project: Project;
   base?: Project;
@@ -131,7 +133,7 @@ function createDocument(initial: Snapshot) {
     requests: channel(0),
   };
 }
-export function useDocument(initial: Snapshot, gameTools: boolean) {
+export function useDocument(initial: Snapshot, preset: Preset) {
   const [store] = useState(() => createDocument(initial));
   const setP = store.project.set,
     setStatus = store.status.set;
@@ -200,7 +202,8 @@ export function useDocument(initial: Snapshot, gameTools: boolean) {
   const localTimer = useRef(0);
   function cache() {
     return cacheDraft({
-      gameTools,
+      gameTools: preset === "all",
+      preset,
       project: current.current,
       rev: rev.current,
       user,
@@ -668,27 +671,40 @@ function position(p: Project, selected: string) {
   );
   return { rows, index, row: rows[index] };
 }
-export function saveTools(gameTools: boolean) {
-  return api("writing-tools", "PUT", { gameTools });
+export function saveTools(preset: Preset) {
+  return api("writing-tools", "PUT", { preset });
 }
 export function useStudio(initial: Snapshot, start?: Route) {
   const [task, compose] = useState<Task | null>(null);
   const [split, splitWith] = useState(
-    () => sessionStorage.getItem("split:" + book) || "",
+    () =>
+      localStorage.getItem(
+        "split:" + (initial.user?.name || "owner") + ":" + book,
+      ) || "",
   );
-  useEffect(() => sessionStorage.setItem("split:" + book, split), [split]);
-  const [gameTools, setTools] = useState(initial.gameTools !== false);
-  async function setGameTools(value: boolean) {
-    setTools(value);
+  useEffect(
+    () =>
+      localStorage.setItem(
+        "split:" + (initial.user?.name || "owner") + ":" + book,
+        split,
+      ),
+    [split],
+  );
+  const [preset, setPreset] = useState<Preset>(
+    initial.preset ?? (initial.gameTools === false ? "writing" : "all"),
+  );
+  const gameTools = preset === "all";
+  async function changePreset(value: Preset) {
+    setPreset(value);
     try {
       await saveTools(value);
-    } catch (error) {
-      setTools(gameTools);
-      throw error;
+    } catch (e) {
+      setPreset(preset);
+      throw e;
     }
-    if (!value && page === "Game") setPage("Manuscript");
+    if (value !== "all" && page === "Game") setPage("Manuscript");
   }
-  const doc = useDocument(initial, gameTools);
+  const doc = useDocument(initial, preset);
   const { p, update } = doc;
   const analysisProject = useMemo(
     () => (gameTools ? p : { ...p, game: undefined }),
@@ -894,7 +910,8 @@ export function useStudio(initial: Snapshot, start?: Route) {
     ...doc,
     analysisProject,
     gameTools,
-    setGameTools,
+    preset,
+    changePreset,
     task,
     compose,
     split,

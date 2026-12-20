@@ -77,6 +77,42 @@ export function services(
   app.get("/api/copies", (_, res) =>
     res.locals.user.role === "owner" ? res.json(copies()) : res.sendStatus(403),
   );
+  function backupProject(old: DatabaseSync, book: string) {
+    if (old.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+      throw Error("Damaged backup");
+    const row = old
+      .prepare(
+        "SELECT body FROM revisions WHERE book=? ORDER BY id DESC LIMIT 1",
+      )
+      .get(book);
+    return row ? schema.parse(readRevision(row.body)) : undefined;
+  }
+  app.post(
+    "/api/copies/preview",
+    rateLimit({ limit: 30, windowMs: 60000 }),
+    express.json({ limit: "4kb" }),
+    (req, res) => {
+      if (
+        res.locals.user.role !== "owner" ||
+        !confirm(String(req.body?.password))
+      )
+        return res.status(403).json({ error: "Check the owner password." });
+      if (!copies().includes(req.body.name)) return res.sendStatus(404);
+      const old = new DatabaseSync(join(folder, req.body.name), {
+        readOnly: true,
+      });
+      try {
+        const project = backupProject(old, res.locals.book);
+        if (!project)
+          return res.status(404).json({ error: "Project absent from backup." });
+        res.json(project);
+      } catch {
+        res.status(400).json({ error: "Backup failed verification." });
+      } finally {
+        old.close();
+      }
+    },
+  );
   app.delete(
     "/api/copies/:name",
     rateLimit({ limit: 20, windowMs: 60000 }),
@@ -130,18 +166,11 @@ export function services(
       if (name) {
         const old = new DatabaseSync(join(folder, name), { readOnly: true });
         try {
-          if (old.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-            throw Error();
-          const row = old
-            .prepare(
-              "SELECT body FROM revisions WHERE book=? ORDER BY id DESC LIMIT 1",
-            )
-            .get(book);
-          if (!row)
+          const project = backupProject(old, book);
+          if (!project)
             return res
               .status(404)
               .json({ error: "Project absent from backup." });
-          const project = schema.parse(readRevision(row.body));
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
           if (
@@ -157,7 +186,37 @@ export function services(
                 item.mime,
                 item.body,
               );
-          if (!store.save(req.body.rev, project, "Restore", book, user.name))
+          let target = project;
+          if (req.body.scene !== undefined) {
+            const source = outline(project).find(
+              (r) => r.scene.id === req.body.scene,
+            )?.scene;
+            target = store.load(undefined, book)!.project;
+            const dest = outline(target).find(
+              (r) => r.scene.id === req.body.scene,
+            )?.scene;
+            if (!source || !dest)
+              return res
+                .status(409)
+                .json({ error: "This scene is no longer available." });
+            (dest.drafts ??= []).push({
+              id: randomUUID(),
+              title: "Before backup recovery",
+              body: dest.body,
+              html: dest.html,
+            });
+            dest.body = source.body;
+            dest.html = source.html;
+          }
+          if (
+            !store.save(
+              req.body.rev,
+              target,
+              req.body.scene !== undefined ? "Snapshot" : "Restore",
+              book,
+              user.name,
+            )
+          )
             return res.sendStatus(409);
           audit(db, book, user.name, "Recovered", name);
           send(book, "message", "changed");

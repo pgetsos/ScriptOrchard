@@ -15,7 +15,11 @@ export const settingItems: {
     label: "Layout, theme and shortcuts",
     section: "Appearance",
   },
-  { key: "game-tools", label: "Show game tools", section: "Appearance" },
+  {
+    key: "game-tools",
+    label: "Workspace preset and game tools",
+    section: "Appearance",
+  },
   { key: "text-size", label: "Text size", section: "Appearance" },
   {
     key: "links",

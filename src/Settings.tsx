@@ -1,3 +1,4 @@
+import { presets, type Preset } from "../server/presets";
 import { useEffect, useState, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
 import { version } from "../package.json";
@@ -176,26 +177,41 @@ function Account({ s }: { s: Studio }) {
 function GamePreference({ s }: { s: Studio }) {
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
+  async function change(choice: Preset) {
+    wait(true);
+    fail("");
+    try {
+      await s.changePreset(choice);
+    } catch {
+      fail("Could not save your preference. Check your connection.");
+    } finally {
+      wait(false);
+    }
+  }
   return (
     <Item name="game-tools">
+      <label>
+        Workspace preset
+        <select
+          disabled={busy}
+          aria-label="Workspace preset"
+          value={s.preset}
+          onChange={(e) => void change(e.target.value as Preset)}
+        >
+          {Object.entries(presets).map(([key, item]) => (
+            <option key={key} value={key}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small>{presets[s.preset].description}</small>
       <label>
         <input
           type="checkbox"
           checked={s.gameTools}
           disabled={busy}
-          onChange={async (event) => {
-            wait(true);
-            fail("");
-            try {
-              await s.setGameTools(event.target.checked);
-            } catch {
-              fail(
-                "Could not save this preference. Check your connection and try again.",
-              );
-            } finally {
-              wait(false);
-            }
-          }}
+          onChange={(e) => void change(e.target.checked ? "all" : "writing")}
         />
         Show game tools
       </label>
@@ -212,6 +228,48 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
     <Panel title="Appearance">
       <GamePreference s={s} />
       <Preferences s={s} />
+      <label>
+        Personal dictionary
+        <textarea
+          maxLength={12000}
+          placeholder="Names and words to skip when proofreading"
+          defaultValue={localStorage.getItem("words:" + s.user.name) || ""}
+          onChange={(e) =>
+            localStorage.setItem("words:" + s.user.name, e.target.value)
+          }
+        />
+      </label>
+      <small>
+        Separate words with spaces or new lines. Stored on this device for your
+        proofreading checks.
+      </small>
+      <label>
+        <input
+          type="checkbox"
+          defaultChecked={
+            localStorage.getItem("notify:" + s.user.name) === "on"
+          }
+          onChange={async (e) => {
+            const input = e.target;
+            let enabled = input.checked;
+            if (
+              enabled &&
+              !window.orchard &&
+              (!("Notification" in window) ||
+                (await Notification.requestPermission()) !== "granted")
+            ) {
+              enabled = false;
+              input.checked = false;
+            }
+            localStorage.setItem(
+              "notify:" + s.user.name,
+              enabled ? "on" : "off",
+            );
+            window.dispatchEvent(new Event("orchard-notify"));
+          }}
+        />{" "}
+        Notify me when background AI jobs finish
+      </label>
       <Item name="text-size">
         <label>
           Text size · {s.size}px

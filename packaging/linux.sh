@@ -45,6 +45,10 @@ Icon=$name
 Terminal=false
 Categories=Office;
 EOF
+if [[ $kind == desktop ]]; then
+  sed -i 's/^Exec=.*/& %f/' "AppDir/usr/share/applications/$name.desktop"
+  echo "MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/zip;application/json;text/x-fountain;" >> "AppDir/usr/share/applications/$name.desktop"
+fi
 desktop-file-validate "AppDir/usr/share/applications/$name.desktop"
 if [[ $kind == bridge ]]; then
   install -m 755 "$OLDPWD/packaging/rpm-launcher.sh" "AppDir/opt/$name/$command"

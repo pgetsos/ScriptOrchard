@@ -552,3 +552,37 @@ test("desktop window placement survives relaunch and avoids disconnected monitor
   saved.saveWindow({ ...bounds, x: 5, width: 400 }, false);
   assert.equal(profile(home, null).windowBounds([area]), undefined);
 });
+
+test("update checks compare preview numbers and ignore bridge files and missing digests", () => {
+  const { candidate } = createRequire(import.meta.url)(
+    "../packaging/standalone/updates.cjs",
+  );
+  const release = (n: number) => ({
+    tag_name: "v0.10.0-preview." + n,
+    assets: [
+      {
+        name:
+          "ScriptOrchard-Desktop-0.10.0-preview." +
+          n +
+          "-windows-x64-Setup.exe",
+        id: n,
+        size: 20,
+        digest: "sha256:" + "a".repeat(64),
+      },
+    ],
+  });
+  const missing = release(12);
+  missing.assets[0].digest = "";
+  const bridge = release(11);
+  bridge.assets[0].name = bridge.assets[0].name.replace(
+    "Desktop",
+    "DesktopBridge",
+  );
+  const all = [release(9), release(10), missing, bridge];
+  assert.equal(
+    candidate(all, "0.10.0-preview.4", "win32").version,
+    "0.10.0-preview.10",
+  );
+  assert.equal(candidate(all, "0.10.0", "win32"), undefined);
+  assert.equal(candidate(all, "0.10.0-preview.4", "linux"), undefined);
+});

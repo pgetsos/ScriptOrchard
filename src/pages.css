@@ -271,3 +271,77 @@ header .short-label {
     display: none;
   }
 }
+
+.projects-page .welcome-band {
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--edge);
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--accent) 10%, var(--card)),
+    var(--card)
+  );
+}
+.welcome-band h2 {
+  margin: 8px 0;
+  font: 600 2rem var(--serif);
+}
+.welcome-band p {
+  margin: 0 0 16px;
+}
+.welcome-band small {
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.welcome-band button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 100%;
+}
+.project-cards .project-card {
+  position: relative;
+  padding-left: 89px;
+  min-height: 118px;
+}
+.book-thumbnail {
+  position: absolute;
+  left: 16px;
+  top: 17px;
+  width: 55px;
+  height: 78px;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow:
+    inset 4px 0 #0002,
+    inset 6px 0 #fff2,
+    0 3px 5px #0002;
+  background: #226352;
+  color: #fff4db;
+  display: grid;
+  place-items: center;
+  font: italic 600 26px var(--serif);
+}
+.book-thumbnail:after {
+  content: "";
+  position: absolute;
+  inset: 7px 5px 7px 9px;
+  border: 1px solid #fff6;
+}
+.book-thumbnail[data-hue="1"] {
+  background: #90492f;
+}
+.book-thumbnail[data-hue="2"] {
+  background: #455783;
+}
+.book-thumbnail[data-hue="3"] {
+  background: #6e4371;
+}
+.canvas.screenwriter .ProseMirror {
+  font:
+    1rem/1.6 "Courier New",
+    monospace;
+  max-width: 64ch;
+  margin: auto;
+}
+.canvas.screenwriter .chapter {
+  letter-spacing: 0.14em;
+}

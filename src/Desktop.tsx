@@ -15,6 +15,12 @@ type Backup = { folder: string; schedule: string; keep: number };
 type BackupChange = Pick<Backup, "schedule" | "keep"> & {
   folderAction?: "choose" | "default";
 };
+type Updates = {
+  current: string;
+  version?: string;
+  files: string[];
+  automatic: boolean;
+};
 type Startup = keyof typeof policy.startup;
 type Preferences = Backup & {
   lock: boolean;
@@ -34,6 +40,9 @@ declare global {
   interface Window {
     orchard?: {
       settings(): Promise<Preferences>;
+      updates(value?: "check" | boolean): Promise<Updates>;
+      getUpdate(name: string): Promise<boolean>;
+      jobDone(): Promise<void>;
       startup(value: Startup): Promise<Preferences>;
       showBackups(): Promise<void>;
       visit(id: string, projects: RecentProject[]): Promise<string[]>;
@@ -41,7 +50,9 @@ declare global {
       configure(settings: BackupChange): Promise<Preferences | null>;
       protect(): Promise<Preferences>;
       exportKey(): Promise<boolean>;
-      importFile(): Promise<{ name: string; bytes: Uint8Array } | null>;
+      importFile(
+        incoming?: boolean,
+      ): Promise<{ name: string; bytes: Uint8Array } | null>;
       journal(
         book: string,
         data?: Omit<Draft, "time"> | { id: string; clear: true },
@@ -58,6 +69,7 @@ export function DesktopPreferences({
   s: Studio;
   backups?: boolean;
 }) {
+  const [update, setUpdate] = useState<Updates>();
   const [drafts, setDrafts] = useState<RecoveryEntry[]>([]);
   const [settings, set] = useState<Preferences>(),
     [active, setActive] = useState<Backup & { ok?: boolean }>();
@@ -80,6 +92,7 @@ export function DesktopPreferences({
   useEffect(() => {
     void run(async () => {
       set(await desktop.settings());
+      setUpdate(await desktop.updates());
       if (backups) setActive(await api("desktop-backups"));
       else {
         const projects = await api<RecentProject[]>("projects");
@@ -308,6 +321,60 @@ export function DesktopPreferences({
                 ),
               )}
             </section>
+            <h3>Desktop updates</h3>
+            {update && (
+              <>
+                <small>
+                  Installed {update.current}{" "}
+                  {update.version && " · Available " + update.version}
+                </small>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={update.automatic}
+                    disabled={busy}
+                    onChange={(e) =>
+                      run(async () =>
+                        setUpdate(await desktop.updates(e.target.checked)),
+                      )
+                    }
+                  />{" "}
+                  Check GitHub at startup and daily
+                </label>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const info = await desktop.updates("check");
+                      setUpdate(info);
+                      say(
+                        info.version
+                          ? "Update available"
+                          : "No newer verified package found.",
+                      );
+                    })
+                  }
+                >
+                  Check for updates
+                </button>
+                {update.files.map((name) => (
+                  <button
+                    disabled={busy}
+                    key={name}
+                    onClick={() =>
+                      run(async () => {
+                        if (await desktop.getUpdate(name))
+                          say(
+                            "Download verified. Close Script Orchard before installing.",
+                          );
+                      })
+                    }
+                  >
+                    Download {name}
+                  </button>
+                ))}
+              </>
+            )}
             <h3>Local workspace</h3>
             <p>
               Writing and revisions are stored on this computer. Use Workspace →
@@ -361,8 +428,8 @@ export function DesktopPreferences({
   );
 }
 
-export async function desktopFile() {
-  const file = await window.orchard!.importFile();
+export async function desktopFile(incoming = false) {
+  const file = await window.orchard!.importFile(incoming);
   if (file) return new File([new Uint8Array(file.bytes)], file.name);
 }
 let pending: File | undefined;
@@ -398,7 +465,18 @@ function importProject(s: Studio, file: File) {
 export function useDesktopMenu(s: Studio) {
   useEffect(() => {
     const desktop = window.orchard;
+    const key = "visited:" + s.user.name;
+    const recent = JSON.parse(localStorage.getItem(key) || "[]") as string[];
+    localStorage.setItem(
+      key,
+      JSON.stringify([book, ...recent.filter((id) => id !== book)].slice(0, 8)),
+    );
     if (!desktop) return;
+    void desktopFile(true)
+      .then((file) => {
+        if (file) importProject(s, file);
+      })
+      .catch((e) => notify(e.message, { tone: "error" }));
     void api<RecentProject[]>("projects")
       .then((projects) => desktop.visit(book, projects))
       .catch(() =>
@@ -426,6 +504,8 @@ export function useDesktopMenu(s: Studio) {
     () =>
       window.orchard?.listen(async (command) => {
         try {
+          if (command === "available")
+            return notify("A desktop update is available in Settings.");
           if (command === "save") return s.saveNow();
           if (document.querySelector("dialog[open]"))
             return notify("Close the current dialog first.");
@@ -454,8 +534,8 @@ export function useDesktopMenu(s: Studio) {
           if (command === "history") s.open("History");
           if (command === "backups") s.open("Settings", "Workspace");
           if (command === "export") s.open("Export");
-          if (command === "import") {
-            const file = await desktopFile();
+          if (command === "import" || command === "incoming") {
+            const file = await desktopFile(command === "incoming");
             if (file) importProject(s, file);
           }
         } catch (e: any) {

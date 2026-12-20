@@ -1,4 +1,5 @@
 [Setup]
+ChangesAssociations=yes
 AppId=ScriptOrchardStandalone
 AppName=Script Orchard Desktop
 AppVersion={#Version}
@@ -20,5 +21,12 @@ CloseApplications=yes
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
 Name: "{userprograms}\Script Orchard Desktop"; Filename: "{app}\ScriptOrchard.exe"; WorkingDir: "{app}"
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\shell\open\command"; ValueType: string; ValueData: """{app}\ScriptOrchard.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".docx"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".fountain"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".json"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\SupportedTypes"; ValueType: string; ValueName: ".zip"; ValueData: ""
 [Run]
 Filename: "{app}\ScriptOrchard.exe"; WorkingDir: "{app}"; Description: "Open Script Orchard Desktop"; Flags: postinstall nowait skipifsilent

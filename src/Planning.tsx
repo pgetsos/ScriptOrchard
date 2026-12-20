@@ -611,6 +611,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
   const [compare, preview] = useState<Project>();
   const [projects, list] = useState<Listing[]>(),
     [title, type] = useState(""),
+    [template, pickTemplate] = useState("blank"),
     [share, toggle] = useState(false),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -648,9 +649,36 @@ export function ProjectsPage({ s }: { s: Studio }) {
   const all = (projects || []).map((x) =>
     x.id === book ? { ...x, title: s.p.title } : x,
   );
+  const recent = JSON.parse(
+    localStorage.getItem("visited:" + s.user.name) || "[]",
+  ) as string[];
+  const ranked = [...all].sort(
+    (a, b) =>
+      (recent.indexOf(a.id) + 1 || 999) - (recent.indexOf(b.id) + 1 || 999) ||
+      (b.edited || "").localeCompare(a.edited || ""),
+  );
   const named = (x: Listing) => x.title.trim() || "Untitled project";
   return (
     <div className="game scroll projects-page">
+      <section className="welcome-band">
+        <small>Script Orchard {window.orchard ? "Desktop" : "Studio"}</small>
+        <h2>Welcome back</h2>
+        <p>Continue where you left off or begin a new story.</p>
+        <div className="flow">
+          <button className="primary" onClick={() => s.jump("Manuscript")}>
+            Continue {s.p.title || "writing"}
+          </button>
+          {owner && (
+            <button
+              onClick={() =>
+                document.getElementById("template-picker")?.focus()
+              }
+            >
+              Start a project
+            </button>
+          )}
+        </div>
+      </section>
       <section className="stack" aria-labelledby="projects-heading">
         <div className="bar">
           <h2 id="projects-heading">Your projects</h2>
@@ -662,7 +690,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
         </div>
         {!projects && !error && <p role="status">Loading projects…</p>}
         <ul className="project-cards">
-          {all.map((x) => {
+          {ranked.map((x) => {
             const series = all.filter(
               (o) => o.universe === x.universe && o.id !== x.id,
             );
@@ -673,6 +701,16 @@ export function ProjectsPage({ s }: { s: Studio }) {
                 className="project-card"
                 aria-current={current || undefined}
               >
+                <span
+                  className="book-thumbnail"
+                  aria-hidden="true"
+                  data-hue={
+                    Array.from(x.id).reduce((a, c) => a + c.charCodeAt(0), 0) %
+                    4
+                  }
+                >
+                  {named(x).slice(0, 1).toUpperCase()}
+                </span>
                 {renaming?.id === x.id ? (
                   <form
                     className="flow"
@@ -862,8 +900,30 @@ export function ProjectsPage({ s }: { s: Studio }) {
       {owner && (
         <section className="stack" aria-labelledby="new-project-heading">
           <h2 id="new-project-heading">New project</h2>
+          <label>
+            1 · Choose a template
+            <select
+              id="template-picker"
+              value={template}
+              onChange={(e) => pickTemplate(e.target.value)}
+            >
+              <option value="blank">Blank · one empty scene</option>
+              <option value="novel">Novel · three acts and chapters</option>
+              <option value="screenplay">
+                Screenplay · sequences and scene headings
+              </option>
+              {s.gameTools && (
+                <option value="game">
+                  Game · opening dialogue and two paths
+                </option>
+              )}
+            </select>
+          </label>
+          <label htmlFor="project-name">2 · Name your project</label>
           <input
+            id="project-name"
             placeholder="New project title"
+            maxLength={150}
             aria-label="New project title"
             value={title}
             onChange={(e) => type(e.target.value)}
@@ -879,7 +939,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
           <button
             className="primary self-start"
             disabled={busy || !title.trim()}
-            onClick={() => create({ title, share })}
+            onClick={() => create({ title, share, template })}
           >
             Create project
           </button>

@@ -1,3 +1,5 @@
+import { Compare } from "./Planning";
+import { outline, type Project } from "../server/model";
 import { useState } from "react";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
@@ -10,6 +12,7 @@ export function Controls({
   s: Studio;
   section?: "factor" | "owner";
 }) {
+  const [preview, show] = useState<{ name: string; project: Project }>();
   const desktop = !!window.orchard;
   const [backupPassword, setBackupPassword] = useState("");
   const [password, pw] = useState(""),
@@ -53,13 +56,15 @@ export function Controls({
       if (action !== "setup") pw("");
     });
   }
-  async function copy(name?: string) {
+  async function copy(name?: string, scene?: string) {
     if (
       name &&
       !(await ask({
-        title: "Restore from " + name + "?",
+        title: scene
+          ? "Restore this scene’s text?"
+          : "Restore from " + name + "?",
         body: "A safety copy will be saved first. Account settings and shared Codex entries stay current.",
-        confirm: "Restore project",
+        confirm: scene ? "Restore scene text" : "Restore project",
         danger: true,
       }))
     )
@@ -67,7 +72,12 @@ export function Controls({
     run(async () => {
       const rev = await s.save();
       list(
-        await api("copies", "POST", { password: backupPassword, name, rev }),
+        await api("copies", "POST", {
+          password: backupPassword,
+          name,
+          rev,
+          scene,
+        }),
       );
       setBackupPassword("");
       if (name) location.reload();
@@ -192,9 +202,69 @@ export function Controls({
             >
               Create backup
             </button>
+            {preview && (
+              <section className="stack">
+                <h3>
+                  {preview.project.title} · {preview.name}
+                </h3>
+                <small>
+                  Verified SQLite copy · {outline(preview.project).length}{" "}
+                  scenes
+                </small>
+                <Compare
+                  before={preview.project}
+                  after={s.p}
+                  gameTools={s.gameTools}
+                />
+                {outline(preview.project).map(({ scene }, i) => {
+                  const current = s.rows.find(
+                    (r) => r.scene.id === scene.id,
+                  )?.scene;
+                  if (
+                    !current ||
+                    (current.body === scene.body && current.html === scene.html)
+                  )
+                    return null;
+                  return (
+                    <details key={scene.id}>
+                      <summary>
+                        {scene.title || "Scene " + (i + 1)} · changed
+                      </summary>
+                      <p className="preserve">
+                        {scene.body.replace(/<[^>]+>/g, " ")}
+                      </p>
+                      <button
+                        disabled={busy || (!desktop && !backupPassword)}
+                        onClick={() => copy(preview.name, scene.id)}
+                      >
+                        Restore scene text
+                      </button>
+                    </details>
+                  );
+                })}
+                <button onClick={() => show(undefined)}>Close preview</button>
+              </section>
+            )}
             {files.map((f) => (
               <div key={f} className="flow">
                 <small>{f}</small>
+                <button
+                  disabled={busy || (!desktop && !backupPassword)}
+                  onClick={() =>
+                    run(async () => {
+                      show(undefined);
+                      show({
+                        name: f,
+                        project: await api("copies/preview", "POST", {
+                          name: f,
+                          password: backupPassword,
+                        }),
+                      });
+                    })
+                  }
+                >
+                  Verify and compare
+                </button>
                 <button
                   disabled={busy || (!desktop && !backupPassword)}
                   onClick={() => copy(f)}

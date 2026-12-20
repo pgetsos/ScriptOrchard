@@ -13,6 +13,22 @@ const { tmpdir } = require("node:os");
 const { start } = require("./session.cjs");
 const { prompt, createProfile, connect } = require("./native.cjs");
 
+const policy = require("./policy.json");
+const incoming = [];
+function queueFile(args) {
+  const file = args
+    .slice(1)
+    .find(
+      (p) =>
+        require("node:path").isAbsolute(p) &&
+        !p.startsWith("\\\\") &&
+        policy.extensions.some((ext) => p.toLowerCase().endsWith("." + ext)),
+    );
+  if (!file) return;
+  incoming.push(file);
+  if (editor && !editor.isDestroyed())
+    editor.webContents.send("orchard-command", "incoming");
+}
 const recovering = process.argv.includes("--desktop-smoke-recover");
 const smoke = recovering || process.argv.includes("--desktop-smoke");
 if (smoke) {
@@ -138,11 +154,33 @@ async function launch() {
     show: false,
     webPreferences: {
       sandbox: true,
+      spellcheck: true,
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
     },
+  });
+  editor.webContents.on("context-menu", (_, params) => {
+    if (!params.isEditable) return;
+    const suggestions = params.dictionarySuggestions.map((word) => ({
+      label: word,
+      click: () => editor.webContents.replaceMisspelling(word),
+    }));
+    if (params.misspelledWord)
+      suggestions.push({
+        label: "Add to personal dictionary",
+        click: () => {
+          ses.addWordToSpellCheckerDictionary(params.misspelledWord);
+        },
+      });
+    Menu.buildFromTemplate([
+      ...suggestions,
+      { role: "cut" },
+      { role: "copy" },
+      { role: "paste" },
+      { role: "selectAll" },
+    ]).popup({ window: editor });
   });
   if (vault.maximized()) editor.maximize();
   editor.on("close", () => {
@@ -154,7 +192,7 @@ async function launch() {
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      ...connect(editor, origin, home, vault, password, smoke),
+      ...connect(editor, origin, home, vault, password, smoke, incoming),
       { role: "editMenu" },
       {
         label: "View",
@@ -196,7 +234,10 @@ async function launch() {
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     );
   });
-  const destination = vault.destination(services.books);
+  const destination =
+    !smoke && !vault.pendingBook() && !existsSync(join(home, "desktop.json"))
+      ? "/#/projects"
+      : vault.destination(services.books);
   if (
     recovering &&
     (destination !== "/?book=main" || vault.settings().startup !== "projects")
@@ -341,7 +382,9 @@ async function launch() {
 }
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else {
-  app.on("second-instance", () => {
+  if (!smoke) queueFile(process.argv);
+  app.on("second-instance", (_, args) => {
+    if (!smoke) queueFile(args);
     if (editor) {
       editor.restore();
       editor.focus();
