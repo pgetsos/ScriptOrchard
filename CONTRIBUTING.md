@@ -61,7 +61,7 @@ Use plain source files and keep personal configuration outside the tracked tree.
 
 Use Node.js 24 and run `npm ci`, `npm run build` and `node --test tests/standalone.test.ts`. The integration test creates a temporary local workspace and checks that edits survive a restart and that requests from outside the window are denied.
 
-Dispatch [Build standalone Desktop preview](.github/workflows/desktop.yml) on the intended commit. It uses the matching stable Bridge archive for its Node.js runtime, verifies the Electron archive, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. For Preview 5, run the workflow on staging and use the workflow artifacts for testing. Do not tag an artifact build as a stable release. The artifacts include the per-user Windows installer, DEB, AppImage and matching source ZIP.
+Dispatch [Build standalone Desktop candidate](.github/workflows/desktop.yml) on the intended commit. It uses the matching stable Bridge archive for its Node.js runtime, verifies the Electron archive, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. For RC1, run the workflow on staging and use the workflow artifacts for testing. Do not tag an artifact build as a stable release. The artifacts include the per-user Windows installer, DEB, RPM, Flatpak, AppImage and matching source ZIP.
 
 Publish only the artifacts of a successful run. Include SHA-256 checksums, target the tested commit, and mark the GitHub release as a prerelease with a `desktop-v` tag. The stable release workflow uses `v` tags.
 

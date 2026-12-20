@@ -1257,22 +1257,8 @@ function Proof({
   );
 }
 
-const lines = new WeakMap<Scene, string>();
 function ScreenLength({ s }: { s: Studio }) {
-  const pages = pageEstimate(
-    s.rows.map(({ scene }) => {
-      if (!lines.has(scene))
-        lines.set(
-          scene,
-          scene.html
-            ? scene.body
-                .replace(/<\/(p|div)>|<br\s*\/?>/gi, "\n")
-                .replace(/<[^>]+>/g, "")
-            : scene.body,
-        );
-      return lines.get(scene)!;
-    }),
-  );
+  const pages = pageEstimate(s.rows.map(({ scene }) => scene));
   return (
     <small>
       Estimated script · {pages} {pages === 1 ? "page" : "pages"} · about{" "}

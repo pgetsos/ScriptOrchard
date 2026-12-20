@@ -13,7 +13,7 @@ import { join, dirname, resolve, relative, sep, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fs from "node:fs";
 import { verifyContents, verifyDatabase } from "../../server/verification.ts";
-import { profile, write, read, outsideWebRoot } from "./profile.cjs";
+import { protect, unlock, write, read, outsideWebRoot } from "./profile.cjs";
 import { locations } from "./workspace.cjs";
 const magic = Buffer.from("OrchardWorkspace1");
 const database = (home) => join(home, "workspace", "writer.sqlite");
@@ -83,7 +83,8 @@ async function seal(home, password, phrase, target) {
     const cipher = createCipheriv("aes-256-gcm", key(phrase, salt), iv);
     const header = Buffer.from(
       JSON.stringify({
-        password,
+        // Keep the owner key protected even if restoration is interrupted.
+        credential: protect(password, null, phrase),
         settings: read(join(home, "desktop.json")),
         pins: read(join(home, "pinned.json")),
         prefs: read(join(home, "preferences.json")),
@@ -126,7 +127,7 @@ function bytes(file, start, size) {
     fs.closeSync(fd);
   }
 }
-async function unseal(file, phrase, home) {
+export async function unseal(file, phrase, home) {
   const total = fs.statSync(file).size;
   const start = magic.length + 28;
   const header = bytes(file, 0, start);
@@ -146,7 +147,7 @@ async function unseal(file, phrase, home) {
   );
   const n = bytes(raw, 0, 4).readUInt32BE();
   if (n > 1048576) throw Error("Invalid settings");
-  const { password, settings, pins, prefs, updates, primary, jobs } =
+  const { credential, settings, pins, prefs, updates, primary, jobs } =
     JSON.parse(bytes(raw, 4, n).toString());
   if (
     !Number.isSafeInteger(primary) ||
@@ -163,21 +164,29 @@ async function unseal(file, phrase, home) {
       fs.createWriteStream(path, { flags: "wx", mode: 0o600 }),
     );
   }
+  if (credential?.kind !== "phrase") throw Error("Invalid credentials");
+  const password = unlock(credential, null, phrase);
+  const pause =
+    "INSERT OR IGNORE INTO holds(book) SELECT DISTINCT book FROM jobs WHERE state IN ('working','queued')";
   await extract(database(home), 4 + n, primary);
   validate(database(home), (db) => check(db, password));
   const db = new DatabaseSync(database(home));
   try {
     db.exec("DELETE FROM sessions");
+    db.exec(pause);
   } finally {
     db.close();
   }
   if (jobs) {
     const queue = join(home, "integrations", "assistant.sqlite");
     await extract(queue, 4 + n + primary, jobs);
-    validate(queue, verifyDatabase);
+    validate(queue, (db) => {
+      verifyDatabase(db);
+      db.exec(pause);
+    });
   }
   fs.unlinkSync(raw);
-  profile(home, null).save(password, phrase);
+  write(join(home, "owner.key"), credential);
   if (settings) write(join(home, "desktop.json"), settings);
   if (Array.isArray(pins)) write(join(home, "pinned.json"), pins);
   if (typeof updates?.automatic === "boolean")

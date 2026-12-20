@@ -1,4 +1,4 @@
-import { isPreset } from "./presets.ts";
+import { projectPresetKey, isPreset } from "./presets.ts";
 import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
@@ -459,7 +459,10 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
     acl.forget(name);
     users.remove(name);
     auth.remove(name);
-    db.prepare("DELETE FROM settings WHERE key=?").run("tools:" + name);
+    db.prepare("DELETE FROM settings WHERE key=? OR instr(key,?)=1").run(
+      "tools:" + name,
+      "preset:[" + JSON.stringify(name) + ",",
+    );
     db.prepare("DELETE FROM sessions WHERE name=?").run(name);
   } else
     try {
@@ -487,7 +490,7 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
 function preset(name: string, book?: string) {
   const row = db
     .prepare("SELECT value FROM settings WHERE key=?")
-    .get(book ? "preset:" + JSON.stringify([name, book]) : "tools:" + name);
+    .get(book ? projectPresetKey(name, book) : "tools:" + name);
   return isPreset(row?.value) ? row.value : null;
 }
 function gameTools(name: string, book: string) {
@@ -507,7 +510,7 @@ app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
       user = res.locals.user;
     if (!store.universe(book) || acl.role(user, book) === "none")
       return res.sendStatus(403);
-    const key = "preset:" + JSON.stringify([user.name, book]);
+    const key = projectPresetKey(user.name, book);
     if (req.body.preset === null)
       db.prepare("DELETE FROM settings WHERE key=?").run(key);
     else if (isPreset(choice))

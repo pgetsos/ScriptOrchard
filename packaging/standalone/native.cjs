@@ -155,6 +155,124 @@ async function hosted() {
     throw Error("Could not reach " + origin);
   }
 }
+function manageWorkspace(editor, workspace, password, action) {
+  return workspace.run(async () => {
+    if (action === "export") {
+      const choice = await dialog.showSaveDialog(editor, {
+        title: "Save encrypted workspace to a new file",
+        defaultPath:
+          "Orchard-" + new Date().toISOString().slice(0, 10) + ".orchardbackup",
+      });
+      if (choice.canceled) return;
+      const phrase = await prompt("archive");
+      if (!phrase) return;
+      await workspace.archive({
+        action,
+        phrase,
+        password,
+        target: choice.filePath,
+      });
+      return "Encrypted workspace saved.";
+    }
+    if (action !== "restore" && action !== "move")
+      throw Error("Unknown action");
+    let file, phrase;
+    if (action === "restore") {
+      const result = await dialog.showOpenDialog(editor, {
+        title: "Open a trusted workspace backup",
+        properties: ["openFile"],
+        filters: [
+          { name: "Encrypted workspace", extensions: ["orchardbackup"] },
+        ],
+      });
+      if (result.canceled) return;
+      file = result.filePaths[0];
+      phrase = await prompt("restore");
+      if (!phrase) return;
+    }
+    const dest = await dialog.showOpenDialog(editor, {
+      title: "Choose a new parent folder without a ScriptOrchard subfolder",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (dest.canceled) return;
+    const target = dest.filePaths[0];
+    if (fs.existsSync(join(target, "ScriptOrchard")))
+      throw Error("Choose a new location without a ScriptOrchard subfolder.");
+    if (action === "restore") {
+      await workspace.archive({ action, phrase, file, target });
+      return "Restored separately. Reopen Desktop and use your backup passphrase.";
+    }
+    workspace.queue(() => workspace.archive({ action, target, password }));
+    return "The workspace will be copied and switched when you quit. Keep the original until you verify the new copy.";
+  });
+}
+function prepareInstaller({
+  editor,
+  workspace,
+  back,
+  asset,
+  current,
+  release,
+  format,
+  updates,
+  updateFile,
+  version,
+}) {
+  return workspace.run(async () => {
+    if (!asset || !current) throw Error("Check for verified packages first.");
+    if (
+      dialog.showMessageBoxSync(editor, {
+        type: "warning",
+        message:
+          (back ? "Roll back to " : "Install ") +
+          release.version +
+          " when you quit?",
+        detail:
+          "Only proceed if you trust the GitHub release. The package is checked against its GitHub digest. A workspace snapshot will be kept. Older releases may require an earlier workspace.",
+        buttons: ["Cancel", "Install on exit"],
+        defaultId: 0,
+        cancelId: 0,
+      }) !== 1
+    )
+      return false;
+    const image = process.env.APPIMAGE;
+    const dir =
+      format === ".AppImage"
+        ? dirname(image)
+        : fs.mkdtempSync(join(app.getPath("userData"), "installer-"));
+    const path = join(
+      dir,
+      format === ".AppImage"
+        ? ".orchard-" + require("node:crypto").randomUUID() + ".AppImage"
+        : asset.name,
+    );
+    await updates.download(asset, path);
+    workspace.queue(async () => {
+      await updates.validateAsset(asset, path);
+      await workspace.archive({
+        action: "upgrade",
+        version: release.version,
+      });
+      if (format === ".AppImage")
+        await updates.replaceAppImage(image, path, asset, current);
+      else
+        await new Promise((resolve, reject) => {
+          const child = require("node:child_process").spawn(
+            path,
+            ["/SILENT", "/NORESTART", "/NOCLOSEAPPLICATIONS"],
+            { stdio: "ignore", detached: true, windowsHide: true },
+          );
+          child.on("error", reject);
+          child.once("spawn", () => {
+            child.unref();
+            resolve();
+          });
+        });
+      write(updateFile, { ...read(updateFile), previous: version });
+    });
+    return true;
+  });
+}
 function connect(
   editor,
   origin,
@@ -340,63 +458,7 @@ function connect(
       throw Error("Invalid desktop request.");
     switch (action) {
       case "archive":
-        return workspace.run(async () => {
-          const action = args[0];
-          if (action === "export") {
-            const choice = await dialog.showSaveDialog(editor, {
-              title: "Save encrypted workspace to a new file",
-              defaultPath:
-                "Orchard-" +
-                new Date().toISOString().slice(0, 10) +
-                ".orchardbackup",
-            });
-            if (choice.canceled) return;
-            const phrase = await prompt("archive");
-            if (!phrase) return;
-            await workspace.archive({
-              action,
-              phrase,
-              password,
-              target: choice.filePath,
-            });
-            return "Encrypted workspace saved.";
-          }
-          if (action !== "restore" && action !== "move")
-            throw Error("Unknown action");
-          let file, phrase;
-          if (action === "restore") {
-            const result = await dialog.showOpenDialog(editor, {
-              title: "Open a trusted workspace backup",
-              properties: ["openFile"],
-              filters: [
-                { name: "Encrypted workspace", extensions: ["orchardbackup"] },
-              ],
-            });
-            if (result.canceled) return;
-            file = result.filePaths[0];
-            phrase = await prompt("restore");
-            if (!phrase) return;
-          }
-          const dest = await dialog.showOpenDialog(editor, {
-            title:
-              "Choose a new parent folder without a ScriptOrchard subfolder",
-            properties: ["openDirectory", "createDirectory"],
-          });
-          if (dest.canceled) return;
-          const target = dest.filePaths[0];
-          if (fs.existsSync(join(target, "ScriptOrchard")))
-            throw Error(
-              "Choose a new location without a ScriptOrchard subfolder.",
-            );
-          if (action === "restore") {
-            await workspace.archive({ action, phrase, file, target });
-            return "Restored separately. Reopen Desktop and use your backup passphrase.";
-          }
-          workspace.queue(() =>
-            workspace.archive({ action, target, password }),
-          );
-          return "The workspace will be copied and switched when you quit. Keep the original until you verify the new copy.";
-        });
+        return manageWorkspace(editor, workspace, password, args[0]);
       case "location": {
         if (args[0] && (workspace.busy || workspace.queued))
           throw Error("Wait for the current operation.");
@@ -436,66 +498,22 @@ function connect(
           write(updateFile, { ...read(updateFile), automatic: args[0] });
         return updateInfo();
       }
-      case "install":
-        return workspace.run(async () => {
-          const back = args[0] === true;
-          const release = back ? rollback : update;
-          const asset = installer(release),
-            current = installer(installed);
-          if (!asset || !current)
-            throw Error("Check for verified packages first.");
-          if (
-            dialog.showMessageBoxSync(editor, {
-              type: "warning",
-              message:
-                (back ? "Roll back to " : "Install ") +
-                release.version +
-                " when you quit?",
-              detail:
-                "Only proceed if you trust the GitHub release. The package is checked against its GitHub digest. A workspace snapshot will be kept. Older releases may require an earlier workspace.",
-              buttons: ["Cancel", "Install on exit"],
-              defaultId: 0,
-              cancelId: 0,
-            }) !== 1
-          )
-            return false;
-          const image = process.env.APPIMAGE;
-          const dir =
-            format === ".AppImage"
-              ? dirname(image)
-              : fs.mkdtempSync(join(app.getPath("userData"), "installer-"));
-          const path = join(
-            dir,
-            format === ".AppImage"
-              ? ".orchard-" + require("node:crypto").randomUUID() + ".AppImage"
-              : asset.name,
-          );
-          await updates.download(asset, path);
-          workspace.queue(async () => {
-            await updates.validateAsset(asset, path);
-            await workspace.archive({
-              action: "upgrade",
-              version: release.version,
-            });
-            if (format === ".AppImage")
-              await updates.replaceAppImage(image, path, asset, current);
-            else
-              await new Promise((resolve, reject) => {
-                const child = require("node:child_process").spawn(
-                  path,
-                  ["/SILENT", "/NORESTART", "/NOCLOSEAPPLICATIONS"],
-                  { stdio: "ignore", detached: true, windowsHide: true },
-                );
-                child.on("error", reject);
-                child.once("spawn", () => {
-                  child.unref();
-                  resolve();
-                });
-              });
-            write(updateFile, { ...read(updateFile), previous: version });
-          });
-          return true;
+      case "install": {
+        const back = args[0] === true,
+          release = back ? rollback : update;
+        return prepareInstaller({
+          editor,
+          workspace,
+          back,
+          asset: installer(release),
+          current: installer(installed),
+          release,
+          format,
+          updates,
+          updateFile,
+          version,
         });
+      }
       case "getUpdate": {
         const asset = update?.assets.find((a) => a.name === args[0]);
         if (!asset) throw Error("Check for updates again.");

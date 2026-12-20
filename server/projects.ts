@@ -173,14 +173,25 @@ export function projects(
           : undefined;
     if (branch && !store.universe(branch))
       return res.status(400).json({ error: "Unknown project." });
-    res.json({
-      id: store.create(
-        name,
-        req.body.share && !sample && !branch ? res.locals.book : undefined,
-        sample ? undefined : branch,
-        sample ? sampleProject() : templateProject(req.body.template),
-      ),
-    });
+    const preset =
+      !branch && !sample && req.body.matchTemplate === true
+        ? req.body.template === "game"
+          ? "all"
+          : req.body.template === "screenplay"
+            ? "screen"
+            : req.body.template === "novel"
+              ? "writing"
+              : undefined
+        : undefined;
+    const id = store.create(
+      name,
+      req.body.share && !sample && !branch ? res.locals.book : undefined,
+      sample ? undefined : branch,
+      sample ? sampleProject() : templateProject(req.body.template),
+      [],
+      preset ? { name: res.locals.user.name, preset } : undefined,
+    );
+    res.json({ id, preset });
   });
   app.patch("/api/projects/:id", json, (req, res) => {
     const book = req.params.id;

@@ -1,3 +1,4 @@
+import { projectPresetKey, type Preset } from "./presets.ts";
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { schema } from "./schema.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -242,6 +243,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     branch?: string,
     initial?: Project,
     media: { id: string; title: string; mime: string; body: Uint8Array }[] = [],
+    preference?: { name: string; preset: Preset },
   ) {
     const id = crypto.randomUUID();
     let parent = source && universe(source);
@@ -259,6 +261,11 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare("INSERT INTO books VALUES(?,?)").run(id, parent || id);
+      if (preference)
+        db.prepare("INSERT INTO settings VALUES(?,?)").run(
+          projectPresetKey(preference.name, id),
+          preference.preset,
+        );
       if (source && parent) copyMedia(db, source, id, referenced(p.entries));
       for (const item of media)
         db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
@@ -300,6 +307,9 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         "holds",
       ])
         db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
+      db.prepare(
+        "DELETE FROM settings WHERE key GLOB 'preset:*' AND substr(key,-length(?))=?",
+      ).run("," + JSON.stringify(book) + "]", "," + JSON.stringify(book) + "]");
       db.prepare("DELETE FROM books WHERE id=?").run(book);
       audit(db, "*", actor, "Deleted project", detail);
       db.exec("COMMIT");

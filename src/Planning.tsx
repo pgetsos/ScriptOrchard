@@ -615,6 +615,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
     [template, pickTemplate] = useState(
       s.preset === "screen" ? "screenplay" : "blank",
     ),
+    [matchTemplate, setMatch] = useState(true),
     [share, toggle] = useState(false),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -646,8 +647,10 @@ export function ProjectsPage({ s }: { s: Studio }) {
   const create = (body: object) =>
     run(async () => {
       await s.save();
-      const { id } = await api("projects", "POST", body);
-      location.assign(projectAddress(id));
+      const { id, preset } = await api("projects", "POST", body);
+      location.assign(
+        projectAddress(id, preset === "all" ? "game" : "manuscript"),
+      );
     });
   const all = (projects || []).map((x) =>
     x.id === book ? { ...x, title: s.p.title } : x,
@@ -672,6 +675,13 @@ export function ProjectsPage({ s }: { s: Studio }) {
           {owner && (
             <button
               onClick={() => {
+                pickTemplate(
+                  s.preset === "all"
+                    ? "game"
+                    : s.preset === "screen"
+                      ? "screenplay"
+                      : "novel",
+                );
                 step("template");
                 requestAnimationFrame(() =>
                   document.getElementById("template-picker")?.focus(),
@@ -944,6 +954,16 @@ export function ProjectsPage({ s }: { s: Studio }) {
                   Back to templates · {template}
                 </button>
               )}
+              {template !== "blank" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={matchTemplate}
+                    onChange={(e) => setMatch(e.target.checked)}
+                  />
+                  Use this template’s writing preset for this project
+                </label>
+              )}
               <label htmlFor="project-name">2 · Name your project</label>
               <input
                 id="project-name"
@@ -964,7 +984,9 @@ export function ProjectsPage({ s }: { s: Studio }) {
               <button
                 className="primary self-start"
                 disabled={busy || !title.trim()}
-                onClick={() => create({ title, share, template })}
+                onClick={() =>
+                  create({ title, share, template, matchTemplate })
+                }
               >
                 Create project
               </button>

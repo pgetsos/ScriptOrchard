@@ -99,6 +99,7 @@
   "server/conversations.ts",
   "server/csv.ts",
   "server/database.ts",
+  "server/entities.ts",
   "server/exchange.ts",
   "server/factors.ts",
   "server/fountain.ts",

@@ -1,4 +1,4 @@
-import { cue, type Cue } from "./scriptLayout.ts";
+import { paragraphs, cue, type Cue } from "./scriptLayout.ts";
 import PDFDocument from "pdfkit";
 import { zipSync, strToU8, type Zippable } from "fflate";
 import { type Project } from "./model.ts";
@@ -154,7 +154,7 @@ export function pdf(p: Project, screenplay = false) {
         for (const chapter of act.chapters)
           for (const scene of chapter.scenes) {
             let previous: Cue = "action";
-            const blocks = prose(scene).split(/\r?\n/);
+            const blocks = paragraphs(scene);
             if (scene.title && cue(blocks[0]) !== "heading")
               line(scene.title.toUpperCase());
             for (const block of blocks) {

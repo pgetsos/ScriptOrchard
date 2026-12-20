@@ -23,7 +23,7 @@ Choose a preset. **Novelist** keeps the manuscript, planning, Codex and revision
 
 ![Recent projects and the project creation shortcut](desktop-projects.png)
 
-From **Projects**, choose **Start a project**, pick a template, then enter a title. Blank starts with one scene. Novel and Screenplay supply a three-act outline. Game provides an opening choice with two paths. Joining an existing universe shares designated Codex entries. Leave it unchecked for an independent project. The hosted workspace owner creates projects for the team.
+From **Projects**, choose **Start a project**, pick a template, then enter a title. Blank starts with one scene. Novel and Screenplay supply a three-act outline. Game provides an opening choice with two paths and opens the Dialogue view. Clear **Use this template’s writing preset for this project** to keep your workspace default instead. Joining an existing universe shares designated Codex entries. Leave it unchecked for an independent project. The hosted workspace owner creates projects for the team.
 
 ## Write and resume
 
@@ -47,7 +47,7 @@ Drop one file into the editor or use **File → Import**. Installed packages als
 ## Back up and recover
 
 - **Settings → Workspace → Export encrypted workspace** writes an `.orchardbackup` file with the workspace database, revision history, media, accounts, credentials, worker queue and selected desktop preferences. It excludes unsaved recovery drafts, historical backup files, external tools and browser-only preferences. Save your work first and keep the passphrase separate.
-- **Restore workspace** opens a trusted archive in a new location. Select a parent without an existing `ScriptOrchard` directory. Quit and reopen using the archive passphrase. Sessions are cleared. Check the restored projects and reselect any external backup folder.
+- **Restore workspace** opens a trusted archive in a new location. Select a parent without an existing `ScriptOrchard` directory. Quit and reopen using the archive passphrase. Sessions are cleared. Restored AI jobs start paused. Review the provider, prompt and selected context before resuming them. Check the restored projects and reselect any external backup folder.
 - **Move workspace on exit** copies the workspace after a clean shutdown. The original stays in place. Check the copy before retiring the original. Reopen the prior workspace by selecting its parent or choosing the default. Keep access to your previous backups.
 - Under **Back up and restore**, check backup count, age and available space. Run **Test latest backup in isolation** before a major change. A low space warning means you should free space on the workspace or backup drive. Hosting administrators can run this same test from **Server backups**.
 

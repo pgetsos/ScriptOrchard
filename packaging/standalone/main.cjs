@@ -46,6 +46,7 @@ app.enableSandbox();
 let services,
   editor,
   closing = false;
+let hostedOnly = false;
 let afterClose;
 const workspace = {
   busy: false,
@@ -151,6 +152,7 @@ async function launch() {
     });
     if (choice === 3) return finish(0);
     if (choice === 1) {
+      hostedOnly = true;
       const win = await require("./native.cjs").hosted();
       if (!win) return finish(0);
       win.once("closed", () => void finish(0));
@@ -508,8 +510,21 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 else {
   if (!smoke) queueFile(process.argv);
   app.on("second-instance", (_, args) => {
+    if (hostedOnly || editor?.isDestroyed()) {
+      const current = BrowserWindow.getAllWindows().find(
+        (w) => !w.isDestroyed(),
+      );
+      current?.restore();
+      current?.focus();
+      dialog.showMessageBoxSync({
+        message: "Open local files in the local workspace",
+        detail:
+          "Close the hosted windows, then open the project again. Local files are never sent to the hosted server.",
+      });
+      return;
+    }
     if (!smoke) queueFile(args);
-    if (editor) {
+    if (editor && !editor.isDestroyed()) {
       editor.restore();
       editor.focus();
     }

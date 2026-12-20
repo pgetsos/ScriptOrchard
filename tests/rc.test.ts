@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { queueTables, createQueue } from "../server/jobs.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -16,7 +18,7 @@ import { createHash } from "node:crypto";
 import { openStore } from "../server/storage.ts";
 import { blank, newScene } from "../server/model.ts";
 import { wordCount } from "../server/projects.ts";
-import { cue, pageEstimate } from "../server/scriptLayout.ts";
+import { paragraphs, cue, pageEstimate } from "../server/scriptLayout.ts";
 import { pdf } from "../server/publish.ts";
 const load = createRequire(import.meta.url);
 const { projectFiles, hostedOrigin, runArchive } = load(
@@ -87,6 +89,15 @@ test("encrypted workspace transfer, relocation and upgrade snapshots keep histor
   p.title = "Senna under the trees";
   store.save(store.latest(), p, "Snapshot");
   store.close();
+  mkdirSync(join(home, "integrations"));
+  const queue = new DatabaseSync(
+    join(home, "integrations", "assistant.sqlite"),
+  );
+  queue.exec(queueTables);
+  queue.exec(
+    "INSERT INTO jobs(id,book,state,task,messages) VALUES ('1','main','queued','{}','[]'),('2','second','working','{}','[]')",
+  );
+  queue.close();
   profile(home, null).save(password, phrase);
   write(join(home, "desktop.json"), { startup: "projects" });
   const run = (options: Record<string, unknown>) =>
@@ -102,6 +113,18 @@ test("encrypted workspace transfer, relocation and upgrade snapshots keep histor
   await run({ action: "upgrade" });
   assert.equal(readdirSync(join(home, "upgrades")).length, 1);
   await run({ action: "export", target: file });
+  // Simulate interruption after authenticated decryption, before SQLite materialization.
+  const interrupted = join(userData, "interrupted");
+  mkdirSync(join(interrupted, "workspace"), { recursive: true });
+  writeFileSync(join(interrupted, "workspace", "writer.sqlite"), "occupied");
+  const archiveModule = "../packaging/standalone/archive.mjs";
+  const { unseal } = await import(archiveModule);
+  await assert.rejects(unseal(file, phrase, interrupted), /EEXIST/);
+  assert.ok(!readFileSync(join(interrupted, "payload")).includes(password));
+  assert.equal(
+    readFileSync(join(interrupted, "workspace", "writer.sqlite"), "utf8"),
+    "occupied",
+  );
   const raw = readFileSync(file);
   assert.ok(!raw.includes(password) && !raw.includes(p.title));
   await assert.rejects(run({ action: "export", target: file }));
@@ -121,6 +144,24 @@ test("encrypted workspace transfer, relocation and upgrade snapshots keep histor
   await run({ action: "restore", file, target });
   const next = paths.active();
   assert.equal(next, join(target, "ScriptOrchard"));
+  const recovered = new DatabaseSync(
+    join(next, "integrations", "assistant.sqlite"),
+  );
+  let calls = 0;
+  const worker = createQueue(recovered, async () => {
+    calls++;
+    return "done";
+  });
+  try {
+    assert.equal(worker.list("main").paused, true);
+    assert.equal(worker.list("second").paused, true);
+    await new Promise((r) => setTimeout(r, 850));
+    assert.equal(calls, 0);
+  } finally {
+    await worker.close();
+    recovered.close();
+  }
+  assert.ok(!readFileSync(join(next, "owner.key")).includes(password));
   assert.equal(await profile(next, null).open(async () => phrase), password);
   assert.equal(profile(next, null).settings().startup, "projects");
   const result = openStore(join(next, "workspace", "writer.sqlite"));
@@ -154,7 +195,16 @@ test("screenplay cues, page estimate and PDF handle Unicode screenplay text", as
   assert.equal(cue("Look here.", "character"), "dialogue");
   assert.equal(cue("(quietly)"), "aside");
   assert.equal(cue("CUT TO:"), "transition");
-  assert.equal(pageEstimate(["x\n".repeat(60)]), 2);
+  const html = {
+    body: "<p><b>MARA</b></p><p>It’s late &amp; cold.</p><p></p><p>INT. LIGHTHOUSE</p>",
+    html: true,
+  };
+  const rows = paragraphs(html);
+  assert.deepEqual(rows, ["MARA", "It’s late & cold.", "", "INT. LIGHTHOUSE"]);
+  assert.equal(cue(rows[1], cue(rows[0])), "dialogue");
+  assert.equal(pageEstimate([html]), 1);
+  html.body = "x\n".repeat(60);
+  assert.equal(pageEstimate([html]), 2);
   const p = blank();
   p.acts[0].chapters[0].scenes[0].body = "INT. HOUSE\nΑΝΝΑ\nHello.";
   assert.equal((await pdf(p, true)).subarray(0, 5).toString(), "%PDF-");

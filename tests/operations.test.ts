@@ -911,4 +911,36 @@ test("personal project overrides, reset and backup health are independent of pro
   assert.equal(health.count, 20); // launch seeds older snapshots beyond the retention limit.
   assert.equal(health.verified, true);
   assert.ok(health.free > 0);
+  const credentials = {
+    name: "fresh",
+    password: randomBytes(16).toString("hex"),
+    role: "viewer",
+  };
+  assert.equal((await s.call("/api/accounts", owner, credentials)).ok, true);
+  const first = await s.login(credentials.name, credentials.password);
+  assert.equal(
+    (
+      await s.call(
+        "/api/writing-tools",
+        first,
+        { scope: "project", preset: "screen" },
+        "PUT",
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await (await s.call("/api/workspace", first)).json()).projectPreset,
+    "screen",
+  );
+  assert.equal(
+    (await s.call("/api/accounts", owner, { name: "fresh", remove: true })).ok,
+    true,
+  );
+  assert.equal((await s.call("/api/accounts", owner, credentials)).ok, true);
+  const fresh = await s.login(credentials.name, credentials.password);
+  assert.equal(
+    (await (await s.call("/api/workspace", fresh)).json()).projectPreset,
+    null,
+  );
 });

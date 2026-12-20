@@ -1,3 +1,14 @@
+import { decodeEntities } from "./entities.ts";
+type Body = { html?: boolean; body: string };
+export function paragraphs(scene: Body) {
+  if (!scene.html) return scene.body.split(/\r?\n/);
+  const text = scene.body
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<\/(p|div|h[1-6]|li)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\n$/, "");
+  return decodeEntities(text).split(/\r?\n/);
+}
 export type Cue =
   "character" | "dialogue" | "aside" | "heading" | "action" | "transition";
 export function cue(text: string, previous: Cue = "action"): Cue {
@@ -17,18 +28,30 @@ export function cue(text: string, previous: Cue = "action"): Cue {
     return "character";
   return "action";
 }
-export function pageEstimate(texts: string[]) {
-  let lines = 0;
-  for (const text of texts) {
-    let previous: Cue = "action";
-    for (const line of text.split(/\r?\n/)) {
-      previous = cue(line, previous);
-      lines +=
-        Math.max(
-          1,
-          Math.ceil(line.length / (previous === "dialogue" ? 35 : 60)),
-        ) + (previous === "heading" ? 1 : 0);
-    }
+const lineCounts = new WeakMap<
+  Body,
+  { body: string; html?: boolean; lines: number }
+>();
+function sceneLines(scene: Body) {
+  const saved = lineCounts.get(scene);
+  if (saved && saved.body === scene.body && saved.html === scene.html)
+    return saved.lines;
+  let lines = 0,
+    previous: Cue = "action";
+  for (const text of paragraphs(scene)) {
+    previous = cue(text, previous);
+    lines +=
+      Math.max(
+        1,
+        Math.ceil(text.length / (previous === "dialogue" ? 35 : 60)),
+      ) + (previous === "heading" ? 1 : 0);
   }
-  return Math.max(1, Math.ceil(lines / 55));
+  lineCounts.set(scene, { body: scene.body, html: scene.html, lines });
+  return lines;
+}
+export function pageEstimate(scenes: Body[]) {
+  return Math.max(
+    1,
+    Math.ceil(scenes.reduce((n, scene) => n + sceneLines(scene), 0) / 55),
+  );
 }

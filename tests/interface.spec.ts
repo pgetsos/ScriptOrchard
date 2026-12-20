@@ -578,6 +578,7 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await page.getByPlaceholder("New project title").fill("After the rain");
   await press("Create project");
   await expect(scene(page)).toContainText("INT. LOCATION");
+  await expect(page.getByLabel("Screenplay cue")).toBeAttached();
   await expect(
     page.getByRole("button", { name: "Game", exact: true }),
   ).toHaveCount(0);
@@ -615,4 +616,65 @@ test("encrypted project opens independently without replacing the source", async
   expect(
     (await (await page.request.get(url + "api/projects")).json()).length,
   ).toBe(2);
+});
+
+test("million-word screenplay accepts keyboard edits, keeps cues and saves on reload", async ({
+  workspace: page,
+}) => {
+  test.setTimeout(120000);
+  const response = await page.evaluate(async () => {
+    const headers = { "Content-Type": "application/json", "X-Writer": "1" };
+    const { project, rev } = await (await fetch("/api/project")).json();
+    const chapter = project.acts[0].chapters[0],
+      source = chapter.scenes[0];
+    chapter.scenes = Array.from({ length: 500 }, (_, i) => ({
+      ...source,
+      id: i ? crypto.randomUUID() : source.id,
+      title: "Scene " + (i + 1),
+      html: true,
+      body:
+        "<p>MARA</p><p>" +
+        "The lighthouse beam swept past. ".repeat(400) +
+        "</p>",
+    }));
+    const saved = await fetch("/api/project", {
+      headers,
+      method: "PUT",
+      body: JSON.stringify({ project, rev }),
+    });
+    const pref = await fetch("/api/writing-tools", {
+      headers,
+      method: "PUT",
+      body: JSON.stringify({ scope: "project", preset: "screen" }),
+    });
+    return [saved.status, pref.status];
+  });
+  expect(response).toEqual([200, 200]);
+  await page.reload();
+  await expect(scene(page)).toBeVisible({ timeout: 30000 });
+  await expect(
+    scene(page).locator('[data-cue="dialogue"]').first(),
+  ).toBeVisible();
+  await scene(page).focus();
+  await page.keyboard.press("Control+End");
+  const t = Date.now();
+  await page.keyboard.type("In the distance.");
+  await expect(scene(page)).toContainText("In the distance.");
+  console.log("Screenplay keyboard edit (ms)", Date.now() - t);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => {
+          const { project } = await (await fetch("/api/project")).json();
+          return project.acts[0].chapters[0].scenes.some(
+            (s: { body: string }) => s.body.includes("In the distance."),
+          );
+        }),
+      { timeout: 30000, intervals: [1200, 2000] },
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(scene(page)).toContainText("In the distance.", {
+    timeout: 30000,
+  });
 });
