@@ -86,6 +86,7 @@ export type Cursor = {
   to: number;
 };
 export type Snapshot = {
+  gameTools?: boolean | null;
   rev: number;
   project: Project;
   base?: Project;
@@ -126,7 +127,7 @@ function createDocument(initial: Snapshot) {
     requests: channel(0),
   };
 }
-export function useDocument(initial: Snapshot) {
+export function useDocument(initial: Snapshot, gameTools: boolean) {
   const [store] = useState(() => createDocument(initial));
   const setP = store.project.set,
     setStatus = store.status.set;
@@ -195,6 +196,7 @@ export function useDocument(initial: Snapshot) {
   const localTimer = useRef(0);
   function cache() {
     return cacheDraft({
+      gameTools,
       project: current.current,
       rev: rev.current,
       user,
@@ -661,13 +663,27 @@ function position(p: Project, selected: string) {
   );
   return { rows, index, row: rows[index] };
 }
+export function saveTools(gameTools: boolean) {
+  return api("writing-tools", "PUT", { gameTools });
+}
 export function useStudio(initial: Snapshot, start?: Route) {
   const [task, compose] = useState<Task | null>(null);
   const [split, splitWith] = useState(
     () => sessionStorage.getItem("split:" + book) || "",
   );
   useEffect(() => sessionStorage.setItem("split:" + book, split), [split]);
-  const doc = useDocument(initial);
+  const [gameTools, setTools] = useState(initial.gameTools !== false);
+  async function setGameTools(value: boolean) {
+    setTools(value);
+    try {
+      await saveTools(value);
+    } catch (error) {
+      setTools(gameTools);
+      throw error;
+    }
+    if (!value && page === "Game") setPage("Manuscript");
+  }
+  const doc = useDocument(initial, gameTools);
   const { p, update } = doc;
   const rows = rowsOf(p);
   const [selected, select] = useState(
@@ -685,7 +701,11 @@ export function useStudio(initial: Snapshot, start?: Route) {
     search: "",
     status: "",
   });
-  const [page, setPage] = useState(start?.page || "Manuscript");
+  const [page, setPage] = useState(
+    start?.page === "Game" && !gameTools
+      ? "Manuscript"
+      : start?.page || "Manuscript",
+  );
   const [source, setSource] = useState<CutSource>(() => ({
     mode: p.game?.lines.length ? "Conversation" : "Manuscript",
     first: p.game?.lines[0]?.id || "",
@@ -783,6 +803,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
     show(name);
   }
   function jump(name: string, sub?: string) {
+    if (name === "Game" && !gameTools) return;
     const navigate = () => {
       setPage(name);
       if (sub) setView(name, sub);
@@ -795,7 +816,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
   // already checked for unsaved drafts.
   function follow(r: Route) {
     show("");
-    setPage(r.page);
+    setPage(r.page === "Game" && !gameTools ? "Manuscript" : r.page);
     if (
       r.page === "Manuscript" &&
       r.item &&
@@ -862,6 +883,8 @@ export function useStudio(initial: Snapshot, start?: Route) {
   }
   return {
     ...doc,
+    gameTools,
+    setGameTools,
     task,
     compose,
     split,

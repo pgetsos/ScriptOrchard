@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
 import { api, book, download, type Snapshot, type Studio } from "./store";
 import { notify } from "./ui";
+import { projectAddress } from "./route";
 
 type Backup = { folder: string; schedule: string; keep: number };
 type BackupChange = Pick<Backup, "schedule" | "keep"> & {
   folderAction?: "choose" | "default";
 };
-type Preferences = Backup & { lock: boolean; system: boolean };
+type Preferences = Backup & { lock: boolean; system: boolean; startup: string };
+type RecoveryEntry = { book: string; time: number; title: string };
+type RecentProject = { id: string; title: string };
 type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
     orchard?: {
       settings(): Promise<Preferences>;
+      startup(value: string): Promise<Preferences>;
+      showBackups(): Promise<void>;
+      visit(id: string, projects: RecentProject[]): Promise<string[]>;
+      drafts(): Promise<RecoveryEntry[]>;
       configure(settings: BackupChange): Promise<Preferences | null>;
       protect(): Promise<Preferences>;
       exportKey(): Promise<boolean>;
@@ -25,7 +32,14 @@ declare global {
   }
 }
 
-export function DesktopPreferences({ backups = false }: { backups?: boolean }) {
+export function DesktopPreferences({
+  s,
+  backups = false,
+}: {
+  s: Studio;
+  backups?: boolean;
+}) {
+  const [drafts, setDrafts] = useState<RecoveryEntry[]>([]);
   const [settings, set] = useState<Preferences>(),
     [active, setActive] = useState<Backup & { ok?: boolean }>();
   const [busy, wait] = useState(false),
@@ -48,6 +62,10 @@ export function DesktopPreferences({ backups = false }: { backups?: boolean }) {
     void run(async () => {
       set(await desktop.settings());
       if (backups) setActive(await api("desktop-backups"));
+      else
+        setDrafts(
+          (await desktop.drafts()).filter((item) => item.book !== book),
+        );
     });
   }, [desktop, backups]);
   function apply(folderAction?: BackupChange["folderAction"]) {
@@ -70,6 +88,25 @@ export function DesktopPreferences({ backups = false }: { backups?: boolean }) {
         (backups ? (
           <>
             <h3>Automatic backups</h3>
+            <div className="flow">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await backupNow(s);
+                    say("Workspace backup created.");
+                  })
+                }
+              >
+                Back up now
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => run(() => desktop.showBackups())}
+              >
+                Show backup folder
+              </button>
+            </div>
             <p>
               Backups include the workspace database, revision history and
               media. Keep a second copy away from this computer.
@@ -132,6 +169,43 @@ export function DesktopPreferences({ backups = false }: { backups?: boolean }) {
           </>
         ) : (
           <>
+            <h3>Startup</h3>
+            <label>
+              When Script Orchard opens
+              <select
+                value={settings.startup}
+                disabled={busy}
+                onChange={(event) => {
+                  const choice = event.target.value;
+                  void run(async () => set(await desktop.startup(choice)));
+                }}
+              >
+                <option value="last">Continue the last project</option>
+                <option value="projects">Show all projects</option>
+                <option value="main">Open the original project</option>
+              </select>
+            </label>
+            <small>
+              A recovery draft always opens first. Drop a DOCX, Markdown ZIP,
+              Fountain or project JSON file into the editor to preview an
+              import.
+            </small>
+            <section className="stack" data-setting="recovery">
+              <h3>Recovery drafts</h3>
+              {!drafts.length && (
+                <small>No other projects have pending drafts.</small>
+              )}
+              {drafts.map((item) => (
+                <button
+                  key={item.book}
+                  disabled={busy}
+                  onClick={() => run(() => openBook(s, item.book))}
+                >
+                  Review {item.title || "Untitled project"} ·{" "}
+                  {new Date(item.time).toLocaleString()}
+                </button>
+              ))}
+            </section>
             <h3>Local workspace</h3>
             <p>
               Writing and revisions are stored on this computer. Use Workspace →
@@ -195,7 +269,56 @@ export function takeImport() {
   pending = undefined;
   return file;
 }
+async function openBook(s: Studio, id: string) {
+  if (s.entryDirty.current || s.modalDirty.current)
+    throw Error("Finish your current edit before switching projects.");
+  await s.save();
+  const projects = await api<RecentProject[]>("projects");
+  if (!projects.some((p) => p.id === id))
+    throw Error("This project is no longer available.");
+  location.assign(projectAddress(id));
+}
+async function backupNow(s: Studio) {
+  const rev = await s.save();
+  await api("copies", "POST", { rev });
+}
+function importProject(s: Studio, file: File) {
+  if (file.size > 32 * 1024 * 1024)
+    return notify("Choose a supported file up to 32 MiB.", { tone: "error" });
+  pending = file;
+  s.open("Export");
+}
 export function useDesktopMenu(s: Studio) {
+  useEffect(() => {
+    const desktop = window.orchard;
+    if (!desktop) return;
+    void api<RecentProject[]>("projects")
+      .then((projects) => desktop.visit(book, projects))
+      .catch(() =>
+        notify("Could not update recent projects.", { tone: "error" }),
+      );
+  }, []);
+  useEffect(() => {
+    if (!window.orchard) return;
+    function drag(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      if (event.type !== "drop" || document.querySelector("dialog[open]"))
+        return;
+      const files = event.dataTransfer.files;
+      if (
+        files.length === 1 &&
+        /\.(docx|zip|json|fountain)$/i.test(files[0].name)
+      )
+        importProject(s, files[0]);
+    }
+    window.addEventListener("dragover", drag);
+    window.addEventListener("drop", drag);
+    return () => {
+      window.removeEventListener("dragover", drag);
+      window.removeEventListener("drop", drag);
+    };
+  }, [s]);
   useEffect(
     () =>
       window.orchard?.listen(async (command) => {
@@ -203,6 +326,22 @@ export function useDesktopMenu(s: Studio) {
           if (command === "save") return s.saveNow();
           if (document.querySelector("dialog[open]"))
             return notify("Close the current dialog first.");
+          if (command.startsWith("open:")) await openBook(s, command.slice(5));
+          if (command === "showBackups") await window.orchard!.showBackups();
+          if (command === "backupNow") {
+            await backupNow(s);
+            notify("Workspace backup created.");
+          }
+          if (command === "recovery") {
+            s.open("Settings", "Account");
+            s.setView("Settings:focus", "recovery");
+          }
+          if (/^export:(word|pdf|epub|manuscript)$/.test(command)) {
+            await s.save();
+            location.assign(
+              "/api/" + command.slice(7) + "?book=" + encodeURIComponent(book),
+            );
+          }
           if (command === "copy") {
             await s.save();
             await download(s.latest.current);
@@ -214,10 +353,7 @@ export function useDesktopMenu(s: Studio) {
           if (command === "export") s.open("Export");
           if (command === "import") {
             const file = await desktopFile();
-            if (file) {
-              pending = file;
-              s.open("Export");
-            }
+            if (file) importProject(s, file);
           }
         } catch (e: any) {
           notify(e.message, { tone: "error" });

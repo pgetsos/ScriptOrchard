@@ -52,6 +52,7 @@ test("edit a graph, play both modes, resume after editing and save a replayable 
     await page.goto(url);
     await page.getByLabel("Workspace password").fill(password);
     await button("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     await expect(editor).toBeVisible();
 
     const { project, rev } = await snapshot(page);

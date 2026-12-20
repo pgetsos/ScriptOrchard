@@ -308,26 +308,32 @@ export function Board({ s }: { s: Studio }) {
                           .map((v) => " · " + v)
                           .join("")}
                       </small>
-                      <button
-                        className="link-entry"
-                        onClick={() => openOverview(s, x.id)}
-                      >
-                        Open scene overview
-                      </button>
-                      <details
-                        onToggle={(ev) => {
-                          const open = ev.currentTarget.open;
-                          arrange((previous) => {
-                            const next = new Set(previous);
-                            if (open) next.add(x.id);
-                            else next.delete(x.id);
-                            return next;
-                          });
-                        }}
-                      >
-                        <summary>Arrange beats and prerequisites</summary>
-                        {arranging.has(x.id) && <BeatEditor s={s} scene={x} />}
-                      </details>
+                      {s.gameTools && (
+                        <>
+                          <button
+                            className="link-entry"
+                            onClick={() => openOverview(s, x.id)}
+                          >
+                            Open scene overview
+                          </button>
+                          <details
+                            onToggle={(ev) => {
+                              const open = ev.currentTarget.open;
+                              arrange((previous) => {
+                                const next = new Set(previous);
+                                if (open) next.add(x.id);
+                                else next.delete(x.id);
+                                return next;
+                              });
+                            }}
+                          >
+                            <summary>Arrange beats and prerequisites</summary>
+                            {arranging.has(x.id) && (
+                              <BeatEditor s={s} scene={x} />
+                            )}
+                          </details>
+                        </>
+                      )}
                       <details
                         data-remember={"details:" + x.id}
                         onToggle={showDetails(x.id)}
@@ -493,7 +499,10 @@ export function Desk({ s }: { s: Studio }) {
     ),
     total = data.reduce((n, r) => n + r.words, 0),
     most = Math.max(1, ...data.map((x) => x.words)),
-    issues = useMemo(() => continuity(s.p), [s.p]);
+    issues = useMemo(
+      () => continuity(s.gameTools ? s.p : { ...s.p, game: undefined }),
+      [s.p, s.gameTools],
+    );
   return (
     <div className="desk scroll">
       <div className="twins">
@@ -504,8 +513,9 @@ export function Desk({ s }: { s: Studio }) {
           <small>
             {Math.ceil(total / 210)} min read ·{" "}
             {data.filter((x) => x.scene.status === "Complete").length} of{" "}
-            {data.length} scenes complete · {s.p.game?.lines.length || 0}{" "}
-            dialogue lines
+            {data.length} scenes complete
+            {s.gameTools &&
+              " · " + (s.p.game?.lines.length || 0) + " dialogue lines"}
           </small>
           {data.map((r) => (
             <button
@@ -546,9 +556,11 @@ export function Desk({ s }: { s: Studio }) {
   );
 }
 export function Compare({
+  gameTools,
   before,
   after,
 }: {
+  gameTools: boolean;
   before: Project;
   after: Project;
 }) {
@@ -566,7 +578,7 @@ export function Compare({
         ].join("\n"),
       ),
       ...[...p.entries, ...p.snippets].map((x) => x.title + "\n" + x.body),
-      JSON.stringify(p.game || {}),
+      ...(gameTools ? [JSON.stringify(p.game || {})] : []),
     ].join("\n\n");
   const changes = diffWords(snapshot(before), snapshot(after), {
     timeout: 400,
@@ -913,7 +925,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
         </label>
         {compare && (
           <>
-            <Compare before={compare} after={s.p} />
+            <Compare gameTools={s.gameTools} before={compare} after={s.p} />
             {outline(compare).map(({ scene }) => {
               const ours = s.rows.find((r) => r.scene.id === scene.id)?.scene;
               if (!ours || scene.body === ours.body) return null;

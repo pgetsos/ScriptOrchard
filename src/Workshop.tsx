@@ -221,7 +221,7 @@ function entries(raw: string) {
   }
 }
 export function Workshop({ s }: { s: Studio }) {
-  const [jobs, queue] = useState<Job[]>([]),
+  const [allJobs, queue] = useState<Job[]>([]),
     [paused, pause] = useState(false),
     [stats, metrics] = useState<Stats[]>([]),
     [models, modelsSet] = useState<string[]>([]),
@@ -533,6 +533,9 @@ export function Workshop({ s }: { s: Studio }) {
   if (!current) return null;
   if (s.user.role !== "owner")
     return <p>The background worker is available to the workspace owner.</p>;
+  const jobs = s.gameTools
+    ? allJobs
+    : allJobs.filter((job) => !job.line && job.type !== "playtest");
   const translated = jobs.filter((j) => j.line && j.state === "ready");
   return (
     <div className="game scroll">
@@ -621,9 +624,11 @@ export function Workshop({ s }: { s: Studio }) {
               value={agent}
               onChange={(e) => select(e.target.value as keyof typeof agents)}
             >
-              {Object.keys(agents).map((a) => (
-                <option key={a}>{a}</option>
-              ))}
+              {Object.keys(agents)
+                .filter((a) => s.gameTools || a !== "Game designer")
+                .map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
             </select>
           </label>
           <small>{agents[agent]}</small>
@@ -778,55 +783,61 @@ export function Workshop({ s }: { s: Studio }) {
             Auto-extract facts and summarize completed chapters{" "}
             {auto && " · " + auto}
           </label>
-          <h3>Playtester</h3>
-          <div className="flow">
-            {["Cautious", "Curious", "Impatient"].map((persona) => (
+          {s.gameTools && (
+            <>
+              <h3>Playtester</h3>
+              <div className="flow">
+                {["Cautious", "Curious", "Impatient"].map((persona) => (
+                  <button
+                    key={persona}
+                    disabled={!model || submitting || !s.p.game?.lines.length}
+                    onClick={() =>
+                      submit([
+                        {
+                          type: "playtest",
+                          label: persona + " player",
+                          scene: s.row.scene.id,
+                          prompt:
+                            "Simulate a " +
+                            persona +
+                            " player choosing from these conversations. Respect state and prerequisites. Give line IDs, a path and likely issues. Flag uncertainty. " +
+                            gameContext(s.p.game),
+                        },
+                      ])
+                    }
+                  >
+                    {persona}
+                  </button>
+                ))}
+              </div>
+              <h3>Localization</h3>
+              <input
+                aria-label="Target locale"
+                value={lang}
+                onChange={(e) => locale(e.target.value)}
+              />
+              <label>
+                Translation glossary
+                <textarea
+                  rows={4}
+                  value={s.p.glossary || ""}
+                  onChange={(e) =>
+                    s.update((p) => (p.glossary = e.target.value))
+                  }
+                />
+              </label>
               <button
-                key={persona}
-                disabled={!model || submitting || !s.p.game?.lines.length}
-                onClick={() =>
-                  submit([
-                    {
-                      type: "playtest",
-                      label: persona + " player",
-                      scene: s.row.scene.id,
-                      prompt:
-                        "Simulate a " +
-                        persona +
-                        " player choosing from these conversations. Respect state and prerequisites. Give line IDs, a path and likely issues. Flag uncertainty. " +
-                        gameContext(s.p.game),
-                    },
-                  ])
+                disabled={
+                  !model ||
+                  submitting ||
+                  !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang)
                 }
+                onClick={translations}
               >
-                {persona}
+                Translate missing or outdated lines
               </button>
-            ))}
-          </div>
-          <h3>Localization</h3>
-          <input
-            aria-label="Target locale"
-            value={lang}
-            onChange={(e) => locale(e.target.value)}
-          />
-          <label>
-            Translation glossary
-            <textarea
-              rows={4}
-              value={s.p.glossary || ""}
-              onChange={(e) => s.update((p) => (p.glossary = e.target.value))}
-            />
-          </label>
-          <button
-            disabled={
-              !model ||
-              submitting ||
-              !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang)
-            }
-            onClick={translations}
-          >
-            Translate missing or outdated lines
-          </button>
+            </>
+          )}
         </section>
         <section className="stack">
           <h2>Generation queue · {jobs.length}</h2>
@@ -835,31 +846,33 @@ export function Workshop({ s }: { s: Studio }) {
             close the tab. Subscription tools run on your computer.
           </small>
           {note && <p role="status">{note}</p>}
-          <div className="flow">
-            <button onClick={() => run(paused ? "resume" : "pause")}>
-              {paused ? "Resume queue" : "Pause queue"}
-            </button>
-            <button
-              onClick={async () => {
-                if (
-                  await ask({
-                    title: "Clear the queue?",
-                    body: "All queued jobs and their results will be discarded.",
-                    confirm: "Clear queue",
-                    danger: true,
-                  })
-                )
-                  run("clear");
-              }}
-            >
-              Clear queue
-            </button>
-            {translated.length > 0 && (
-              <button onClick={() => apply(translated)}>
-                Apply {translated.length} translations
+          {jobs.length === allJobs.length && (
+            <div className="flow">
+              <button onClick={() => run(paused ? "resume" : "pause")}>
+                {paused ? "Resume queue" : "Pause queue"}
               </button>
-            )}
-          </div>
+              <button
+                onClick={async () => {
+                  if (
+                    await ask({
+                      title: "Clear the queue?",
+                      body: "All queued jobs and their results will be discarded.",
+                      confirm: "Clear queue",
+                      danger: true,
+                    })
+                  )
+                    run("clear");
+                }}
+              >
+                Clear queue
+              </button>
+              {translated.length > 0 && (
+                <button onClick={() => apply(translated)}>
+                  Apply {translated.length} translations
+                </button>
+              )}
+            </div>
+          )}
           {show && (
             <div>
               <button onClick={() => preview("")}>Close context</button>

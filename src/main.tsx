@@ -19,6 +19,8 @@ import {
 } from "react";
 import {
   BookOpen,
+  Gamepad2,
+  ChevronRight,
   LibraryBig,
   MessagesSquare,
   GitFork,
@@ -47,6 +49,7 @@ import {
   Live,
   useSaveStatus,
   useStudio,
+  saveTools,
   type Snapshot,
   type Studio,
 } from "./store";
@@ -385,7 +388,11 @@ function Workspace({ initial }: { initial: Snapshot }) {
               className="jump"
               onClick={() => showPalette(true)}
               aria-keyshortcuts="Control+K"
-              title="Search scenes, Codex, dialogue and actions (Ctrl+K)"
+              title={
+                s.gameTools
+                  ? "Search scenes, Codex, dialogue and actions (Ctrl+K)"
+                  : "Search scenes, Codex and actions (Ctrl+K)"
+              }
             >
               <Search aria-hidden="true" />
               <span>Search</span>
@@ -449,7 +456,11 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 <Suspense fallback={<Loading />}>
                   <Live s={s}>
                     {(live) => (
-                      <Compare before={s.conflict!.project} after={live.p} />
+                      <Compare
+                        gameTools={s.gameTools}
+                        before={s.conflict!.project}
+                        after={live.p}
+                      />
                     )}
                   </Live>
                 </Suspense>
@@ -721,8 +732,9 @@ function SampleOffer({ s }: { s: Studio }) {
     <section className="sample-offer" aria-label="Sample project">
       <p>
         <strong>New here?</strong> Open <em>The Lantern Tide</em>, a short
-        sample with linked Codex entries and a branching conversation. It is
-        created as a separate project, so this one stays empty.
+        sample with linked Codex entries
+        {s.gameTools && " and a branching conversation"}. It is created as a
+        separate project, so this one stays empty.
       </p>
       <button
         className="primary"
@@ -744,6 +756,70 @@ function SampleOffer({ s }: { s: Studio }) {
       </button>
       <button onClick={dismiss}>Not now</button>
     </section>
+  );
+}
+function WritingChoice({ choose }: { choose: (gameTools: boolean) => void }) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  async function select(value: boolean) {
+    if (busy) return;
+    wait(true);
+    try {
+      await saveTools(value);
+      choose(value);
+    } catch {
+      fail("Could not save your choice. Check your connection and try again.");
+      wait(false);
+    }
+  }
+  return (
+    <main className="login tool-choice">
+      <section aria-labelledby="writing-choice">
+        <Brand />
+        <h1 id="writing-choice">What do you write?</h1>
+        <p>
+          Choose the tools you want to see. You can change this anytime in{" "}
+          <strong>Settings → Appearance</strong>.
+        </p>
+        <div className="tool-options">
+          {[
+            {
+              all: false,
+              Icon: BookOpen,
+              title: "Writing only",
+              detail:
+                "Write novels, short stories and screenplays. Plan scenes, build your world and revise without game tools.",
+            },
+            {
+              all: true,
+              Icon: Gamepad2,
+              title: "Writing and games",
+              detail:
+                "Include all writing tools plus branching dialogue, quests, playtesting and Godot export.",
+            },
+          ].map(({ all, Icon, title, detail }) => (
+            <button
+              key={title}
+              data-choice={all ? "all" : "writing"}
+              disabled={busy}
+              onClick={() => select(all)}
+            >
+              <Icon aria-hidden="true" />
+              <span>
+                <strong>{title}</strong>
+                {detail}
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <small>
+          This choice applies to your account across all projects. Your work and
+          other writers’ settings stay unchanged.
+        </small>
+      </section>
+    </main>
   );
 }
 function App() {
@@ -791,6 +867,10 @@ function App() {
       .catch((e) => fail(e.message));
   }
   useEffect(load, []);
+  if (initial?.gameTools === null)
+    return (
+      <WritingChoice choose={(gameTools) => set({ ...initial, gameTools })} />
+    );
   if (initial) return <Workspace initial={initial} />;
   if (recovery) return <Recovery {...recovery} done={set} />;
   if (window.orchard && error)

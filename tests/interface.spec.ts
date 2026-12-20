@@ -48,6 +48,7 @@ const test = base.extend<{ data: string; workspace: Page }>({
       await page.goto(url);
       await page.getByLabel("Workspace password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
+      await page.getByRole("button", { name: "Writing and games" }).click();
       await expect(scene(page)).toBeVisible();
       await use(page);
     } finally {
@@ -425,4 +426,59 @@ test("the audit log separates account events from edits", async ({
   await log.getByLabel("Show").selectOption("edits");
   await expect(log.locator("section")).toContainText("Autosave");
   await capture(page, "audit");
+});
+
+test("writing only hides game navigation and restores it without changing the manuscript", async ({
+  workspace: page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const games = page.getByRole("checkbox", { name: "Show game tools" });
+  const result = await page.request.post(url + "api/projects", {
+    headers: { "X-Writer": "1" },
+    data: { sample: true },
+  });
+  expect(result.ok()).toBe(true);
+  const { id } = await result.json();
+  const projectUrl = url + "api/project?book=" + id;
+  const before = await (await page.request.get(projectUrl)).json();
+  expect(before.project.game.lines.length).toBeGreaterThan(0);
+  await button("Settings").click();
+  await button("Appearance").click();
+  await games.uncheck();
+  await expect(games).toBeEnabled();
+  await expect(games).not.toBeChecked();
+  await expect(button("Game")).toHaveCount(0);
+  await page.goto(url + "?book=" + id + "#/" + id + "/game/quests");
+  await expect(scene(page)).toBeVisible();
+  await expect(page).toHaveURL(/manuscript/);
+  await expect(button("Scene storyboard")).toHaveCount(0);
+  await expect(button("Scene overview")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  const search = page.getByLabel("Search scenes, Codex and actions", {
+    exact: true,
+  });
+  await search.fill("quests");
+  await expect(page.locator(".palette")).not.toContainText("Game ›");
+  await search.fill("new dialogue");
+  await expect(page.locator(".palette")).not.toContainText("New dialogue");
+  await page.keyboard.press("Escape");
+  await button("Review").click();
+  await expect(page.getByLabel("Search scope")).toBeAttached();
+  await expect(
+    page.getByLabel("Search scope").locator("option"),
+  ).not.toContainText(["Dialogue"]);
+  await button("Workshop").click();
+  await expect(
+    page.getByText("Generation queue", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("Playtester", { exact: true })).toHaveCount(0);
+  await button("Settings").click();
+  await button("Appearance").click();
+  await games.check();
+  await expect(games).toBeEnabled();
+  await expect(button("Game")).toBeVisible();
+  await page.reload();
+  await expect(games).toBeChecked();
+  expect(await (await page.request.get(projectUrl)).json()).toEqual(before);
 });

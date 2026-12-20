@@ -458,6 +458,7 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
     acl.forget(name);
     users.remove(name);
     auth.remove(name);
+    db.prepare("DELETE FROM settings WHERE key=?").run("tools:" + name);
     db.prepare("DELETE FROM sessions WHERE name=?").run(name);
   } else
     try {
@@ -480,6 +481,21 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
       (req.body.remove ? "removed" : req.body.permission || req.body.role),
   );
   res.json(accountList());
+});
+// Personal interface preferences belong to the authenticated writer, including viewers.
+function gameTools(name: string) {
+  const row = db
+    .prepare("SELECT value FROM settings WHERE key=?")
+    .get("tools:" + name);
+  return row ? row.value === "all" : null;
+}
+app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
+  const enabled = req.body?.gameTools;
+  if (typeof enabled !== "boolean") return res.sendStatus(400);
+  db.prepare(
+    "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run("tools:" + res.locals.user.name, enabled ? "all" : "writing");
+  res.json({ gameTools: enabled });
 });
 const peers = new Map<
   string,
@@ -642,6 +658,9 @@ app.get("/api/word", async (_req, res) => {
 app.get(["/api/project", "/api/workspace"], (_req, res) =>
   res.json({
     ...store.load(undefined, res.locals.book),
+    ...(_req.path === "/api/workspace"
+      ? { gameTools: gameTools(res.locals.user.name) }
+      : {}),
     user: res.locals.user,
   }),
 );
@@ -741,6 +760,7 @@ app.all("/api/jobs", (req, res) => {
         book,
         req.body || {},
         req.body?.tasks ? store.load(undefined, book)!.project : undefined,
+        gameTools(res.locals.user.name) !== false,
       ),
     );
   } catch {
@@ -953,6 +973,7 @@ app.post("/api/ai-endpoint/test", async (_req, res) => {
   }
 });
 app.post(["/api/chat", "/api/prompt"], async (req, res) => {
+  const includeGames = gameTools(res.locals.user.name) !== false;
   const validated = request.safeParse(req.body);
   if (!validated.success) {
     res.sendStatus(400);
@@ -982,7 +1003,11 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
   const ctl = controller(res);
   try {
     if (req.path === "/api/prompt") {
-      const { messages, sources } = context(project, validated.data);
+      const { messages, sources } = context(
+        project,
+        validated.data,
+        includeGames,
+      );
       res.json({
         sources,
         messages,
@@ -992,7 +1017,11 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
     }
     const writer = output(res, !!validated.data.stream);
     if (owner && local?.supports(model)) {
-      const { messages, sources } = context(project, validated.data);
+      const { messages, sources } = context(
+        project,
+        validated.data,
+        includeGames,
+      );
       const started = Date.now();
       let content = "";
       try {
@@ -1018,7 +1047,11 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
       }
     }
     if (viaRelay) {
-      const { messages, sources } = context(project, validated.data);
+      const { messages, sources } = context(
+        project,
+        validated.data,
+        includeGames,
+      );
       return writer.finish(
         await relay.run(
           { kind: "chat", model: validated.data.model, messages, sources },
@@ -1033,7 +1066,11 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
           "Subscription unavailable. Check owner access and the paired Desktop Bridge.",
       });
     if (viaApi) {
-      const { messages, sources } = context(project, validated.data);
+      const { messages, sources } = context(
+        project,
+        validated.data,
+        includeGames,
+      );
       return writer.finish(
         await endpoint.complete(
           endpoint.strip(model),

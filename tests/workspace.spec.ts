@@ -66,6 +66,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
     await expect(page).toHaveTitle("Script Orchard");
     await page.getByLabel("Workspace password").fill(password);
     await btn("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     const editor = page.getByRole("textbox", { name: "Scene text" });
     await expect(editor).toBeVisible();
     await expect(page.locator("vite-error-overlay")).toHaveCount(0);
@@ -332,6 +333,7 @@ test("Assistant shows pending questions and formatted replies across layouts", a
     await page.goto("http://127.0.0.1:31946/");
     await page.getByLabel("Workspace password").fill(password);
     await b("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     await b("Assistant").click();
     const box = page.getByRole("textbox", { name: "Message", exact: true });
     await expect(page.getByLabel("Assistant model")).toHaveValue(model);

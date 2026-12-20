@@ -1,6 +1,7 @@
 const {
   BrowserWindow,
   ipcMain,
+  Menu,
   dialog,
   shell,
   app,
@@ -107,6 +108,7 @@ function createProfile(home, node, root) {
   });
 }
 function connect(editor, origin, home, vault, password, smoke) {
+  const backupFolder = vault.settings().folder;
   const dirs = join(home, "directories.json");
   const updateDir = (purpose, file) =>
     write(dirs, { ...read(dirs), [purpose]: dirname(file) });
@@ -139,6 +141,42 @@ function connect(editor, origin, home, vault, password, smoke) {
     }
   });
   const command = (name) => web.send("orchard-command", name);
+  let recent = [];
+  const recentMenu = Array.from({ length: 8 }, (_, index) => ({
+    id: "recent-" + index,
+    label: "Project " + (index + 1),
+    visible: false,
+    click: () => {
+      if (recent[index]) command("open:" + recent[index]);
+    },
+  }));
+  function refreshRecent(book, projects) {
+    if (!Array.isArray(projects)) throw Error("Invalid projects");
+    const names = new Map(
+      projects.map((p) => [
+        p.id,
+        String(p.title || "Untitled project")
+          .replace(/[\r\n\t]/g, " ")
+          .slice(0, 100)
+          .replaceAll("&", "&&"),
+      ]),
+    );
+    if (!names.has(book)) throw Error("Project unavailable");
+    recent = vault.visit(book).filter((id) => id !== book && names.has(id));
+    const menu = Menu.getApplicationMenu();
+    for (const [index, item] of recentMenu.entries()) {
+      const slot = menu.getMenuItemById(item.id);
+      if (recent[index]) slot.label = names.get(recent[index]);
+      slot.visible = !!recent[index];
+    }
+    menu.getMenuItemById("recent").enabled = recent.length > 0;
+    return recent;
+  }
+  async function showBackups() {
+    fs.mkdirSync(backupFolder, { recursive: true, mode: 0o700 });
+    const message = await shell.openPath(backupFolder);
+    if (message) throw Error("Could not open the active backup folder.");
+  }
   ipcMain.handle("orchard-desktop", async (e, action, ...args) => {
     if (
       e.sender !== web ||
@@ -147,6 +185,14 @@ function connect(editor, origin, home, vault, password, smoke) {
     )
       throw Error("Invalid desktop request.");
     switch (action) {
+      case "visit":
+        return refreshRecent(args[0], args[1]);
+      case "startup":
+        return vault.startup(args[0]);
+      case "drafts":
+        return vault.drafts();
+      case "showBackups":
+        return showBackups();
       case "settings":
         return vault.settings();
       case "journal": {
@@ -285,6 +331,12 @@ function connect(editor, origin, home, vault, password, smoke) {
           click: () => command("projects"),
         },
         {
+          id: "recent",
+          label: "Recent projects",
+          enabled: false,
+          submenu: recentMenu,
+        },
+        {
           label: "Import…",
           accelerator: "CmdOrCtrl+Shift+I",
           click: () => command("import"),
@@ -304,6 +356,15 @@ function connect(editor, origin, home, vault, password, smoke) {
           accelerator: "CmdOrCtrl+Shift+E",
           click: () => command("export"),
         },
+        {
+          label: "Export manuscript",
+          submenu: [
+            { label: "Word (.docx)…", click: () => command("export:word") },
+            { label: "PDF…", click: () => command("export:pdf") },
+            { label: "EPUB…", click: () => command("export:epub") },
+            { label: "Markdown…", click: () => command("export:manuscript") },
+          ],
+        },
         { type: "separator" },
         { role: "quit" },
       ],
@@ -316,6 +377,13 @@ function connect(editor, origin, home, vault, password, smoke) {
           accelerator: "CmdOrCtrl+,",
           click: () => command("settings"),
         },
+        {
+          label: "Back up now",
+          accelerator: "CmdOrCtrl+Alt+B",
+          click: () => command("backupNow"),
+        },
+        { label: "Show backup folder", click: () => command("showBackups") },
+        { label: "Recovery drafts…", click: () => command("recovery") },
         { label: "Back up and restore…", click: () => command("backups") },
         { label: "Show local files", click: () => shell.openPath(home) },
         { label: "Revision history", click: () => command("history") },

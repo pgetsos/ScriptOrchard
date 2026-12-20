@@ -72,6 +72,11 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     );
     await page.getByLabel("Workspace password").fill(password);
     await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "What do you write?" }),
+    ).toBeVisible();
+    await audit("Writing tools");
+    await page.getByRole("button", { name: "Writing and games" }).click();
     const editor = page.getByLabel("Scene text", { exact: true });
     await expect(editor).toBeVisible();
     await expect(page.locator(".settings a")).toHaveAttribute(

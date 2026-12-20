@@ -42,7 +42,7 @@ type Item = { group: string; label: string; hint?: string; run: () => void };
 
 function items(s: Studio): Item[] {
   const list: Item[] = [];
-  for (const name of sections)
+  for (const name of sections.filter((name) => s.gameTools || name !== "Game"))
     list.push({ group: "Go to", label: name, run: () => s.jump(name) });
   list.push({
     group: "Go to",
@@ -81,12 +81,13 @@ function items(s: Studio): Item[] {
         s.jump("Board");
       },
     });
-  for (const t of gameTabs)
-    list.push({
-      group: "Go to",
-      label: "Game › " + t,
-      run: () => s.jump("Game", t),
-    });
+  if (s.gameTools)
+    for (const t of gameTabs)
+      list.push({
+        group: "Go to",
+        label: "Game › " + t,
+        run: () => s.jump("Game", t),
+      });
   const write = s.user.role !== "viewer";
   if (write) {
     list.push(
@@ -104,12 +105,13 @@ function items(s: Studio): Item[] {
         label: "Add scene, chapter or act",
         run: () => s.open("Add to outline"),
       },
-      {
+    );
+    if (s.gameTools)
+      list.push({
         group: "Actions",
         label: "New dialogue",
         run: () => s.showLine("new"),
-      },
-    );
+      });
   }
   list.push(
     {
@@ -170,12 +172,13 @@ function items(s: Studio): Item[] {
       hint: [e.category, ...e.aliases].filter(Boolean).join(" · "),
       run: () => s.showEntry(e.id),
     });
-  for (const l of s.p.game?.lines || [])
-    list.push({
-      group: "Dialogue",
-      label: (l.speaker || "Narration") + ": " + (l.text || "Empty line"),
-      run: () => s.showLine(l.id),
-    });
+  if (s.gameTools)
+    for (const l of s.p.game?.lines || [])
+      list.push({
+        group: "Dialogue",
+        label: (l.speaker || "Narration") + ": " + (l.text || "Empty line"),
+        run: () => s.showLine(l.id),
+      });
   for (const n of s.p.snippets)
     list.push({
       group: "Snippets",
@@ -204,6 +207,9 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const searchLabel = s.gameTools
+    ? "Search scenes, Codex, dialogue and actions"
+    : "Search scenes, Codex and actions";
   const all = useMemo(() => items(s), [s]);
   const words = useMemo(
     () => query.toLowerCase().split(/\s+/).filter(Boolean),
@@ -275,8 +281,8 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
         aria-expanded="true"
         aria-controls="palette-list"
         aria-activedescendant={ordered.length ? "palette-" + active : undefined}
-        aria-label="Search scenes, Codex, dialogue and actions"
-        placeholder="Search scenes, Codex, dialogue and actions…"
+        aria-label={searchLabel}
+        placeholder={searchLabel + "…"}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {

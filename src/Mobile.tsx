@@ -341,13 +341,18 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
             >
               Focus mode
             </button>
-            {["Snippets", "World", "Review", "Game", "Workshop", "Chats"].map(
-              (k) => (
-                <button key={k} onClick={() => go(k)}>
-                  {k}
-                </button>
-              ),
-            )}
+            {[
+              "Snippets",
+              "World",
+              "Review",
+              ...(s.gameTools ? ["Game"] : []),
+              "Workshop",
+              "Chats",
+            ].map((k) => (
+              <button key={k} onClick={() => go(k)}>
+                {k}
+              </button>
+            ))}
             <button onClick={() => action("Projects")}>Projects</button>
             <button onClick={() => action("Settings")}>Settings</button>
           </div>

@@ -84,6 +84,16 @@ test("standalone requires its window token, persists edits and reuses the local 
   );
   const workspace = await (await api("workspace")).json();
   assert.equal(workspace.user.role, "owner");
+  assert.equal(workspace.gameTools, null);
+  assert.equal(
+    (await api("writing-tools", "PUT", { gameTools: "false" })).status,
+    400,
+  );
+  assert.equal(
+    (await api("writing-tools", "PUT", { gameTools: false })).status,
+    200,
+  );
+  assert.equal((await (await api("workspace")).json()).gameTools, false);
   workspace.project.title = "A Lantern in the Rain";
   const saved = await api("project", "PUT", {
     rev: workspace.rev,
@@ -114,6 +124,7 @@ test("standalone requires its window token, persists edits and reuses the local 
   assert.equal(await app.stop(), true);
   app = await boot();
   assert.equal(app.origin, first.origin);
+  assert.equal((await (await api("workspace")).json()).gameTools, false);
   assert.notDeepEqual(app.headers, first.headers);
   assert.notEqual(app.cookie, first.cookie);
   assert.equal(await profile(home, null).open(async () => phrase), password);
@@ -452,4 +463,49 @@ test("backup locations cannot resolve inside dist even through a junction", (t) 
       /web root/,
     );
   assert.deepEqual(readdirSync(root), []);
+});
+
+test("Preview 3 resumes recent projects and prioritizes recovery over all startup choices", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-start-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const fresh = () => profile(home, null);
+  const local = fresh();
+  assert.equal(local.destination(), "/");
+  assert.throws(() => local.visit("../example"));
+  assert.throws(() => local.startup("invalid"));
+  for (let i = 0; i < 10; i++) local.visit("story-" + i);
+  local.visit("story-4");
+  const restored = fresh();
+  assert.equal(restored.recent().length, 8);
+  assert.equal(new Set(restored.recent()).size, 8);
+  assert.equal(restored.destination(), "/?book=story-4");
+  restored.startup("main");
+  assert.equal(fresh().destination(), "/");
+  restored.startup("projects");
+  assert.equal(fresh().destination(), "/#/projects");
+  restored.journal("story-2", {
+    rev: 12,
+    id: "a",
+    project: { title: "Lost chapter" },
+  });
+  assert.equal(fresh().destination(), "/?book=story-2");
+  const drafts = fresh().drafts();
+  assert.equal(drafts[0].title, "Lost chapter");
+  assert.equal(drafts[0].project, undefined);
+  restored.journal("story-2", { id: "a", clear: true });
+  assert.equal(fresh().destination(), "/#/projects");
+  assert.equal(fresh().drafts().length, 0);
+});
+test("desktop window placement survives relaunch and avoids disconnected monitors", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-layout-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  const bounds = { x: -1400, y: 100, width: 1100, height: 850 };
+  profile(home, null).saveWindow(bounds, true);
+  const saved = profile(home, null);
+  assert.equal(saved.maximized(), true);
+  assert.deepEqual(saved.windowBounds([area, { ...area, x: -1920 }]), bounds);
+  assert.equal(saved.windowBounds([area]), undefined);
+  saved.saveWindow({ ...bounds, x: 5, width: 400 }, false);
+  assert.equal(profile(home, null).windowBounds([area]), undefined);
 });

@@ -215,7 +215,7 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
           { title: "Chats", Icon: MessageCircle },
           { title: "Board", Icon: Columns3 },
           { title: "World", Icon: Globe },
-          { title: "Game", Icon: Gamepad2 },
+          ...(s.gameTools ? [{ title: "Game", Icon: Gamepad2 }] : []),
           { title: "Workshop", Icon: Wand2 },
           { title: "Review", Icon: ChartColumn },
         ].map(({ title, Icon }) => (

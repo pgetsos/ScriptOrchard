@@ -51,12 +51,23 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
       ).ok(),
     ).toBeTruthy();
     await page.goto(url);
+    await page.getByRole("button", { name: "Writing and games" }).click();
     await page.getByLabel("Scene text", { exact: true }).fill("Seed");
     await page.getByTitle("Co-write this scene").click();
     const a = page.getByLabel("Shared scene"),
       b = other.getByLabel("Shared scene");
     await expect(a).toBeEditable();
     await other.goto(url);
+    await other.getByRole("button", { name: "Writing only" }).click();
+    await expect(
+      other.getByRole("button", { name: "Manuscript", exact: true }),
+    ).toBeVisible();
+    await expect(
+      other.getByRole("button", { name: "Game", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Game", exact: true }),
+    ).toBeVisible();
     await other.getByTitle("Co-write this scene").click();
     await expect(b).toBeEditable();
     await expect(b).toContainText("Seed");

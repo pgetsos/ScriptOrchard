@@ -404,7 +404,7 @@ function Transfer({ s }: { s: Studio }) {
                 Restore current scene only
               </button>
             )}
-          <Compare before={preview} after={s.p} />
+          <Compare gameTools={s.gameTools} before={preview} after={s.p} />
           <p>
             {outline(preview).length} scenes · {preview.entries.length} entries
             · {preview.snippets.length} snippets · {preview.chats.length} chats

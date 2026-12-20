@@ -60,6 +60,7 @@ test("delivery findings, screenplay cues and storyboard review preserve source a
     await page.goto(url);
     await field("Workspace password").fill(password);
     await button("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     const editor = page.getByRole("textbox", { name: "Scene text" }).first();
     await expect(editor).toBeVisible();
     const data = await snapshot(),

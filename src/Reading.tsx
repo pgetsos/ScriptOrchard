@@ -27,8 +27,9 @@ function useAnalysis(s: Studio) {
       const phrase = words[i] + " " + words[i + 1] + " " + words[i + 2];
       frequent.set(phrase, (frequent.get(phrase) || 0) + 1);
     }
-    for (const l of s.p.game?.lines || [])
-      speakers.set(l.speaker, (speakers.get(l.speaker) || 0) + 1);
+    if (s.gameTools)
+      for (const l of s.p.game?.lines || [])
+        speakers.set(l.speaker, (speakers.get(l.speaker) || 0) + 1);
     const repeated = [...frequent]
       .filter((x) => x[1] > 1)
       .sort((a, b) => b[1] - a[1])
@@ -48,7 +49,7 @@ function useAnalysis(s: Studio) {
       speakers: [...speakers],
       heat,
     };
-  }, [s.rows, s.p.game, characters]);
+  }, [s.rows, s.p.game, s.gameTools, characters]);
 }
 
 function Report({ s }: { s: Studio }) {
@@ -75,7 +76,7 @@ function Report({ s }: { s: Studio }) {
           {k} × {n}
         </small>
       ))}
-      <h3>Dialogue balance</h3>
+      {s.gameTools && <h3>Dialogue balance</h3>}
       {a.speakers.map(([k, n]) => (
         <p key={k}>
           {k || "Narration"} · {n} lines

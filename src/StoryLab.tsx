@@ -54,7 +54,9 @@ export function Timeline({ s }: { s: Studio }) {
   const [thread, byThread] = useState("");
   const filtered = !!(cast || place || thread);
   const actor = p.entries.find((x) => x.id === cast);
-  const indexByScene = linesByScene(p);
+  const indexByScene = linesByScene(
+    s.gameTools ? p : { ...p, game: undefined },
+  );
   const locations = new Map<string, string>();
   const storylines = new Set<string>();
   const matches = new Set<string>();
@@ -834,13 +836,15 @@ export function Pacing({ s }: { s: Studio }) {
   const { rows, update } = s;
   const key = s.view("Pacing scene", s.row.scene.id);
   const set = (id: string) => s.setView("Pacing scene", id);
-  const metrics = [
-    { key: "seconds", label: "Dialogue seconds" },
-    { key: "branches", label: "Branch points" },
-    { key: "words", label: "Manuscript words" },
-  ] as const;
+  const metrics = (
+    [
+      { key: "seconds", label: "Dialogue seconds" },
+      { key: "branches", label: "Branch points" },
+      { key: "words", label: "Manuscript words" },
+    ] as const
+  ).filter((m) => s.gameTools || m.key === "words");
   const [metric, show] = useState<"seconds" | "branches" | "words" | "">("");
-  const byScene = linesByScene(s.p);
+  const byScene = linesByScene(s.gameTools ? s.p : { ...s.p, game: undefined });
   const values = rows.map((r) =>
     measures(r.scene, byScene.get(r.scene.id) || []),
   );

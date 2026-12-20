@@ -3,6 +3,7 @@ const {
   BrowserWindow,
   dialog,
   Menu,
+  screen,
   session,
   shell,
 } = require("electron");
@@ -128,6 +129,7 @@ async function launch() {
   editor = new BrowserWindow({
     width: 1340,
     height: 890,
+    ...vault.windowBounds(screen.getAllDisplays().map((d) => d.workArea)),
     minWidth: 740,
     minHeight: 540,
     title: "Script Orchard",
@@ -141,6 +143,14 @@ async function launch() {
       nodeIntegration: false,
       webviewTag: false,
     },
+  });
+  if (vault.maximized()) editor.maximize();
+  editor.on("close", () => {
+    try {
+      vault.saveWindow(editor.getNormalBounds(), editor.isMaximized());
+    } catch {
+      if (!smoke) console.warn("Could not remember the window layout.");
+    }
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -186,12 +196,13 @@ async function launch() {
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     );
   });
-  const pending = vault.pendingBook();
-  if (recovering && pending !== "main")
+  const destination = vault.destination();
+  if (
+    recovering &&
+    (destination !== "/?book=main" || vault.settings().startup !== "projects")
+  )
     throw Error("Restart did not find the interrupted book");
-  await editor.loadURL(
-    pending ? origin + "/?book=" + encodeURIComponent(pending) : origin,
-  );
+  await editor.loadURL(origin + destination);
   if (!smoke) return editor.show();
   const owner = await web.executeJavaScript(
     `fetch("/api/workspace").then(r=>r.json()).then(w=>w?.user?.role)`,
@@ -214,12 +225,24 @@ async function launch() {
       "!!document.querySelector(" + JSON.stringify(selector) + ")",
     );
   if (!recovering) {
+    await waitFor(
+      visible('.tool-choice button[data-choice="writing"]'),
+      "Missing first launch writing choice",
+    );
+    await web.executeJavaScript(
+      `document.querySelector('.tool-choice button[data-choice="writing"]').click()`,
+    );
     await waitFor(visible("header button.project"), "Editor failed to mount");
+    if (await visible('nav button[aria-label="Game"]')())
+      throw Error("Game tools visible in writing only");
     await web.executeJavaScript(`(async()=>{
       if(typeof window.require!=="undefined"||typeof window.process!=="undefined")throw Error("Renderer is privileged");
       const data=await fetch("/api/workspace").then(r=>r.json());
       const native=window.orchard;
       const options=await native.settings();
+      const projects=await fetch("/api/projects").then(r=>r.json());
+      await native.visit("main",projects);
+      if((await native.startup("projects")).startup!=="projects")throw Error("Startup preference failed");
       if(options.keep!==14)throw Error("Missing desktop settings");
       if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
       const files=await fetch("/api/copies",{method:"POST",headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify({rev:data.rev})}).then(r=>r.json());
@@ -286,6 +309,8 @@ async function launch() {
     "Recovery did not return to the edited project",
   );
   if (vault.pendingBook()) throw Error("Recovered journal was not cleared");
+  if (await visible('nav button[aria-label="Game"]')())
+    throw Error("Writing preference did not persist across restart");
   web.send("orchard-command", "backups");
   await waitFor(
     visible('[data-setting="desktop-backups"]'),

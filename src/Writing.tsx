@@ -945,7 +945,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
               )}
             </div>
           )}
-          {!focus && (
+          {!focus && s.gameTools && (
             <div className="scene-links">
               <button onClick={() => openOverview(s, scene.id)}>
                 Scene overview

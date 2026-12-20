@@ -185,8 +185,10 @@ export function FindReplace({ s }: { s: Studio }) {
     [message, say] = useState("");
   const deferred = useDeferredValue(query);
   const filter = useMemo(
-    () => (f: Field) => scope === "All" || f.kind === scope,
-    [scope],
+    () => (f: Field) =>
+      (s.gameTools || f.kind !== "Dialogue") &&
+      (scope === "All" || f.kind === scope),
+    [scope, s.gameTools],
   );
   const result = useSearch(s.p, deferred, options, filter);
   useEffect(() => exclude(new Set()), [deferred, options, scope]);
@@ -246,7 +248,8 @@ export function FindReplace({ s }: { s: Studio }) {
       <h2>Find and replace</h2>
       <small>
         Searches scene text, titles, summaries, planning notes, chapter recaps,
-        Codex entries, snippets, the timeline, maps and dialogue. Formatting and
+        Codex entries, snippets, the timeline
+        {s.gameTools ? ", maps and dialogue" : " and maps"}. Formatting and
         Codex links are kept.
       </small>
       <input
@@ -274,9 +277,11 @@ export function FindReplace({ s }: { s: Studio }) {
           onChange={(e) => setScope(e.target.value as Kind | "All")}
         >
           <option value="All">Everywhere</option>
-          {kinds.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
+          {kinds
+            .filter((k) => s.gameTools || k !== "Dialogue")
+            .map((k) => (
+              <option key={k}>{k}</option>
+            ))}
         </select>
       </div>
       <small role="status">
@@ -344,7 +349,10 @@ export function RenameEverywhere({
   const [name, setName] = useState(entry.title),
     [excluded, exclude] = useState(new Set<string>());
   const old = entry.title;
-  const filter = useMemo(() => renameFilter(entry.id), [entry.id]);
+  const filter = useMemo(() => {
+    const include = renameFilter(entry.id);
+    return (f: Field) => (s.gameTools || f.kind !== "Dialogue") && include(f);
+  }, [entry.id, s.gameTools]);
   const result = useSearch(s.p, old.trim() ? old : "", renameOptions, filter);
   useEffect(() => {
     ref.current?.showModal();
@@ -359,7 +367,10 @@ export function RenameEverywhere({
         .map((f) => [f.key, f.value]),
     );
     // Unless some matches were unchecked, every mention changes.
-    const ids = excluded.size ? new Set(selected.map((m) => m.id)) : undefined;
+    const ids =
+      excluded.size || !s.gameTools
+        ? new Set(selected.map((m) => m.id))
+        : undefined;
     const run = (copy: Project) =>
       rename(copy, entry.id, name.trim(), ids, expected);
     const trial = run(structuredClone(s.latest.current));

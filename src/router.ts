@@ -127,7 +127,10 @@ export function useRouter(s: Studio) {
     if (location.hash === url && location.search === query()) return;
     const target = location.pathname + query() + url;
     const id = marker();
-    if (id !== undefined && !owned(id)) history.replaceState(null, "", target);
+    if (!latest.current.gameTools && readRoute()?.page === "Game")
+      history.replaceState(null, "", target);
+    else if (id !== undefined && !owned(id))
+      history.replaceState(null, "", target);
     else if (
       id !== undefined ||
       !isNewDestination(readRoute() || null, routeOf(latest.current))
@@ -170,6 +173,7 @@ export function useRouter(s: Studio) {
       if (parsed.book && parsed.book !== book)
         return guard(() => location.reload(), restore);
       const target = readRoute();
+      if (target?.page === "Game" && !s.gameTools) return resync();
       if (!target || format(target) === format(routeOf(s))) return;
       guard(() => s.follow(target), restore);
     }

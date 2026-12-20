@@ -51,6 +51,8 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
       await client.goto(url);
       await client.getByLabel("Workspace password").fill(password);
       await client.getByText("Sign in", { exact: true }).click();
+      if (client === page)
+        await client.getByRole("button", { name: "Writing and games" }).click();
       await expect(client.getByLabel("Scene text")).toBeVisible();
     }
     const editor = input("Scene text");

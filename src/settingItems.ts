@@ -15,6 +15,7 @@ export const settingItems: {
     label: "Layout, theme and shortcuts",
     section: "Appearance",
   },
+  { key: "game-tools", label: "Show game tools", section: "Appearance" },
   { key: "text-size", label: "Text size", section: "Appearance" },
   {
     key: "links",
@@ -61,6 +62,16 @@ export function settingsNavigation(owner: boolean, desktop: boolean) {
       desktop && item.key === "backups"
         ? { ...item, label: "Back up and restore" }
         : item,
+    );
+  if (desktop)
+    items.push(
+      { key: "recovery", label: "Recovery drafts", section: "Account" },
+      { key: "desktop", label: "Desktop startup", section: "Account" },
+      {
+        key: "desktop-backups",
+        label: "Automatic backups",
+        section: "Workspace",
+      },
     );
   return { sections, label, items };
 }

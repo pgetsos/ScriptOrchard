@@ -152,6 +152,68 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     }
     return password;
   }
+  const stateFile = join(home, "desktop.json");
+  let state = {};
+  try {
+    state = read(stateFile) || {};
+  } catch {
+    warn("Could not read the previous window layout. Opening with defaults.");
+  }
+  const validBook = (id) =>
+    typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+  const recent = () =>
+    Array.isArray(state.recent)
+      ? state.recent.filter(validBook).slice(0, 8)
+      : [];
+  function remember(values) {
+    const next = { ...state, ...values };
+    write(stateFile, next);
+    state = next;
+  }
+  function visit(id) {
+    if (!validBook(id)) throw Error("Invalid project");
+    if (recent()[0] !== id)
+      remember({
+        recent: [id, ...recent().filter((other) => other !== id)].slice(0, 8),
+      });
+    return recent();
+  }
+  function startup(value) {
+    if (!["last", "projects", "main"].includes(value))
+      throw Error("Invalid startup preference");
+    remember({ startup: value });
+    return settings();
+  }
+  function destination() {
+    const draft = pendingBook();
+    if (draft) return "/?book=" + encodeURIComponent(draft);
+    if (state.startup === "projects") return "/#/projects";
+    if (state.startup === "main" || !recent().length) return "/";
+    return "/?book=" + encodeURIComponent(recent()[0]);
+  }
+  function windowBounds(displays) {
+    const bounds = state.window;
+    if (
+      !bounds ||
+      ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isInteger)
+    )
+      return;
+    const { x, y, width, height } = bounds;
+    // Keep the title bar reachable after monitors are disconnected.
+    if (
+      width < 740 ||
+      height < 540 ||
+      !displays.some(
+        (d) =>
+          x >= d.x &&
+          x + width <= d.x + d.width &&
+          y >= d.y &&
+          y + height <= d.y + d.height,
+      )
+    )
+      return;
+    return { x, y, width, height };
+  }
   const defaultFolder = join(home, "workspace/backups");
   let warnedBackup = false;
   function settings() {
@@ -177,6 +239,7 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
       keep: 14,
       ...saved,
       folder,
+      startup: state.startup || "last",
       lock: record?.kind === "phrase",
       system: !!storage,
     };
@@ -263,7 +326,7 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
       });
     }
   }
-  function pendingBook() {
+  function* pendingDrafts() {
     const folder = join(home, "recovery");
     if (!fs.existsSync(folder)) return;
     const files = [];
@@ -282,9 +345,30 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     }
     for (const { file } of files.sort((a, b) => b.time - a.time)) {
       const draft = readDraft(file);
-      if (draft) return draft.book;
+      if (draft)
+        yield {
+          book: draft.book,
+          title: draft.project.title,
+          time: draft.time,
+        };
     }
   }
-  return { open, save, settings, configure, journal, pendingBook };
+  const pendingBook = () => pendingDrafts().next().value?.book;
+  return {
+    open,
+    save,
+    settings,
+    configure,
+    journal,
+    pendingBook,
+    drafts: () => [...pendingDrafts()],
+    recent,
+    visit,
+    startup,
+    destination,
+    windowBounds,
+    maximized: () => state.maximized === true,
+    saveWindow: (bounds, maximized) => remember({ window: bounds, maximized }),
+  };
 }
 module.exports = { profile, write, read };

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
 import { version } from "../package.json";
 import { Sections } from "./Sections";
@@ -76,7 +76,7 @@ export function SettingsPage({ s }: { s: Studio }) {
       {section === "Account" ? (
         desktop ? (
           <Panel title="Desktop">
-            <DesktopPreferences />
+            <DesktopPreferences s={s} />
             <Controls s={s} section="factor" />
           </Panel>
         ) : (
@@ -108,7 +108,7 @@ export function SettingsPage({ s }: { s: Studio }) {
       ) : (
         <Panel title="Workspace">
           {desktop ? (
-            <DesktopPreferences backups />
+            <DesktopPreferences s={s} backups />
           ) : (
             <>
               <p>
@@ -122,7 +122,7 @@ export function SettingsPage({ s }: { s: Studio }) {
         </Panel>
       )}
       <small className="release-info">
-        Script Orchard {desktop ? "Desktop " + version + " Preview 2" : version}{" "}
+        Script Orchard {desktop ? "Desktop " + version + " Preview 3" : version}{" "}
         <a href="/license.txt" target="_blank" rel="noopener">
           AGPLv3
         </a>{" "}
@@ -173,9 +173,44 @@ function Account({ s }: { s: Studio }) {
   );
 }
 
+function GamePreference({ s }: { s: Studio }) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  return (
+    <Item name="game-tools">
+      <label>
+        <input
+          type="checkbox"
+          checked={s.gameTools}
+          disabled={busy}
+          onChange={async (event) => {
+            wait(true);
+            fail("");
+            try {
+              await s.setGameTools(event.target.checked);
+            } catch {
+              fail(
+                "Could not save this preference. Check your connection and try again.",
+              );
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+        Show game tools
+      </label>
+      <small>
+        Show branching dialogue, quests, playtesting and game exports for your
+        account. Hiding them keeps existing project data intact.
+      </small>
+      {error && <p role="alert">{error}</p>}
+    </Item>
+  );
+}
 function Appearance({ s, install }: { s: Studio; install: boolean }) {
   return (
     <Panel title="Appearance">
+      <GamePreference s={s} />
       <Preferences s={s} />
       <Item name="text-size">
         <label>

@@ -538,7 +538,7 @@ export function CodexEditor({
       fn(x);
       x.edited = new Date().toISOString();
     });
-  const lines = lineMatches(s.p, e);
+  const lines = s.gameTools ? lineMatches(s.p, e) : [];
   const pins = (s.p.maps || []).filter((m) =>
     m.pins.some((x) => x.place === key),
   );
@@ -859,28 +859,29 @@ export function CodexEditor({
                 scenes already use.
               </p>
             )}
-            <h3>Dialogue</h3>
+            {s.gameTools && <h3>Dialogue</h3>}
             {e.voice && (
               <p className="preserve">
                 <strong>Voice profile</strong> · {e.voice}
               </p>
             )}
-            {lines.length ? (
-              <div className="flow">
-                <span>
-                  Speaks in {lines.length}{" "}
-                  {lines.length === 1 ? "dialogue line" : "dialogue lines"}.
-                </span>
-                <button
-                  className="secondary"
-                  onClick={() => s.showLine(lines[0].id, e.title)}
-                >
-                  <MessagesSquare /> Open in Game
-                </button>
-              </div>
-            ) : (
-              <small>No dialogue lines use this entry as the speaker.</small>
-            )}
+            {s.gameTools &&
+              (lines.length ? (
+                <div className="flow">
+                  <span>
+                    Speaks in {lines.length}{" "}
+                    {lines.length === 1 ? "dialogue line" : "dialogue lines"}.
+                  </span>
+                  <button
+                    className="secondary"
+                    onClick={() => s.showLine(lines[0].id, e.title)}
+                  >
+                    <MessagesSquare /> Open in Game
+                  </button>
+                </div>
+              ) : (
+                <small>No dialogue lines use this entry as the speaker.</small>
+              ))}
             {!!lines.length && (
               <>
                 <input

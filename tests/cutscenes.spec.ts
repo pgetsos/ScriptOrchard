@@ -100,6 +100,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await expect(page).toHaveTitle("Script Orchard");
     await field("Workspace password").fill(password);
     await btn("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     await field("Scene text").fill(
       "The train had gone.\nThe platform was empty.",
     );

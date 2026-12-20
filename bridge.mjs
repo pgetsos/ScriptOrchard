@@ -161,7 +161,12 @@ app.use(
             .json({ error: "Manuscript changed. Refresh and retry." });
         try {
           return res.json(
-            worker.perform(req.get("X-Project") || "main", data, w.project),
+            worker.perform(
+              req.get("X-Project") || "main",
+              data,
+              w.project,
+              w.gameTools !== false,
+            ),
           );
         } catch {
           return res

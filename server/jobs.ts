@@ -141,7 +141,7 @@ export function createQueue(
         .all(book),
     };
   }
-  function perform(book: string, data: any, p?: Project) {
+  function perform(book: string, data: any, p?: Project, gameTools = true) {
     const action = data?.action;
     if (["enqueue", "preview"].includes(action)) {
       if (!p) throw Error("Missing manuscript");
@@ -161,7 +161,7 @@ export function createQueue(
           future: false,
           memory: t.memory,
         });
-        const messages = context(p, q).messages;
+        const messages = context(p, q, gameTools).messages;
         const tag = t.key
           ? createHash("sha256")
               .update(t.key + model + JSON.stringify(messages))

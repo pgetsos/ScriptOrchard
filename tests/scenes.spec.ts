@@ -29,6 +29,7 @@ const test = base.extend<{ workspace: Page }>({
       await page.goto(url);
       await page.getByLabel("Workspace password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
+      await page.getByRole("button", { name: "Writing and games" }).click();
       await expect(
         page.getByRole("textbox", { name: "Scene text" }).first(),
       ).toBeVisible();

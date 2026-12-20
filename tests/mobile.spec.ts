@@ -34,6 +34,7 @@ test("selection stays fixed and mobile writing works", async ({
     await expect(page).toHaveTitle("Script Orchard");
     await page.getByLabel("Workspace password").fill(password);
     await b("Sign in").click();
+    await page.getByRole("button", { name: "Writing and games" }).click();
     const editor = page.getByRole("textbox", { name: "Scene text" });
     await editor.fill("One quiet morning");
     for (const [width, height] of [
