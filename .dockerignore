@@ -3,10 +3,12 @@
 !.gitattributes
 !.github/workflows/bridge-linux.yml
 !.github/workflows/ci.yml
+!.github/workflows/desktop-release.yml
 !.github/workflows/desktop.yml
 !.github/workflows/dockerhub-description.yml
 !.github/workflows/release.yml
 !.github/workflows/rpm.yml
+!.github/workflows/sign-rpm.yml
 !.gitignore
 !.oxlintrc.json
 !.prettierignore

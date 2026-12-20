@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+- Choose Novelist, Screenwriter or Game writer on first sign-in. Set a different preset for a single project without changing anyone else's workspace or deleting game data.
+- Start from a novel, screenplay, game or blank template. Return to recent projects with your open scenes, cursor and scroll position restored.
+- Customize writing shortcuts, spacing, focus highlighting and autosave. Screenwriters get scene cues, a runtime estimate and screenplay PDF export.
+- Move a project with its media in a portable `.scriptorchard` file, optionally protected by a passphrase.
+- Check backup health, compare snapshots and restore a single scene or a whole project with a safety copy. Co-writing also handles delayed save responses more reliably.
+
+**Upgrading** — Back up your workspace before updating. See the [server upgrade guide](OPERATIONS.md#storage-and-access). The server and Desktop Bridge downloads are for hosted use. For the full local application, see [Desktop RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-rc.1).
+
 ## 0.10.0
 
 - Set writing goals, find and replace across a project, and share links to specific scenes or workspace pages.

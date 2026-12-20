@@ -56,9 +56,7 @@ Back up the workspace under **Settings → Workspace → Server backups** before
 
 ## Standalone Desktop preview
 
-### Previews 4 and 5 on staging
-
-**Desktop 0.10.0 RC1 is on staging for testing.** [Start with the desktop guide](docs/desktop.md) for screenshots, installation and recovery. You can write locally, open a linked project file or sign in to a hosted server in a separate window. The [Desktop workflow](https://github.com/pgetsos/ScriptOrchard/actions/workflows/desktop.yml?query=branch%3Astaging) produces temporary Windows installer and Linux DEB, AppImage, RPM and Flatpak artifacts. The public download below is still Preview 1.
+[Download Desktop 0.10.0 RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-rc.1) for local writing on Windows or Linux x64. This release candidate includes the editor and a local workspace. No separate server, Bridge or Node.js installation is needed. You can also connect to a hosted server in a separate window. See the [desktop guide](docs/desktop.md) for installation, upgrades and recovery.
 
 ![Script Orchard Desktop with recent manuscripts and project templates](docs/desktop-projects.png)
 
@@ -68,21 +66,17 @@ Override your preset per project. Customize the writing width, margins, paragrap
 
 Desktop also adds workspace relocation, encrypted workspace archives, pinned projects, system spellchecking, recovery comparison, upgrade snapshots and verified updates. Before upgrading, close Desktop and copy the entire local workspace, including the Preview 1 owner credential if present.
 
-### Preview 1 downloads
+### Desktop RC1 downloads
 
-[Download Desktop 0.10.0 Preview 1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v0.10.0-preview.1) to write on one computer. The Electron window runs the editor with a local workspace and built-in integrations. You can start writing without installing Node.js, Docker or a separate Bridge. Optional subscription features still need their respective command-line tools. For a workspace shared across devices, [run a server](#install-with-docker).
+| Platform | Download |
+| --- | --- |
+| Windows 10/11 x64 | [Per-user installer](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/ScriptOrchard-Desktop-0.10.0-rc.1-windows-x64-Setup.exe) |
+| Debian / Ubuntu x64 | [DEB](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/script-orchard-desktop_0.10.0.rc.1_amd64.deb) |
+| openSUSE / Fedora x64 | [Signed RPM](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/ScriptOrchard-Desktop-0.10.0-rc.1-linux-x64.rpm) · [Public key](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/ScriptOrchard-Desktop-0.10.0-rc.1-linux-x64.rpm.pub.asc) |
+| Linux x64 portable | [AppImage](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/ScriptOrchard-Desktop-0.10.0-rc.1-linux-x64.AppImage) |
+| Linux x64 sandboxed | [Flatpak bundle (experimental)](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/io.github.pgetsos.ScriptOrchard.flatpak) |
 
-Choose **one** x64 download. These preview packages are unsigned. Compare the SHA-256 hash with the preview's `SHA256SUMS` before installing.
-
-- **Windows** — Run the Desktop `-Setup.exe` installer, then open **Script Orchard Desktop** from Start.
-- **Debian or Ubuntu** — Run `sudo apt install ./script-orchard-desktop_0.10.0.preview.1_amd64.deb` and launch **Script Orchard Desktop** from the applications menu.
-- **Linux AppImage** — Run `chmod +x ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`, then `./ScriptOrchard-Desktop-0.10.0-preview.1-linux-x64.AppImage`. If FUSE is unavailable, append `--appimage-extract-and-run`. Keep the Chromium sandbox enabled.
-
-On Ubuntu with restricted user namespaces, choose the DEB. It includes an AppArmor profile for the installed editor. The portable AppImage needs a system that allows Chromium to create its sandbox.
-
-The first launch signs you in as owner. If asked to sign in again, leave the username blank and use **Workspace → Locate owner password**. The password file is plain text. Anyone who can read it can access the workspace. Keep your operating system account and backups private.
-
-**Workspace → Show local files** opens the data directory. Before updating manually, close the app and back up that entire directory, including `owner-password.txt`. The preview starts with a separate workspace and does not sync an existing server. Try it with a copy of your work.
+Compare your download with [SHA256SUMS](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v0.10.0-rc.1/SHA256SUMS). Only the RPM is signed. Follow the [verification instructions](docs/desktop.md#install-or-upgrade) before installing. RC1 is a prerelease. Keep a separate copy of your workspace before upgrading.
 
 ## Install with Docker
 
@@ -99,7 +93,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.10.0
+    image: pgetsos/script-orchard:0.11.0
     restart: unless-stopped
     init: true
     env_file: .env
@@ -129,7 +123,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.10.0
+docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.11.0
 ```
 
 ### Sign in
@@ -172,7 +166,7 @@ Open **Settings → AI → Connect AI** to configure a provider. The request met
 
 ## Code signing policy
 
-The Windows downloads for v0.10.0 are unsigned. We have submitted our application to the SignPath Foundation and are awaiting review. See the [Code signing policy](CODE_SIGNING.md) for release responsibilities and verification, and the [Privacy policy](PRIVACY.md) for storage, update checks and optional AI connections.
+The Windows installers for Desktop RC1 and Desktop Bridge v0.11.0 are unsigned. We have submitted our application to the SignPath Foundation and are awaiting review. See the [Code signing policy](CODE_SIGNING.md) for release responsibilities and verification, and the [Privacy policy](PRIVACY.md) for storage, update checks and optional AI connections.
 
 ## Documentation
 

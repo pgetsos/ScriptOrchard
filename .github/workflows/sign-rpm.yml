@@ -1,0 +1,97 @@
+name: Sign project RPM
+on:
+  workflow_call:
+    inputs:
+      desktop:
+        type: boolean
+        default: false
+      signing_test:
+        type: boolean
+        default: false
+
+permissions: {}
+jobs:
+  sign:
+    # Keep release keys away from the build scripts, package and container tests.
+    environment: ${{ inputs.signing_test && 'rpm-signing-test' || 'rpm-signing' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: rpm-input
+          path: rpm
+      - name: Install RPM signing tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm gnupg
+      - name: Sign with the pinned key and verify in an empty RPM database
+        env:
+          DESKTOP: ${{ inputs.desktop }}
+          TEST_ONLY: ${{ inputs.signing_test && 'yes' || 'no' }}
+          RPM_GPG_PRIVATE_KEY: ${{ !inputs.signing_test && secrets.RPM_GPG_PRIVATE_KEY || '' }}
+          RPM_GPG_PASSPHRASE: ${{ !inputs.signing_test && secrets.RPM_GPG_PASSPHRASE || '' }}
+          EXPECTED: ${{ vars.RPM_GPG_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$RPM_GPG_PRIVATE_KEY
+          pass=$RPM_GPG_PASSPHRASE
+          unset RPM_GPG_PRIVATE_KEY RPM_GPG_PASSPHRASE
+          cd rpm
+          set -- *.rpm
+          [[ $# == 1 ]]
+          if [[ "$DESKTOP" == true ]]; then
+            [[ "$1" =~ ^ScriptOrchard-Desktop-[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+-linux-x64\.rpm$ ]]
+          else
+            [[ "$1" =~ ^script-orchard-desktop-bridge-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.x86_64\.rpm$ ]]
+          fi
+          file="$1"
+          test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
+          if [[ "$DESKTOP" != true && "$TEST_ONLY" == no && -z "$key$pass$EXPECTED" ]]; then
+            echo "::warning::RPM signing is not configured. Publishing an unsigned package."
+            exit 0
+          fi
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent || true; rm -rf -- "$GNUPGHOME"' EXIT
+          fingerprint() {
+            gpg --batch --with-colons --list-secret-keys |
+              awk -F: '$1 == "sec" { primary=1 } $1 == "fpr" && primary { print $10; primary=0 }'
+          }
+          if [[ "$TEST_ONLY" == yes ]]; then
+            pass=$(openssl rand -hex 32)
+            gpg --batch --pinentry-mode loopback --passphrase-fd 0 --quick-generate-key \
+              'Disposable RPM test' rsa3072 sign 1d <<< "$pass"
+            EXPECTED=$(fingerprint)
+            key=$(gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor \
+              --export-secret-keys "$EXPECTED" <<< "$pass")
+            gpgconf --kill gpg-agent
+            gpg --batch --yes --delete-secret-and-public-key "$EXPECTED"
+          fi
+          [[ -n "$key" && -n "$pass" && "${EXPECTED^^}" =~ ^[0-9A-F]{40}$ ]] || {
+            echo "::error::Set both RPM signing secrets and RPM_GPG_FINGERPRINT."
+            exit 1
+          }
+          gpg --batch --import <<< "$key"
+          unset key
+          [[ "$(fingerprint)" == "${EXPECTED^^}" ]] || { echo "::error::Unexpected RPM signing key"; exit 1; }
+          printf '%s\n' "$pass" > "$GNUPGHOME/pass"
+          unset pass
+          rpmsign --define "__gpg /usr/bin/gpg" --define "_gpg_name $EXPECTED" \
+            --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-file $GNUPGHOME/pass" \
+            --addsign "$file"
+          gpg --batch --armor --export "$EXPECTED" > "$file.pub.asc"
+          rpmkeys --dbpath "$GNUPGHOME/rpmdb" --import "$file.pub.asc"
+          rpmkeys --dbpath "$GNUPGHOME/rpmdb" --checksig --verbose "$file" | tee "$GNUPGHOME/check"
+          grep -Eq 'Signature.*: OK' "$GNUPGHOME/check"
+          sha256sum "$file" > "$file.sha256"
+          echo "Verified RPM signing fingerprint: \`$EXPECTED\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.desktop && 'desktop-rpm' || 'bridge-rpm' }}
+          path: rpm/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

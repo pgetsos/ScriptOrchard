@@ -65,6 +65,8 @@ Dispatch [Build standalone Desktop candidate](.github/workflows/desktop.yml) on 
 
 Publish only the artifacts of a successful run. Include SHA-256 checksums, target the tested commit, and mark the GitHub release as a prerelease with a `desktop-v` tag. The stable release workflow uses `v` tags.
 
+For a Desktop RC, tag the exact tested commit after merging it into master. Dispatch [Prepare Desktop prerelease](.github/workflows/desktop-release.yml) on master with the tag and successful Desktop candidate run ID. It verifies both original archives, signs the standalone RPM in the protected environment, checks installation on openSUSE Leap and creates a draft. Review the files and replace the draft notes before publishing as a prerelease.
+
 ## Build a versioned release
 
 Add a section to `CHANGELOG.md` with the exact version heading, for example `## 0.10.0`. The release workflow takes the notes for a new GitHub release from that section in the verified source archive.

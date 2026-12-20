@@ -1,0 +1,129 @@
+name: Prepare Desktop prerelease
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful desktop.yml run on staging or master
+        required: true
+        type: string
+      tag:
+        description: Existing desktop-vX.Y.Z-rc.N tag on the tested commit
+        required: true
+        type: string
+
+permissions: {}
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Require a tested version in master and verify the original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && "$RUN" =~ ^[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          test "$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq .merge_base_commit.sha)" = "$sha"
+          gh api "repos/$GH_REPO/actions/runs/$RUN" | jq -e --arg sha "$sha" --arg repo "$GH_REPO" '
+            .head_sha == $sha and .head_repository.full_name == $repo and
+            .path == ".github/workflows/desktop.yml" and .event == "workflow_dispatch" and
+            (.head_branch == "master" or .head_branch == "staging") and .conclusion == "success"' >/dev/null
+          version=${TAG#desktop-v}
+          gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts" > artifacts.json
+          mkdir files rpm
+          for os in Windows Linux; do
+            read -r id digest < <(jq -er --arg name "standalone-$os" '.artifacts[] | select(.name == $name and (.expired | not)) | [.id,.digest] | @tsv' artifacts.json)
+            [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$os.zip"
+            echo "${digest#sha256:}  $os.zip" | sha256sum --strict -c -
+            unzip -q "$os.zip" -d "$os"
+            (cd "$os"; sha256sum --strict -c SHA256SUMS)
+          done
+          base=ScriptOrchard-Desktop-$version
+          cp "Windows/$base-windows-x64-Setup.exe" "Linux/$base-linux-x64.AppImage" \
+            "Linux/script-orchard-desktop_${version/-/.}_amd64.deb" Linux/io.github.pgetsos.ScriptOrchard.flatpak \
+            "Linux/$base-source.zip" files/
+          unzip -tq "files/$base-source.zip"
+          cp "Linux/$base-linux-x64.rpm" rpm/
+          cd rpm
+          sha256sum "$base-linux-x64.rpm" > "$base-linux-x64.rpm.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpm-input
+          path: rpm/*
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-files
+          path: files/*
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+  sign:
+    needs: verify
+    uses: ./.github/workflows/sign-rpm.yml
+    with:
+      desktop: true
+  check:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: desktop-rpm
+          path: rpm
+      - name: Verify the signed package and installation on openSUSE Leap
+        run: |
+          docker run --rm -i -v "$PWD/rpm:/packages:ro" opensuse/leap:16.0 bash -eu <<'EOF'
+          cd /packages
+          sha256sum --strict -c *.rpm.sha256
+          rpmkeys --import ./*.rpm.pub.asc
+          rpmkeys --checksig --verbose ./*.rpm
+          zypper --non-interactive install --no-recommends ./*.rpm
+          rpm -V script-orchard-desktop
+          test -x /usr/bin/script-orchard-desktop
+          /opt/script-orchard-desktop/resources/runtime/node --version
+          rpm -e script-orchard-desktop
+          EOF
+  draft:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: desktop-files
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: desktop-rpm
+          path: files
+      - name: Create a draft for review without replacing any published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          cd files
+          sha256sum --strict -c *.rpm.sha256
+          sha256sum *.exe *.deb *.AppImage *.rpm *.flatpak *.zip *.pub.asc > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)"
+          gh release create "$TAG" ./* --verify-tag --draft --prerelease --latest=false \
+            --title "Script Orchard Desktop ${TAG#desktop-v}" --notes "Tested build $RUN"
