@@ -126,6 +126,7 @@ async function launch() {
     "runtime",
     process.platform === "win32" ? "node.exe" : "node",
   );
+  paths.begin(home);
   const vault = createProfile(home, node, root);
   const challenge = smoke
     ? async (mode) => {

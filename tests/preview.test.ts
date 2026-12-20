@@ -15,7 +15,13 @@ import { pack, unpack } from "../server/portable.ts";
 import { rehearse } from "../server/verification.ts";
 import { upgrades } from "../server/migrate.ts";
 import { seal, locked, unlock } from "../src/portable.ts";
-import { templateProject, wordCount } from "../server/projects.ts";
+import { scheduledBackup } from "../server/accounts.ts";
+import { readdirSync } from "node:fs";
+import {
+  deletionBackup,
+  templateProject,
+  wordCount,
+} from "../server/projects.ts";
 import { newScene, outline } from "../server/model.ts";
 const { locations, report } = createRequire(import.meta.url)(
   "../packaging/standalone/workspace.cjs",
@@ -88,9 +94,18 @@ test("custom workspaces never overwrite unrelated files or silently recreate los
   assert.throws(() => paths.choose(web));
   const path = paths.choose(parent);
   assert.equal(paths.active(), path);
+  paths.begin(path);
+  writeFileSync(join(path, "owner.key"), "pending");
+  assert.equal(paths.active(), path);
+  paths.begin(path);
   paths.initialized(path);
   assert.throws(() => paths.active());
   assert.equal(paths.choose(null), paths.original);
+  assert.throws(() => paths.choose(parent), /database is missing/);
+  assert.equal(paths.active(), paths.original);
+  mkdirSync(paths.original);
+  writeFileSync(join(paths.original, "owner.key"), "key");
+  assert.throws(() => paths.active(), /database is missing/);
   mkdirSync(join(dir, "ScriptOrchard"));
   assert.throws(() => paths.choose(dir));
   report(dir, "1", "renderer");
@@ -138,3 +153,50 @@ for (const words of [200000, 500000])
     store.db.close();
     await rehearse(path);
   });
+
+test("delete safety copies require a verified snapshot and unchanged project and rooms", async (t) => {
+  const dir = scratch(t),
+    store = openStore(":memory:");
+  t.after(() => store.close());
+  const book = store.create("Other");
+  const pending = deletionBackup(store, dir, book);
+  assert.ok(
+    store.save(store.latest(book), templateProject("novel"), "Edit", book),
+  );
+  assert.equal(await pending, null);
+  const writing = deletionBackup(store, dir, book);
+  store.db
+    .prepare("INSERT INTO rooms VALUES(?,?,?,?)")
+    .run(book, "scene", "", Buffer.from("state"));
+  assert.equal(await writing, null);
+  assert.ok(await deletionBackup(store, dir, book));
+  const prior = readdirSync(dir);
+  store.db.exec("UPDATE revisions SET body='bad' WHERE book='main'");
+  await assert.rejects(deletionBackup(store, dir, book));
+  assert.deepEqual(readdirSync(dir), prior);
+  assert.ok(store.universe(book));
+});
+test("missing media or project tables stop scheduled retention from pruning the last working backup", async (t) => {
+  const dir = scratch(t),
+    store = openStore(":memory:");
+  t.after(() => store.close());
+  const take = (day: number) =>
+    scheduledBackup(store.db, dir, new Date(Date.UTC(2026, 1, day)), 1);
+  const copy = await take(1);
+  assert.ok(copy);
+  const project = templateProject("blank");
+  project.maps = [
+    {
+      id: crypto.randomUUID(),
+      title: "Map",
+      image: crypto.randomUUID(),
+      pins: [],
+    },
+  ];
+  assert.ok(store.save(store.latest(), project, "Edit"));
+  await assert.rejects(take(2), /Missing manuscript media/);
+  store.db.exec("DROP TABLE books");
+  await assert.rejects(take(3), /books/);
+  assert.deepEqual(readdirSync(dir), ["writer-2026-02-01.sqlite"]);
+  await rehearse(copy);
+});

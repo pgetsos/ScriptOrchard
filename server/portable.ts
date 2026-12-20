@@ -19,7 +19,7 @@ const envelope = z.object({
   project: schema,
   media: z.array(media),
 });
-function ids(p: Project) {
+export function mediaIds(p: Project) {
   const found = referenced(p);
   for (const entry of p.entries) if (entry.imageId) found.add(entry.imageId);
   for (const map of p.maps ?? []) if (map.image) found.add(map.image);
@@ -38,7 +38,7 @@ export function pack(
   );
   const files = [];
   let total = Buffer.byteLength(JSON.stringify(project));
-  for (const id of ids(project)) {
+  for (const id of mediaIds(project)) {
     const row = rows.get(book, id);
     if (!row) throw Error("A linked media file is missing.");
     const bytes = row.body as Uint8Array;
@@ -60,7 +60,7 @@ export function pack(
 }
 export function unpack(input: unknown) {
   const { project, media } = envelope.parse(input);
-  const needed = ids(project);
+  const needed = mediaIds(project);
   const files = media.map(({ id, title, mime, data, checksum }) => {
     const body = Buffer.from(data, "base64");
     if (!needed.delete(id) || digest(body) !== checksum)

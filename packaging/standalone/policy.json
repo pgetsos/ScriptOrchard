@@ -4,7 +4,7 @@
     "projects": "Show all projects",
     "main": "Open the original project"
   },
-  "extensions": ["docx", "zip", "json", "fountain","scriptorchard"],
-  "portableLimit":134217728,
+  "extensions": ["docx", "zip", "json", "fountain", "scriptorchard"],
+  "portableLimit": 134217728,
   "importLimit": 33554432
 }

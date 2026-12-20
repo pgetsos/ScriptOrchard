@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { join, resolve, isAbsolute, relative, sep } = require("node:path");
+const { join, isAbsolute, relative, sep } = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { write, read, outsideWebRoot } = require("./profile.cjs");
 
@@ -7,9 +7,23 @@ function locations(userData, root) {
   const pointer = join(userData, "location.json");
   const original = join(userData, "local");
   const marker = (path) => join(path, "orchard-workspace.json");
+  const database = (path) => join(path, "workspace", "writer.sqlite");
+  function checkDatabase(path, info) {
+    const missing = !fs.existsSync(database(path));
+    if (
+      missing &&
+      (info?.initialized ||
+        (!info?.pending && fs.existsSync(join(path, "owner.key"))) ||
+        fs.existsSync(join(path, "owner-password.txt")))
+    )
+      throw Error(
+        "Workspace database is missing. Restore your backup before reopening.",
+      );
+    return path;
+  }
   function active() {
     const record = read(pointer);
-    if (!record?.path) return original;
+    if (!record?.path) return checkDatabase(original, read(marker(original)));
     const path = record.path;
     if (
       !isAbsolute(path) ||
@@ -21,22 +35,25 @@ function locations(userData, root) {
         "Workspace folder is unavailable. Reconnect its drive or switch to the default workspace.",
       );
     outsideWebRoot(path, root);
-    if (
-      record.initialized &&
-      !fs.existsSync(join(path, "workspace", "writer.sqlite"))
-    )
-      throw Error(
-        "Workspace database is missing. Restore your backup before reopening.",
-      );
-    return path;
+    return checkDatabase(path, read(marker(path)));
+  }
+  function begin(home) {
+    const info = read(marker(home));
+    checkDatabase(home, info);
+    if (fs.existsSync(database(home))) return initialized(home);
+    if (!info?.pending) {
+      fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+      write(marker(home), { id: info?.id || randomUUID(), pending: true });
+    }
   }
   function initialized(home) {
-    const info = read(pointer);
-    if (info?.path === home && !info.initialized)
-      write(pointer, { ...info, initialized: true });
+    const info = read(marker(home));
+    if (!info?.initialized)
+      write(marker(home), { id: info?.id || randomUUID(), initialized: true });
   }
   function choose(parent) {
     if (!parent) {
+      checkDatabase(original, read(marker(original)));
       write(pointer, {});
       return original;
     }
@@ -57,7 +74,9 @@ function locations(userData, root) {
         !fs.statSync(path).isDirectory()
       )
         throw Error("Choose a local directory.");
-      id = read(marker(path))?.id;
+      const info = read(marker(path));
+      checkDatabase(path, info);
+      id = info?.id;
       if (typeof id !== "string" || !id)
         throw Error(
           "The ScriptOrchard folder already exists here. Choose a different location.",
@@ -70,11 +89,10 @@ function locations(userData, root) {
     write(pointer, {
       path: fs.realpathSync(path),
       id,
-      initialized: fs.existsSync(join(path, "workspace", "writer.sqlite")),
     });
     return path;
   }
-  return { active, choose, initialized, original };
+  return { active, choose, begin, initialized, original };
 }
 function report(userData, version, event) {
   const target = join(userData, "desktop-diagnostics.json");

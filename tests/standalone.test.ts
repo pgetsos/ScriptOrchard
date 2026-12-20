@@ -1,3 +1,4 @@
+import { openStore } from "../server/storage.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -227,7 +228,7 @@ test("draft acknowledgements may not clear newer or unrelated work", (t) => {
 });
 test("desktop hourly snapshots honor the chosen folder and retention", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "orchard-copies-"));
-  const db = new DatabaseSync(":memory:");
+  const { db } = openStore(":memory:");
   t.after(() => {
     db.close();
     rmSync(home, { recursive: true, force: true });
@@ -299,7 +300,7 @@ test("missing owner.key rejects a foreign key before changing credentials, inclu
 });
 test("shared external destinations isolate workspace retention and preserve unowned legacy copies", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "orchard-shared-"));
-  const db = new DatabaseSync(":memory:");
+  const { db } = openStore(":memory:");
   t.after(() => {
     db.close();
     rmSync(home, { recursive: true, force: true });
@@ -436,7 +437,7 @@ test("a Preview 1 owner can replace a lost authenticator after using the last re
 });
 test("switching hourly to daily retains the newly written snapshot", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "orchard-retention-"));
-  const db = new DatabaseSync(":memory:");
+  const { db } = openStore(":memory:");
   t.after(() => {
     db.close();
     rmSync(folder, { recursive: true, force: true });
@@ -598,4 +599,30 @@ test("update checks compare preview numbers and ignore bridge files and missing 
   );
   assert.equal(candidate(all, "0.10.0", "win32"), undefined);
   assert.equal(candidate(all, "0.10.0-preview.4", "linux"), undefined);
+});
+
+test("update downloads reject mismatched content and never overwrite an existing file", async (t) => {
+  const { download } = createRequire(import.meta.url)(
+    "../packaging/standalone/updates.cjs",
+  );
+  const home = mkdtempSync(join(tmpdir(), "orchard-update-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = join(home, "release.AppImage");
+  const body = Buffer.from("fake installer");
+  const asset = {
+    id: 100,
+    size: body.length,
+    name: "Desktop.AppImage",
+    digest: "sha256:" + createHash("sha256").update(body).digest("hex"),
+  };
+  t.mock.method(globalThis, "fetch", async () => new Response(body));
+  await assert.rejects(
+    download({ ...asset, digest: "sha256:" + "0".repeat(64) }, file),
+  );
+  assert.deepEqual(readdirSync(home), []);
+  await download(asset, file);
+  assert.deepEqual(readFileSync(file), body);
+  writeFileSync(file, "preserve");
+  await assert.rejects(download(asset, file));
+  assert.equal(readFileSync(file, "utf8"), "preserve");
 });

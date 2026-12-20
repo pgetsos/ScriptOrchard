@@ -1,9 +1,7 @@
 import { pack, unpack } from "./portable.ts";
 import policy from "../packaging/standalone/policy.json" with { type: "json" };
 import express from "express";
-import { backup } from "node:sqlite";
-import { mkdirSync, chmodSync, renameSync } from "node:fs";
-import { join } from "node:path";
+import { manualBackup } from "./verification.ts";
 import type { openStore } from "./storage.ts";
 import { freshGame, line, choice } from "./game.ts";
 import { blank, newAct, outline, type Project } from "./model.ts";
@@ -42,6 +40,22 @@ export function templateProject(kind: unknown) {
   return p;
 }
 type Store = ReturnType<typeof openStore>;
+export async function deletionBackup(
+  store: Store,
+  folder: string,
+  book: string,
+) {
+  const snapshot = () =>
+    JSON.stringify([
+      store.latest(book),
+      store.db
+        .prepare("SELECT scene,rowid FROM rooms WHERE book=? ORDER BY scene")
+        .all(book),
+    ]);
+  const before = snapshot();
+  const name = await manualBackup(store.db, folder);
+  return before === snapshot() ? name : null;
+}
 type Summary = { rev: number; title: string; words: number; edited: string };
 
 export const wordCount = (p: Project) =>
@@ -92,7 +106,6 @@ export function projects(
   visible: (user: { name: string; role: string }, book: string) => boolean,
   send: (book: string, event: string, data: unknown) => void,
 ) {
-  const { db } = store;
   const json = express.json({ limit: "4kb" });
   const title = (value: unknown) =>
     String(value || "")
@@ -198,13 +211,13 @@ export function projects(
         .status(400)
         .json({ error: "The last project cannot be deleted." });
     // A full snapshot comes first, so the project can still be recovered.
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const name = "writer-manual-" + Date.now() + ".sqlite";
-    const file = join(folder, name);
+    let name;
     try {
-      await backup(db, file + ".partial");
-      chmodSync(file + ".partial", 0o600);
-      renameSync(file + ".partial", file);
+      name = await deletionBackup(store, folder, book);
+      if (!name)
+        return res.status(409).json({
+          error: "Project changed during backup. Review it before deleting.",
+        });
     } catch {
       return res
         .status(500)

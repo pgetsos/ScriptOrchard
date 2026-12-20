@@ -1,3 +1,4 @@
+import { openStore } from "../server/storage.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -82,8 +83,9 @@ test("graceful shutdown drains requests, stops work and closes storage in order"
   });
   try {
     const port = (server.address() as { port: number }).port;
+    const received = once(server, "request");
     const pending = fetch("http://127.0.0.1:" + port);
-    await wait(30);
+    await received;
     void lifecycle.shutdown("SIGTERM");
     assert.equal(lifecycle.stopping, true);
     assert.equal(await (await pending).text(), "ok");
@@ -241,7 +243,7 @@ test("wrong two-step codes lock the account, whatever address they come from", (
 
 test("scheduled backups honour the retention count and stop cleanly", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nw-schedule-"));
-  const db = new DatabaseSync(join(dir, "source.sqlite"));
+  const { db } = openStore(join(dir, "source.sqlite"));
   try {
     db.exec("CREATE TABLE t(x)");
     const folder = join(dir, "copies");
@@ -792,4 +794,88 @@ test("preview and selective backup recovery preserve other scenes and reject sta
   const recovered = outline((await get()).project);
   assert.equal(recovered[1].scene.body, "old text");
   assert.notEqual(recovered[1].scene.id, scene.id);
+  const future = new DatabaseSync(join(s.data, "backups", name));
+  future.exec("PRAGMA user_version=9999");
+  future.close();
+  const before = await get();
+  assert.equal(
+    (await s.call("/api/copies/preview", owner, { password, name })).status,
+    400,
+  );
+  assert.equal((await restore(before.rev)).status, 400);
+  assert.deepEqual(await get(), before);
+});
+
+test("restore repairs missing live media without pruning a known-good snapshot", async (t) => {
+  const s = await launch(39205, { BACKUP_SCHEDULE: "off" });
+  t.after(() => stop(s.child, s.root));
+  const password = s.password,
+    owner = await s.login("owner", password);
+  const get = async () => await (await s.call("/api/project", owner)).json();
+  const initial = await get();
+  const image = crypto.randomUUID();
+  const bytes = Buffer.from("89504e470d0a1a0a", "hex");
+  const db = new DatabaseSync(join(s.data, "writer.sqlite"));
+  try {
+    const empty = crypto.randomUUID(),
+      missing = crypto.randomUUID(),
+      valid = crypto.randomUUID();
+    const images = [image, empty, missing, valid];
+    for (const id of images)
+      db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
+        "main",
+        id,
+        "Map",
+        "image/png",
+        bytes,
+      );
+    initial.project.maps = images.map((image) => ({
+      id: crypto.randomUUID(),
+      title: "Map",
+      image,
+      pins: [],
+    }));
+    assert.equal(
+      (await s.call("/api/project", owner, initial, "PUT")).status,
+      200,
+    );
+    const names = await (
+      await s.call("/api/copies", owner, { password })
+    ).json();
+    const name = names.find((x: string) => x.includes("manual"));
+    assert.ok(name);
+    db.prepare("DELETE FROM media WHERE id=?").run(image);
+    const update = db.prepare("UPDATE media SET body=? WHERE id=?");
+    update.run(Buffer.alloc(0), empty);
+    update.run(null, missing);
+    const changed = Buffer.concat([bytes, bytes]);
+    update.run(changed, valid);
+    assert.equal(
+      (await s.call("/api/copies", owner, { password })).status,
+      500,
+    );
+    const result = await s.call("/api/copies", owner, {
+      password,
+      name,
+      rev: (await get()).rev,
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), names);
+    for (const id of images)
+      assert.deepEqual(
+        db.prepare("SELECT body FROM media WHERE id=?").get(id)?.body,
+        new Uint8Array(id === valid ? changed : bytes),
+      );
+    assert.equal(
+      (await s.call("/api/copies", owner, { password })).status,
+      200,
+    );
+    assert.ok(
+      readdirSync(join(s.data, "backups")).some((x) =>
+        x.startsWith("writer-incomplete-"),
+      ),
+    );
+  } finally {
+    db.close();
+  }
 });

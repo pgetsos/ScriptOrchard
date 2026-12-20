@@ -558,7 +558,10 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await expect(page.getByLabel("Screenplay cue")).toBeAttached();
   await press("Projects");
   await expect(page.getByText("Welcome back", { exact: true })).toBeVisible();
+  await press("Start a project");
   await page.locator("#template-picker").selectOption("screenplay");
+  await press("Next · Project details");
+  await expect(page.getByPlaceholder("New project title")).toBeFocused();
   await page.getByPlaceholder("New project title").fill("After the rain");
   await press("Create project");
   await expect(scene(page)).toContainText("INT. LOCATION");

@@ -1,15 +1,8 @@
-import { rehearse } from "./verification.ts";
+import { manualBackup, verifyDatabase, verifyMedia } from "./verification.ts";
 import express from "express";
 import { randomUUID, createHash } from "node:crypto";
-import { DatabaseSync, backup } from "node:sqlite";
-import {
-  existsSync,
-  readdirSync,
-  mkdirSync,
-  chmodSync,
-  renameSync,
-  unlinkSync,
-} from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { readdirSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import * as Y from "yjs";
 import { outline } from "./model.ts";
@@ -79,14 +72,16 @@ export function services(
     res.locals.user.role === "owner" ? res.json(copies()) : res.sendStatus(403),
   );
   function backupProject(old: DatabaseSync, book: string) {
-    if (old.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
-      throw Error("Damaged backup");
+    verifyDatabase(old);
     const row = old
       .prepare(
         "SELECT body FROM revisions WHERE book=? ORDER BY id DESC LIMIT 1",
       )
       .get(book);
-    return row ? schema.parse(readRevision(row.body)) : undefined;
+    if (!row) return;
+    const project = schema.parse(readRevision(row.body));
+    verifyMedia(old, book, project);
+    return project;
   }
   app.post(
     "/api/copies/preview",
@@ -145,34 +140,52 @@ export function services(
         return res.status(403).json({ error: "Check the owner password." });
       const { name } = req.body;
       if (name && !copies().includes(name)) return res.sendStatus(400);
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-      const file = join(folder, "writer-manual-" + Date.now() + ".sqlite");
+      let old: DatabaseSync | undefined;
       try {
-        await backup(db, file + ".partial");
-        chmodSync(file + ".partial", 0o600);
-        await rehearse(file + ".partial");
-        renameSync(file + ".partial", file);
-      } catch (error) {
-        if (existsSync(file + ".partial")) unlinkSync(file + ".partial");
-        log("error", "Manual backup failed", {
-          requestId: res.locals.requestId,
-          dir: folder,
-          error,
-        });
-        return res
-          .status(500)
-          .json({ error: "Backup failed. Check the backup folder and space." });
-      }
-      prune(name);
-      audit(db, book, user.name, "Backup", "Manual snapshot");
-      if (name) {
-        const old = new DatabaseSync(join(folder, name), { readOnly: true });
-        try {
-          const project = backupProject(old, book);
+        let project;
+        if (name) {
+          try {
+            old = new DatabaseSync(join(folder, name), { readOnly: true });
+            old.exec("BEGIN");
+            project = backupProject(old, book);
+          } catch {
+            return res.status(400).json({
+              error: "Backup failed verification or requires a newer release.",
+            });
+          }
           if (!project)
             return res
               .status(404)
               .json({ error: "Project absent from backup." });
+          if (req.body.rev !== store.latest(book))
+            return res.status(409).json({ error: "Project changed. Retry." });
+        }
+        let copy;
+        try {
+          copy = await manualBackup(
+            db,
+            folder,
+            !!project && req.body.scene === undefined,
+          );
+        } catch (error) {
+          log("error", "Manual backup failed", {
+            requestId: res.locals.requestId,
+            dir: folder,
+            error,
+          });
+          return res.status(500).json({
+            error: "Backup failed. Check the backup folder and space.",
+          });
+        }
+        if (copy) prune(name);
+        audit(
+          db,
+          book,
+          user.name,
+          "Backup",
+          copy ? "Manual snapshot" : "Incomplete safety copy kept separately",
+        );
+        if (old && project) {
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
           if (
@@ -182,13 +195,11 @@ export function services(
             for (const item of old
               .prepare("SELECT * FROM media WHERE book=?")
               .iterate(book))
-              db.prepare("INSERT OR IGNORE INTO media VALUES(?,?,?,?,?)").run(
-                book,
-                item.id,
-                item.title,
-                item.mime,
-                item.body,
-              );
+              db.prepare(
+                `INSERT INTO media VALUES(?,?,?,?,?)
+               ON CONFLICT(book,id) DO UPDATE SET body=excluded.body, mime=excluded.mime
+               WHERE coalesce(length(media.body),0)=0 AND length(excluded.body)>0`,
+              ).run(book, item.id, item.title, item.mime, item.body);
           let target = project;
           if (req.body.scene !== undefined) {
             const source = outline(project).find(
@@ -233,9 +244,9 @@ export function services(
             return res.sendStatus(409);
           audit(db, book, user.name, "Recovered", name);
           send(book, "message", "changed");
-        } finally {
-          old.close();
         }
+      } finally {
+        old?.close();
       }
       res.json(copies());
     },
