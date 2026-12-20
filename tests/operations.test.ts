@@ -685,3 +685,58 @@ test(
     }
   },
 );
+
+test("Ollama receives the previewed prompt for both writing preferences", async (t) => {
+  let received: unknown;
+  const mock = createServer(async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/tags")
+      return res.end(JSON.stringify({ models: [{ name: "mock" }] }));
+    if (req.url !== "/api/chat") {
+      res.statusCode = 404;
+      return res.end();
+    }
+    let body = "";
+    for await (const part of req) body += part;
+    received = JSON.parse(body).messages;
+    res.end(JSON.stringify({ message: { content: "ok" }, done: true }));
+  });
+  mock.listen(0, "127.0.0.1");
+  await once(mock, "listening");
+  t.after(() => {
+    mock.close();
+  });
+  const address = mock.address();
+  assert.ok(address && typeof address === "object");
+  const s = await launch(39203, {
+    OLLAMA_URL: "http://127.0.0.1:" + address.port,
+  });
+  t.after(() => stop(s.child, s.root));
+  const owner = await s.login("owner", s.password);
+  const { rev, project } = await (await s.call("/api/workspace", owner)).json();
+  const data = {
+    rev,
+    scene: outline(project)[0].scene.id,
+    chat: "",
+    prompt: "Hello",
+    model: "mock",
+    scope: "Scene",
+    auto: false,
+    extra: [],
+  };
+  for (const gameTools of [false, true]) {
+    assert.equal(
+      (await s.call("/api/writing-tools", owner, { gameTools }, "PUT")).status,
+      200,
+    );
+    const preview = await (await s.call("/api/prompt", owner, data)).json();
+    assert.match(
+      preview.messages[0].content,
+      gameTools ? /video game/ : /fiction manuscript/,
+    );
+    received = undefined;
+    const chat = await s.call("/api/chat", owner, data);
+    assert.equal(chat.status, 200, await chat.text());
+    assert.deepEqual(received, preview.messages);
+  }
+});

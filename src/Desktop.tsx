@@ -1,24 +1,43 @@
+import policy from "../packaging/standalone/policy.json";
 import { useEffect, useState } from "react";
-import { api, book, download, type Snapshot, type Studio } from "./store";
-import { notify } from "./ui";
+import {
+  api,
+  book,
+  download,
+  saveJSON,
+  type Snapshot,
+  type Studio,
+} from "./store";
+import { ask, notify } from "./ui";
 import { projectAddress } from "./route";
 
 type Backup = { folder: string; schedule: string; keep: number };
 type BackupChange = Pick<Backup, "schedule" | "keep"> & {
   folderAction?: "choose" | "default";
 };
-type Preferences = Backup & { lock: boolean; system: boolean; startup: string };
-type RecoveryEntry = { book: string; time: number; title: string };
+type Startup = keyof typeof policy.startup;
+type Preferences = Backup & {
+  lock: boolean;
+  system: boolean;
+  startup: Startup;
+};
+type RecoveryEntry = {
+  id: string;
+  missing: boolean;
+  book: string;
+  time: number;
+  title: string;
+};
 type RecentProject = { id: string; title: string };
 type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
     orchard?: {
       settings(): Promise<Preferences>;
-      startup(value: string): Promise<Preferences>;
+      startup(value: Startup): Promise<Preferences>;
       showBackups(): Promise<void>;
       visit(id: string, projects: RecentProject[]): Promise<string[]>;
-      drafts(): Promise<RecoveryEntry[]>;
+      drafts(): Promise<Omit<RecoveryEntry, "missing">[]>;
       configure(settings: BackupChange): Promise<Preferences | null>;
       protect(): Promise<Preferences>;
       exportKey(): Promise<boolean>;
@@ -62,12 +81,60 @@ export function DesktopPreferences({
     void run(async () => {
       set(await desktop.settings());
       if (backups) setActive(await api("desktop-backups"));
-      else
+      else {
+        const projects = await api<RecentProject[]>("projects");
         setDrafts(
-          (await desktop.drafts()).filter((item) => item.book !== book),
+          (await desktop.drafts())
+            .filter((item) => item.book !== book)
+            .map((item) => ({
+              ...item,
+              missing: !projects.some((p) => p.id === item.book),
+            })),
         );
+      }
     });
   }, [desktop, backups]);
+  async function orphan(
+    item: RecoveryEntry,
+    action: "recover" | "export" | "discard",
+  ) {
+    const draft = await desktop.journal(item.book);
+    if (!draft || draft.id !== item.id)
+      throw Error("The draft changed. Reopen Settings to refresh the list.");
+    if (action === "export") {
+      // The missing book's media cannot be resolved from the open project.
+      saveJSON(
+        new Blob([JSON.stringify(draft.project)], { type: "application/json" }),
+      );
+      return;
+    }
+    if (action === "discard") {
+      if (
+        !(await ask({
+          title: "Discard recovery draft?",
+          body:
+            "This permanently removes the unsaved draft for " +
+            item.title +
+            ".",
+          confirm: "Discard draft",
+          danger: true,
+        }))
+      )
+        return;
+    } else {
+      if (s.entryDirty.current || s.modalDirty.current)
+        throw Error("Finish your current edit before recovering a project.");
+      await s.save();
+      const { id } = await api<{ id: string }>("desktop-recover", "POST", {
+        project: draft.project,
+      });
+      await desktop.journal(item.book, { id: item.id, clear: true });
+      location.assign(projectAddress(id));
+      return;
+    }
+    await desktop.journal(item.book, { id: item.id, clear: true });
+    setDrafts((list) => list.filter((d) => d.book !== item.book));
+  }
   function apply(folderAction?: BackupChange["folderAction"]) {
     if (!settings) return;
     const { schedule, keep } = settings;
@@ -176,35 +243,70 @@ export function DesktopPreferences({
                 value={settings.startup}
                 disabled={busy}
                 onChange={(event) => {
-                  const choice = event.target.value;
+                  const choice = event.target.value as Startup;
                   void run(async () => set(await desktop.startup(choice)));
                 }}
               >
-                <option value="last">Continue the last project</option>
-                <option value="projects">Show all projects</option>
-                <option value="main">Open the original project</option>
+                {Object.entries(policy.startup).map(([key, title]) => (
+                  <option key={key} value={key}>
+                    {title}
+                  </option>
+                ))}
               </select>
             </label>
             <small>
-              A recovery draft always opens first. Drop a DOCX, Markdown ZIP,
-              Fountain or project JSON file into the editor to preview an
-              import.
+              Pending drafts for available projects open first. Drop a DOCX,
+              Markdown ZIP, Fountain or project JSON file into the editor to
+              preview an import.
             </small>
             <section className="stack" data-setting="recovery">
               <h3>Recovery drafts</h3>
               {!drafts.length && (
                 <small>No other projects have pending drafts.</small>
               )}
-              {drafts.map((item) => (
-                <button
-                  key={item.book}
-                  disabled={busy}
-                  onClick={() => run(() => openBook(s, item.book))}
-                >
-                  Review {item.title || "Untitled project"} ·{" "}
-                  {new Date(item.time).toLocaleString()}
-                </button>
-              ))}
+              {drafts.map((item) =>
+                item.missing ? (
+                  <div className="stack" key={item.book}>
+                    <strong>
+                      {item.title || "Untitled project"} ·{" "}
+                      {new Date(item.time).toLocaleString()}
+                    </strong>
+                    <small>
+                      The original project is missing. You can recover the
+                      writing, but linked media may be unavailable.
+                    </small>
+                    <div className="flow">
+                      <button
+                        disabled={busy}
+                        onClick={() => run(() => orphan(item, "recover"))}
+                      >
+                        Recover as new project
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => run(() => orphan(item, "export"))}
+                      >
+                        Save draft as JSON…
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => run(() => orphan(item, "discard"))}
+                      >
+                        Discard draft…
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    key={item.book}
+                    disabled={busy}
+                    onClick={() => run(() => openBook(s, item.book))}
+                  >
+                    Review {item.title || "Untitled project"} ·{" "}
+                    {new Date(item.time).toLocaleString()}
+                  </button>
+                ),
+              )}
             </section>
             <h3>Local workspace</h3>
             <p>
@@ -283,7 +385,12 @@ async function backupNow(s: Studio) {
   await api("copies", "POST", { rev });
 }
 function importProject(s: Studio, file: File) {
-  if (file.size > 32 * 1024 * 1024)
+  if (
+    file.size > policy.importLimit ||
+    !policy.extensions.some((ext) =>
+      file.name.toLowerCase().endsWith("." + ext),
+    )
+  )
     return notify("Choose a supported file up to 32 MiB.", { tone: "error" });
   pending = file;
   s.open("Export");
@@ -306,11 +413,7 @@ export function useDesktopMenu(s: Studio) {
       if (event.type !== "drop" || document.querySelector("dialog[open]"))
         return;
       const files = event.dataTransfer.files;
-      if (
-        files.length === 1 &&
-        /\.(docx|zip|json|fountain)$/i.test(files[0].name)
-      )
-        importProject(s, files[0]);
+      if (files.length === 1) importProject(s, files[0]);
     }
     window.addEventListener("dragover", drag);
     window.addEventListener("drop", drag);

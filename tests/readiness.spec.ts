@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -60,7 +61,7 @@ test("delivery findings, screenplay cues and storyboard review preserve source a
     await page.goto(url);
     await field("Workspace password").fill(password);
     await button("Sign in").click();
-    await page.getByRole("button", { name: "Writing and games" }).click();
+    await chooseWritingAndGames(page);
     const editor = page.getByRole("textbox", { name: "Scene text" }).first();
     await expect(editor).toBeVisible();
     const data = await snapshot(),

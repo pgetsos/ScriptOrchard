@@ -27,6 +27,7 @@ for (const name of [
   "session.cjs",
   "profile.cjs",
   "native.cjs",
+  "policy.json",
   "preload.cjs",
   "unlock.html",
   "unlock.js",

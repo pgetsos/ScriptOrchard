@@ -490,3 +490,35 @@ test("media uploads accept images and the audio formats Godot plays", () => {
     "image/png",
   );
 });
+
+test("publication rolls back room closure if the snapshot fails", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-room-"));
+  const store = openStore(join(dir, "writer.sqlite"));
+  const { db } = store;
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { rev, project } = store.load()!;
+  const scene = outline(project)[0].scene;
+  const revision = Number(
+    db
+      .prepare("INSERT INTO rooms VALUES(?,?,?,?)")
+      .run("main", scene.id, String(rev), Buffer.from("shared"))
+      .lastInsertRowid,
+  );
+  const close = { scene: scene.id, revision };
+  scene.body = "Published";
+  const publish = (stamp = close) =>
+    store.save(rev, project, "Snapshot", "main", "owner", stamp);
+  assert.equal(publish({ ...close, revision: revision + 1 }), null);
+  db.exec(
+    "CREATE TRIGGER reject_snapshot BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT,'Disk full'); END",
+  );
+  assert.throws(() => publish(), /Disk full/);
+  assert.equal(store.load()!.rev, rev);
+  assert.ok(db.prepare("SELECT 1 FROM rooms WHERE rowid=?").get(revision));
+  db.exec("DROP TRIGGER reject_snapshot");
+  assert.ok(publish());
+  assert.equal(db.prepare("SELECT 1 FROM rooms").get(), undefined);
+});

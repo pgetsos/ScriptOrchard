@@ -196,7 +196,7 @@ async function launch() {
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     );
   });
-  const destination = vault.destination();
+  const destination = vault.destination(services.books);
   if (
     recovering &&
     (destination !== "/?book=main" || vault.settings().startup !== "projects")

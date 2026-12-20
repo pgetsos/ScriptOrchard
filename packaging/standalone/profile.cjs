@@ -1,3 +1,4 @@
+const policy = require("./policy.json");
 const fs = require("node:fs");
 const { join, dirname, relative, isAbsolute, sep } = require("node:path");
 const {
@@ -179,17 +180,19 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     return recent();
   }
   function startup(value) {
-    if (!["last", "projects", "main"].includes(value))
+    if (typeof value !== "string" || !Object.hasOwn(policy.startup, value))
       throw Error("Invalid startup preference");
     remember({ startup: value });
     return settings();
   }
-  function destination() {
-    const draft = pendingBook();
+  function destination(books) {
+    const available = (id) => !books || books.has(id);
+    const draft = pendingBook(available);
     if (draft) return "/?book=" + encodeURIComponent(draft);
     if (state.startup === "projects") return "/#/projects";
-    if (state.startup === "main" || !recent().length) return "/";
-    return "/?book=" + encodeURIComponent(recent()[0]);
+    const last = recent().find(available);
+    if (state.startup === "main" || !last) return "/";
+    return "/?book=" + encodeURIComponent(last);
   }
   function windowBounds(displays) {
     const bounds = state.window;
@@ -239,7 +242,11 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
       keep: 14,
       ...saved,
       folder,
-      startup: state.startup || "last",
+      startup:
+        typeof state.startup === "string" &&
+        Object.hasOwn(policy.startup, state.startup)
+          ? state.startup
+          : "last",
       lock: record?.kind === "phrase",
       system: !!storage,
     };
@@ -348,12 +355,16 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
       if (draft)
         yield {
           book: draft.book,
+          id: draft.id,
           title: draft.project.title,
           time: draft.time,
         };
     }
   }
-  const pendingBook = () => pendingDrafts().next().value?.book;
+  function pendingBook(available = () => true) {
+    for (const draft of pendingDrafts())
+      if (available(draft.book)) return draft.book;
+  }
   return {
     open,
     save,

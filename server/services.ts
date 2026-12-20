@@ -226,7 +226,9 @@ export function services(
   );
   const room = (book: string, scene: string) =>
     db
-      .prepare("SELECT base,state FROM rooms WHERE book=? AND scene=?")
+      .prepare(
+        "SELECT rowid AS revision,base,state FROM rooms WHERE book=? AND scene=?",
+      )
       .get(book, scene);
   app.get("/api/room/:scene", (req, res) => {
     const record = room(res.locals.book, req.params.scene);
@@ -234,6 +236,7 @@ export function services(
     const state = Buffer.from(record.state as Uint8Array);
     res.json({
       base: record.base,
+      revision: record.revision,
       state: state.toString("base64"),
       version: hash(state),
     });
@@ -242,8 +245,8 @@ export function services(
     const { book, user } = res.locals,
       scene = req.params.scene,
       prior = room(book, scene);
-    const { base, update, init, finish } = req.body;
-    if (finish) {
+    const { base, update, init, finish, rev, html } = req.body;
+    if (finish !== undefined) {
       if (
         !prior ||
         prior.base !== base ||
@@ -252,10 +255,38 @@ export function services(
         return res
           .status(409)
           .json({ error: "New edits arrived. Reopen the room to review." });
-      db.prepare("DELETE FROM rooms WHERE book=? AND scene=?").run(book, scene);
-      audit(db, book, user.name, "Closed shared draft", scene);
+      const current = store.load(undefined, book)!;
+      const dest = outline(current.project).find(
+        (r) => r.scene.id === scene,
+      )?.scene;
+      if (!dest || rev !== current.rev || typeof html !== "string")
+        return res
+          .status(409)
+          .json({ error: "Manuscript changed. Reopen the room to review." });
+      (dest.drafts ??= []).push({
+        id: randomUUID(),
+        title: "Before co-writing",
+        body: dest.body,
+        html: dest.html,
+      });
+      dest.html = true;
+      dest.body = html;
+      const project = schema.safeParse(current.project);
+      if (!project.success)
+        return res
+          .status(400)
+          .json({ error: "The draft exceeds the manuscript limits." });
+      const saved = store.save(rev, project.data, "Snapshot", book, user.name, {
+        scene,
+        revision: Number(prior.revision),
+      });
+      if (!saved)
+        return res
+          .status(409)
+          .json({ error: "New edits arrived. Reopen the room to review." });
       send(book, "room", { scene, closed: true });
-      return res.json({});
+      send(book, "message", "changed");
+      return res.json({ rev: saved, project: project.data });
     }
     if ((init && prior) || (!init && (!prior || base !== prior.base)))
       return res.status(409).json({ error: "Room changed. Reopen the draft." });
@@ -273,12 +304,11 @@ export function services(
       Y.applyUpdate(doc, Buffer.from(update, "base64"));
       const state = Buffer.from(Y.encodeStateAsUpdate(doc));
       if (state.length > 5e6) return res.sendStatus(413);
-      db.prepare("INSERT OR REPLACE INTO rooms VALUES(?,?,?,?)").run(
-        book,
-        scene,
-        String(base),
-        state,
-      );
+      // REPLACE allocates a fresh rowid while the previous row still exists.
+      // It increases within this room's lifetime, even for identical Yjs states.
+      const result = db
+        .prepare("INSERT OR REPLACE INTO rooms VALUES(?,?,?,?)")
+        .run(book, scene, String(base), state);
       if (
         !prior ||
         !db
@@ -288,9 +318,13 @@ export function services(
           .get(book, user.name, scene, Date.now() - 60000)
       )
         audit(db, book, user.name, "Shared draft", scene);
-      const version = hash(state);
-      send(book, "room", { scene, base, update, version, actor: user.name });
-      res.json({ version });
+      const stamp = {
+        version: hash(state),
+        revision: Number(result.lastInsertRowid),
+        previous: prior?.revision,
+      };
+      send(book, "room", { scene, base, update, ...stamp, actor: user.name });
+      res.json(stamp);
     } finally {
       doc.destroy();
     }

@@ -285,6 +285,7 @@ export function Workshop({ s }: { s: Studio }) {
       .finally(() => check(false));
   }
   const owner = s.user.role === "owner";
+  if (!s.gameTools && agent === "Game designer") select("Dialogue editor");
   useEffect(() => {
     if (!current || !owner) return;
     void run();
@@ -846,11 +847,11 @@ export function Workshop({ s }: { s: Studio }) {
             close the tab. Subscription tools run on your computer.
           </small>
           {note && <p role="status">{note}</p>}
-          {jobs.length === allJobs.length && (
-            <div className="flow">
-              <button onClick={() => run(paused ? "resume" : "pause")}>
-                {paused ? "Resume queue" : "Pause queue"}
-              </button>
+          <div className="flow">
+            <button onClick={() => run(paused ? "resume" : "pause")}>
+              {paused ? "Resume queue" : "Pause queue"}
+            </button>
+            {jobs.length === allJobs.length && (
               <button
                 onClick={async () => {
                   if (
@@ -866,13 +867,13 @@ export function Workshop({ s }: { s: Studio }) {
               >
                 Clear queue
               </button>
-              {translated.length > 0 && (
-                <button onClick={() => apply(translated)}>
-                  Apply {translated.length} translations
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {translated.length > 0 && (
+              <button onClick={() => apply(translated)}>
+                Apply {translated.length} translations
+              </button>
+            )}
+          </div>
           {show && (
             <div>
               <button onClick={() => preview("")}>Close context</button>

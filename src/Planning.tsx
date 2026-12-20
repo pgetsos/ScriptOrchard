@@ -499,10 +499,7 @@ export function Desk({ s }: { s: Studio }) {
     ),
     total = data.reduce((n, r) => n + r.words, 0),
     most = Math.max(1, ...data.map((x) => x.words)),
-    issues = useMemo(
-      () => continuity(s.gameTools ? s.p : { ...s.p, game: undefined }),
-      [s.p, s.gameTools],
-    );
+    issues = useMemo(() => continuity(s.analysisProject), [s.analysisProject]);
   return (
     <div className="desk scroll">
       <div className="twins">

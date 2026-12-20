@@ -121,6 +121,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     label: string,
     book = "main",
     actor = "owner",
+    closeRoom?: { scene: string; revision: number },
   ) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -129,6 +130,16 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         return null;
       }
       const before = load(expected, book)!.project;
+      if (closeRoom) {
+        const closed = db
+          .prepare("DELETE FROM rooms WHERE book=? AND scene=? AND rowid=?")
+          .run(book, closeRoom.scene, closeRoom.revision);
+        if (!closed.changes) {
+          db.exec("ROLLBACK");
+          return null;
+        }
+        audit(db, book, actor, "Closed shared draft", closeRoom.scene);
+      }
       // Older clients and backups embed recordings and portraits.
       externalize(db, book, p);
       const sharing = label !== "Import" && label !== "Restore";

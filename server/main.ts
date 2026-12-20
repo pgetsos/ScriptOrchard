@@ -1082,7 +1082,13 @@ app.post(["/api/chat", "/api/prompt"], async (req, res) => {
       );
     }
     writer.finish(
-      await answer(project, validated.data, ctl.signal, writer.delta),
+      await answer(
+        project,
+        validated.data,
+        includeGames,
+        ctl.signal,
+        writer.delta,
+      ),
     );
   } catch (error) {
     // A closed browser tab or a shutdown aborts the request on purpose.
@@ -1186,7 +1192,11 @@ server.once("listening", () => {
   if (local) {
     const address = server.address();
     if (address && typeof address !== "string")
-      process.send?.({ port: address.port, factor: !!auth.row("owner") });
+      process.send?.({
+        port: address.port,
+        factor: !!auth.row("owner"),
+        books: store.books().map((b) => b.id),
+      });
   }
 });
 server.listen(port, host);

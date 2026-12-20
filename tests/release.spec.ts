@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -65,7 +66,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await page.goto(url);
     await input("Workspace password").fill(password);
     await btn("Sign in").click();
-    await page.getByRole("button", { name: "Writing and games" }).click();
+    await chooseWritingAndGames(page);
     await expect(input("Scene text")).toBeVisible();
     const cookie = (await page.context().cookies()).find(
       (c) => c.name === "nw_session_testserver",

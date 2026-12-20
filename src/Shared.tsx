@@ -12,7 +12,8 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import * as Y from "yjs";
 import { safeBody, manuscriptLinks } from "./Writing";
-import { outline, id } from "../server/model";
+import { outline } from "../server/model";
+type Stamp = { revision: number; version: string; previous?: number };
 const encode = (a: Uint8Array) => {
   let b = "";
   for (let i = 0; i < a.length; i += 16000)
@@ -31,6 +32,7 @@ export function Shared({ s }: { s: Studio }) {
   const [sceneId] = useState(s.row.scene.id);
   const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene,
     path = "room/" + encodeURIComponent(sceneId),
+    frozen = useRef(false),
     version = useRef(""),
     base = useRef("");
   // Kept for every render: new options would put back an earlier selection.
@@ -65,11 +67,20 @@ export function Shared({ s }: { s: Studio }) {
       online = false,
       chain = Promise.resolve(),
       pending = 0,
-      received = 0;
+      revision = 0;
+    // Never advance past an unseen peer update just because our own POST returned.
+    function advance(stamp: Stamp, snapshot = false) {
+      if (stamp.revision <= revision) return true;
+      if (!snapshot && stamp.previous !== revision) return false;
+      revision = stamp.revision;
+      version.current = stamp.version;
+      return true;
+    }
     const events = new EventSource(
       "/api/changes?book=" + encodeURIComponent(book),
     );
     function freeze(message: string) {
+      frozen.current = true;
       online = false;
       ed.setEditable(false);
       allow(false);
@@ -79,20 +90,19 @@ export function Shared({ s }: { s: Studio }) {
       if (!online || data.scene !== sceneId) return;
       if (data.closed || String(data.base) !== base.current)
         return freeze("Draft closed or replaced. Reopen to start again.");
-      received++;
       Y.applyUpdate(doc, decode(data.update), "server");
-      version.current = data.version;
+      if (!advance(data))
+        void sync().catch(() => freeze("Reconnect to sync the draft."));
       who(data.actor);
     }
     events.addEventListener("room", (e) => receive(JSON.parse(e.data)));
     async function sync() {
-      const atRequest = received;
       const item = await api(path);
       if (stop) return;
       if (!item || item.base !== base.current)
         return freeze("Draft has closed.");
       Y.applyUpdate(doc, decode(item.state), "server");
-      if (received === atRequest) version.current = item.version;
+      advance(item, true);
     }
     events.onopen = () => {
       if (online) void sync().catch(() => set("Reconnecting…"));
@@ -104,14 +114,11 @@ export function Shared({ s }: { s: Studio }) {
       set("Syncing…");
       chain = chain
         .then(async () => {
-          const atRequest = received;
           const reply = await api(path, "POST", {
             base: base.current,
             update: encode(data),
           });
-          // A later peer edit can arrive on the ordered event stream while this
-          // acknowledgement is in transit. Keep the stream's newer version.
-          if (received === atRequest) version.current = reply.version;
+          if (!stop && online && !advance(reply)) await sync();
           if (--pending === 0 && !stop && online) {
             wait(false);
             set("In sync");
@@ -141,6 +148,7 @@ export function Shared({ s }: { s: Studio }) {
         });
       }
       if (stop) return;
+      frozen.current = false;
       online = true;
       doc.on("update", publish);
       await sync();
@@ -177,21 +185,28 @@ export function Shared({ s }: { s: Studio }) {
       html = editor.getHTML();
     wait(true);
     try {
-      s.update((p) => {
-        const dest = outline(p).find((r) => r.scene.id === sceneId)!.scene;
-        (dest.drafts ??= []).push({
-          id: id(),
-          title: "Before co-writing",
-          body: dest.body,
-          html: dest.html,
-        });
-        dest.html = true;
-        dest.body = html;
+      editor.setEditable(false);
+      const rev = await s.save();
+      const current = outline(s.latest.current).find(
+        (row) => row.scene.id === sceneId,
+      )?.scene;
+      if (
+        !current ||
+        current.body !== scene.body ||
+        current.html !== scene.html
+      )
+        throw Error("Manuscript changed. Review before publishing.");
+      const published = await api(path, "POST", {
+        base: base.current,
+        finish: stamp,
+        rev,
+        html,
       });
-      await s.save("Snapshot");
-      await api(path, "POST", { base: base.current, finish: stamp });
+      s.acceptRemote(published);
       s.show("");
     } catch (e: any) {
+      if (frozen.current) return;
+      editor.setEditable(true);
       set(e.message);
       wait(false);
     }
@@ -208,7 +223,7 @@ export function Shared({ s }: { s: Studio }) {
       <div className="flow">
         {(["bold", "italic", "underline"] as const).map((mark) => (
           <button
-            disabled={!ready}
+            disabled={!ready || !editor?.isEditable}
             key={mark}
             onClick={() => editor?.chain().focus().toggleMark(mark).run()}
           >

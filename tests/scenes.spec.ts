@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -29,7 +30,7 @@ const test = base.extend<{ workspace: Page }>({
       await page.goto(url);
       await page.getByLabel("Workspace password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await page.getByRole("button", { name: "Writing and games" }).click();
+      await chooseWritingAndGames(page);
       await expect(
         page.getByRole("textbox", { name: "Scene text" }).first(),
       ).toBeVisible();

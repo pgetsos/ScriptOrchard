@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -34,7 +35,7 @@ test("selection stays fixed and mobile writing works", async ({
     await expect(page).toHaveTitle("Script Orchard");
     await page.getByLabel("Workspace password").fill(password);
     await b("Sign in").click();
-    await page.getByRole("button", { name: "Writing and games" }).click();
+    await chooseWritingAndGames(page);
     const editor = page.getByRole("textbox", { name: "Scene text" });
     await editor.fill("One quiet morning");
     for (const [width, height] of [

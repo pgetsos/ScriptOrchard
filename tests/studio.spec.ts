@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -51,8 +52,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
       await client.goto(url);
       await client.getByLabel("Workspace password").fill(password);
       await client.getByText("Sign in", { exact: true }).click();
-      if (client === page)
-        await client.getByRole("button", { name: "Writing and games" }).click();
+      if (client === page) await chooseWritingAndGames(client);
       await expect(client.getByLabel("Scene text")).toBeVisible();
     }
     const editor = input("Scene text");

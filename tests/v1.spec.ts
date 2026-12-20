@@ -50,6 +50,21 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
         })
       ).ok(),
     ).toBeTruthy();
+    await page.addInitScript(() => {
+      // Hold back this editor's own echo while still delivering peer changes.
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL, options?: EventSourceInit) {
+          super(url, options);
+          this.addEventListener("room", (event) => {
+            if (
+              document.body?.dataset.holdEcho &&
+              JSON.parse((event as MessageEvent).data).actor === "owner"
+            )
+              event.stopImmediatePropagation();
+          });
+        }
+      };
+    });
     await page.goto(url);
     await page.getByRole("button", { name: "Writing and games" }).click();
     await page.getByLabel("Scene text", { exact: true }).fill("Seed");
@@ -105,11 +120,56 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
     } finally {
       release();
     }
-    await publish.click();
-    await expect(page.getByLabel("Scene text", { exact: true })).toContainText(
-      "Go West Seed East.",
+    // A real conflicting finish must leave both the saved project and room intact.
+    const before = await project();
+    const roomUrl =
+      url + "api/room/" + before.project.acts[0].chapters[0].scenes[0].id;
+    const room = async () => (await page.request.get(roomUrl)).json();
+    await expect(publish).toBeEnabled();
+    await page.route(
+      roomUrl,
+      async (route) => {
+        expect(route.request().postDataJSON().finish).toBe(
+          (await room()).version,
+        );
+        await b.press("End");
+        await other.keyboard.insertText("!");
+        await expect(a).toContainText("East.!");
+        await route.continue();
+      },
+      { times: 1 },
     );
+    await publish.click();
+    await expect(page.getByText(/New edits arrived/)).toBeVisible();
+    expect(await project()).toEqual(before);
+    expect(await room()).toBeTruthy();
+    // Invert the order. The peer event is earlier than the pending edit.
+    // The local HTTP acknowledgement now has to win before its echo arrives.
+    await page.evaluate(() => {
+      document.body.dataset.holdEcho = "yes";
+    });
+    await page.route(
+      roomUrl,
+      async (route) => {
+        await b.press("Home");
+        await other.keyboard.insertText("Now ");
+        await expect(a).toContainText("Now Go West Seed East.!!");
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await a.press("End");
+    await page.keyboard.insertText("!");
+    await expect(b).toContainText("Now Go West Seed East.!!");
+    await publish.click();
     await expect(other.getByText(/Draft closed/)).toBeVisible();
+    expect(await room()).toBeNull();
+    const saved = await project();
+    expect(saved.rev).toBe(before.rev + 1);
+    expect(saved.project.acts[0].chapters[0].scenes[0].drafts).toHaveLength(1);
+    await expect(page.getByLabel("Scene text", { exact: true })).toContainText(
+      "Now Go West Seed East.!!",
+    );
     await other.close();
     const copy = await post("copies", { password });
     expect(copy.ok()).toBeTruthy();

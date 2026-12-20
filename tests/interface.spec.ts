@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
@@ -48,7 +49,7 @@ const test = base.extend<{ data: string; workspace: Page }>({
       await page.goto(url);
       await page.getByLabel("Workspace password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await page.getByRole("button", { name: "Writing and games" }).click();
+      await chooseWritingAndGames(page);
       await expect(scene(page)).toBeVisible();
       await use(page);
     } finally {
@@ -426,6 +427,57 @@ test("the audit log separates account events from edits", async ({
   await log.getByLabel("Show").selectOption("edits");
   await expect(log.locator("section")).toContainText("Autosave");
   await capture(page, "audit");
+});
+
+test("writing only resets the game specialist and keeps a paused mixed queue usable", async ({
+  workspace: page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const jobs = async (data: object) => {
+    const response = await page.request.post(url + "api/jobs", {
+      headers: { "X-Writer": "1" },
+      data,
+    });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const { project, rev } = await (
+    await page.request.get(url + "api/project")
+  ).json();
+  const scene = project.acts[0].chapters[0].scenes[0].id;
+  await jobs({ action: "pause" });
+  const queue = await jobs({
+    action: "enqueue",
+    model: "Test model",
+    rev,
+    tasks: [
+      { label: "hidden", type: "playtest", scene, prompt: "one" },
+      { label: "visible", type: "Summary", scene, prompt: "two" },
+    ],
+  });
+  expect(queue.paused).toBe(true);
+  await button("Workshop").click();
+  const specialist = page.getByLabel("Specialist", { exact: true });
+  await specialist.selectOption("Game designer");
+  await expect(page.getByText(/Check choice agency/)).toBeVisible();
+  await button("Settings").click();
+  await button("Appearance").click();
+  await page.getByRole("checkbox", { name: "Show game tools" }).uncheck();
+  await button("Workshop").click();
+  await expect(specialist).toHaveValue("Dialogue editor");
+  await expect(page.getByText(/Check choice agency/)).toHaveCount(0);
+  await expect(
+    page.getByText(/Check speakers against learned facts/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Generation queue · 1" }),
+  ).toBeVisible();
+  await expect(button("Clear queue")).toHaveCount(0);
+  await button("Resume queue").click();
+  await expect(button("Pause queue")).toBeVisible();
+  await button("Pause queue").click();
+  await expect(button("Resume queue")).toBeVisible();
 });
 
 test("writing only hides game navigation and restores it without changing the manuscript", async ({

@@ -1,0 +1,9 @@
+{
+  "startup": {
+    "last": "Continue the last project",
+    "projects": "Show all projects",
+    "main": "Open the original project"
+  },
+  "extensions": ["docx", "zip", "json", "fountain"],
+  "importLimit": 33554432
+}

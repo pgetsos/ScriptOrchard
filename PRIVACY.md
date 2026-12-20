@@ -8,7 +8,7 @@ Script Orchard is self-hosted writing software. Your workspace runs on a compute
 
 | Location | Information and purpose |
 | --- | --- |
-| Workspace server | The server stores projects, manuscripts, revisions, images, voice recordings, collaboration records, AI conversations and queued work in SQLite. It also keeps account and permission data, sessions and security audit records. |
+| Workspace server | The server stores projects, manuscripts, revisions, images, voice recordings, collaboration records, AI conversations and queued work in SQLite. It also keeps account and permission data, sessions and security audit records. Your choice of writing or game tools is stored in SQLite for your account until you change it or the account is removed. Older backups can retain earlier choices. |
 | Browser | A session cookie keeps you signed in. Browser storage holds preferences and editor state. The installed web app caches application files. Encrypted offline drafts require a separate opt-in and stay on that device until removed. |
 | Desktop Bridge | The bridge connects the editor to your chosen server. It keeps settings, connection information, per-server job data and downloaded updates on your computer. Pairing over SSH also stores a local pairing secret. Godot sync writes project files to the folder you choose. |
 | Operator logs and backups | Sign-in and diagnostic records can include account names, IP addresses, request paths, timestamps and errors. Backups can include your writing, sessions, authentication secrets and queued requests. The operator’s host and reverse proxy may keep additional logs. |
@@ -19,7 +19,9 @@ Workspace administrators and people with access to the host or backups can acces
 
 The desktop app runs the workspace and local integrations on this computer's loopback interface. The editor runs in an embedded window. **Workspace → Show local files** opens the directory containing the workspace database, backups, integration settings and credentials. Use separate operating system accounts on a shared device.
 
-Preview 1 stores its owner password in plain text. Preview 2 on staging migrates it to operating system protection or a startup passphrase. An exported recovery key is plain text. Keep it separate from the workspace. Draft recovery files, manuscripts, media and database backups are not encrypted by the app. Preview 2 remembers the directories used for file dialogs and writes automatic backups to the location you select. Earlier copies remain in place when you change folders.
+Preview 1 stores its owner password in plain text. Preview 2 and later migrate it to operating system protection or a startup passphrase. An exported recovery key is plain text. Keep it separate from the workspace. Draft recovery files, manuscripts, media and database backups are not encrypted by the app. Desktop remembers the directories used for file dialogs and writes automatic backups to the location you select. Earlier copies remain in place when you change folders.
+
+Starting with Preview 3, Desktop keeps your startup preference, up to eight recent project IDs, window position, size and maximized state in `desktop.json`. These settings persist until replaced or the file is removed. Unsaved recovery drafts remain in the local recovery folder until saved, recovered or discarded.
 
 Desktop stores session cookies and editor data in its per-user profile. Removing the application can leave that profile on disk. To erase it, locate the profile before uninstalling, close the app and remove the profile only after saving any work you want to keep. Delete exported copies separately. Desktop prompts for microphone access. Optional online services still receive data when used as described below.
 

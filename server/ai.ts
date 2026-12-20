@@ -239,12 +239,13 @@ export async function models() {
 export async function answer(
   p: Project,
   q: z.infer<typeof request>,
+  gameTools: boolean,
   signal: AbortSignal,
   delta?: (token: string) => void,
 ) {
   if (!(await models()).includes(q.model))
     return { error: "Choose an installed local model." };
-  const { messages, sources } = context(p, q);
+  const { messages, sources } = context(p, q, gameTools);
   return completeLocal(q.model, messages, sources, signal, delta);
 }
 export async function completeLocal(

@@ -54,9 +54,7 @@ export function Timeline({ s }: { s: Studio }) {
   const [thread, byThread] = useState("");
   const filtered = !!(cast || place || thread);
   const actor = p.entries.find((x) => x.id === cast);
-  const indexByScene = linesByScene(
-    s.gameTools ? p : { ...p, game: undefined },
-  );
+  const indexByScene = linesByScene(s.analysisProject);
   const locations = new Map<string, string>();
   const storylines = new Set<string>();
   const matches = new Set<string>();
@@ -844,7 +842,7 @@ export function Pacing({ s }: { s: Studio }) {
     ] as const
   ).filter((m) => s.gameTools || m.key === "words");
   const [metric, show] = useState<"seconds" | "branches" | "words" | "">("");
-  const byScene = linesByScene(s.gameTools ? s.p : { ...s.p, game: undefined });
+  const byScene = linesByScene(s.analysisProject);
   const values = rows.map((r) =>
     measures(r.scene, byScene.get(r.scene.id) || []),
   );

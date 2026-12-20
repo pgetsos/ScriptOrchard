@@ -1,3 +1,4 @@
+const policy = require("./policy.json");
 const {
   BrowserWindow,
   ipcMain,
@@ -277,7 +278,7 @@ function connect(editor, origin, home, vault, password, smoke) {
           filters: [
             {
               name: "Manuscripts and projects",
-              extensions: ["docx", "zip", "json", "fountain"],
+              extensions: policy.extensions,
             },
           ],
         });
@@ -286,8 +287,10 @@ function connect(editor, origin, home, vault, password, smoke) {
           stat = fs.statSync(path);
         if (
           !stat.isFile() ||
-          stat.size > 32 * 1024 * 1024 ||
-          !/[.](docx|zip|json|fountain)$/i.test(path)
+          stat.size > policy.importLimit ||
+          !policy.extensions.some((ext) =>
+            path.toLowerCase().endsWith("." + ext),
+          )
         )
           throw Error("Choose a supported file up to 32 MiB.");
         updateDir("open", path);

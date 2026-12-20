@@ -1,3 +1,4 @@
+import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
 import { updateCast } from "../server/conversations";
 import type { Editor } from "@tiptap/core";
@@ -64,13 +65,16 @@ export async function download(project: Project) {
   if (window.orchard) {
     // The preview and subsequent import must both fit, including the save envelope.
     if (
-      copy.size > 32 * 1024 * 1024 - 1024 ||
+      copy.size > policy.importLimit - 1024 ||
       !(await import("../server/schema.ts")).schema.safeParse(project).success
     )
       throw Error(
         "This project or its media exceeds the portable JSON limits. Save your changes and use Workspace → Back up and restore → Create backup.",
       );
   }
+  saveJSON(copy);
+}
+export function saveJSON(copy: Blob) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(copy);
   link.download =
@@ -583,6 +587,7 @@ export function useDocument(initial: Snapshot, gameTools: boolean) {
     p,
     store,
     latest: current,
+    acceptRemote,
     error,
     save,
     saveNow,
@@ -685,6 +690,10 @@ export function useStudio(initial: Snapshot, start?: Route) {
   }
   const doc = useDocument(initial, gameTools);
   const { p, update } = doc;
+  const analysisProject = useMemo(
+    () => (gameTools ? p : { ...p, game: undefined }),
+    [gameTools, p],
+  );
   const rows = rowsOf(p);
   const [selected, select] = useState(
     () =>
@@ -883,6 +892,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
   }
   return {
     ...doc,
+    analysisProject,
     gameTools,
     setGameTools,
     task,

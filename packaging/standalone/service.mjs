@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { schema } from "../../server/schema.ts";
 import { queueTables } from "../../server/jobs.ts";
 import {
   godotDirectory,
@@ -21,6 +22,23 @@ export function backupStatus(ok) {
   backupOK = ok;
 }
 export function install(app, store, backupDir) {
+  app.post("/api/desktop-recover", (req, res) => {
+    if (res.locals.user.role !== "owner") return res.sendStatus(403);
+    const parsed = schema.safeParse(req.body?.project);
+    if (!parsed.success)
+      return res.status(400).json({
+        error:
+          "Cannot recover this draft. Save the JSON file for manual recovery.",
+      });
+    const project = parsed.data;
+    const id = store.create(
+      project.title || "Recovered project",
+      undefined,
+      undefined,
+      project,
+    );
+    res.json({ id });
+  });
   app.get("/api/desktop-backups", (_req, res) =>
     res.json({
       ok: backupOK,

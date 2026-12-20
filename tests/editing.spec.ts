@@ -1,3 +1,4 @@
+import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
@@ -30,7 +31,7 @@ const test = base.extend<{ workspace: Page }>({
       await page.goto(url);
       await page.getByLabel("Workspace password").fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await page.getByRole("button", { name: "Writing and games" }).click();
+      await chooseWritingAndGames(page);
       await expect(
         page.getByRole("textbox", { name: "Scene text" }).first(),
       ).toBeVisible();
@@ -422,7 +423,7 @@ test("viewers can explore a long graph and preview dialogue without changing the
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await page.goto(url);
-    await page.getByRole("button", { name: "Writing and games" }).click();
+    await chooseWritingAndGames(page);
     await command(page, "Flowchart");
     await expect(page.locator("[data-card-id]")).toHaveCount(80);
     await expect(button("Duplicate")).toHaveCount(0);

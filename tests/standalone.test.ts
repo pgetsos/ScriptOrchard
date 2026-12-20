@@ -141,6 +141,21 @@ test("standalone requires its window token, persists edits and reuses the local 
   });
   app = await boot();
   assert.notEqual(app.origin, first.origin);
+  assert.deepEqual(app.books, new Set(["main"]));
+  assert.equal(
+    (await api("desktop-recover", "POST", { project: {} })).status,
+    400,
+  );
+  const recovered = await api("desktop-recover", "POST", {
+    project: workspace.project,
+  });
+  assert.equal(recovered.status, 200);
+  const { id } = await recovered.json();
+  assert.notEqual(id, "main");
+  assert.deepEqual(
+    (await (await api("project?book=" + id)).json()).project,
+    workspace.project,
+  );
   assert.equal(
     (await (await api("workspace")).json()).project.title,
     "A Lantern in the Rain",
@@ -495,6 +510,34 @@ test("Preview 3 resumes recent projects and prioritizes recovery over all startu
   restored.journal("story-2", { id: "a", clear: true });
   assert.equal(fresh().destination(), "/#/projects");
   assert.equal(fresh().drafts().length, 0);
+});
+test("orphaned journals stay available for recovery without overriding startup", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "orchard-orphan-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const local = profile(home, null);
+  local.visit("main");
+  local.visit("removed");
+  const available = new Set(["main", "second"]);
+  const draft = { rev: 12, id: "a", project: { title: "Lost chapter" } };
+  local.journal("removed", draft);
+  assert.equal(local.destination(available), "/?book=main");
+  local.startup("projects");
+  assert.equal(local.destination(available), "/#/projects");
+  local.journal("second", { ...draft, id: "b" });
+  const orphan = join(
+    home,
+    "recovery",
+    createHash("sha256").update("removed").digest("hex") + ".json",
+  );
+  utimesSync(orphan, new Date(), new Date(Date.now() + 10000));
+  assert.equal(local.destination(available), "/?book=second");
+  assert.equal(local.drafts()[0].id, "a");
+  assert.deepEqual(local.journal("removed").project, draft.project);
+  local.journal("removed", { id: "stale", clear: true });
+  assert.ok(local.journal("removed"));
+  local.journal("removed", { id: "a", clear: true });
+  assert.equal(local.journal("removed"), undefined);
+  assert.ok(local.journal("second"));
 });
 test("desktop window placement survives relaunch and avoids disconnected monitors", (t) => {
   const home = mkdtempSync(join(tmpdir(), "orchard-layout-"));

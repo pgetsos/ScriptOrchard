@@ -128,7 +128,7 @@ async function start({
           : "Could not open the local workspace.",
       );
     ready = true;
-    return { origin, headers, cookie, stop };
+    return { origin, headers, cookie, stop, books: new Set(info.books) };
   } catch (error) {
     await stop();
     throw error;
