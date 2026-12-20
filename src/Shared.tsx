@@ -64,7 +64,8 @@ export function Shared({ s }: { s: Studio }) {
     let stop = false,
       online = false,
       chain = Promise.resolve(),
-      pending = 0;
+      pending = 0,
+      received = 0;
     const events = new EventSource(
       "/api/changes?book=" + encodeURIComponent(book),
     );
@@ -78,18 +79,20 @@ export function Shared({ s }: { s: Studio }) {
       if (!online || data.scene !== sceneId) return;
       if (data.closed || String(data.base) !== base.current)
         return freeze("Draft closed or replaced. Reopen to start again.");
+      received++;
       Y.applyUpdate(doc, decode(data.update), "server");
       version.current = data.version;
       who(data.actor);
     }
     events.addEventListener("room", (e) => receive(JSON.parse(e.data)));
     async function sync() {
+      const atRequest = received;
       const item = await api(path);
       if (stop) return;
       if (!item || item.base !== base.current)
         return freeze("Draft has closed.");
       Y.applyUpdate(doc, decode(item.state), "server");
-      version.current = item.version;
+      if (received === atRequest) version.current = item.version;
     }
     events.onopen = () => {
       if (online) void sync().catch(() => set("Reconnecting…"));
@@ -101,11 +104,14 @@ export function Shared({ s }: { s: Studio }) {
       set("Syncing…");
       chain = chain
         .then(async () => {
+          const atRequest = received;
           const reply = await api(path, "POST", {
             base: base.current,
             update: encode(data),
           });
-          version.current = reply.version;
+          // A later peer edit can arrive on the ordered event stream while this
+          // acknowledgement is in transit. Keep the stream's newer version.
+          if (received === atRequest) version.current = reply.version;
           if (--pending === 0 && !stop && online) {
             wait(false);
             set("In sync");

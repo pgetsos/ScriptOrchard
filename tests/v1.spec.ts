@@ -77,9 +77,37 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
       b.pressSequentially("West "),
     ]);
     for (const el of [a, b]) await expect(el).toContainText("West Seed East");
-    await page.getByText("Publish draft").click();
+    // Delay one writer's acknowledgement until the following peer update has
+    // already reached both editors. Publishing must still close the shared draft.
+    const publish = page.getByText("Publish draft");
+    await expect(publish).toBeEnabled();
+    await expect(other.getByText("Publish draft")).toBeEnabled();
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/room/*",
+      async (route) => {
+        const response = await route.fetch();
+        await delayed;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    try {
+      await a.press("End");
+      await page.keyboard.insertText(".");
+      await expect(b).toContainText("West Seed East.");
+      await b.press("Home");
+      await other.keyboard.insertText("Go ");
+      await expect(a).toContainText("Go West Seed East.");
+    } finally {
+      release();
+    }
+    await publish.click();
     await expect(page.getByLabel("Scene text", { exact: true })).toContainText(
-      "West Seed East",
+      "Go West Seed East.",
     );
     await expect(other.getByText(/Draft closed/)).toBeVisible();
     await other.close();
