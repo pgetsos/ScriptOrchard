@@ -309,7 +309,14 @@ export const schema = z
     assistants: z.array(record.extend({ body: text })).optional(),
     glossary: text.optional(),
     prompts: z
-      .array(record.extend({ body: text, history: z.array(text).optional() }))
+      .array(
+        record.extend({
+          body: text,
+          history: z.array(text).optional(),
+          // Offered as a way to start a chat.
+          chat: z.boolean().optional(),
+        }),
+      )
       .optional(),
     game: gameSchema.optional(),
     events: z
@@ -326,6 +333,14 @@ export const schema = z
     templates: z
       .array(record.extend({ category: text, fields: text, body: text }))
       .optional(),
+    // Codex categories in the writer's order. Without a list, the defaults apply.
+    categories: z
+      .array(record.extend({ characters: z.boolean().optional() }))
+      .optional(),
+    // Words that proofreading accepts in this project.
+    dictionary: z.array(text).optional(),
+    // Languages to proofread in. Without a list, they are recognised.
+    proofLanguages: z.array(text).optional(),
     structures: z.array(record.extend({ kind: text, body: text })).optional(),
     trash: z
       .array(

@@ -20,7 +20,14 @@ import {
   UnfoldHorizontal,
   CornerDownRight,
 } from "lucide-react";
-import { id as newId, type Entry, type Game, type Line } from "../server/model";
+import {
+  id as newId,
+  type Entry,
+  type Game,
+  type Line,
+  type Project,
+} from "../server/model";
+import { characterCategory, characterTest } from "../server/categories";
 import { analyze } from "../server/graph";
 import { book, type Studio } from "./store";
 import { notify } from "./ui";
@@ -1091,21 +1098,20 @@ export function Canvas({
     </div>
   );
 }
-const isCharacter = (e: Entry) => /^characters?$/i.test(e.category.trim());
 /**
  * The Codex entry a speaker name refers to, characters first. Typing links
  * only an exact title so the field never rewrites text mid-word; leaving the
  * field also accepts aliases and any letter case.
  */
-function castMember(entries: Entry[], name: string, loose: boolean) {
+function castMember(p: Project, name: string, loose: boolean) {
   const key = loose ? name.trim().toLowerCase() : name;
   if (!key.trim()) return;
   const same = (t: string) =>
     loose ? t.trim().toLowerCase() === key : t === key;
-  const hits = entries.filter((e) =>
+  const hits = p.entries.filter((e) =>
     (loose ? [e.title, ...e.aliases] : [e.title]).some(same),
   );
-  return hits.find(isCharacter) || hits[0];
+  return hits.find(characterTest(p)) || hits[0];
 }
 /**
  * Speaker combobox: type any name or pick a Codex character. A name that
@@ -1144,6 +1150,7 @@ export function Speaker({
     [index, select] = useState(-1);
   const list = id + "-cast",
     option = (i: number) => id + "-cast-" + i;
+  const isCharacter = characterTest(s.p);
   const options = s.p.entries
     .filter(
       (e) =>
@@ -1160,7 +1167,7 @@ export function Speaker({
     s.user.role !== "viewer" &&
     !!name &&
     name.toLowerCase() !== "narration" &&
-    !castMember(s.p.entries, name, true);
+    !castMember(s.p, name, true);
   // Moving focus right after choosing blurs the field before it re-renders.
   // Don't let settle() relink the name that was typed before the choice.
   const chosen = useRef(false);
@@ -1188,14 +1195,14 @@ export function Speaker({
       (line.character && s.p.entries.some((e) => e.id === line.character))
     )
       return;
-    const match = castMember(s.p.entries, line.speaker, true);
+    const match = castMember(s.p, line.speaker, true);
     if (match) patch({ speaker: match.title, character: match.id });
   }
   function addToCodex() {
     const entry: Entry = {
       id: newId(),
       title: name,
-      category: "Characters",
+      category: characterCategory(s.p),
       tags: [],
       aliases: [],
       body: "",
@@ -1250,7 +1257,7 @@ export function Speaker({
             search(e.target.value);
             patch({
               speaker: e.target.value,
-              character: castMember(s.p.entries, e.target.value, false)?.id,
+              character: castMember(s.p, e.target.value, false)?.id,
             });
             set(true);
           }}

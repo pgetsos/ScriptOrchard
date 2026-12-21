@@ -37,6 +37,16 @@ export const blank = (): Project => ({
   snippets: [],
   chats: [],
 });
+const contents = (p: Project) =>
+  JSON.stringify(p, (key, value) => (key === "id" ? undefined : value));
+/**
+ * A new workspace needs one project to open, so the server creates a blank
+ * one. Until someone writes in it or names it, it is not presented as theirs.
+ */
+export const untouched = (book: string, p: Project) =>
+  book === "main" &&
+  p.title === "Untitled project" &&
+  contents(p) === contents(blank());
 export function outline(p: Pick<Project, "acts">) {
   let number = 0;
   return p.acts.flatMap((act, ai) =>

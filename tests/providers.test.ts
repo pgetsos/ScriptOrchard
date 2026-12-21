@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+
+// The bridge and Desktop share this untyped module.
+const { cliPaths, signIn } = await import(String("../providers.mjs"));
+
+const windows = process.platform === "win32";
+const exe = (name: string) => (windows ? name + ".exe" : name);
+function scratch(t: test.TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-cli-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let age = 0;
+  return {
+    dir,
+    // Later calls create newer files.
+    add(...path: string[]) {
+      const file = join(dir, ...path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "");
+      const time = 1_700_000_000 + ++age * 60;
+      utimesSync(file, time, time);
+      return file;
+    },
+  };
+}
+// Leave out a copy that this checkout may have under integrations.
+const found = (home: ReturnType<typeof scratch>, name: string, env: object) =>
+  cliPaths(name, env as NodeJS.ProcessEnv, home.dir).filter((path: string) =>
+    path.startsWith(home.dir),
+  );
+
+test("a CLI outside PATH is found in its install folder and editor extensions", (t) => {
+  const home = scratch(t);
+  const extension = home.add(
+    ".vscode/extensions/anthropic.claude-code-2.1.0/resources/native-binary",
+    exe("claude"),
+  );
+  const newer = home.add(
+    ".vscode/extensions/anthropic.claude-code-2.2.0/resources/native-binary",
+    exe("claude"),
+  );
+  assert.deepEqual(found(home, "claude", {}), [newer, extension]);
+  const standard = home.add(".local/bin", exe("claude"));
+  assert.equal(found(home, "claude", {})[0], standard);
+  // An explicit PATH entry wins. Relative entries are never searched.
+  const chosen = home.add("tools", exe("claude"));
+  assert.equal(
+    found(home, "claude", {
+      PATH: ["relative", dirname(chosen)].join(delimiter),
+    })[0],
+    chosen,
+  );
+  assert.deepEqual(found(home, "codex", {}), []);
+});
+
+test(
+  "Windows finds the CLI inside the Claude and Codex apps and npm packages",
+  { skip: !windows && "Windows install folders" },
+  (t) => {
+    const home = scratch(t);
+    const env = {
+      LocalAppData: join(home.dir, "Local"),
+      APPDATA: join(home.dir, "Roaming"),
+    };
+    assert.deepEqual(found(home, "claude", env), []);
+    const store = home.add(
+      "Local/Packages/Claude_abc/LocalCache/Roaming/Claude/claude-code/2.1.1/claude.exe",
+    );
+    const roaming = home.add("Roaming/Claude/claude-code/2.1.2/claude.exe");
+    const old = home.add(
+      "Local/Claude-Data/claude_x/claude-code/2.1.9/aaaa/claude.exe",
+    );
+    // Sorts before 2.1.9 as text but is the newer install.
+    const app = home.add(
+      "Local/Claude-Data/claude_x/claude-code/2.1.10/bbbb/claude.exe",
+    );
+    assert.deepEqual(found(home, "claude", env), [app, old, roaming, store]);
+    // npm adds a .cmd shim to PATH. The program is in its package.
+    home.add("node/claude.cmd");
+    const npm = home.add(
+      "node/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    );
+    assert.equal(
+      found(home, "claude", { ...env, Path: join(home.dir, "node") })[0],
+      npm,
+    );
+
+    const codex = home.add("Local/OpenAI/Codex/bin/1111/codex.exe");
+    // The last folder by name holds no program.
+    home.add("Local/OpenAI/Codex/bin/ffff/readme.txt");
+    assert.deepEqual(found(home, "codex", env), [codex]);
+  },
+);
+
+test("a failed or cancelled sign-in reports why and can be tried again", async (t) => {
+  const before = process.env.WRITER_CODEX;
+  t.after(() => {
+    if (before === undefined) delete process.env.WRITER_CODEX;
+    else process.env.WRITER_CODEX = before;
+  });
+  // Node.js finds no "login" script in the empty folder and exits with an error.
+  process.env.WRITER_CODEX = process.execPath;
+  const open = new AbortController().signal;
+  const first = signIn("codex", open);
+  await assert.rejects(signIn("codex", open), /already open/);
+  await assert.rejects(first, /did not finish/);
+  await assert.rejects(signIn("codex", AbortSignal.abort()), /cancelled/);
+  await assert.rejects(signIn("codex", open), /did not finish/);
+});

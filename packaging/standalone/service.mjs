@@ -9,7 +9,7 @@ import {
   exchangeStoryboard,
   syncGame,
 } from "../../sync-game.mjs";
-import { providers, options } from "../../providers.mjs";
+import { providers, options, signIn } from "../../providers.mjs";
 import { models } from "../../server/ai.ts";
 export { generate, providers } from "../../providers.mjs";
 export const supports = (model) => options.includes(model);
@@ -54,6 +54,21 @@ export function install(app, store, backupDir) {
       models().catch(() => []),
     ]);
     res.json({ ...status, local, bridge: true, desktop: true });
+  });
+  // Answers when the provider's browser sign-in ends. Leaving stops it.
+  app.post("/api/providers/sign-in", async (req, res) => {
+    if (res.locals.user.role !== "owner") return res.sendStatus(403);
+    const provider = req.body?.provider;
+    if (provider !== "codex" && provider !== "claude")
+      return res.status(400).json({ error: "Choose Codex or Claude." });
+    const ctl = new AbortController();
+    res.on("close", () => ctl.abort());
+    try {
+      await signIn(provider, ctl.signal);
+      res.json({ ok: true });
+    } catch (e) {
+      if (!res.destroyed) res.status(409).json({ error: e.message });
+    }
   });
   app.get("/api/godot-status", async (_req, res) =>
     res.json({

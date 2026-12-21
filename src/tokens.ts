@@ -4,6 +4,7 @@ import {
   type Project,
   type Scene,
 } from "../server/model.ts";
+import { characterTest } from "../server/categories.ts";
 
 // Estimates the size of an AI request before it is sent. The parts mirror
 // context() in server/ai.ts. Tokens are approximated as characters / 4.
@@ -116,10 +117,11 @@ export function requestParts(
   const at = rows.findIndex((r) => r.scene.id === q.scene);
   const here = rows[at];
   const before = new Set(rows.slice(0, at + 1).map((r) => r.scene.id));
+  const isCharacter = characterTest(p);
   const entries = p.entries.filter(
     (e) =>
       q.extra.includes(e.id) ||
-      ((/character|npc/i.test(e.category) ? q.characters : q.lore) !== false &&
+      ((isCharacter(e) ? q.characters : q.lore) !== false &&
         (e.always ||
           (q.auto &&
             !e.manual &&

@@ -63,6 +63,14 @@ function items(s: Studio): Item[] {
       s.setEntry("templates");
     },
   });
+  list.push({
+    group: "Go to",
+    label: "Codex › Categories",
+    run: () => {
+      s.jump("Codex");
+      s.setEntry("categories");
+    },
+  });
   for (const t of ["Graph", "Family tree", "Hierarchy", "List"])
     list.push({
       group: "Go to",
@@ -100,6 +108,14 @@ function items(s: Studio): Item[] {
         },
       },
       { group: "Actions", label: "New snippet", run: () => s.open("Snippet") },
+      {
+        group: "Actions",
+        label: "Proofread this scene",
+        run: () => {
+          s.jump("Manuscript");
+          s.proofread(true);
+        },
+      },
       {
         group: "Actions",
         label: "Add scene, chapter or act",

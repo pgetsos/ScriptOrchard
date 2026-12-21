@@ -4,7 +4,7 @@ import express from "express";
 import { manualBackup } from "./verification.ts";
 import type { openStore } from "./storage.ts";
 import { freshGame, line, choice } from "./game.ts";
-import { blank, newAct, outline, type Project } from "./model.ts";
+import { blank, newAct, outline, untouched, type Project } from "./model.ts";
 import { sampleProject } from "./sample.ts";
 
 export function templateProject(kind: unknown) {
@@ -63,7 +63,13 @@ export async function deletionBackup(
     throw error;
   }
 }
-type Summary = { rev: number; title: string; words: number; edited: string };
+type Summary = {
+  rev: number;
+  title: string;
+  words: number;
+  edited: string;
+  untouched: boolean;
+};
 
 export const wordCount = (p: Project) =>
   outline(p).reduce(
@@ -96,6 +102,7 @@ export function projectSummary(store: Store, book: string) {
     title: project.title,
     words: wordCount(project),
     edited: String(row?.created || ""),
+    untouched: untouched(book, project),
   };
   cache.set(book, summary);
   return summary;
@@ -163,8 +170,17 @@ export function projects(
         .books()
         .filter((b) => visible(res.locals.user, b.id))
         .map((b) => {
-          const { title, words, edited } = projectSummary(store, b.id);
-          return { ...b, title, words, edited };
+          const { title, words, edited, untouched } = projectSummary(
+            store,
+            b.id,
+          );
+          return {
+            ...b,
+            title,
+            words,
+            edited,
+            ...(untouched ? { untouched } : {}),
+          };
         }),
     ),
   );

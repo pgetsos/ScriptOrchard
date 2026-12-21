@@ -95,6 +95,19 @@ test("standalone requires its window token, persists edits and reuses the local 
     200,
   );
   assert.equal((await (await api("workspace")).json()).gameTools, false);
+  assert.deepEqual(workspace.prompts, {});
+  const prompts = [{ id: "mine", title: "Harsher", body: "Be harsher." }];
+  for (const [body, status] of [
+    [{ preset: "novel", prompts }, 400],
+    [{ preset: "writing", prompts: "x" }, 400],
+    [{ preset: "writing", prompts }, 200],
+    [{ preset: "screen", prompts: [] }, 200],
+    [{ preset: "screen", prompts: null }, 200],
+  ] as const)
+    assert.equal((await api("prompts", "PUT", body)).status, status);
+  assert.deepEqual((await (await api("workspace")).json()).prompts, {
+    writing: prompts,
+  });
   workspace.project.title = "A Lantern in the Rain";
   const saved = await api("project", "PUT", {
     rev: workspace.rev,

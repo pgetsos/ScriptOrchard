@@ -146,21 +146,6 @@ export function Preferences({ s }: { s: Studio }) {
           </label>
         ))}
         <label>
-          Autosave interval
-          <select
-            defaultValue={localStorage.getItem("autosave-ms") || "750"}
-            onChange={(e) =>
-              localStorage.setItem("autosave-ms", e.target.value)
-            }
-          >
-            {[300, 750, 1500, 3000, 5000, 10000].map((n) => (
-              <option key={n} value={n}>
-                {n / 1000} seconds
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           Highlight while writing
           <select
             value={c.highlight}
@@ -238,6 +223,7 @@ export function Preferences({ s }: { s: Studio }) {
           />
           Show scene tabs
         </label>
+        <h4>Keyboard shortcuts</h4>
         {keys
           .filter((k) => k !== "game" || s.gameTools)
           .map((k) => (

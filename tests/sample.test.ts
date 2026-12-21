@@ -64,6 +64,9 @@ test("project summaries count words and follow the latest revision", () => {
       sampleProject(),
     );
     const first = projectSummary(store, id);
+    // Only the blank project that every new workspace starts with is untouched.
+    assert.equal(first.untouched, false);
+    assert.equal(projectSummary(store, "main").untouched, true);
     assert.equal(first.title, "The Lantern Tide");
     assert(first.words > 300 && first.words < 2000, String(first.words));
     assert.equal(projectSummary(store, id), first, "cached");

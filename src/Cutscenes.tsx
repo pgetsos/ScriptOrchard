@@ -1,4 +1,5 @@
 import { outline } from "../server/model";
+import { characterTest } from "../server/categories";
 import { sceneLabel, ask } from "./ui";
 import { useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import DOMPurify from "dompurify";
@@ -679,9 +680,7 @@ export function Cutscenes({
             speakers={[
               ...new Set(
                 [
-                  ...s.p.entries
-                    .filter((e) => /^characters?$/i.test(e.category.trim()))
-                    .map((e) => e.title),
+                  ...s.p.entries.filter(characterTest(s.p)).map((e) => e.title),
                   ...g.lines.map((l) => l.speaker),
                 ].filter(Boolean),
               ),
@@ -738,7 +737,12 @@ export function Cutscenes({
                   fail("The source scene was removed. Select another scene.");
                   return;
                 }
-                const lines = materialize(parsed.beats, scene.id, s.p.entries);
+                const lines = materialize(
+                  parsed.beats,
+                  scene.id,
+                  s.p.entries,
+                  s.p.categories,
+                );
                 edit((game) => {
                   for (const l of lines) game.lines.push(l);
                 });

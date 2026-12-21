@@ -37,12 +37,22 @@ test("hosted access accepts only secure server origins or explicit loopback", ()
     "https://writer.example.org",
   );
   assert.equal(hostedOrigin("http://127.0.0.1:7777"), "http://127.0.0.1:7777");
+  // People type an address without the scheme. Only HTTPS is assumed.
+  assert.equal(
+    hostedOrigin(" writer.example.org "),
+    "https://writer.example.org",
+  );
+  assert.equal(
+    hostedOrigin("writer.example.org:8443"),
+    "https://writer.example.org:8443",
+  );
   for (const url of [
     "https://me:pwd@example.org",
     "http://server.local",
     "https://example.org/book",
     "file:///tmp/",
     "javascript:alert(1)",
+    "",
     "https://example.org/?token=value",
   ])
     assert.throws(() => hostedOrigin(url));

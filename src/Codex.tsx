@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   List,
   MessagesSquare,
+  Pencil,
   Plus,
   Replace,
   Search,
@@ -18,18 +19,12 @@ import { FilePicker, Menu, sceneLabel, notify } from "./ui";
 import { EntryRelations } from "./Relations";
 import { speakerMatches } from "./scenes";
 import { discard } from "./Workspace";
+import { categoriesOf, categoryOrder } from "../server/categories";
+import { Categories, CategoryField } from "./Categories";
 import { nameMatcher, namesKey } from "./names";
 import { sceneText } from "./text";
 import { RenameEverywhere } from "./FindReplace";
 
-export const defaultCategories = [
-  "Characters",
-  "Locations",
-  "Factions",
-  "Objects/Items",
-  "Lore",
-  "Framework",
-];
 const split = (v: string) =>
   v
     .split(",")
@@ -93,7 +88,11 @@ export function CodexPage({ s }: { s: Studio }) {
   const sort = s.view("Codex:sort", "Name");
   const layout = s.view("Codex:layout", "List");
   const seen = useAppearances(s);
-  const cats = [...new Set(p.entries.map((e) => e.category))].sort();
+  const order = categoryOrder(p);
+  // Until the writer sets up categories, only the ones in use are listed.
+  const cats = p.categories
+    ? categoriesOf(p).map((c) => c.title)
+    : [...new Set(p.entries.map((e) => e.category))].sort(order);
   const q = query.trim().toLowerCase();
   const list = p.entries
     .filter(
@@ -112,13 +111,13 @@ export function CodexPage({ s }: { s: Studio }) {
           ? (seen.get(b.id)?.length || 0) - (seen.get(a.id)?.length || 0) ||
             a.title.localeCompare(b.title)
           : sort === "Category"
-            ? a.category.localeCompare(b.category) ||
-              a.title.localeCompare(b.title)
+            ? order(a.category, b.category) || a.title.localeCompare(b.title)
             : a.title.localeCompare(b.title),
     );
   const selected = s.entry;
   const current = p.entries.find((e) => e.id === selected);
-  const detail = selected === "new" || selected === "templates" || !!current;
+  const detail =
+    ["new", "templates", "categories"].includes(selected) || !!current;
   const viewer = s.user.role === "viewer";
   return (
     <div className="codex" data-detail={detail || undefined}>
@@ -157,6 +156,17 @@ export function CodexPage({ s }: { s: Studio }) {
               <small>{p.entries.filter((e) => e.category === c).length}</small>
             </button>
           ))}
+          {!viewer && (
+            <button
+              className="chip-action"
+              aria-pressed={selected === "categories"}
+              onClick={() =>
+                s.setEntry(selected === "categories" ? "" : "categories")
+              }
+            >
+              <Pencil aria-hidden="true" /> Edit categories
+            </button>
+          )}
         </div>
         <div className="flow codex-view">
           <label className="inline-label">
@@ -280,6 +290,8 @@ export function CodexPage({ s }: { s: Studio }) {
         )}
         {selected === "templates" ? (
           <Templates s={s} />
+        ) : selected === "categories" ? (
+          <Categories s={s} />
         ) : selected === "new" ? (
           <NewEntry s={s} dirty={s.entryDirty} done={s.setEntry} />
         ) : current ? (
@@ -310,26 +322,24 @@ export function NewEntry({
   dirty: { current: boolean };
 }) {
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Characters");
+  const [first] = useState(() => categoriesOf(s.p)[0]?.title ?? "Other");
+  const [category, setCategory] = useState(first);
   const [template, setTemplate] = useState("");
   const [body, setBody] = useState("");
   const [aliases, setAliases] = useState("");
   const viewer = s.user.role === "viewer";
-  const cats = [
-    ...new Set([...defaultCategories, ...s.p.entries.map((e) => e.category)]),
-  ];
   useEffect(() => {
     dirty.current = !!(
       title.trim() ||
       body.trim() ||
       aliases.trim() ||
       template ||
-      category !== "Characters"
+      category !== first
     );
     return () => {
       dirty.current = false;
     };
-  }, [dirty, title, body, aliases, template, category]);
+  }, [dirty, title, body, aliases, template, category, first]);
   return (
     <form
       className="stack new-entry"
@@ -377,14 +387,7 @@ export function NewEntry({
         />
       </label>
       <div className="twins">
-        <label>
-          Category
-          <input
-            list="codex-categories"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
-        </label>
+        <CategoryField p={s.p} value={category} change={setCategory} />
         {!!s.p.templates?.length && (
           <label>
             Entry template
@@ -417,11 +420,6 @@ export function NewEntry({
           onChange={(e) => setAliases(e.target.value)}
         />
       </label>
-      <datalist id="codex-categories">
-        {cats.map((c) => (
-          <option key={c}>{c}</option>
-        ))}
-      </datalist>
       <label>
         Description
         <textarea
@@ -542,9 +540,6 @@ export function CodexEditor({
   const pins = (s.p.maps || []).filter((m) =>
     m.pins.some((x) => x.place === key),
   );
-  const cats = [
-    ...new Set([...defaultCategories, ...s.p.entries.map((x) => x.category)]),
-  ];
   const fields = e.fields || [],
     progression = e.progression || [],
     knowledge = e.knowledge || [];
@@ -568,20 +563,13 @@ export function CodexEditor({
               onChange={(ev) => change((x) => (x.title = ev.target.value))}
             />
           </label>
-          <label className="inline-label">
-            Category
-            <input
-              list="codex-categories-edit"
-              value={e.category}
-              disabled={viewer}
-              onChange={(ev) => change((x) => (x.category = ev.target.value))}
-            />
-          </label>
-          <datalist id="codex-categories-edit">
-            {cats.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </datalist>
+          <CategoryField
+            className="inline-label"
+            p={s.p}
+            value={e.category}
+            disabled={viewer}
+            change={(category) => change((x) => (x.category = category))}
+          />
         </div>
         <Menu label="More entry actions">
           {(close) => (
@@ -1162,45 +1150,58 @@ export function Templates({ s }: { s: Studio }) {
       </p>
       {list.map((t) => (
         <div key={t.id} className="panel stack">
-          {(["title", "category", "fields", "body"] as const).map((k) => (
-            <label key={k}>
-              {
+          {(["title", "category", "fields", "body"] as const).map((k) =>
+            k === "category" ? (
+              <CategoryField
+                key={k}
+                p={s.p}
+                value={t[k]}
+                disabled={viewer}
+                change={(category) =>
+                  s.update((p) => {
+                    p.templates!.find((x) => x.id === t.id)!.category =
+                      category;
+                  })
+                }
+              />
+            ) : (
+              <label key={k}>
                 {
-                  title: "Template name",
-                  category: "Category",
-                  fields: "Field names, separated by commas",
-                  body: "Starting description",
-                }[k]
-              }
-              {k === "body" ? (
-                <textarea
-                  rows={4}
-                  value={t[k]}
-                  disabled={viewer}
-                  onChange={(e) =>
-                    s.update(
-                      (p) =>
-                        (p.templates!.find((x) => x.id === t.id)![k] =
-                          e.target.value),
-                    )
-                  }
-                />
-              ) : (
-                <input
-                  value={t[k]}
-                  disabled={viewer}
-                  list={k === "category" ? "codex-categories-tpl" : undefined}
-                  onChange={(e) =>
-                    s.update(
-                      (p) =>
-                        (p.templates!.find((x) => x.id === t.id)![k] =
-                          e.target.value),
-                    )
-                  }
-                />
-              )}
-            </label>
-          ))}
+                  {
+                    title: "Template name",
+                    fields: "Field names, separated by commas",
+                    body: "Starting description",
+                  }[k]
+                }
+                {k === "body" ? (
+                  <textarea
+                    rows={4}
+                    value={t[k]}
+                    disabled={viewer}
+                    onChange={(e) =>
+                      s.update(
+                        (p) =>
+                          (p.templates!.find((x) => x.id === t.id)![k] =
+                            e.target.value),
+                      )
+                    }
+                  />
+                ) : (
+                  <input
+                    value={t[k]}
+                    disabled={viewer}
+                    onChange={(e) =>
+                      s.update(
+                        (p) =>
+                          (p.templates!.find((x) => x.id === t.id)![k] =
+                            e.target.value),
+                      )
+                    }
+                  />
+                )}
+              </label>
+            ),
+          )}
           <button
             className="danger self-start"
             disabled={viewer}
@@ -1214,11 +1215,6 @@ export function Templates({ s }: { s: Studio }) {
           </button>
         </div>
       ))}
-      <datalist id="codex-categories-tpl">
-        {defaultCategories.map((c) => (
-          <option key={c}>{c}</option>
-        ))}
-      </datalist>
       <button
         className="secondary self-start"
         disabled={viewer}
@@ -1227,7 +1223,7 @@ export function Templates({ s }: { s: Studio }) {
             (p.templates ??= []).push({
               id: id(),
               title: "",
-              category: "Characters",
+              category: categoriesOf(p)[0]?.title ?? "Other",
               fields: "",
               body: "",
             }),

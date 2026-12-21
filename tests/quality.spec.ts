@@ -138,6 +138,17 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     await expect(page.getByRole("main")).toHaveAccessibleName("Settings");
     await expect(button("Settings")).toHaveAttribute("aria-current", "page");
     await audit("Settings");
+    await button("Appearance").click();
+    await page
+      .getByText("Layout, theme and shortcuts", { exact: true })
+      .click();
+    await audit("Appearance settings");
+    await button("Workspace").click();
+    await page.getByText("Server backups", { exact: true }).click();
+    await expect(
+      page.getByRole("region", { name: "Backup health" }),
+    ).toBeVisible();
+    await audit("Workspace settings");
     await button("AI").click();
     const connections = page.getByRole("region", { name: "Connect AI" });
     await expect(connections).toContainText("ScriptOrchard.exe");
@@ -149,6 +160,14 @@ test("source, keyboard access, responsive navigation and live update recovery", 
         json: {
           bridge: true,
           local: [],
+          chatgpt: true,
+          anthropic: true,
+          codexPlan: "plus",
+          claudePlan: "max",
+          limits: [
+            { used: 100, minutes: 300, reset: Date.now() / 1000 + 3600 },
+            { used: 40, minutes: 10080 },
+          ],
           pairing: { canPair: true, message: "Website unpaired" },
         },
       }),
@@ -160,6 +179,8 @@ test("source, keyboard access, responsive navigation and live update recovery", 
       });
     });
     await button("Recheck").click();
+    await expect(button("Pair subscriptions")).toBeVisible();
+    await audit("Connected assistants");
     await button("Pair subscriptions").click();
     await expect(connections).toContainText("Website paired");
     await expect(button("Pair subscriptions")).toHaveCount(0);

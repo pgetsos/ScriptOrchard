@@ -137,6 +137,300 @@
   outline: 1px solid var(--series-1);
 }
 
+/* Proofreading: marks in the scene, and a card that floats above the footer
+   so opening it never moves the text. */
+.tiptap .proof-mark {
+  --proof: var(--danger);
+  text-decoration: underline wavy var(--proof) 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.2em;
+}
+.tiptap .proof-name {
+  --proof: var(--series-4);
+}
+.tiptap .proof-grammar {
+  --proof: var(--series-3);
+}
+.tiptap .proof-review {
+  cursor: pointer;
+}
+.proof-menu {
+  position: absolute;
+}
+.proof-menu [role="menu"] .proof-fix {
+  color: var(--accent);
+  font-weight: 650;
+}
+.proof-menu hr {
+  flex-shrink: 0;
+  width: 100%;
+  margin: 5px 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+}
+.tiptap .proof-current {
+  background: color-mix(in srgb, var(--proof) 26%, transparent);
+  border-radius: 3px;
+}
+.proof-dock {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  height: 0;
+}
+.proof-card {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 8px 28px var(--shadow);
+  font-size: var(--fs-ui);
+}
+.proof-card:focus {
+  outline: none;
+}
+.proof-card button {
+  min-height: 34px;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+.proof-card button.icon {
+  padding: 4px 7px;
+}
+.proof-card .icon svg {
+  width: 18px;
+  height: 18px;
+}
+.proof-head,
+.proof-fixes,
+.proof-actions,
+.proof-actions > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.proof-head {
+  gap: 2px;
+}
+.proof-head output {
+  padding: 0 6px;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.proof-about {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.proof-about > small {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: var(--proof);
+  background: color-mix(in srgb, var(--proof) 14%, transparent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.proof-is-spelling {
+  --proof: var(--danger);
+}
+.proof-is-name {
+  --proof: var(--series-4);
+}
+.proof-is-grammar {
+  --proof: var(--series-3);
+}
+.proof-about > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proof-about > span {
+  flex: 1 1 0;
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proof-about > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--series-2);
+}
+.proof-fixes {
+  min-height: 36px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.proof-card :is(.proof-fixes, .proof-actions) button {
+  flex: none;
+  border: 1px solid var(--edge);
+}
+.proof-card button:is(.primary, .quiet) {
+  border-color: transparent;
+}
+.proof-fixes label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 6px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.proof-actions button {
+  min-height: 30px;
+  font-size: var(--fs-sm);
+}
+.proof-card .quiet {
+  color: var(--dim);
+}
+.proof-actions small {
+  margin-left: 8px;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* The count sits on the icon, so a new finding never widens the toolbar. */
+.toolbar .proof-open {
+  position: relative;
+}
+.proof-count {
+  position: absolute;
+  top: 1px;
+  left: calc(50% + 3px);
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--active);
+  color: var(--active-ink);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 16px;
+  text-align: center;
+}
+.paper:has(.proof-card) .canvas {
+  scroll-padding-bottom: 180px;
+}
+.paper:has(.proof-card) .tiptap {
+  padding-bottom: 180px;
+}
+@media (max-width: 660px) {
+  .proof-card {
+    bottom: 8px;
+    width: calc(100% - 16px);
+    gap: 4px;
+    padding: 6px 6px 6px 12px;
+  }
+  .proof-about {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .proof-about > span {
+    flex-basis: 100%;
+    font-size: var(--fs-sm);
+  }
+  .proof-actions .grow + button {
+    padding-inline: 6px;
+  }
+  .proof-actions small {
+    display: none;
+  }
+  .proof-card :is(.proof-fixes, .proof-actions) button {
+    min-height: 40px;
+  }
+}
+/* The keyboard leaves little room, so the card gives way to the selection bar. */
+.shell.writing-now .paper:has(.selection-bar) .proof-card {
+  display: none;
+}
+
+/* Languages, and the project and general dictionaries. */
+.stack.dictionaries {
+  gap: 26px;
+}
+.dictionaries .settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-panel .stack.dictionaries,
+.settings-panel [data-setting="dictionary"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.word-add {
+  display: flex;
+  gap: 8px;
+}
+.word-add input {
+  flex: 1;
+  min-width: 0;
+}
+.word-add button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.word-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+.word-list li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--edge-soft);
+  border-radius: 8px;
+  background: var(--field);
+}
+.word-list li:focus-within {
+  border-color: var(--accent);
+}
+.word-list input {
+  width: auto;
+  min-width: 0;
+  field-sizing: content;
+  margin: 0;
+  padding: 5px 2px 5px 10px;
+  border: 0;
+  background: none;
+}
+.settings-page .settings-panel .word-list button.icon,
+.word-list button.icon {
+  min-height: 30px;
+  border: 0;
+  background: none;
+  padding: 4px 7px;
+  color: var(--dim);
+}
+.word-list button.icon svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* Project-wide find and replace in Review and Codex renames. */
 .find-replace .find-options {
   display: flex;

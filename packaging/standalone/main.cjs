@@ -8,7 +8,7 @@ const {
   shell,
 } = require("electron");
 const { join } = require("node:path");
-const { mkdirSync, existsSync } = require("node:fs");
+const { mkdirSync, existsSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { start } = require("./session.cjs");
 const { prompt, createProfile, connect } = require("./native.cjs");
@@ -43,10 +43,13 @@ if (smoke) {
   app.setPath("userData", dir);
 }
 app.enableSandbox();
+// Matches the Start menu shortcut in desktop.iss, so Windows gives the taskbar
+// button and notices the same name and icon.
+if (process.platform === "win32")
+  app.setAppUserModelId("io.github.pgetsos.ScriptOrchard");
 let services,
   editor,
   closing = false;
-let hostedOnly = false;
 let afterClose;
 const workspace = {
   busy: false,
@@ -141,6 +144,7 @@ async function checkHostedSession() {
     await require("node:events").once(server, "listening");
     remote = await require("./native.cjs").hosted(
       "http://127.0.0.1:" + server.address().port,
+      { show: false },
     );
     const web = remote.webContents;
     if (
@@ -160,42 +164,6 @@ async function launch() {
   const root = join(process.resourcesPath, "workspace");
   const userData = app.getPath("userData");
   const paths = locations(userData, root);
-  if (
-    !smoke &&
-    !incoming.length &&
-    ((!existsSync(join(userData, "location.json")) &&
-      !existsSync(join(userData, "local", "workspace", "writer.sqlite"))) ||
-      existsSync(join(userData, "choose-at-start")))
-  ) {
-    const choice = dialog.showMessageBoxSync({
-      message: "How would you like to write?",
-      buttons: [
-        "Local workspace",
-        "Hosted workspace",
-        "Open a project file",
-        "Quit",
-      ],
-      defaultId: 0,
-      cancelId: 3,
-    });
-    if (choice === 3) return finish(0);
-    if (choice === 1) {
-      hostedOnly = true;
-      const win = await require("./native.cjs").hosted();
-      if (!win) return finish(0);
-      win.once("closed", () => void finish(0));
-      return;
-    }
-    if (choice === 2) {
-      const result = await dialog.showOpenDialog({
-        title: "Open portable project",
-        properties: ["openFile"],
-        filters: [{ name: "Script Orchard", extensions: ["scriptorchard"] }],
-      });
-      if (result.canceled) return finish(0);
-      incoming.push(result.filePaths[0]);
-    }
-  }
   let home;
   try {
     home = paths.active();
@@ -266,6 +234,12 @@ async function launch() {
   if (!services && smoke) throw Error("Smoke session was not started");
   if (!services) return finish(0);
   paths.initialized(home);
+  // Earlier versions asked where to write in a separate window at startup.
+  const chooser = join(userData, "choose-at-start");
+  if (existsSync(chooser)) {
+    vault.startup("projects");
+    rmSync(chooser, { force: true });
+  }
   require("./profile.cjs").write(join(home, "desktop-version.json"), {
     version,
   });
@@ -285,7 +259,12 @@ async function launch() {
     minWidth: 740,
     minHeight: 540,
     title: "Script Orchard",
-    icon: join(root, "server/icon-512.png"),
+    icon: join(
+      root,
+      process.platform === "win32"
+        ? "packaging/standalone/icon.ico"
+        : "server/icon-512.png",
+    ),
     backgroundColor: "#faf9f5",
     show: false,
     webPreferences: {
@@ -304,12 +283,19 @@ async function launch() {
       click: () => editor.webContents.replaceMisspelling(word),
     }));
     if (params.misspelledWord)
-      suggestions.push({
-        label: "Add to personal dictionary",
-        click: () => {
-          ses.addWordToSpellCheckerDictionary(params.misspelledWord);
-        },
-      });
+      for (const where of ["project", "general"])
+        suggestions.push({
+          label: "Add to " + where + " dictionary",
+          click: () => {
+            const word = params.misspelledWord;
+            // The editor keeps the word. The system also learns general ones.
+            if (where === "general") ses.addWordToSpellCheckerDictionary(word);
+            editor.webContents.send(
+              "orchard-command",
+              "dictionary:" + where + ":" + word,
+            );
+          },
+        });
     Menu.buildFromTemplate([
       ...suggestions,
       { role: "cut" },
@@ -388,8 +374,11 @@ async function launch() {
       Error("The editor stopped. Reopen Script Orchard to recover saved work."),
     );
   });
+  // Until something is written, open the start page instead of a blank project.
   const destination =
-    !smoke && !vault.pendingBook() && !existsSync(join(home, "desktop.json"))
+    !smoke &&
+    !vault.pendingBook() &&
+    (services.untouched || !existsSync(join(home, "desktop.json")))
       ? "/#/projects"
       : vault.destination(services.books);
   if (
@@ -461,6 +450,11 @@ async function launch() {
         ),
       "Missing desktop authenticator controls",
     );
+    // Settings leaves out the title of a project nobody has written in yet.
+    await web.executeJavaScript(
+      `document.querySelector('nav button[aria-label="Manuscript"]').click()`,
+    );
+    await waitFor(visible("header button.project"), "Missing project button");
     await web.executeJavaScript(
       'document.querySelector("header button.project").click()',
     );
@@ -546,7 +540,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 else {
   if (!smoke) queueFile(process.argv);
   app.on("second-instance", (_, args) => {
-    if (hostedOnly || editor?.isDestroyed()) {
+    if (editor?.isDestroyed()) {
       const current = BrowserWindow.getAllWindows().find(
         (w) => !w.isDestroyed(),
       );

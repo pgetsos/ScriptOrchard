@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { id, type Entry, type Project } from "../server/model";
+import { categoryOrder, characterTest } from "../server/categories";
 import type { Studio } from "./store";
 import { ask, sceneLabel } from "./ui";
 import "./scenes.css";
@@ -163,17 +164,13 @@ export function setNote(p: Project, l: Link, note: string) {
 const title = (p: Project, key: string) =>
   p.entries.find((e) => e.id === key)?.title || "Missing entry";
 /** Entry options grouped by category, characters first. */
-export function EntryOptions({
-  entries,
-  exclude,
-}: {
-  entries: Entry[];
-  exclude?: string;
-}) {
+export function EntryOptions({ p, exclude }: { p: Project; exclude?: string }) {
+  const { entries } = p;
+  const isCharacter = characterTest(p),
+    order = categoryOrder(p);
+  const rank = (category: string) => Number(!isCharacter({ category }));
   const cats = [...new Set(entries.map((e) => e.category || "Other"))].sort(
-    (a, b) =>
-      Number(!/character/i.test(a)) - Number(!/character/i.test(b)) ||
-      a.localeCompare(b),
+    (a, b) => rank(a) - rank(b) || order(a, b),
   );
   return (
     <>
@@ -256,7 +253,7 @@ export function AddLink({
         onChange={(e) => set(e.target.value)}
       >
         <option value="">Choose an entry…</option>
-        <EntryOptions entries={p.entries} exclude={fixed} />
+        <EntryOptions p={p} exclude={fixed} />
       </select>
     );
   return (
@@ -1046,7 +1043,7 @@ export function Relationships({ s }: { s: Studio }) {
                 value={center}
                 onChange={(e) => setCenter(e.target.value)}
               >
-                <EntryOptions entries={p.entries} />
+                <EntryOptions p={p} />
               </select>
             </label>
             <label className="inline-check">

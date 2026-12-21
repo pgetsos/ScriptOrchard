@@ -4,7 +4,7 @@ Script Orchard publishes official builds on [GitHub Releases](https://github.com
 
 ## Windows
 
-The Windows builds through Desktop Bridge v0.11.0 and standalone Desktop 1.0 RC1 are unsigned. We submitted our application for Authenticode signing to the [SignPath Foundation](https://signpath.org/) on 20 December 2026. We are awaiting review and have no approval or certificate from the Foundation yet.
+The Windows builds through Desktop Bridge v0.12.0 and standalone Desktop 1.0 RC2 are unsigned. We submitted our application for Authenticode signing to the [SignPath Foundation](https://signpath.org/) on 20 December 2026. We are awaiting review and have no approval or certificate from the Foundation yet.
 
 The following credit applies **only to future releases explicitly identified as signed through the Foundation**.
 

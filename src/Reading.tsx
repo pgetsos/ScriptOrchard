@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { sceneLabel } from "./ui";
+import { characterTest } from "../server/categories";
 import type { Studio } from "./store";
 import { nameMatcher } from "./names";
 import { sceneText, wordCount } from "./text";
@@ -7,8 +8,8 @@ import { sceneText, wordCount } from "./text";
 /** Readability, repeated phrases, dialogue balance and the appearance heatmap. */
 function useAnalysis(s: Studio) {
   const characters = useMemo(
-    () => s.p.entries.filter((e) => /character|npc/i.test(e.category)),
-    [s.p.entries],
+    () => s.p.entries.filter(characterTest({ categories: s.p.categories })),
+    [s.p.entries, s.p.categories],
   );
   return useMemo(() => {
     const rows = s.rows.map((r) => ({
@@ -54,9 +55,7 @@ function useAnalysis(s: Studio) {
 
 function Report({ s }: { s: Studio }) {
   const a = useAnalysis(s);
-  const characters = s.p.entries.filter((e) =>
-    /character|npc/i.test(e.category),
-  );
+  const characters = s.p.entries.filter(characterTest(s.p));
   return (
     <div className="stack">
       <h3>Readability and pacing</h3>

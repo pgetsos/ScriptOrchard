@@ -113,7 +113,7 @@ test("selection stays fixed and mobile writing works", async ({
     ]) {
       await b("New entry").click();
       await page.getByLabel("Name", { exact: true }).fill(name);
-      await page.getByLabel("Category", { exact: true }).fill(category);
+      await page.getByLabel("Category", { exact: true }).selectOption(category);
       await page.getByLabel("Aliases, comma separated").fill(aliases);
       await b("Create entry").click();
       await b("All entries").click();
@@ -148,6 +148,16 @@ test("selection stays fixed and mobile writing works", async ({
     await expect(editor).toHaveText(
       "One quiet morning a@mir @ Moon Cove and Mira Vale arrived.",
     );
+    // A tap on a marked word offers corrections and keeps the keyboard open.
+    await page.keyboard.insertText(" Teh ");
+    await editor.locator(".proof-mark").tap();
+    const corrections = page.getByRole("menu", { name: /^Corrections/ });
+    await expect(corrections).toBeVisible();
+    await expect(editor).toBeFocused();
+    await corrections.getByRole("menuitem", { name: "The", exact: true }).tap();
+    await expect(corrections).toHaveCount(0);
+    await expect(editor).toContainText("arrived. The");
+    await expect(editor).toBeFocused();
     await expect(editor.locator("[data-codex]")).toHaveText([
       "Moon Cove",
       "Mira Vale",

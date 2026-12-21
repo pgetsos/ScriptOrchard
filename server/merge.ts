@@ -1,5 +1,7 @@
 import { diffChars } from "diff";
 import type { Project } from "./model.ts";
+import { startingCategories } from "./categories.ts";
+import { changeWords } from "./dictionary.ts";
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 function edits(base: string, value: string) {
@@ -72,6 +74,18 @@ function merge(base: any, local: any, remote: any, key = ""): any {
         base as string,
       );
   }
+  // A choice in Settings, so the writer who saves last decides.
+  if (key === "proofLanguages") return local;
+  if (key === "dictionary") {
+    // Single words: keep what either writer added and drop what either removed.
+    const [old, mine, theirs] = [base, local, remote].map(
+      (x) => (x ?? []) as string[],
+    );
+    const removed = old.filter((w) => !mine.includes(w) || !theirs.includes(w));
+    return changeWords([], {
+      add: [...mine, ...theirs].filter((w) => !removed.includes(w)),
+    });
+  }
   if (
     Array.isArray(local) &&
     Array.isArray(remote) &&
@@ -139,6 +153,10 @@ export function reconcile(
   local: Project,
   remote: Project,
 ): Project {
+  // The category list is stored when someone first changes it. Compare both
+  // with the defaults, so two writers can make their first change together.
+  if (!base.categories && local.categories && remote.categories)
+    base = { ...base, categories: startingCategories() };
   const p = merge(base, local, remote) as Project;
   const ids = p.acts.flatMap((a) =>
     a.chapters.flatMap((c) => c.scenes.map((s) => s.id)),

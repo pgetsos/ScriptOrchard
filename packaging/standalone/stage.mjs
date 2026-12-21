@@ -17,6 +17,25 @@ renameSync(
   join(dir, windows ? "electron.exe" : "electron"),
   join(dir, windows ? "ScriptOrchard.exe" : "script-orchard"),
 );
+if (windows)
+  execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      resolve("packaging/standalone/brand.ps1"),
+      "-Program",
+      join(dir, "ScriptOrchard.exe"),
+      "-Icon",
+      resolve("packaging/standalone/icon.ico"),
+      "-Version",
+      policy.desktopVersion,
+    ],
+    { stdio: "inherit", windowsHide: true },
+  );
 const resources = join(dir, "resources"),
   app = join(resources, "app"),
   root = join(resources, "workspace");

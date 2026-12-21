@@ -1,4 +1,5 @@
-import { id, type Line, type Entry } from "./model.ts";
+import { id, type Line, type Entry, type Project } from "./model.ts";
+import { characterTest } from "./categories.ts";
 import { line, choice } from "./game.ts";
 export const directions = [
   "Location",
@@ -114,14 +115,17 @@ export function parseScript(raw: string) {
     issues.push("Add a line to the screenplay.");
   return { beats, spans, issues, warnings };
 }
-export function materialize(beats: Beat[], scene: string, entries: Entry[]) {
+export function materialize(
+  beats: Beat[],
+  scene: string,
+  entries: Entry[],
+  categories?: Project["categories"],
+) {
+  const isCharacter = characterTest({ categories });
   const rows = beats.map((b) => {
     const l = line(scene);
     const matches = entries.filter(
-      (e) =>
-        /^characters?$/i.test(e.category.trim()) &&
-        e.title === b.speaker &&
-        b.speaker,
+      (e) => isCharacter(e) && e.title === b.speaker && b.speaker,
     );
     Object.assign(l, {
       speaker: b.speaker,

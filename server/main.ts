@@ -1,4 +1,6 @@
 import { projectPresetKey, isPreset, writerPresetPrefix } from "./presets.ts";
+import { readPromptLists, readPrompts } from "./prompts.ts";
+import { changeWords } from "./dictionary.ts";
 import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
@@ -459,8 +461,12 @@ app.post("/api/accounts", express.json({ limit: "4kb" }), async (req, res) => {
     acl.forget(name);
     users.remove(name);
     auth.remove(name);
-    db.prepare("DELETE FROM settings WHERE key=? OR instr(key,?)=1").run(
+    db.prepare(
+      "DELETE FROM settings WHERE key IN (?,?,?) OR instr(key,?)=1",
+    ).run(
       "tools:" + name,
+      "prompts:" + name,
+      "dictionary:" + name,
       writerPresetPrefix(name),
     );
     db.prepare("DELETE FROM sessions WHERE name=?").run(name);
@@ -528,6 +534,48 @@ app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
     "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
   ).run("tools:" + res.locals.user.name, choice);
   res.json({ gameTools: choice === "all", preset: choice });
+});
+// Assistant prompts a writer changed, one list per workspace preset.
+const promptLists = (name: string) =>
+  readPromptLists(
+    db.prepare("SELECT value FROM settings WHERE key=?").get("prompts:" + name)
+      ?.value ?? "{}",
+  );
+app.put("/api/prompts", express.json({ limit: "8mb" }), (req, res) => {
+  const { preset, prompts } = req.body ?? {};
+  if (!isPreset(preset)) return res.sendStatus(400);
+  const name = res.locals.user.name;
+  const lists = promptLists(name);
+  // Null returns to the defaults, which later versions may improve.
+  if (prompts === null) delete lists[preset];
+  else
+    try {
+      lists[preset] = readPrompts(prompts);
+    } catch (error) {
+      return res.status(400).json({ error: (error as Error).message });
+    }
+  db.prepare(
+    "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run("prompts:" + name, JSON.stringify(lists));
+  res.json({ prompts: lists });
+});
+// Words proofreading accepts in every project of one writer.
+const generalWords = (name: string): string[] =>
+  JSON.parse(
+    String(
+      db
+        .prepare("SELECT value FROM settings WHERE key=?")
+        .get("dictionary:" + name)?.value ?? "[]",
+    ),
+  );
+app.put("/api/dictionary", express.json({ limit: "512kb" }), (req, res) => {
+  const name = res.locals.user.name;
+  // Changes rather than a whole list, so two open devices keep both edits.
+  const words = changeWords(generalWords(name), req.body ?? {});
+  db.prepare(
+    "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run("dictionary:" + name, JSON.stringify(words));
+  res.json({ words });
 });
 const peers = new Map<
   string,
@@ -698,6 +746,8 @@ app.get(["/api/project", "/api/workspace"], (_req, res) =>
             preset(res.locals.user.name),
           defaultPreset: preset(res.locals.user.name),
           projectPreset: preset(res.locals.user.name, res.locals.book),
+          prompts: promptLists(res.locals.user.name),
+          dictionary: generalWords(res.locals.user.name),
         }
       : {}),
     user: res.locals.user,
@@ -1236,6 +1286,9 @@ server.once("listening", () => {
         port: address.port,
         factor: !!auth.row("owner"),
         books: store.books().map((b) => b.id),
+        untouched: store
+          .books()
+          .every((b) => projectSummary(store, b.id).untouched),
       });
   }
 });

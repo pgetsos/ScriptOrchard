@@ -7,25 +7,36 @@ import { Cork } from "./Cork";
 import { Insights } from "./World";
 import { Pacing, Threads } from "./StoryLab";
 import { boardViews } from "./Palette";
-import { useState, useEffect, useMemo, useDeferredValue } from "react";
+import { useState, useEffect, useId, useMemo, useDeferredValue } from "react";
 import { api, book, recentBooks, type Studio } from "./store";
 import { projectAddress } from "./route";
 import {
   outline,
   newScene,
+  untouched,
   type Scene,
   type Project,
   type Position,
 } from "../server/model";
 import { continuity } from "../server/game";
 import { diffWords } from "diff";
-import { GripVertical, Plus, Sparkles, ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  FilePlus,
+  FolderOpen,
+  GripVertical,
+  Plus,
+  Server,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
+import { openDesktopFile } from "./Desktop";
 import { nameMatcher } from "./names";
 import { lowerText, sceneText, wordCount } from "./text";
 import { FindReplace } from "./FindReplace";
 import { modelList, preference } from "./generation";
 import { assess, requestParts, scopeText } from "./tokens";
-import { presets } from "./Composer";
 const label = (r: Position) => sceneLabel(r);
 const plain = (s: Scene) => sceneText(s);
 /** Open details elements, so their content renders only while visible. */
@@ -466,7 +477,7 @@ async function loreCheckFits(s: Studio, scene: string) {
   const q = {
     scene,
     scope: "Full manuscript",
-    prompt: presets["Check consistency with lore"],
+    prompt: s.promptBody("Check consistency with lore"),
     extra: [],
     auto: true,
     characters: true,
@@ -605,13 +616,53 @@ type Listing = {
   universe: string;
   words?: number;
   edited?: string;
+  untouched?: boolean;
 };
+function StartOption({
+  icon: Icon,
+  title,
+  detail,
+  id,
+  expanded,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  id?: string;
+  /** Set when the button opens a card below. */
+  expanded?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const note = useId();
+  return (
+    <button
+      className="start-option"
+      id={id}
+      aria-describedby={note}
+      aria-expanded={expanded}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon aria-hidden="true" />
+      <span>
+        <strong>{title}</strong>
+        {/* Read as the description, so the name stays short. */}
+        <small id={note} aria-hidden="true">
+          {detail}
+        </small>
+      </span>
+    </button>
+  );
+}
 export function ProjectsPage({ s }: { s: Studio }) {
   const owner = s.user.role === "owner";
   const [compare, preview] = useState<Project>();
   const [projects, list] = useState<Listing[]>(),
     [title, type] = useState(""),
-    [wizard, step] = useState<"template" | "name" | "quick">("quick"),
+    [creating, start] = useState(false),
     [template, pickTemplate] = useState(
       s.preset === "screen" ? "screenplay" : "blank",
     ),
@@ -655,265 +706,111 @@ export function ProjectsPage({ s }: { s: Studio }) {
   const all = (projects || []).map((x) =>
     x.id === book ? { ...x, title: s.p.title } : x,
   );
+  // The blank project a new workspace starts with is not listed as the
+  // writer's own until they use it.
+  const blank = untouched(book, s.p);
+  const own = all.filter((x) => (x.id === book ? !blank : !x.untouched));
+  const loading = !projects && !error;
+  const fresh = !!projects && !own.length;
   const recent = recentBooks(s.user.name);
-  const ranked = [...all].sort(
+  const ranked = [...own].sort(
     (a, b) =>
       (recent.indexOf(a.id) + 1 || 999) - (recent.indexOf(b.id) + 1 || 999) ||
       (b.edited || "").localeCompare(a.edited || ""),
   );
   const named = (x: Listing) => x.title.trim() || "Untitled project";
+  const resume = own.find((x) => x.id === book) || ranked[0];
   return (
     <div className="game scroll projects-page">
-      <section className="welcome-band">
-        <small>Script Orchard {window.orchard ? "Desktop" : "Studio"}</small>
-        <h2>Welcome back</h2>
-        <p>Continue where you left off or begin a new story.</p>
-        <div className="flow">
-          <button className="primary" onClick={() => s.jump("Manuscript")}>
-            Continue {s.p.title || "writing"}
-          </button>
-          {owner && (
+      {!(loading && blank) && (
+        <section className="welcome-band" aria-labelledby="welcome-heading">
+          <small>Script Orchard {window.orchard ? "Desktop" : "Studio"}</small>
+          <h2 id="welcome-heading">
+            {fresh ? "Welcome to Script Orchard" : "Welcome back"}
+          </h2>
+          <p>
+            {!fresh
+              ? "Continue where you left off or begin a new story."
+              : owner
+                ? "Start your first story, or bring in one you are already working on."
+                : "Projects shared with you will appear here."}
+          </p>
+          {resume && (
             <button
-              onClick={() => {
-                pickTemplate(
-                  s.preset === "all"
-                    ? "game"
-                    : s.preset === "screen"
-                      ? "screenplay"
-                      : "novel",
-                );
-                step("template");
-                requestAnimationFrame(() =>
-                  document.getElementById("template-picker")?.focus(),
-                );
-              }}
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                resume.id === book ? s.jump("Manuscript") : open(resume.id)
+              }
             >
-              Start a project
+              Continue {named(resume)}
             </button>
           )}
-        </div>
-      </section>
-      <section className="stack" aria-labelledby="projects-heading">
-        <div className="bar">
-          <h2 id="projects-heading">Your projects</h2>
           {owner && (
-            <button disabled={busy} onClick={() => create({ sample: true })}>
-              Create sample project
-            </button>
+            <div className="start-options">
+              <StartOption
+                icon={FilePlus}
+                id="new-project-button"
+                title="New project"
+                detail="Pick a template and a title"
+                expanded={creating}
+                onClick={() => {
+                  if (creating) return start(false);
+                  pickTemplate(
+                    s.preset === "all"
+                      ? "game"
+                      : s.preset === "screen"
+                        ? "screenplay"
+                        : "novel",
+                  );
+                  start(true);
+                  requestAnimationFrame(() =>
+                    document.getElementById("template-picker")?.focus(),
+                  );
+                }}
+              />
+              <StartOption
+                icon={FolderOpen}
+                title={window.orchard ? "Open a file" : "Import a file"}
+                detail="Script Orchard, Word, Fountain or Markdown"
+                disabled={busy}
+                onClick={() =>
+                  window.orchard
+                    ? void run(() => openDesktopFile(s))
+                    : s.open("Export")
+                }
+              />
+              <StartOption
+                icon={BookOpen}
+                title="Create sample project"
+                detail="Look around The Lantern Tide"
+                disabled={busy}
+                onClick={() => create({ sample: true })}
+              />
+              {window.orchard && (
+                <StartOption
+                  icon={Server}
+                  title="Hosted workspace"
+                  detail="Connect to your team’s server"
+                  onClick={() => s.open("Hosted workspace")}
+                />
+              )}
+            </div>
           )}
-        </div>
-        {!projects && !error && <p role="status">Loading projects…</p>}
-        <ul className="project-cards">
-          {ranked.map((x, index) => {
-            const series = all.filter(
-              (o) => o.universe === x.universe && o.id !== x.id,
-            );
-            const current = x.id === book;
-            return (
-              <li
-                key={x.id}
-                className="project-card"
-                aria-current={current || undefined}
-              >
-                <span
-                  className="book-thumbnail"
-                  aria-hidden="true"
-                  data-hue={index % 4}
-                >
-                  {named(x).slice(0, 1).toUpperCase()}
-                </span>
-                {renaming?.id === x.id ? (
-                  <form
-                    className="flow"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const value = renaming.value.trim().slice(0, 150);
-                      if (!value) return;
-                      run(async () => {
-                        if (current) s.update((p) => void (p.title = value));
-                        else
-                          await api(
-                            "projects/" + encodeURIComponent(x.id),
-                            "PATCH",
-                            { title: value },
-                          );
-                        rename(undefined);
-                        await refresh();
-                      });
-                    }}
-                  >
-                    <input
-                      aria-label="Project title"
-                      autoFocus
-                      maxLength={150}
-                      value={renaming.value}
-                      onChange={(e) =>
-                        rename({ id: x.id, value: e.target.value })
-                      }
-                    />
-                    <button
-                      className="primary"
-                      disabled={busy || !renaming.value.trim()}
-                    >
-                      Save title
-                    </button>
-                    <button type="button" onClick={() => rename(undefined)}>
-                      Cancel
-                    </button>
-                  </form>
-                ) : (
-                  <h3>
-                    {named(x)}
-                    {current && <small className="badge">Open now</small>}
-                  </h3>
-                )}
-                <p className="project-meta">
-                  <span>
-                    {(x.words ?? 0).toLocaleString()}{" "}
-                    {x.words === 1 ? "word" : "words"}
-                  </span>
-                  {x.edited && (
-                    <span>
-                      Edited{" "}
-                      <time dateTime={x.edited}>
-                        {new Date(x.edited).toLocaleString(undefined, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </time>
-                    </span>
-                  )}
-                  <span>
-                    {series.length
-                      ? "Universe with " + series.map(named).join(", ")
-                      : "Standalone"}
-                  </span>
-                </p>
-                <div className="flow">
-                  {!current && (
-                    <button
-                      className="primary"
-                      aria-label={"Open " + named(x)}
-                      disabled={busy}
-                      onClick={() => open(x.id)}
-                    >
-                      Open
-                    </button>
-                  )}
-                  {owner && (
-                    <>
-                      <button
-                        aria-label={"Rename " + named(x)}
-                        disabled={busy}
-                        onClick={() => rename({ id: x.id, value: x.title })}
-                      >
-                        Rename
-                      </button>
-                      <button
-                        aria-label={"Duplicate " + named(x)}
-                        disabled={busy}
-                        onClick={() =>
-                          run(async () => {
-                            if (current) await s.save();
-                            await api("projects", "POST", {
-                              title: named(x) + " copy",
-                              branch: x.id,
-                            });
-                            notify("Duplicated as " + named(x) + " copy");
-                            await refresh();
-                          })
-                        }
-                      >
-                        Duplicate
-                      </button>
-                      <button
-                        className="danger"
-                        aria-label={"Delete " + named(x)}
-                        disabled={busy || all.length < 2}
-                        title={
-                          all.length < 2
-                            ? "The last project cannot be deleted"
-                            : undefined
-                        }
-                        onClick={() => remove({ id: x.id, typed: "" })}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-                {deleting?.id === x.id && (
-                  <form
-                    className="stack delete-project"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      run(async () => {
-                        const reply = await api(
-                          "projects/" + encodeURIComponent(x.id),
-                          "DELETE",
-                          { title: deleting.typed },
-                        );
-                        remove(undefined);
-                        if (current) {
-                          const next = all.find((o) => o.id !== x.id)!;
-                          location.assign(projectAddress(next.id));
-                          return;
-                        }
-                        notify(
-                          "Deleted " +
-                            named(x) +
-                            ". Safety copy " +
-                            reply.backup,
-                          { seconds: 10 },
-                        );
-                        await refresh();
-                      });
-                    }}
-                  >
-                    <p>
-                      Deleting removes every revision, image, shared draft and
-                      access rule of <strong>{x.title}</strong>. A full server
-                      backup is saved first under Settings · Workspace · Server
-                      backups.
-                    </p>
-                    <label>
-                      Type the project title to confirm
-                      <input
-                        autoFocus
-                        value={deleting.typed}
-                        placeholder={x.title}
-                        onChange={(e) =>
-                          remove({ id: x.id, typed: e.target.value })
-                        }
-                      />
-                    </label>
-                    <div className="flow">
-                      <button
-                        className="danger"
-                        disabled={
-                          busy || deleting.typed.trim() !== x.title.trim()
-                        }
-                      >
-                        Delete project
-                      </button>
-                      <button type="button" onClick={() => remove(undefined)}>
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {error && <p role="alert">{error}</p>}
-      </section>
-      {owner && (
-        <section className="stack" aria-labelledby="new-project-heading">
-          <h2 id="new-project-heading">New project</h2>
-          {wizard !== "name" && (
+        </section>
+      )}
+      {owner && creating && (
+        <form
+          id="new-project"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create({ title, share, template, matchTemplate });
+          }}
+        >
+          <section className="stack" aria-labelledby="new-project-heading">
+            <h2 id="new-project-heading">New project</h2>
             <label>
-              1 · Choose a template
+              Template
               <select
                 id="template-picker"
                 value={template}
@@ -931,48 +828,26 @@ export function ProjectsPage({ s }: { s: Studio }) {
                 )}
               </select>
             </label>
-          )}
-          {wizard === "template" ? (
-            <div className="flow">
-              <button
-                className="primary"
-                onClick={() => {
-                  step("name");
-                  requestAnimationFrame(() =>
-                    document.getElementById("project-name")?.focus(),
-                  );
-                }}
-              >
-                Next · Project details
-              </button>
-              <button onClick={() => step("quick")}>Cancel</button>
-            </div>
-          ) : (
-            <>
-              {wizard === "name" && (
-                <button className="self-start" onClick={() => step("template")}>
-                  Back to templates · {template}
-                </button>
-              )}
-              {template !== "blank" && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={matchTemplate}
-                    onChange={(e) => setMatch(e.target.checked)}
-                  />
-                  Use this template’s writing preset for this project
-                </label>
-              )}
-              <label htmlFor="project-name">2 · Name your project</label>
+            <label>
+              Title
               <input
-                id="project-name"
                 placeholder="New project title"
                 maxLength={150}
-                aria-label="New project title"
                 value={title}
                 onChange={(e) => type(e.target.value)}
               />
+            </label>
+            {template !== "blank" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={matchTemplate}
+                  onChange={(e) => setMatch(e.target.checked)}
+                />
+                Use this template’s writing preset for this project
+              </label>
+            )}
+            {!blank && (
               <label>
                 <input
                   type="checkbox"
@@ -981,94 +856,319 @@ export function ProjectsPage({ s }: { s: Studio }) {
                 />
                 Join this universe and sync shared Codex entries
               </label>
-              <button
-                className="primary self-start"
-                disabled={busy || !title.trim()}
-                onClick={() =>
-                  create({ title, share, template, matchTemplate })
-                }
-              >
+            )}
+            {error && <p role="alert">{error}</p>}
+            <div className="flow">
+              <button className="primary" disabled={busy || !title.trim()}>
                 Create project
               </button>
-            </>
-          )}
-          <small>
-            Duplicates start as independent copies with private Codex entries. A
-            project in this universe shares the entries marked as shared.
-          </small>
-        </section>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  start(false);
+                  document.getElementById("new-project-button")?.focus();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        </form>
       )}
-      <section className="stack" aria-labelledby="compare-heading">
-        <h2 id="compare-heading">Compare branches</h2>
-        <label>
-          Compare branches
-          <select
-            defaultValue=""
-            onChange={async (e) => {
-              const key = e.target.value;
-              preview(undefined);
-              if (!key) return;
-              try {
-                const reply = await fetch("/api/project", {
-                  headers: { "X-Project": key },
-                });
-                if (!reply.ok) throw Error();
-                preview((await reply.json()).project);
-              } catch {
-                fail("Branch unavailable");
-              }
-            }}
-          >
-            <option value="">Select another project</option>
-            {all
-              .filter((x) => x.id !== book)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {named(x)}
-                </option>
-              ))}
-          </select>
-        </label>
-        {compare && (
-          <>
-            <Compare gameTools={s.gameTools} before={compare} after={s.p} />
-            {outline(compare).map(({ scene }) => {
-              const ours = s.rows.find((r) => r.scene.id === scene.id)?.scene;
-              if (!ours || scene.body === ours.body) return null;
+      {fresh && !creating && error && <p role="alert">{error}</p>}
+      {!fresh && (
+        <section className="stack" aria-labelledby="projects-heading">
+          <h2 id="projects-heading">Your projects</h2>
+          {loading && <p role="status">Loading projects…</p>}
+          <ul className="project-cards">
+            {ranked.map((x, index) => {
+              const series = own.filter(
+                (o) => o.universe === x.universe && o.id !== x.id,
+              );
+              const current = x.id === book;
               return (
-                <details key={scene.id}>
-                  <summary>{scene.title || "Scene"} · changed</summary>
-                  <p className="preserve">{plain(scene)}</p>
-                  <button
-                    onClick={() =>
-                      s.update((p) => {
-                        const dest = outline(p).find(
-                          (r) => r.scene.id === scene.id,
-                        )!.scene;
-                        (dest.drafts ??= []).push({
-                          id:
-                            globalThis.crypto.randomUUID?.() ||
-                            String(Date.now()),
-                          title: compare.title,
-                          body: scene.body,
-                          html: scene.html,
-                        });
-                      })
-                    }
+                <li
+                  key={x.id}
+                  className="project-card"
+                  aria-current={current || undefined}
+                >
+                  <span
+                    className="book-thumbnail"
+                    aria-hidden="true"
+                    data-hue={index % 4}
                   >
-                    Copy to scene drafts
-                  </button>
-                </details>
+                    {named(x).slice(0, 1).toUpperCase()}
+                  </span>
+                  {renaming?.id === x.id ? (
+                    <form
+                      className="flow"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const value = renaming.value.trim().slice(0, 150);
+                        if (!value) return;
+                        run(async () => {
+                          if (current) s.update((p) => void (p.title = value));
+                          else
+                            await api(
+                              "projects/" + encodeURIComponent(x.id),
+                              "PATCH",
+                              { title: value },
+                            );
+                          rename(undefined);
+                          await refresh();
+                        });
+                      }}
+                    >
+                      <input
+                        aria-label="Project title"
+                        autoFocus
+                        maxLength={150}
+                        value={renaming.value}
+                        onChange={(e) =>
+                          rename({ id: x.id, value: e.target.value })
+                        }
+                      />
+                      <button
+                        className="primary"
+                        disabled={busy || !renaming.value.trim()}
+                      >
+                        Save title
+                      </button>
+                      <button type="button" onClick={() => rename(undefined)}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <h3>
+                      {named(x)}
+                      {current && <small className="badge">Open now</small>}
+                    </h3>
+                  )}
+                  <p className="project-meta">
+                    <span>
+                      {(x.words ?? 0).toLocaleString()}{" "}
+                      {x.words === 1 ? "word" : "words"}
+                    </span>
+                    {x.edited && (
+                      <span>
+                        Edited{" "}
+                        <time dateTime={x.edited}>
+                          {new Date(x.edited).toLocaleString(undefined, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </time>
+                      </span>
+                    )}
+                    <span>
+                      {series.length
+                        ? "Universe with " + series.map(named).join(", ")
+                        : "Standalone"}
+                    </span>
+                  </p>
+                  <div className="flow">
+                    {!current && (
+                      <button
+                        className="primary"
+                        aria-label={"Open " + named(x)}
+                        disabled={busy}
+                        onClick={() => open(x.id)}
+                      >
+                        Open
+                      </button>
+                    )}
+                    {owner && (
+                      <>
+                        <button
+                          aria-label={"Rename " + named(x)}
+                          disabled={busy}
+                          onClick={() => rename({ id: x.id, value: x.title })}
+                        >
+                          Rename
+                        </button>
+                        <button
+                          aria-label={"Duplicate " + named(x)}
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              if (current) await s.save();
+                              await api("projects", "POST", {
+                                title: named(x) + " copy",
+                                branch: x.id,
+                              });
+                              notify("Duplicated as " + named(x) + " copy");
+                              await refresh();
+                            })
+                          }
+                        >
+                          Duplicate
+                        </button>
+                        <button
+                          className="danger"
+                          aria-label={"Delete " + named(x)}
+                          disabled={busy || all.length < 2}
+                          title={
+                            all.length < 2
+                              ? "The last project cannot be deleted"
+                              : undefined
+                          }
+                          onClick={() => remove({ id: x.id, typed: "" })}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {deleting?.id === x.id && (
+                    <form
+                      className="stack delete-project"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        run(async () => {
+                          const reply = await api(
+                            "projects/" + encodeURIComponent(x.id),
+                            "DELETE",
+                            { title: deleting.typed },
+                          );
+                          remove(undefined);
+                          if (current) {
+                            const next = ranked.find((o) => o.id !== x.id);
+                            location.assign(
+                              next
+                                ? projectAddress(next.id)
+                                : "/?book=main#/projects",
+                            );
+                            return;
+                          }
+                          notify(
+                            "Deleted " +
+                              named(x) +
+                              ". Safety copy " +
+                              reply.backup,
+                            { seconds: 10 },
+                          );
+                          await refresh();
+                        });
+                      }}
+                    >
+                      <p>
+                        Deleting removes every revision, image, shared draft and
+                        access rule of <strong>{x.title}</strong>. A full server
+                        backup is saved first under Settings · Workspace ·
+                        Server backups.
+                      </p>
+                      <label>
+                        Type the project title to confirm
+                        <input
+                          autoFocus
+                          value={deleting.typed}
+                          placeholder={x.title}
+                          onChange={(e) =>
+                            remove({ id: x.id, typed: e.target.value })
+                          }
+                        />
+                      </label>
+                      <div className="flow">
+                        <button
+                          className="danger"
+                          disabled={
+                            busy || deleting.typed.trim() !== x.title.trim()
+                          }
+                        >
+                          Delete project
+                        </button>
+                        <button type="button" onClick={() => remove(undefined)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </li>
               );
             })}
-          </>
-        )}
-        {!window.orchard && (
-          <small>
-            Your collaboration display name is under Settings · Account.
-          </small>
-        )}
-      </section>
+          </ul>
+          {owner && own.length > 0 && (
+            <small>
+              A duplicate is an independent copy with private Codex entries.
+            </small>
+          )}
+          {error && !creating && <p role="alert">{error}</p>}
+        </section>
+      )}
+      {own.some((x) => x.id !== book) && (
+        <section className="stack" aria-labelledby="compare-heading">
+          <h2 id="compare-heading">Compare branches</h2>
+          <label>
+            Compare branches
+            <select
+              defaultValue=""
+              onChange={async (e) => {
+                const key = e.target.value;
+                preview(undefined);
+                if (!key) return;
+                try {
+                  const reply = await fetch("/api/project", {
+                    headers: { "X-Project": key },
+                  });
+                  if (!reply.ok) throw Error();
+                  preview((await reply.json()).project);
+                } catch {
+                  fail("Branch unavailable");
+                }
+              }}
+            >
+              <option value="">Select another project</option>
+              {own
+                .filter((x) => x.id !== book)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {named(x)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {compare && (
+            <>
+              <Compare gameTools={s.gameTools} before={compare} after={s.p} />
+              {outline(compare).map(({ scene }) => {
+                const ours = s.rows.find((r) => r.scene.id === scene.id)?.scene;
+                if (!ours || scene.body === ours.body) return null;
+                return (
+                  <details key={scene.id}>
+                    <summary>{scene.title || "Scene"} · changed</summary>
+                    <p className="preserve">{plain(scene)}</p>
+                    <button
+                      onClick={() =>
+                        s.update((p) => {
+                          const dest = outline(p).find(
+                            (r) => r.scene.id === scene.id,
+                          )!.scene;
+                          (dest.drafts ??= []).push({
+                            id:
+                              globalThis.crypto.randomUUID?.() ||
+                              String(Date.now()),
+                            title: compare.title,
+                            body: scene.body,
+                            html: scene.html,
+                          });
+                        })
+                      }
+                    >
+                      Copy to scene drafts
+                    </button>
+                  </details>
+                );
+              })}
+            </>
+          )}
+        </section>
+      )}
+      {!window.orchard && (
+        <small>
+          Your collaboration display name is under Settings · Account.
+        </small>
+      )}
     </div>
   );
 }

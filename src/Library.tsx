@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { type Chat, type Project } from "../server/model";
+import { categoryOrder } from "../server/categories";
 import { book, type Studio } from "./store";
 
 export function move(p: Project, from: string, to: string) {
@@ -149,7 +150,7 @@ function Lookup({ s }: { s: Studio }) {
           </p>
         )}
         {Array.from(new Set(records.map((x) => x.group)))
-          .sort()
+          .sort(categoryOrder(s.p))
           .map((group) => {
             const items = records.filter((x) => x.group === group);
             return (

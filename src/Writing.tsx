@@ -22,7 +22,7 @@ import {
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Extension, getHTMLFromFragment, type Editor } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -31,6 +31,14 @@ import { insertMarkdown } from "./markdown";
 import { countWords } from "./text";
 import { GoalMeter } from "./Goals";
 import { SceneFind } from "./EditorFind";
+import {
+  acceptedWords,
+  ownWords,
+  nativeSpelling,
+  Proofread,
+  ProofreadButton,
+  type Accepted,
+} from "./Proofread";
 import {
   Sparkles,
   Columns2,
@@ -384,6 +392,15 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     [s.links, s.p.entries, scene.body],
   );
   terms.current = linked;
+  const vocabulary = JSON.stringify([
+    [...s.dictionary, ...(s.p.dictionary ?? [])],
+    s.p.entries.map(({ title, aliases }) => ({ title, aliases })),
+  ]);
+  const accepted = useRef<Accepted>({ words: new Set(), names: new Set() });
+  accepted.current = useMemo(() => {
+    const [words, names] = JSON.parse(vocabulary);
+    return acceptedWords(words, names);
+  }, [vocabulary]);
   const peers = useCursors(s);
   const cursors = useRef<Cursor[]>([]);
   cursors.current = peers.filter((c) => c.scene === scene.id);
@@ -429,6 +446,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       writingGuides(() => screenplay.current),
       presence(() => cursors.current),
       annotations(() => notes.current),
+      ownWords(() => accepted.current),
       references(
         () => terms.current,
         (id) => {
@@ -438,12 +456,13 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     ],
     content: safeBody(scene),
     editorProps: {
-      attributes: {
+      attributes: (state: EditorState) => ({
         "aria-label": second ? "Second scene text" : "Scene text",
         role: "textbox",
         "aria-multiline": "true",
-        spellcheck: "true",
-      },
+        // Proofreading has its own marks, so one mistake is not marked twice.
+        spellcheck: String(nativeSpelling(state)),
+      }),
     },
   }));
   const editor = useEditor({
@@ -531,7 +550,7 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   }, [editor, second, scene.id, setReplyTarget]);
   useEffect(() => {
     if (editor) redraw(editor);
-  }, [editor, linked, s.modal]);
+  }, [editor, linked, vocabulary, s.modal]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const node = editor.view.dom;
@@ -637,10 +656,13 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         ? "Summarize scene"
         : continuation
           ? "Continue at cursor"
-          : "Improve dialogue",
+          : (s.prompts.find((p) => !p.chat)?.id ?? "Custom instruction"),
       instruction: continuation
-        ? "Continue the script immediately after the following cursor context. Write only the next lines without repeating the following material.\n" +
-          before.textBetween(Math.max(0, from - 1200), from, "\n")
+        ? "The text before the cursor:\n" +
+          before.textBetween(Math.max(0, from - 1200), from, "\n") +
+          "\n\n" +
+          s.promptBody("Continue at cursor") +
+          "\nStart right after that text. Return only what comes next."
         : undefined,
       scene: scene.id,
       original: summary ? undefined : original,
@@ -885,6 +907,9 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           <MessageSquare />
           {scene.comments?.filter((n) => !n.resolved).length || ""}
         </button>
+        {!second && s.user.role !== "viewer" && (
+          <ProofreadButton s={s} editor={editor} />
+        )}
         {!second && (
           <button
             title="Split editor"
@@ -934,7 +959,6 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             ))}
         </select>
       )}
-      {!second && s.user.role !== "viewer" && <Proof s={s} editor={editor} />}
       {original.trim() && (
         <div className="selection-bar" onMouseDown={(e) => e.preventDefault()}>
           <button onClick={() => compose()}>
@@ -1106,6 +1130,16 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           </div>
         </article>
       </div>
+      {s.user.role !== "viewer" && (
+        <Proofread
+          s={s}
+          editor={editor}
+          second={second}
+          next={
+            rows[index + 1] ? () => go(rows[index + 1].scene.id) : undefined
+          }
+        />
+      )}
       {!second && (
         <footer>
           <button
@@ -1158,103 +1192,6 @@ function docWords(doc: import("@tiptap/pm/model").Node) {
     counted.set(doc, n);
   }
   return n;
-}
-
-function Proof({
-  s,
-  editor,
-}: {
-  s: Studio;
-  editor: import("@tiptap/core").Editor;
-}) {
-  const [enabled, toggle] = useState(localStorage.getItem("proof") !== "off"),
-    [list, show] = useState<{ at: number; word: string; hint: string }[]>([]),
-    [error, fail] = useState(false);
-  const names = useEffectEvent(() => [
-    ...(localStorage.getItem("words:" + s.user.name) || "").split(/\s+/),
-    ...s.p.entries.flatMap((x) => [x.title, ...x.aliases]),
-  ]);
-  useEffect(() => {
-    if (!enabled) return;
-    const ctl = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const text = editor.getText();
-        if (!text.trim()) {
-          show([]);
-          return;
-        }
-        const items = await api(
-          "proof",
-          "POST",
-          {
-            text: text.slice(0, 60000),
-            ignore: names(),
-          },
-          ctl.signal,
-        );
-        if (!ctl.signal.aborted) {
-          show(items);
-          fail(false);
-        }
-      } catch {
-        if (!ctl.signal.aborted) fail(true);
-      }
-    }, 1700);
-    return () => {
-      clearTimeout(timer);
-      ctl.abort();
-    };
-  }, [s.row.scene.body, enabled, editor]);
-  return (
-    <details className="proof">
-      <summary>
-        Proofread · {enabled ? (error ? "offline" : list.length) : "off"}
-      </summary>
-      <label>
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => {
-            toggle(e.target.checked);
-            localStorage.setItem("proof", e.target.checked ? "on" : "off");
-          }}
-        />{" "}
-        English spelling and grammar checks
-      </label>
-      {enabled &&
-        list.map((x, i) => (
-          <button
-            key={i}
-            onClick={() => {
-              let best = Infinity,
-                at = -1;
-              editor.state.doc.descendants((node, pos) => {
-                if (node.isText) {
-                  let k = node.text!.indexOf(x.word);
-                  while (k >= 0) {
-                    const diff = Math.abs(pos + k - x.at);
-                    if (diff < best) {
-                      at = pos + k;
-                      best = diff;
-                    }
-                    k = node.text!.indexOf(x.word, k + 1);
-                  }
-                }
-              });
-              if (at >= 0)
-                editor
-                  .chain()
-                  .focus()
-                  .setTextSelection({ from: at, to: at + x.word.length })
-                  .run();
-            }}
-          >
-            {x.word} · {x.hint}
-          </button>
-        ))}
-    </details>
-  );
 }
 
 function ScreenLength({ s }: { s: Studio }) {

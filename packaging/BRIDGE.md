@@ -23,7 +23,7 @@ Download your preferred Bridge file and its matching `.sha256` file into the sam
 On Debian or Ubuntu, install the package and open **Script Orchard Desktop Bridge** from the applications menu.
 
 ```sh
-file=script-orchard-desktop-bridge_0.11.0_amd64.deb
+file=script-orchard-desktop-bridge_0.12.0_amd64.deb
 sha256sum -c "$file.sha256" && sudo apt install "./$file"
 ```
 
@@ -32,7 +32,7 @@ Remove it with `sudo apt remove script-orchard-desktop-bridge`. This keeps your 
 For the AppImage, run the file as your regular user.
 
 ```sh
-file=ScriptOrchard-DesktopBridge-0.11.0-linux-x64.AppImage
+file=ScriptOrchard-DesktopBridge-0.12.0-linux-x64.AppImage
 sha256sum -c "$file.sha256" && chmod +x "$file" && "./$file"
 ```
 
@@ -40,10 +40,10 @@ If FUSE is unavailable, use `"./$file" --appimage-extract-and-run` after verific
 
 ### openSUSE and RHEL x86-64
 
-Download the highest RPM revision and its matching `.rpm.sha256` and `.rpm.pub.asc` files into the same folder. For 0.11.0, use signed revision 3 on both distributions. It includes the fallback for systems without `xdg-utils`. Run the checksum command in the download folder, changing the filename to match your release.
+Download the highest RPM revision and its matching `.rpm.sha256` and `.rpm.pub.asc` files into the same folder. For 0.12.0, use signed revision 3 on both distributions. It includes the fallback for systems without `xdg-utils`. Run the checksum command in the download folder, changing the filename to match your release.
 
 ```sh
-file=script-orchard-desktop-bridge-0.11.0-3.x86_64.rpm
+file=script-orchard-desktop-bridge-0.12.0-3.x86_64.rpm
 sha256sum -c "$file.sha256"
 ```
 

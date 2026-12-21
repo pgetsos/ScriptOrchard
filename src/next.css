@@ -425,21 +425,6 @@
 .papers.split .paper:first-child {
   flex: 0 0 var(--portion, 50%);
 }
-.proof {
-  padding: 2px 14px;
-  font-size: var(--fs-xs);
-  color: var(--dim);
-  max-height: 25%;
-  overflow: auto;
-  flex: none;
-}
-.proof summary {
-  cursor: pointer;
-  width: max-content;
-}
-.proof button {
-  display: block;
-}
 @media (max-width: 850px) {
   .splitter {
     height: 8px;
@@ -903,25 +888,12 @@ select:focus-visible,
 .connection-guide {
   overflow-wrap: anywhere;
 }
-.connection-guide .bar {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.connection-guide .bar button {
-  font-size: var(--fs-ui);
-  color: var(--accent);
-}
-.connection-guide section {
-  border-radius: 8px;
-  background: var(--rail);
-  padding: 12px 16px;
-}
-.connection-guide :is(ol, p, small) {
+.connection-guide :is(ol, p) {
   line-height: 1.6;
 }
 .connection-guide ol {
   padding-left: 22px;
-  margin: 10px 0;
+  margin: 0;
 }
 .connection-guide li {
   margin: 8px 0;
@@ -929,9 +901,6 @@ select:focus-visible,
 .connection-guide code {
   font-size: 0.92em;
   color: var(--accent);
-}
-.connection-guide summary {
-  padding-block: 5px;
 }
 dialog input[type="range"] {
   margin-inline: 0;
@@ -1509,7 +1478,6 @@ dialog .reader {
   .shell.writing-now .thumb-nav,
   .shell.writing-now .docstrip,
   .shell.writing-now > header,
-  .shell.writing-now .proof,
   .shell.writing-now footer {
     display: none;
   }
@@ -2125,4 +2093,18 @@ dialog.chat-window {
   .assistant .reply-insert button {
     min-height: 44px;
   }
+}
+
+.assistant .starters .starters-edit {
+  width: auto;
+  align-self: flex-start;
+  justify-self: start;
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.starters-edit svg {
+  width: 14px;
+  height: 14px;
 }

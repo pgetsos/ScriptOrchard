@@ -2,18 +2,18 @@
 
 Write locally in an Electron window on Windows or Linux x64. Desktop starts its own private workspace and integrations. You can write offline without a server account, Docker, Node.js or a separate Bridge. To collaborate on one workspace from multiple computers, use the [hosted application](../README.md#install-with-docker). Desktop does not automatically sync with a hosted installation.
 
-This guide covers [Desktop 1.0 RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.1), a prerelease for Windows and Linux x64. Preview 1 stored its owner key in plain text. Keep that key with your original workspace when upgrading.
+This guide covers [Desktop 1.0 RC2](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.2), a prerelease for Windows and Linux x64. Preview 1 stored its owner key in plain text. Keep that key with your original workspace when upgrading.
 
 ## Install or upgrade
 
 1. Before upgrading, quit Desktop and copy the entire local workspace to private storage. Use **Workspace → Show local files** to locate it. Preserve any external backups separately. The default local folders are under `%APPDATA%\Script Orchard Desktop\local` on Windows and `~/.config/Script Orchard Desktop/local` on Linux. A custom XDG configuration can change the Linux location.
-2. Choose your installer from [Desktop 1.0 RC1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.1) and download `SHA256SUMS`. On Windows use `Get-FileHash .\ScriptOrchard-Desktop-1.0.0-rc.1-windows-x64-Setup.exe` and compare the SHA-256 value. On Linux run `sha256sum --ignore-missing -c SHA256SUMS` in the download folder and confirm the installer is listed as OK. The Windows installer is unsigned. For the signed RPM download the matching `.rpm.pub.asc` and check its fingerprint using `gpg --show-keys --fingerprint *.rpm.pub.asc` against the project key `A107 387D 8201 C727 C2DD 5C05 4708 044D 703E B4B1`. Only after confirming the fingerprint, run `sudo rpmkeys --import ./ScriptOrchard-Desktop-*-linux-x64.rpm.pub.asc` and `rpmkeys --checksig --verbose ./ScriptOrchard-Desktop-*-linux-x64.rpm` and check that the signature passes.
+2. Choose your installer from [Desktop 1.0 RC2](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.2) and download `SHA256SUMS`. On Windows use `Get-FileHash .\ScriptOrchard-Desktop-1.0.0-rc.2-windows-x64-Setup.exe` and compare the SHA-256 value. On Linux run `sha256sum --ignore-missing -c SHA256SUMS` in the download folder and confirm the installer is listed as OK. The Windows installer is unsigned. For the signed RPM download the matching `.rpm.pub.asc` and check its fingerprint using `gpg --show-keys --fingerprint *.rpm.pub.asc` against the project key `A107 387D 8201 C727 C2DD 5C05 4708 044D 703E B4B1`. Only after confirming the fingerprint, run `sudo rpmkeys --import ./ScriptOrchard-Desktop-*-linux-x64.rpm.pub.asc` and `rpmkeys --checksig --verbose ./ScriptOrchard-Desktop-*-linux-x64.rpm` and check that the signature passes.
 3. Choose one package. On Windows run the per-user **Setup.exe**. On Debian or Ubuntu use `sudo apt install ./script-orchard-desktop_*.deb` from the download folder. For AppImage run `chmod +x ScriptOrchard-Desktop-*.AppImage` and launch the file. On systems with restricted user namespaces prefer the DEB with its AppArmor profile. Keep the Chromium sandbox enabled. On openSUSE install the local RPM with `sudo zypper install ./ScriptOrchard-Desktop-*-linux-x64.rpm`. On Fedora use `sudo dnf install ./ScriptOrchard-Desktop-*-linux-x64.rpm`. For the experimental Flatpak, configure Flathub for the Freedesktop 25.08 runtime and use `flatpak install --user ./io.github.pgetsos.ScriptOrchard.flatpak`. This is a local bundle. Its sandbox uses separate storage and may limit external tools.
 4. Save your recovery key separately under **Settings → Desktop**. Desktop protects the owner credential with the operating system or a startup passphrase. Keep Preview 1’s original folder including `owner-password.txt` before migrating. For rollback use a matching copy from before the upgrade. A newer database schema is refused by older builds that enforce the schema check.
 
 ## Choose where to work
 
-On a fresh install choose **Local workspace**, **Hosted workspace** or **Open a project file**. Enable the chooser again under **Settings → Desktop**. You can also use **File → Connect to hosted workspace**. Enter a trusted HTTPS origin such as `https://writer.example.org`. HTTP is allowed only on loopback. Hosted mode uses its own temporary browser session with no local Desktop controls or automatic sync. It requires the server to be reachable. This temporary window cannot save offline drafts. For offline work use a local workspace or enable offline writing in your regular browser.
+Desktop opens your local workspace. To use a server instead, choose **Projects → Hosted workspace** or **File → Connect to hosted workspace** and enter its address, such as `writer.example.org`. HTTPS is assumed. HTTP is allowed only on loopback. Hosted mode uses its own temporary browser session with no local Desktop controls or automatic sync. It requires the server to be reachable. This temporary window cannot save offline drafts. For offline work use a local workspace or enable offline writing in your regular browser.
 
 ## First launch
 
@@ -23,7 +23,9 @@ Choose a preset. **Novelist** keeps the manuscript, planning, Codex and revision
 
 ![Recent projects and the project creation shortcut](desktop-projects.png)
 
-From **Projects**, choose **Start a project**, pick a template, then enter a title. Blank starts with one scene. Novel and Screenplay supply a three-act outline. Game provides an opening choice with two paths and opens the Dialogue view. Clear **Use this template’s writing preset for this project** to keep your workspace default instead. Joining an existing universe shares designated Codex entries. Leave it unchecked for an independent project. The hosted workspace owner creates projects for the team.
+A new workspace opens on **Projects**. Start a project there, open a file from this computer, look around the sample project or connect to a hosted workspace. Nothing is listed under **Your projects** until you write something.
+
+Choose **New project**, pick a template and enter a title. Blank starts with one scene. Novel and Screenplay supply a three-act outline. Game provides an opening choice with two paths and opens the Dialogue view. Clear **Use this template’s writing preset for this project** to keep your workspace default instead. Joining an existing universe shares designated Codex entries. Leave it unchecked for an independent project. The hosted workspace owner creates projects for the team.
 
 ## Write and resume
 
@@ -31,10 +33,18 @@ From **Projects**, choose **Start a project**, pick a template, then enter a tit
 
 - **File → Pin project** keeps a book at the top of **Recent projects**. Up to eight pinned projects and eight recent file paths are remembered.
 - **File → Recent projects** reopens a manuscript. Under **Settings → Desktop**, choose the last project, project list or original project at startup. Available recovery drafts take priority. Scene tabs, the split view, cursor and scroll position are remembered locally.
-- In **Appearance → Layout, theme and shortcuts**, choose System to follow your device. Adjust width, margins, spacing, autosave and paragraph or sentence highlighting. The goals panel shows the session word change, elapsed minutes and net words per minute. Use Search for project-wide replacement and review the matches before applying changes.
+- In **Appearance → Layout, theme and shortcuts**, choose System to follow your device. Adjust width, margins, spacing and paragraph or sentence highlighting. Under **Appearance → Editor**, choose an **Autosave interval** from 0.3 seconds to 1 minute. Recovery drafts are kept between saves. The goals panel shows the session word change, elapsed minutes and net words per minute. Use Search for project-wide replacement and review the matches before applying changes.
 - Use **More → Typewriter mode** to keep the current line centered in focus mode. Escape leaves focus. Under **Settings → Appearance → Layout, theme and shortcuts**, reassign the Ctrl+Alt keys for Review (K), Focus (F), Projects (P), Codex (C), Workshop (W), Manuscript (M), Board (B), World (O), Game (G), Settings (S), Search (H) and Export (E). Earlier custom shortcuts take priority. If a new shortcut conflicts, its field starts empty.
-- Right-click a word for system spelling suggestions when available. The personal dictionary under **Appearance** supplies exceptions for Script Orchard proofreading. Native spelling and the proofreading dictionary are independent.
+- Right-click a marked word in a scene to correct it, ignore it or add it to the project or general dictionary. Both lists are under **Settings › Appearance**. Other text fields, and scenes with **Mark mistakes while I write** turned off, use system spelling suggestions when available. There, the general choice also teaches the system dictionary, and removing the word in Script Orchard later does not remove it there.
 - Enable background AI notifications under **Appearance**. While the app is running and your project is open, newly completed jobs can show a generic Workshop notification. In a browser, grant notifications permission. Provider accounts and optional local tools still require their own setup.
+
+## Connect ChatGPT or Claude
+
+Open **Settings → AI**. Desktop finds Codex and Claude Code on `PATH`, in their usual install folders, in the VS Code and Cursor extensions and inside the Codex and Claude desktop apps on Windows. If a program is installed but signed out, choose **Sign in** and finish in your browser. The provider’s own program keeps the credentials. Choose **Recheck** after you install or update one. ChatGPT shows how much of each plan limit is left and when it resets. Claude Code does not report this.
+
+**Prompts** on the same page are the assistant’s starting points. Each writing preset has its own list, with prose prompts for novelists and dialogue and humor prompts for games. Edit, reorder, delete or add prompts, and choose which ones a new chat offers. **Restore defaults** brings the original list back. **Prompts for this project** travel with the project.
+
+If yours is installed somewhere else, set `WRITER_CODEX` or `WRITER_CLAUDE` to the full path of the program before starting Desktop.
 
 ## Move a manuscript safely
 

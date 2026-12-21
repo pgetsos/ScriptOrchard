@@ -204,10 +204,19 @@ export function Controls({
             <summary>
               {desktop ? "Back up and restore" : "Server backups"}
             </summary>
+            {!health && busy && (
+              <section className="stack backup-health" aria-hidden="true">
+                <strong>Checking backups…</strong>
+              </section>
+            )}
             {health && (
-              <section aria-label="Backup health" className="stack">
+              <section
+                aria-label="Backup health"
+                className="stack backup-health"
+              >
                 <strong>
-                  {health.count} workspace backups ·{" "}
+                  {health.count} workspace{" "}
+                  {health.count === 1 ? "backup" : "backups"} ·{" "}
                   {(health.free / 1073741824).toFixed(1)} GiB free
                 </strong>
                 {health.low && (
@@ -249,7 +258,7 @@ export function Controls({
               open project only.{" "}
               {desktop
                 ? "The app makes a safety copy before restoring and keeps the newest 20"
-                : "The server keeps a daily copy and the newest 20"}
+                : "The server keeps a daily copy and the newest 20"}{" "}
               manual or pre-restore copies.
             </p>
             {!desktop && (

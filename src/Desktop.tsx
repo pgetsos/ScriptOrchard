@@ -12,7 +12,7 @@ import {
   type Snapshot,
   type Studio,
 } from "./store";
-import { ask, notify } from "./ui";
+import { ask, Group, notify } from "./ui";
 import { projectAddress } from "./route";
 
 type Backup = { folder: string; schedule: string; keep: number };
@@ -40,7 +40,7 @@ type RecoveryEntry = {
   time: number;
   title: string;
 };
-type RecentProject = { id: string; title: string };
+type RecentProject = { id: string; title: string; untouched?: boolean };
 type Draft = Pick<Snapshot, "rev" | "project"> & { id: string; time: number };
 declare global {
   interface Window {
@@ -48,7 +48,7 @@ declare global {
       archive(
         action: "move" | "restore" | "export",
       ): Promise<string | undefined>;
-      chooser(enabled?: boolean): Promise<boolean>;
+      hosted(address: string): Promise<void>;
       bind(id: string, token: string): Promise<void>;
       linked(id: string): Promise<{
         name: string;
@@ -91,33 +91,30 @@ export function DesktopPreferences({
   s: Studio;
   backups?: boolean;
 }) {
-  const [chooser, askFirst] = useState(false);
+  const [original, hasOriginal] = useState(false);
   const [folder, locationInfo] = useState<string | null>();
   const [update, setUpdate] = useState<Updates>();
   const [drafts, setDrafts] = useState<RecoveryEntry[]>([]);
   const [settings, set] = useState<Preferences>(),
     [active, setActive] = useState<Backup & { ok?: boolean }>();
   const [busy, wait] = useState(false),
-    [error, fail] = useState(""),
-    [status, say] = useState("");
+    [error, fail] = useState("");
   const desktop = window.orchard!;
+  // Results appear as notices, so the page never moves under the pointer.
   async function run(task: () => Promise<void>) {
     wait(true);
-    fail("");
-    say("");
     try {
       await task();
     } catch (e: any) {
-      fail(e.message);
+      notify(e.message, { tone: "error", seconds: 10 });
     } finally {
       wait(false);
     }
   }
   useEffect(() => {
-    void run(async () => {
+    const load = async () => {
       set(await desktop.settings());
       locationInfo(await desktop.location());
-      askFirst(await desktop.chooser());
       void desktop
         .updates()
         .then(setUpdate)
@@ -125,6 +122,7 @@ export function DesktopPreferences({
       if (backups) setActive(await api("desktop-backups"));
       else {
         const projects = await api<RecentProject[]>("projects");
+        hasOriginal(projects.some((p) => p.id === "main" && !p.untouched));
         setDrafts(
           (await desktop.drafts())
             .filter((item) => item.book !== book)
@@ -134,7 +132,8 @@ export function DesktopPreferences({
             })),
         );
       }
-    });
+    };
+    void load().catch((e) => fail(e.message));
   }, [desktop, backups]);
   async function orphan(
     item: RecoveryEntry,
@@ -184,384 +183,377 @@ export function DesktopPreferences({
       const changed = await desktop.configure({ schedule, keep, folderAction });
       if (changed) {
         set(changed);
-        say("Saved. Reopen Script Orchard to apply backup changes.");
+        notify("Saved. Reopen Script Orchard to apply backup changes.");
       }
     });
   }
-  return (
-    <div
-      className="stack"
-      data-setting={backups ? "desktop-backups" : "desktop"}
-    >
-      {settings &&
-        (backups ? (
-          <>
-            <h3>Workspace transfer</h3>
-            <small>
-              Include all projects, media, history, account settings and saved
-              credentials. Restore into a separate folder. Open only backups you
-              trust.
-            </small>
-            <div className="flow">
-              {(["export", "restore", "move"] as const).map((action) => (
-                <button
-                  key={action}
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await s.save();
-                      say((await desktop.archive(action)) || "");
-                    })
-                  }
-                >
-                  {
-                    {
-                      export: "Export encrypted workspace…",
-                      restore: "Restore workspace…",
-                      move: "Move workspace on exit…",
-                    }[action]
-                  }
-                </button>
-              ))}
-            </div>
-            <h3>Automatic backups</h3>
-            <div className="flow">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await backupNow(s);
-                    say("Workspace backup created.");
-                  })
-                }
-              >
-                Back up now
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => run(() => desktop.showBackups())}
-              >
-                Show backup folder
-              </button>
-            </div>
-            <p>
-              Backups include the workspace database, revision history and
-              media. Keep a second copy away from this computer.
-            </p>
-            {active && (
-              <small>
-                Current folder · {active.folder} · {active.schedule}
-                {active.schedule !== "off" && " · Keep " + active.keep}
-              </small>
-            )}
-            {active?.ok === false && (
-              <p role="alert">
-                Automatic backup failed. Check folder permissions and free
-                space.
-              </p>
-            )}
-            <label>
-              Back up while the app is running
-              <select
-                value={settings.schedule}
-                onChange={(e) => set({ ...settings, schedule: e.target.value })}
-              >
-                <option value="hourly">Hourly</option>
-                <option value="daily">Daily</option>
-                <option value="off">Off</option>
-              </select>
-            </label>
-            <label>
-              Automatic copies to keep
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={settings.keep || ""}
-                onChange={(e) =>
-                  set({ ...settings, keep: Number(e.target.value) })
-                }
-              />
-            </label>
-            <small>On next launch · {settings.folder}</small>
-            <div className="flow">
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => apply()}
-              >
-                Save schedule
-              </button>
-              <button disabled={busy} onClick={() => apply("choose")}>
-                Choose backup location…
-              </button>
-              <button disabled={busy} onClick={() => apply("default")}>
-                Use default folder
-              </button>
-            </div>
-            <small>
-              Choosing a location also saves the schedule. Earlier backups stay
-              in their original folder.
-            </small>
-          </>
-        ) : (
-          <>
-            <h3>Startup</h3>
-            <label>
-              <input
-                type="checkbox"
-                checked={chooser}
-                disabled={busy}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  void run(async () => askFirst(await desktop.chooser(on)));
-                }}
-              />{" "}
-              Choose local, hosted or a project file at startup
-            </label>
-            <label>
-              When Script Orchard opens
-              <select
-                value={settings.startup}
-                disabled={busy}
-                onChange={(event) => {
-                  const choice = event.target.value as Startup;
-                  void run(async () => set(await desktop.startup(choice)));
-                }}
-              >
-                {Object.entries(policy.startup).map(([key, title]) => (
-                  <option key={key} value={key}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <small>
-              Pending drafts for available projects open first. Drop a portable
-              project, DOCX, Markdown ZIP, Fountain or project JSON file into
-              the editor to preview an import.
-            </small>
-            <section className="stack" data-setting="recovery">
-              <h3>Recovery drafts</h3>
-              {!drafts.length && (
-                <small>No other projects have pending drafts.</small>
-              )}
-              {drafts.map((item) =>
-                item.missing ? (
-                  <div className="stack" key={item.book}>
-                    <strong>
-                      {item.title || "Untitled project"} ·{" "}
-                      {new Date(item.time).toLocaleString()}
-                    </strong>
-                    <small>
-                      The original project is missing. You can recover the
-                      writing, but linked media may be unavailable.
-                    </small>
-                    <div className="flow">
-                      <button
-                        disabled={busy}
-                        onClick={() => run(() => orphan(item, "recover"))}
-                      >
-                        Recover as new project
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => run(() => orphan(item, "export"))}
-                      >
-                        Save draft as JSON…
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => run(() => orphan(item, "discard"))}
-                      >
-                        Discard draft…
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    key={item.book}
-                    disabled={busy}
-                    onClick={() => run(() => openBook(s, item.book))}
-                  >
-                    Review {item.title || "Untitled project"} ·{" "}
-                    {new Date(item.time).toLocaleString()}
-                  </button>
-                ),
-              )}
-            </section>
-            <h3>Desktop updates</h3>
-            {update && (
-              <>
-                <small>
-                  Installed {update.current}{" "}
-                  {update.version && " · Available " + update.version}
-                </small>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={update.automatic}
-                    disabled={busy}
-                    onChange={(e) =>
-                      run(async () =>
-                        setUpdate(await desktop.updates(e.target.checked)),
-                      )
-                    }
-                  />{" "}
-                  Check GitHub at startup and daily
-                </label>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      const info = await desktop.updates("check");
-                      setUpdate(info);
-                      say(
-                        info.version
-                          ? "Update available"
-                          : "No newer verified package found.",
-                      );
-                    })
-                  }
-                >
-                  Check for updates
-                </button>
-                {[false, true].map(
-                  (back) =>
-                    (back ? update.rollback : update.installable) && (
-                      <button
-                        key={String(back)}
-                        disabled={busy}
-                        onClick={() =>
-                          run(async () => {
-                            await s.save();
-                            if (await desktop.install(back))
-                              say(
-                                "Verified. Quit normally to install the selected version.",
-                              );
-                          })
-                        }
-                      >
-                        {back
-                          ? "Roll back to " + update.rollback
-                          : "Install update on exit"}
-                      </button>
-                    ),
-                )}
-                {update.files.map((name) => (
-                  <button
-                    disabled={busy}
-                    key={name}
-                    onClick={() =>
-                      run(async () => {
-                        if (await desktop.getUpdate(name))
-                          say(
-                            "Download verified. Close Script Orchard before installing.",
-                          );
-                      })
-                    }
-                  >
-                    Download {name}
-                  </button>
-                ))}
-              </>
-            )}
-            <h3>Local workspace</h3>
-            <details>
-              <summary>Current folder</summary>
-              <small style={{ overflowWrap: "anywhere" }}>{folder}</small>
-            </details>
-            <p>
-              Choose a parent folder to open or create a separate ScriptOrchard
-              workspace on next launch. Existing files stay in place. Use a
-              private local drive and export portable projects to transfer work.
-            </p>
-            <div className="flow">
-              {(["choose", "default"] as const).map((action) => (
-                <button
-                  key={action}
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await s.save();
-                      const path = await desktop.location(action);
-                      if (path) say("Restart to use " + path);
-                    })
-                  }
-                >
-                  {action === "choose"
-                    ? "Choose workspace folder…"
-                    : "Use default on restart"}
-                </button>
-              ))}
-            </div>
-            <h3>Diagnostics</h3>
-            <small>
-              Includes app, platform and runtime versions with recent failure
-              types and times. No manuscript text or paths. Share only if you
-              choose.
-            </small>
+  if (!settings) return error ? <p role="alert">{error}</p> : null;
+  if (backups)
+    return (
+      <div className="stack" data-setting="desktop-backups">
+        <Group
+          title="Automatic backups"
+          hint="Backups include every project, its revision history and media. Keep a second copy away from this computer."
+          action={
             <button
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  if (await desktop.diagnostics())
-                    say("Saved diagnostic report.");
+                  await backupNow(s);
+                  notify("Workspace backup created.");
                 })
               }
             >
-              Export local diagnostics…
+              Back up now
             </button>
-            <p>
-              Writing and revisions are stored on this computer. Use Workspace →
-              Show local files to find your data.
+          }
+        >
+          {active?.ok === false && (
+            <p role="alert">
+              Automatic backup failed. Check folder permissions and free space.
             </p>
-            <strong>
-              {settings.lock
-                ? "Startup passphrase enabled"
-                : "Protected by your operating system sign-in"}
-            </strong>
-            <p>
-              {settings.system
-                ? "Use a passphrase to require an extra step when the app opens."
-                : "A passphrase is required because a secure desktop keyring is unavailable."}{" "}
-              This protects the workspace key and saved provider credentials.
-              Your manuscripts and backups remain readable to anyone with access
-              to the files.
-            </p>
-            <div className="flow">
+          )}
+          <label>
+            Back up while the app is running
+            <select
+              value={settings.schedule}
+              onChange={(e) => set({ ...settings, schedule: e.target.value })}
+            >
+              <option value="hourly">Hourly</option>
+              <option value="daily">Daily</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <label>
+            Automatic copies to keep
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={settings.keep || ""}
+              onChange={(e) =>
+                set({ ...settings, keep: Number(e.target.value) })
+              }
+            />
+          </label>
+          <div className="flow">
+            <button className="primary" disabled={busy} onClick={() => apply()}>
+              Save schedule
+            </button>
+            <small>Applies the next time you open Script Orchard.</small>
+          </div>
+        </Group>
+        <Group
+          title="Backup folder"
+          hint="Changing the folder also saves the schedule. Earlier backups stay where they are."
+        >
+          {active && <Path>{active.folder}</Path>}
+          {active && active.folder !== settings.folder && (
+            <small>
+              On next launch · <Path>{settings.folder}</Path>
+            </small>
+          )}
+          <div className="flow">
+            <button
+              disabled={busy}
+              onClick={() => run(() => desktop.showBackups())}
+            >
+              Show backup folder
+            </button>
+            <button disabled={busy} onClick={() => apply("choose")}>
+              Choose backup location…
+            </button>
+            <button disabled={busy} onClick={() => apply("default")}>
+              Use default folder
+            </button>
+          </div>
+        </Group>
+        <Group
+          title="Workspace transfer"
+          hint="Take everything to another computer: projects, media, history, account settings and saved credentials. Only open backups you trust. They are restored into a separate folder."
+        >
+          <div className="flow">
+            {(["export", "restore", "move"] as const).map((action) => (
               <button
-                disabled={busy}
-                onClick={() => run(async () => set(await desktop.protect()))}
-              >
-                {settings.lock
-                  ? "Manage passphrase…"
-                  : "Set startup passphrase…"}
-              </button>
-              <button
+                key={action}
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    if (await desktop.exportKey())
-                      say(
-                        "Recovery key saved. Store it separately from your backups.",
+                    await s.save();
+                    const done = await desktop.archive(action);
+                    if (done) notify(done, { seconds: 10 });
+                  })
+                }
+              >
+                {
+                  {
+                    export: "Export encrypted workspace…",
+                    restore: "Restore workspace…",
+                    move: "Move workspace on exit…",
+                  }[action]
+                }
+              </button>
+            ))}
+          </div>
+        </Group>
+      </div>
+    );
+  return (
+    <div className="stack" data-setting="desktop">
+      <Group
+        title="Startup"
+        hint="Unsaved drafts from an interrupted session always open first."
+      >
+        <label>
+          When Script Orchard opens
+          <select
+            value={settings.startup}
+            disabled={busy}
+            onChange={(event) => {
+              const choice = event.target.value as Startup;
+              void run(async () => set(await desktop.startup(choice)));
+            }}
+          >
+            {Object.entries(policy.startup)
+              // Offer the first project only to people who use it.
+              .filter(
+                ([key]) =>
+                  key !== "main" || original || settings.startup === "main",
+              )
+              .map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+          </select>
+        </label>
+      </Group>
+      <Group
+        title="Recovery drafts"
+        name="recovery"
+        hint={
+          drafts.length
+            ? "These projects have changes that were not saved."
+            : "No other projects have unsaved drafts."
+        }
+      >
+        {drafts.map((item) => (
+          <div className="settings-item" key={item.book}>
+            <div>
+              <strong>{item.title || "Untitled project"}</strong>
+              <small>
+                {new Date(item.time).toLocaleString()}
+                {item.missing &&
+                  " · The original project is missing. You can recover the writing, but linked media may be unavailable."}
+              </small>
+            </div>
+            <div className="flow">
+              {item.missing ? (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() => run(() => orphan(item, "recover"))}
+                  >
+                    Recover as new project
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => run(() => orphan(item, "export"))}
+                  >
+                    Save draft as JSON…
+                  </button>
+                  <button
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => run(() => orphan(item, "discard"))}
+                  >
+                    Discard draft…
+                  </button>
+                </>
+              ) : (
+                <button
+                  aria-label={"Review " + (item.title || "Untitled project")}
+                  disabled={busy}
+                  onClick={() => run(() => openBook(s, item.book))}
+                >
+                  Review
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </Group>
+      <Group
+        title="Desktop updates"
+        hint={
+          update &&
+          "Version " +
+            update.current +
+            " installed" +
+            (update.version ? " · " + update.version + " available" : "")
+        }
+        action={
+          <button
+            disabled={busy || !update}
+            onClick={() =>
+              run(async () => {
+                const info = await desktop.updates("check");
+                setUpdate(info);
+                notify(
+                  info.version
+                    ? "Version " + info.version + " is available."
+                    : "No newer verified package found.",
+                );
+              })
+            }
+          >
+            Check for updates
+          </button>
+        }
+      >
+        <label>
+          <input
+            type="checkbox"
+            checked={update?.automatic ?? true}
+            disabled={busy || !update}
+            onChange={(e) =>
+              run(async () =>
+                setUpdate(await desktop.updates(e.target.checked)),
+              )
+            }
+          />
+          Check GitHub at startup and daily
+        </label>
+        {update && (update.rollback || update.version) && (
+          <div className="flow">
+            {[false, true].map(
+              (back) =>
+                (back ? update.rollback : update.installable) && (
+                  <button
+                    key={String(back)}
+                    className={back ? undefined : "primary"}
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await s.save();
+                        if (await desktop.install(back))
+                          notify(
+                            "Verified. Quit normally to install the selected version.",
+                            { seconds: 10 },
+                          );
+                      })
+                    }
+                  >
+                    {back
+                      ? "Roll back to " + update.rollback
+                      : "Install update on exit"}
+                  </button>
+                ),
+            )}
+            {update.files.map((name) => (
+              <button
+                disabled={busy}
+                key={name}
+                onClick={() =>
+                  run(async () => {
+                    if (await desktop.getUpdate(name))
+                      notify(
+                        "Download verified. Close Script Orchard before installing.",
+                        { seconds: 10 },
                       );
                   })
                 }
               >
-                Save recovery key…
+                Download {name}
               </button>
-            </div>
-            <small>
-              Save a recovery key before moving to another computer or resetting
-              your system keyring. Keep it private.
-            </small>
-          </>
-        ))}
-      {status && <p role="status">{status}</p>}
-      {error && <p role="alert">{error}</p>}
+            ))}
+          </div>
+        )}
+      </Group>
+      <Group
+        title="Workspace folder"
+        hint="Your writing and revisions are stored on this computer. Choosing another folder opens a separate workspace on next launch and leaves this one in place."
+      >
+        {folder && <Path>{folder}</Path>}
+        <div className="flow">
+          {(["choose", "default"] as const).map((action) => (
+            <button
+              key={action}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await s.save();
+                  const path = await desktop.location(action);
+                  if (path) notify("Restart to use " + path, { seconds: 10 });
+                })
+              }
+            >
+              {action === "choose"
+                ? "Choose workspace folder…"
+                : "Use default on restart"}
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Group
+        title="Protection"
+        hint={
+          (settings.lock
+            ? "A startup passphrase protects your workspace key and saved credentials."
+            : settings.system
+              ? "Your system sign-in protects your workspace key and saved credentials. Add a passphrase to ask for it every time the app opens."
+              : "This computer has no secure keyring, so a passphrase is required.") +
+          " Manuscripts and backups stay readable to anyone with access to the files."
+        }
+      >
+        <div className="flow">
+          <button
+            disabled={busy}
+            onClick={() => run(async () => set(await desktop.protect()))}
+          >
+            {settings.lock ? "Manage passphrase…" : "Set startup passphrase…"}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                if (await desktop.exportKey())
+                  notify(
+                    "Recovery key saved. Store it separately from your backups.",
+                    { seconds: 10 },
+                  );
+              })
+            }
+          >
+            Save recovery key…
+          </button>
+        </div>
+        <small>
+          Save a recovery key before you move to another computer or reset your
+          system keyring. Keep it private.
+        </small>
+      </Group>
+      <Group
+        title="Diagnostics"
+        hint="A report of app and system versions with recent failure types and times. It holds no manuscript text or paths, and is only shared if you send it."
+      >
+        <button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              if (await desktop.diagnostics())
+                notify("Saved diagnostic report.");
+            })
+          }
+        >
+          Export local diagnostics…
+        </button>
+      </Group>
     </div>
   );
+}
+function Path({ children }: { children: string }) {
+  return <code className="settings-path">{children}</code>;
 }
 
 export const fileTokens = new WeakMap<File, string>();
@@ -633,6 +625,10 @@ function importProject(s: Studio, file: File) {
   pending = file;
   s.open("Export");
 }
+export async function openDesktopFile(s: Studio) {
+  const file = await desktopFile();
+  if (file) importProject(s, file);
+}
 export function useDesktopMenu(s: Studio) {
   const handleStartupFile = useEffectEvent((file: File) =>
     importProject(s, file),
@@ -681,6 +677,15 @@ export function useDesktopMenu(s: Studio) {
           if (command === "available")
             return notify("A desktop update is available in Settings.");
           if (command === "save") return s.saveNow();
+          // From the menu of a misspelled word. Words hold no colons.
+          const [kind, where, word] = command.split(":");
+          if (kind === "dictionary")
+            return await s.addWord(
+              word,
+              where === "project" && s.user.role !== "viewer"
+                ? "project"
+                : "general",
+            );
           if (
             command === "incoming" &&
             document.querySelector("dialog[open]")
@@ -715,6 +720,7 @@ export function useDesktopMenu(s: Studio) {
           }
           if (command === "settings") s.open("Settings", "Account");
           if (command === "projects") s.open("Projects");
+          if (command === "hosted") s.open("Hosted workspace");
           if (command === "history") s.open("History");
           if (command === "backups") s.open("Settings", "Workspace");
           if (command === "export") s.open("Export");

@@ -1,4 +1,5 @@
 import { presets, type Preset } from "../server/presets";
+import { untouched } from "../server/model";
 import { Clapperboard } from "lucide-react";
 import { Recovery, useDesktopMenu, type Draft } from "./Desktop";
 import { book } from "./store";
@@ -31,7 +32,6 @@ import {
   Check,
   Download,
   Sparkles,
-  ChevronDown,
   RotateCw,
   Search,
 } from "lucide-react";
@@ -374,10 +374,20 @@ function Workspace({ initial }: { initial: Snapshot }) {
         {!focus && (
           <header>
             <Brand />
-            <button className="project" onClick={() => open("Project")}>
-              <span>{p.title || "Untitled project"}</span>
-              <ChevronDown />
-            </button>
+            {/* A new workspace has no project of the writer's own yet. */}
+            {!(
+              (s.page === "Projects" || s.page === "Settings") &&
+              untouched(book, p)
+            ) && (
+              <button
+                className="project"
+                title={"Edit " + (p.title || "project")}
+                aria-haspopup="dialog"
+                onClick={() => open("Project")}
+              >
+                <span>{p.title || "Untitled project"}</span>
+              </button>
+            )}
             {s.user.role === "viewer" && <small>Read only</small>}
             {s.peers.length > 0 && (
               <button

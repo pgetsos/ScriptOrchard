@@ -108,6 +108,7 @@ button.primary svg {
 input,
 select,
 textarea {
+  accent-color: var(--accent);
   width: 100%;
   min-width: 0;
   background: var(--field);
@@ -124,7 +125,6 @@ textarea:focus {
 input[type="checkbox"] {
   width: auto;
   margin: 0 10px 0 0;
-  accent-color: var(--accent);
 }
 textarea {
   resize: vertical;
@@ -214,16 +214,12 @@ header .brand {
 .project {
   font-size: var(--fs-xl);
   min-width: 0;
-  gap: 16px;
 }
 .project span,
 .branch span {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-}
-.project svg {
-  width: 18px;
 }
 .sync {
   margin-left: auto;
@@ -905,7 +901,6 @@ dialog .bar {
   .project {
     font-size: var(--fs-md);
     padding: 5px;
-    gap: 4px;
   }
   .toolbar .sep {
     margin: 0;

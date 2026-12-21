@@ -10,37 +10,62 @@
     <style>
       :root {
         color-scheme: light dark;
-        font: 15px/1.5 system-ui;
+        --base: light-dark(#faf9f5, #191a1e);
+        --field: light-dark(#ffffff, #17171b);
+        --ink: light-dark(#302a23, #f4f1ed);
+        --dim: light-dark(#665e5a, #b3b0bb);
+        --edge: light-dark(#c9bfb1, #404047);
+        --accent: light-dark(#714884, #ceb3f3);
+        --on-accent: light-dark(#ffffff, #21182c);
+        --danger: light-dark(#a3333d, #f29a9a);
+        font:
+          15px/1.5 "Inter Variable",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
       }
       body {
-        margin: 28px;
+        margin: 28px 30px;
+        color: var(--ink);
+        background: var(--base);
       }
       h1 {
-        font-size: 21px;
+        font:
+          600 24px/1.3 Georgia,
+          serif;
         margin: 0;
       }
       p {
-        margin: 8px 0 16px;
+        margin: 8px 0 18px;
+        color: var(--dim);
       }
       input,
       button {
         font: inherit;
-        border: 1px solid #87958a;
+        color: inherit;
+        border: 1px solid var(--edge);
         border-radius: 6px;
-        padding: 8px 12px;
+        padding: 8px 14px;
       }
       input {
         width: 100%;
         box-sizing: border-box;
         margin-bottom: 12px;
+        background: var(--field);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
       }
       button {
         cursor: pointer;
+        background: none;
       }
       button[type="submit"] {
-        background: #276044;
-        color: white;
-        border-color: #276044;
+        background: var(--accent);
+        color: var(--on-accent);
+        border-color: var(--accent);
+        font-weight: 600;
       }
       footer {
         display: flex;
@@ -49,7 +74,7 @@
         margin-top: 8px;
       }
       small {
-        color: #bd5627;
+        color: var(--danger);
       }
     </style>
   </head>

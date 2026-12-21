@@ -3,7 +3,8 @@ import { sceneLabel, ask } from "./ui";
 import { Handle } from "./Workspace";
 import { modelList, ollamaContext, streamText } from "./generation";
 import { ContextMeter } from "./ContextMeter";
-import { ProviderInfo, cloud } from "./Composer";
+import { cloud } from "./Composer";
+import { ProviderInfo } from "./Providers";
 import {
   memo,
   useMemo,
@@ -29,6 +30,7 @@ import {
   Square,
   CopyPlus,
   ClipboardCopy,
+  Pencil,
 } from "lucide-react";
 import { id, type Message } from "../server/model";
 import { api, today, type Studio } from "./store";
@@ -367,6 +369,7 @@ export function Assistant({ s }: { s: Studio }) {
     }
   }
   if (!ai) return null;
+  const starters = [...s.prompts, ...(p.prompts || [])].filter((x) => x.chat);
   const target = s.page === "Manuscript" ? s.replyTarget : null;
   const destination = target && s.rows.find((r) => r.scene.id === target.scene);
   const action = !destination
@@ -481,22 +484,29 @@ export function Assistant({ s }: { s: Studio }) {
           <div className="starters">
             <h2>Start a conversation</h2>
             <small>Ask about your writing or try a prompt.</small>
-            {[
-              "Critique the pacing and humor in this scene.",
-              "Suggest three dialogue alternatives in character.",
-              "Check for continuity issues with the Codex.",
-            ].map((x) => (
+            {starters.map((x) => (
               <button
-                key={x}
+                key={x.id}
+                title={x.body}
                 disabled={pending}
                 onClick={() => {
-                  type(x);
+                  type(x.body);
                   input.current?.focus();
                 }}
               >
-                {x}
+                {x.title}
               </button>
             ))}
+            <button
+              className="starters-edit"
+              onClick={() => {
+                if (wide) expand(false);
+                s.setView("Settings:focus", "prompts");
+                s.open("Settings", "AI");
+              }}
+            >
+              <Pencil aria-hidden="true" /> Edit prompts
+            </button>
           </div>
         )}
         {current?.messages.map((m, i) =>
@@ -650,7 +660,7 @@ export function Assistant({ s }: { s: Studio }) {
           />
           Include previous summary
         </label>
-        <ProviderInfo key={models.join(",")} />
+        <ProviderInfo key={models.join(",")} compact />
         <input
           type="search"
           aria-label="Filter references"

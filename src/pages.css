@@ -33,6 +33,11 @@ header .short-label {
   }
 }
 
+/* Nothing to separate while no project is open. */
+header .brand:not(:has(+ .project)) {
+  border-right-color: transparent;
+}
+
 /* ── Settings and Projects pages ────────────────────────────────── */
 :is(.settings-page, .projects-page).scroll {
   --divider: 1px solid var(--edge);
@@ -63,40 +68,479 @@ header .short-label {
 }
 .game.settings-page .section-list button[aria-pressed="true"] {
   box-shadow: inset 0 -3px var(--accent);
-  font-weight: 650;
+  /* A heavier weight would push the other tabs aside. */
+  font-weight: inherit;
   color: var(--accent);
 }
 .game.settings-page .section-picker {
   padding-block: 7px;
 }
-.settings-panel,
-.projects-page > section {
-  max-width: 760px;
+/* One centred column. The section tabs start on the same line. */
+.settings-page.scroll {
+  --column: 760px;
+  scrollbar-gutter: stable;
 }
-.settings-panel > h2,
-.projects-page h2 {
+.game.settings-page .section-list {
+  padding-inline: max(
+    var(--gutter),
+    calc((100% - var(--column)) / 2 + var(--gutter) - 6px)
+  );
+}
+.settings-page > :is(.settings-panel, .release-info) {
+  width: min(100%, var(--column));
+  margin-inline: auto;
+}
+.projects-page h2,
+.settings-panel > h2 {
   font-size: var(--fs-xl);
   margin: 0;
 }
-.settings-panel details {
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  padding: 10px 14px;
-  background: var(--card);
+.settings-page .release-info {
+  display: block;
+  margin-top: 24px;
+  color: var(--dim);
 }
-.settings-panel details[open] {
+.settings-page .settings-panel {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 16px;
+}
+.settings-page .settings-panel strong {
+  color: var(--ink);
+}
+.settings-page .settings-panel :is(p, small, h3, h4) {
+  margin: 0;
+}
+.settings-panel small {
+  display: block;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--dim);
+}
+.settings-panel [role="alert"] {
+  color: var(--danger);
+}
+.settings-panel :is([data-setting="desktop"], [data-setting="desktop-backups"]),
+.settings-panel [data-setting="connect"] {
+  gap: 16px;
+}
+.game.settings-page [data-setting="connect"] {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* Hidden labels position against the page, so they never stretch the window. */
+.game.settings-page {
+  position: relative;
+}
+
+/* Every group and disclosure is one card. */
+.settings-page .settings-group,
+.settings-page .settings-panel details {
+  background: var(--card);
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-lg);
+}
+.settings-page .settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px 18px;
+}
+.settings-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+}
+.settings-head h3 {
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.settings-head p {
+  grid-column: 1 / -1;
+  font-size: var(--fs-ui);
+  line-height: 1.55;
+  color: var(--dim);
+}
+.settings-heading {
+  font-size: var(--fs-md);
+  padding-top: 8px;
+}
+.settings-panel h4 {
+  font-size: var(--fs-ui);
+  padding-top: 12px;
+  border-top: 1px solid var(--edge-soft);
+}
+.settings-path {
+  display: block;
+  font-size: var(--fs-sm);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--field);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.settings-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge-soft);
+}
+.settings-item > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* Buttons keep one size and outline wherever they sit. */
+.settings-page .settings-panel button {
+  width: auto;
+  align-self: flex-start;
+  justify-content: center;
+  text-align: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: var(--fs-ui);
+  font-weight: 550;
+  border: 1px solid transparent;
+}
+.settings-page .settings-panel button:not(.primary, .danger-fill) {
+  background: transparent;
+  border-color: var(--edge);
+}
+.settings-page
+  .settings-panel
+  button:not(.primary, .danger-fill):hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+.settings-page .settings-panel .settings-head button {
+  align-self: center;
+}
+.settings-page
+  .settings-panel
+  .chips
+  button[aria-pressed="true"]:not(.primary, .danger-fill) {
+  background: var(--active);
+  border-color: var(--accent);
+}
+
+/* Name on the left, control on the right. */
+.settings-page .settings-panel label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+.settings-panel label > :is(input, textarea) {
+  margin-top: 6px;
+}
+.settings-page
+  .settings-panel
+  label:has(
+    > :is(
+      select,
+      input[type="range"],
+      input[type="number"],
+      input[maxlength="1"]
+    )
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+  min-height: 38px;
+}
+.settings-panel label > :is(select, input[type="range"]) {
+  flex: 0 1 280px;
+  width: 280px;
+  margin: 0;
+}
+.settings-panel label > :is(input[type="number"], input[maxlength="1"]) {
+  flex: none;
+  width: 84px;
+  margin: 0;
+}
+.settings-panel label > input[maxlength="1"] {
+  width: 46px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.settings-page .settings-panel label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.settings-panel label > input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+}
+@container (max-width: 560px) {
+  .settings-page .settings-group {
+    padding-inline: 14px;
+  }
+  .settings-panel label > :is(select, input[type="range"]) {
+    flex: 1 1 100%;
+  }
+}
+
+/* Disclosures open below their own title, so nothing above them moves. */
+.settings-page .settings-panel details {
+  display: block;
+  padding: 0 20px;
+}
+.settings-page .settings-panel summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 -20px;
+  padding: 14px 20px;
+  border-radius: var(--radius-lg);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+}
+.settings-panel summary::-webkit-details-marker {
+  display: none;
+}
+.settings-panel summary:hover {
+  background: var(--hover);
+}
+.settings-panel summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border: solid var(--dim);
+  border-width: 0 1.75px 1.75px 0;
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+.settings-panel details[open] > summary::after {
+  rotate: 225deg;
+  translate: 0 2px;
+}
+.settings-panel details::details-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-page .settings-panel details > :last-child:not(summary) {
+  margin-bottom: 18px;
+}
+.settings-page .settings-panel details :is(section, details section) {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--edge-soft);
+  border-radius: 0;
+  padding: 12px 0 0;
+}
+.settings-page .settings-panel .backup-health {
+  border: 0;
+  padding: 0;
+  gap: 8px;
+  min-height: 92px;
+}
+.settings-panel details > .flow {
+  justify-content: flex-end;
+}
+.settings-panel details > .flow > :first-child {
+  flex: 1 1 200px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-panel {
+    interpolate-size: allow-keywords;
+  }
+  .settings-panel summary::after {
+    transition:
+      rotate 0.18s,
+      translate 0.18s;
+  }
+  .settings-panel details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 5px;
+    transition:
+      block-size 0.18s ease-out,
+      content-visibility 0.18s allow-discrete;
+  }
+  .settings-panel details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* ── Assistant connections, in Settings and the assistant panels ── */
+.provider-info,
+.provider-body,
+.provider-limits {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
-.settings-panel [data-setting] > label,
-.settings-panel [data-setting] > small {
-  display: block;
+.providers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-.settings-page .release-info {
-  display: block;
-  margin-top: 28px;
+.provider {
+  --tone: var(--dim);
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 14px 0;
+}
+.provider + .provider {
+  border-top: 1px solid var(--edge-soft);
+}
+.provider:last-child {
+  padding-bottom: 0;
+}
+.provider[data-tone="on"] {
+  --tone: var(--series-2);
+}
+/* Hold room for the plan details while the first check runs. */
+.provider-info:not([data-compact])
+  .provider[data-tone="wait"]:not(:has(.provider-body))::after {
+  content: "";
+  grid-column: 2 / -1;
+  height: 20px;
+}
+.provider-info:not([data-compact])
+  .provider[data-tone="wait"]:first-child:not(:has(.provider-body))::after {
+  height: 71px;
+}
+.provider[data-tone="low"] {
+  --tone: var(--danger);
+}
+.provider-icon {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--active);
+  color: var(--active-ink);
+}
+.provider:not([data-tone="on"], [data-tone="low"]) .provider-icon {
+  background: var(--hover);
   color: var(--dim);
+}
+.provider-name {
+  min-width: 0;
+  line-height: 1.35;
+}
+.provider-name :is(strong, small) {
+  display: block;
+}
+.provider-info .provider-name strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.provider-info small {
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.provider-state {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 34px;
+  font-size: var(--fs-ui);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.provider-state:not(:has(button))::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.provider:is([data-tone="on"], [data-tone="low"]) .provider-state {
+  color: var(--ink);
+}
+.provider-state button {
+  border: 1px solid var(--edge);
+  font-size: var(--fs-ui);
+  padding: 5px 14px;
+}
+.provider-body {
+  grid-column: 2 / -1;
+}
+.provider-limits > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: var(--fs-sm);
+}
+.provider-info .provider-limits strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.provider-limits progress {
+  order: 1;
+  flex: 1 0 100%;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--edge-soft);
+  color: var(--accent);
+}
+.provider-limits progress::-webkit-progress-bar {
+  background: var(--edge-soft);
+}
+.provider-limits progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--accent);
+}
+.provider-limits progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--accent);
+}
+.provider-limits [data-low] progress {
+  color: var(--danger);
+}
+.provider-limits [data-low] progress::-webkit-progress-value {
+  background: var(--danger);
+}
+.provider-limits [data-low] progress::-moz-progress-bar {
+  background: var(--danger);
+}
+.provider-info[data-compact] .provider {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 0;
+}
+.provider-info[data-compact] .provider-icon {
+  display: none;
+}
+.provider-info[data-compact] .provider-body {
+  grid-column: 1 / -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recheck[aria-busy="true"] svg {
+    animation: chat-spin 1.2s linear infinite;
+  }
+}
+.projects-page > section {
+  max-width: 760px;
 }
 .projects-page {
   display: flex;
@@ -289,7 +733,7 @@ header .short-label {
 .welcome-band p {
   margin: 0 0 16px;
 }
-.welcome-band small {
+.welcome-band > small {
   letter-spacing: 0.11em;
   text-transform: uppercase;
 }
@@ -297,6 +741,45 @@ header .short-label {
   overflow-wrap: anywhere;
   white-space: normal;
   max-width: 100%;
+}
+.start-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 10px;
+}
+/* Four options make two even rows. */
+.start-options:has(> :nth-child(4)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+}
+.welcome-band .primary + .start-options {
+  margin-top: 18px;
+}
+.start-option {
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 13px 16px;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.start-option[aria-expanded="true"],
+.start-option:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.start-option svg {
+  color: var(--accent);
+}
+.start-option :is(strong, small) {
+  display: block;
+}
+.start-option strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.start-option small {
+  font-size: var(--fs-sm);
+  color: var(--dim);
 }
 .project-cards .project-card {
   position: relative;
@@ -346,7 +829,7 @@ header .short-label {
   letter-spacing: 0.14em;
 }
 
-.projects-page > section {
+.projects-page > :is(section, form) {
   width: min(100%, 960px);
   max-width: 960px;
   margin-inline: auto;
@@ -370,4 +853,31 @@ header .short-label {
   .book-thumbnail {
     display: none;
   }
+}
+
+/* Rows of prompts use quiet icon buttons, so the names stand out. */
+.settings-page .settings-panel .arrange-row button {
+  align-self: center;
+  border-color: transparent;
+}
+.settings-page .settings-panel .arrange-row button.icon {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.settings-page .settings-panel .arrange-row .arrange-name {
+  align-items: flex-start;
+  padding: 5px 8px;
+  margin-left: -8px;
+  text-align: left;
+}
+.settings-page .settings-panel .arrange-form details {
+  padding: 0 14px;
+  border-radius: var(--radius);
+}
+.settings-page .settings-panel .arrange-form summary {
+  margin: 0 -14px;
+  padding: 9px 14px;
+  font-size: var(--fs-ui);
+  font-weight: 500;
 }

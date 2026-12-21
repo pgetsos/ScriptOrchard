@@ -20,10 +20,16 @@ export const settingItems: {
     label: "Workspace preset and game tools",
     section: "Appearance",
   },
+  { key: "autosave", label: "Autosave interval", section: "Appearance" },
   { key: "text-size", label: "Text size", section: "Appearance" },
   {
     key: "links",
     label: "Highlight Codex references in scenes",
+    section: "Appearance",
+  },
+  {
+    key: "dictionary",
+    label: "Proofreading languages and dictionaries",
     section: "Appearance",
   },
   { key: "install", label: "Install Script Orchard", section: "Appearance" },
@@ -31,6 +37,7 @@ export const settingItems: {
   { key: "trash", label: "Trash", section: "Project" },
   { key: "offline", label: "Offline writing", section: "Project" },
   { key: "connect", label: "Connect AI", section: "AI" },
+  { key: "prompts", label: "Assistant prompts", section: "AI" },
   {
     key: "accounts",
     label: "Writer accounts",

@@ -9,34 +9,15 @@ import {
   ollamaContext,
 } from "./generation";
 import { ContextMeter } from "./ContextMeter";
+import { ProviderInfo } from "./Providers";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
-import { Sparkles, X, RefreshCw, Plus } from "lucide-react";
+import { Sparkles, X, RefreshCw, Plus, Pencil } from "lucide-react";
 import { ask, onEscape } from "./ui";
-import { api, today, type Studio } from "./store";
+import { today, type Studio } from "./store";
 import { id } from "../server/model";
-export const presets: Record<string, string> = {
-  "Improve dialogue":
-    "Polish the dialogue for natural rhythm and distinct voices.",
-  "Rewrite in character":
-    "Rewrite in character. Follow each speaker’s established voice and personality.",
-  "Humor Polish":
-    "Preserve character personalities, plot and existing puns. Sharpen comedic timing and witty wordplay without explaining the joke.",
-  "Make funnier": "Heighten the humor while retaining the plot and speakers.",
-  "Make more sarcastic": "Give the dialogue a sharper, more sarcastic edge.",
-  "Shorten dialogue": "Cut excess words and preserve the intent of each line.",
-  "Expand dialogue": "Extend this exchange with natural reactions and subtext.",
-  "Generate five alternatives":
-    "Give five distinct alternatives, one per line.",
-  "Check grammar":
-    "Correct grammar and punctuation while preserving dialect and style.",
-  "Check consistency with lore":
-    "Report contradictions with the supplied lore and script. Cite scenes and suggest specific fixes. Separate uncertainties from contradictions.",
-  "Summarize scene":
-    "Summarize this scene in three concise sentences, covering participants, changes and unresolved stakes. Return only the summary.",
-  "Continue at cursor":
-    "Write the next few lines at the cursor. Continue the current beat, retain the script format and do not repeat existing text.",
-  "Custom instruction": "",
-};
+import { promptLimits, type Prompt } from "../server/prompts";
+import { PromptHelp, revise } from "./Prompts";
+const custom = "Custom instruction";
 export type Task = {
   title: string;
   original?: string;
@@ -46,139 +27,6 @@ export type Task = {
   accept?: (result: string) => void;
 };
 type Reply = { model: string; text?: string; error?: string };
-const relayHelp: Record<string, string> = {
-  disabled:
-    "Website pairing is off. Enable DESKTOP_COMPUTE=1 on the server and restart it.",
-  waiting:
-    "Waiting for Desktop Bridge. On your computer, open the tray workspace over SSH and pair subscriptions in Connect AI.",
-  offline:
-    "Desktop Bridge stopped checking in. Wake the computer and check the SSH connection in the tray.",
-  "local-only":
-    "Local compute is connected. Pair subscriptions in the bridge workspace to share ChatGPT and Claude.",
-  checking: "The bridge is checking provider logins. Recheck in a few seconds.",
-};
-export function ProviderInfo({ allowPair = false }: { allowPair?: boolean }) {
-  const [info, set] = useState<any>();
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState("");
-  async function pair() {
-    setBusy(true);
-    setFailure("");
-    try {
-      const pairing = await api("pair-subscriptions", "POST", {});
-      set((current: any) => ({ ...current, pairing }));
-    } catch (e) {
-      setFailure(e instanceof Error ? e.message : "Pairing failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    api("providers")
-      .then(set)
-      .catch(() => set({ failed: true }));
-  }, []);
-  if (!info) return <small>Checking connections…</small>;
-  if (info.failed)
-    return (
-      <small role="alert">
-        Could not check connections. Check the workspace and retry.
-      </small>
-    );
-  if (!info.bridge)
-    return (
-      <small>
-        {relayHelp[info.relay] ||
-          "Sign in as owner to check Desktop Bridge subscriptions."}
-        {info.lastSeen && (
-          <> Last contact {new Date(info.lastSeen).toLocaleString()}.</>
-        )}
-      </small>
-    );
-  return (
-    <small>
-      {window.orchard ? (
-        "This computer"
-      ) : (
-        <>
-          Bridge {info.version} connected ·{" "}
-          {info.remote
-            ? "Paired computer via SSH"
-            : info.address || "local workspace"}
-        </>
-      )}
-      {info.lastSeen && (
-        <> · Last contact {new Date(info.lastSeen).toLocaleTimeString()}</>
-      )}
-      {info.pairing && (
-        <>
-          <br />
-          {info.pairing.message}
-        </>
-      )}
-      {!window.orchard && !info.remote && !info.pairing && (
-        <>
-          <br />
-          Local workspace only. Use SSH to share subscriptions with the website.
-        </>
-      )}
-      {allowPair && info.pairing?.canPair && (
-        <span className="stack">
-          Only pair a trusted Docker server. Its owner can send prompts using
-          your ChatGPT and Claude subscriptions while this computer is
-          connected.
-          <button type="button" disabled={busy} onClick={pair}>
-            {busy ? "Pairing…" : "Pair subscriptions"}
-          </button>
-          {failure && <span role="alert">{failure}</span>}
-        </span>
-      )}
-      {info.version && info.serverVersion !== info.version && (
-        <span role="status">
-          <br />
-          {info.serverVersion
-            ? "Server " + info.serverVersion + " differs from this bridge."
-            : "Server version unknown."}{" "}
-          Check for updates in the bridge menu.
-        </span>
-      )}
-      <br />
-      ChatGPT (Codex) ·{" "}
-      {info.codexStatus ??
-        (info.chatgpt
-          ? "connected"
-          : window.orchard
-            ? "sign in to Codex on this computer"
-            : "sign in on the bridge computer")}{" "}
-      {info.limits?.map((w: any, i: number) => (
-        <span key={i}>
-          {" "}
-          · {w.used}% used {w.minutes ? "in " + w.minutes / 60 + "h" : ""}
-          {w.reset ? " until " + new Date(w.reset * 1000).toLocaleString() : ""}
-        </span>
-      ))}
-      <br />
-      Claude Code ·{" "}
-      {info.claudeStatus ??
-        (info.anthropic
-          ? "connected"
-          : window.orchard
-            ? "sign in to Claude Code on this computer"
-            : "sign in on the bridge computer")}
-      <br />
-      Ollama ·{" "}
-      {info.local.join(", ") ||
-        (info.remote ? "no shared models" : "no models available")}
-      <br />
-      Check your provider account for any unavailable limits.{" "}
-      {Object.entries(info.usage || {}).map(([m, n]) => (
-        <span key={m}>
-          {m} · {String(n)} output tokens last run{" "}
-        </span>
-      ))}
-    </small>
-  );
-}
 // Remote providers need consent before sending text. API endpoints may be hosted.
 export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
 export function Composer({ s, task }: { s: Studio; task: Task }) {
@@ -189,7 +37,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     [others, choose] = useState<string[]>([]),
     [compare, toggle] = useState(false),
     [name, rename] = useState(task.title),
-    [text, type] = useState(task.instruction ?? presets[task.title] ?? ""),
+    [text, type] = useState(task.instruction ?? s.promptBody(task.title)),
     [scope, limit] = useState(task.scope || "Scene"),
     [context, contextualize] = useState({
       characters: task.scope !== "None",
@@ -207,7 +55,8 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     [partials, partial] = useState<Record<string, string>>({});
   const [persona, choosePersona] = useState("");
   const [contextSize, setContextSize] = useState(ollamaContext);
-  const library = s.p.prompts || [];
+  const shared = s.p.prompts || [];
+  const chosen = [...s.prompts, ...shared].find((p) => p.id === name);
   async function refresh() {
     try {
       fail("");
@@ -237,12 +86,18 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     return () => ctl.current?.abort();
   }, []);
   const close = () => s.compose(null);
+  async function keep(list: Prompt[], message: string) {
+    try {
+      await s.savePrompts(list);
+      notify(message);
+    } catch {}
+  }
   // Replies cost time or money to produce, so only Accept and Reject end the
   // task without asking while one is unused.
   const kept = useRef(new Set<string>());
   const unused =
     busy || replies.some((r) => r.text && !kept.current.has(r.text));
-  async function leave() {
+  async function leave(then?: () => void) {
     if (
       !unused ||
       (await ask({
@@ -254,8 +109,10 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         cancel: "Keep open",
         danger: true,
       }))
-    )
+    ) {
       close();
+      then?.();
+    }
   }
   const selected = [
     model,
@@ -405,17 +262,27 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                   const pref = preference(n);
                   if (models.includes(pref.preferred)) pick(pref.preferred);
                   setBackup(pref.backup);
-                  type(library.find((t) => t.id === n)?.body ?? presets[n]);
+                  type(shared.find((t) => t.id === n)?.body ?? s.promptBody(n));
                 }}
               >
-                {Object.keys(presets).map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-                {library.map((t) => (
+                {!chosen && name !== custom && (
+                  <option value={name}>{task.title}</option>
+                )}
+                {s.prompts.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title}
                   </option>
                 ))}
+                {shared.length > 0 && (
+                  <optgroup label="This project">
+                    {shared.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option>{custom}</option>
               </select>
             </label>
           ) : (
@@ -461,79 +328,62 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         />
         <details>
           <summary>Save or manage prompts</summary>
-          <small>
-            Use{" "}
-            {"{{project}}, {{chapter}}, {{scene}}, {{summary}}, {{selection}}"}{" "}
-            and {"{{previous}}"}. Separate up to five steps with --- on its own
-            line. Each step uses one generation.
-          </small>
           <div className="flow">
             <input
-              placeholder="Preset name"
+              className="grow"
+              aria-label="Prompt name"
+              placeholder="Prompt name"
+              maxLength={promptLimits.title}
               value={title}
               onChange={(e) => label(e.target.value)}
             />
             <button
               disabled={!title.trim() || !text.trim()}
-              onClick={() => {
+              onClick={async () => {
                 const key = id();
-                s.update((p) =>
-                  (p.prompts ??= []).push({ id: key, title, body: text }),
+                await keep(
+                  [...s.prompts, { id: key, title: title.trim(), body: text }],
+                  "Prompt saved",
                 );
                 label("");
                 rename(key);
-                notify("Preset saved");
               }}
             >
               <Plus />
-              Save preset
+              Save as new prompt
             </button>
           </div>
-          {library.map((t) => (
-            <div className="flow" key={t.id}>
+          <div className="flow">
+            {chosen && chosen.body !== text && (
               <button
+                disabled={!text.trim()}
                 onClick={() => {
-                  rename(t.id);
-                  type(t.body);
+                  const next = revise(chosen, { ...chosen, body: text });
+                  const swap = (list: Prompt[]) =>
+                    list.map((x) => (x.id === chosen.id ? next : x));
+                  if (shared.includes(chosen)) {
+                    s.update((p) => {
+                      p.prompts = swap(p.prompts || []);
+                    });
+                    notify("Prompt updated");
+                  } else void keep(swap(s.prompts), "Prompt updated");
                 }}
               >
-                {t.title}
+                Update “{chosen.title}”
               </button>
-              <button
-                disabled={!text.trim() || text === t.body}
-                onClick={() =>
-                  s.update((p) => {
-                    const preset = p.prompts!.find((x) => x.id === t.id)!;
-                    (preset.history ??= []).push(preset.body);
-                    preset.body = text;
-                  })
-                }
-              >
-                Save new version
-              </button>
-              {t.history?.map((body, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    rename(t.id);
-                    type(body);
-                  }}
-                >
-                  Load v{i + 1}
-                </button>
-              ))}
-              <button
-                onClick={() =>
-                  s.update(
-                    (p) =>
-                      (p.prompts = p.prompts?.filter((x) => x.id !== t.id)),
-                  )
-                }
-              >
-                Delete preset
-              </button>
-            </div>
-          ))}
+            )}
+            <button
+              onClick={() =>
+                void leave(() => {
+                  s.setView("Settings:focus", "prompts");
+                  s.open("Settings", "AI");
+                })
+              }
+            >
+              <Pencil /> Edit all prompts
+            </button>
+          </div>
+          <PromptHelp />
         </details>
         <div className="flow">
           {Object.entries(context).map(([k, v], i) => (
@@ -687,7 +537,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         )}
         <details>
           <summary>Connections and usage</summary>
-          <ProviderInfo />
+          <ProviderInfo compact />
         </details>
         {error && <p role="alert">{error}</p>}
         {status && <small role="status">{status}</small>}
@@ -755,8 +605,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                           p.snippets.unshift({
                             id: id(),
                             date: today(),
-                            title:
-                              library.find((x) => x.id === name)?.title || name,
+                            title: chosen?.title || name,
                             body: r.text!,
                             pinned: false,
                           }),

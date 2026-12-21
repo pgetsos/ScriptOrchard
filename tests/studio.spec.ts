@@ -74,8 +74,8 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     await btn("Edit selection").click();
     await input("Prompt preset").selectOption("Make funnier");
     await page.getByText("Save or manage prompts").click();
-    await page.getByPlaceholder("Preset name").fill("Dry wit");
-    await btn("Save preset").click();
+    await page.getByPlaceholder("Prompt name").fill("Dry wit");
+    await btn("Save as new prompt").click();
     await input("Instruction").fill(
       "Rewrite the selection in four words. Include the word lantern.",
     );
@@ -154,6 +154,12 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
     ).toContainText("Mira");
     await splitScene.press("Tab");
     await expect(splitScene.locator("[data-codex]")).toHaveText("Mira");
+    // The second editor marks and corrects mistakes too.
+    await splitScene.fill("Teh sisters arrive.");
+    await splitScene.locator(".proof-mark").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "The", exact: true }).click();
+    await expect(splitScene).toHaveText("The sisters arrive.");
+    await expect(splitScene.locator(".proof-mark")).toHaveCount(0);
     await splitScene.fill("Two sisters arrive.");
     await expect(btn("Saved")).toBeVisible();
     await splitScene.focus();
@@ -244,6 +250,7 @@ test("bridge, live editing, comments, planning, game tools and projects", async 
       page.getByRole("textbox", { name: "Spoken line" }),
     ).toHaveValue("Welcome");
     await btn("Projects").click();
+    await btn("New project").click();
     await page.getByPlaceholder("New project title").fill("Sequel");
     await page.getByLabel(/Join this universe/).check();
     await btn("Create project").click();

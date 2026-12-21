@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- Proofread multilingual scenes in English, Greek, French, German, Spanish, Italian, Portuguese and Dutch. Let the editor detect each paragraph’s language or choose languages for the project.
+- Add invented words to your personal or shared project dictionary. Proofreading also recognises Codex names and aliases.
+- Add, rename, reorder and merge Codex categories. Customise the assistant’s starter prompts for your writing.
+- Move and resize the sidebar and assistant, drag scene tabs to reorder them and adjust the split between two open documents.
+
+**Upgrading** — Back up your workspace before updating. See the [server upgrade guide](OPERATIONS.md#storage-and-access). For the standalone Windows and Linux app, see [Desktop 1.0 RC2](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.2).
+
 ## 0.11.0
 
 - Choose Novelist, Screenwriter or Game writer on first sign-in. Set a different preset for a single project without changing anyone else's workspace or deleting game data.

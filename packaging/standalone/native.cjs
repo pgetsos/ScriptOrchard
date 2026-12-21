@@ -8,20 +8,24 @@ const {
   shell,
   app,
   safeStorage,
+  nativeTheme,
 } = require("electron");
 const { join, dirname, basename } = require("node:path");
 const fs = require("node:fs");
 const { profile, write, read } = require("./profile.cjs");
 const { checkWorkspaceKey } = require("./session.cjs");
-function prompt(mode, smoke = false) {
+function prompt(mode, smoke = false, parent) {
   if (mode === "recover" || mode === "missing") return recover(mode);
   return new Promise((resolve, reject) => {
     const win = new BrowserWindow({
       width: 490,
       height: 425,
       resizable: false,
-      show: !smoke,
+      show: false,
       autoHideMenuBar: true,
+      // Attached to the editor, unless the workspace is still locked.
+      ...(parent && !smoke ? { parent, modal: true } : {}),
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#191a1e" : "#faf9f5",
       webPreferences: {
         // The editor only allows its loopback origin. Keep local prompts isolated.
         partition: "orchard-credentials",
@@ -52,7 +56,8 @@ function prompt(mode, smoke = false) {
     win
       .loadFile(join(__dirname, "unlock.html"), { hash: mode })
       .then(async () => {
-        if (smoke)
+        if (!smoke) win.show();
+        else
           await win.webContents.executeJavaScript(`
        for(const input of document.querySelectorAll("input"))input.value="Temporary smoke passphrase";
        document.querySelector("form").requestSubmit();
@@ -109,15 +114,13 @@ function createProfile(home, node, root) {
     warn: (message) => void dialog.showMessageBox({ type: "warning", message }),
   });
 }
-async function hosted(smokeOrigin) {
-  const input = smokeOrigin || (await prompt("hosted"));
-  if (!input) return;
+async function hosted(input, { show = true } = {}) {
   const origin = require("./library.cjs").hostedOrigin(input);
   const win = new BrowserWindow({
     width: 1320,
     height: 890,
     title: origin,
-    show: !smokeOrigin,
+    show: false,
     webPreferences: {
       preload: join(__dirname, "hosted.cjs"),
       partition:
@@ -167,6 +170,7 @@ async function hosted(smokeOrigin) {
   });
   try {
     await win.loadURL(origin);
+    if (show) win.show();
     return win;
   } catch {
     if (!win.isDestroyed()) win.destroy();
@@ -174,6 +178,7 @@ async function hosted(smokeOrigin) {
   }
 }
 function manageWorkspace(editor, workspace, password, action) {
+  const ask = (mode) => prompt(mode, false, editor);
   return workspace.run(async () => {
     if (action === "export") {
       const choice = await dialog.showSaveDialog(editor, {
@@ -182,7 +187,7 @@ function manageWorkspace(editor, workspace, password, action) {
           "Orchard-" + new Date().toISOString().slice(0, 10) + ".orchardbackup",
       });
       if (choice.canceled) return;
-      const phrase = await prompt("archive");
+      const phrase = await ask("archive");
       if (!phrase) return;
       await workspace.archive({
         action,
@@ -205,7 +210,7 @@ function manageWorkspace(editor, workspace, password, action) {
       });
       if (result.canceled) return;
       file = result.filePaths[0];
-      phrase = await prompt("restore");
+      phrase = await ask("restore");
       if (!phrase) return;
     }
     const dest = await dialog.showOpenDialog(editor, {
@@ -400,6 +405,8 @@ function connect(
     );
     if (!names.has(book)) throw Error("Project unavailable");
     currentBook = book;
+    // The blank project of a new workspace is not something to go back to.
+    for (const p of projects) if (p.untouched) names.delete(p.id);
     const pins = pinList().filter((id) => names.has(id));
     recent = [...new Set([...pins, ...vault.visit(book)])]
       .filter((id) => id !== book && names.has(id))
@@ -588,7 +595,7 @@ function connect(
       case "protect": {
         const settings = vault.settings();
         if (settings.lock) {
-          const current = await prompt("unlock", smoke);
+          const current = await prompt("unlock", smoke, editor);
           if (!current) return settings;
           const confirmed = await vault.open(async (mode) =>
             mode === "unlock" ? current : null,
@@ -607,7 +614,7 @@ function connect(
             }
           }
         }
-        const phrase = await prompt("create", smoke);
+        const phrase = await prompt("create", smoke, editor);
         if (phrase) vault.save(password, phrase);
         return vault.settings();
       }
@@ -634,14 +641,11 @@ function connect(
         });
         return true;
       }
-      case "chooser": {
-        const path = join(app.getPath("userData"), "choose-at-start");
-        if (args[0] === true) write(path, true);
-        if (args[0] === false) fs.rmSync(path, { force: true });
-        return fs.existsSync(path);
-      }
+      case "hosted":
+        await hosted(args[0]);
+        return;
       case "filePhrase":
-        return prompt("restore");
+        return prompt("restore", false, editor);
       case "bind":
         return links.bind(args[0], args[1]);
       case "linked": {
@@ -789,10 +793,7 @@ function connect(
         },
         {
           label: "Connect to hosted workspace…",
-          click: () =>
-            void hosted().catch((e) =>
-              dialog.showErrorBox("Cannot connect", e.message),
-            ),
+          click: () => command("hosted"),
         },
         {
           label: "Save to linked project file…",

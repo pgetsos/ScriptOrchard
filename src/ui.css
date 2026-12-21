@@ -1267,8 +1267,12 @@ input.thread-name {
 .codex-view {
   flex-wrap: nowrap;
 }
+.codex-view .inline-label {
+  min-width: 0;
+}
 .codex-view .inline-label select {
   max-width: 150px;
+  min-width: 0;
 }
 .codex-view .secondary {
   padding: 5px 10px;
@@ -1299,4 +1303,93 @@ article.codex-editor {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
+}
+
+/* ── Lists the writer arranges: prompts and Codex categories ────── */
+.chips .chip-action {
+  border-style: dashed;
+  color: var(--dim);
+}
+.chip-action svg {
+  width: 13px;
+  height: 13px;
+}
+.arrange {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.arrange > li {
+  border-top: 1px solid var(--edge-soft);
+}
+.arrange > li:last-child {
+  border-bottom: 1px solid var(--edge-soft);
+}
+.arrange-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 6px 0;
+}
+.arrange-row > input {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+}
+.arrange-count {
+  position: relative;
+  min-width: 34px;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.arrange-row [aria-pressed="false"] {
+  color: var(--dim);
+  opacity: 0.6;
+}
+.arrange-row [aria-pressed="false"]:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.arrange-mark {
+  position: relative;
+  display: inline-flex;
+  padding: 0 6px;
+  color: var(--dim);
+}
+.arrange-mark svg {
+  width: 15px;
+  height: 15px;
+}
+.reorder {
+  display: inline-flex;
+}
+.arrange-form {
+  padding: 14px 0 18px;
+}
+.arrange-form .buttons {
+  justify-content: flex-end;
+}
+.arrange-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+}
+.arrange-name strong {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.arrange-name small {
+  width: 100%;
+  overflow: hidden;
+  color: var(--dim);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

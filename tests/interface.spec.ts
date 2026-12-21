@@ -667,11 +667,8 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await press("Manuscript");
   await expect(page.getByLabel("Screenplay cue")).toBeAttached();
   await press("Projects");
-  await expect(page.getByText("Welcome back", { exact: true })).toBeVisible();
-  await press("Start a project");
+  await press("New project");
   await page.locator("#template-picker").selectOption("screenplay");
-  await press("Next · Project details");
-  await expect(page.getByPlaceholder("New project title")).toBeFocused();
   await page.getByPlaceholder("New project title").fill("After the rain");
   await press("Create project");
   await expect(scene(page)).toContainText("INT. LOCATION");
@@ -679,6 +676,76 @@ test("screenwriter preset survives reload and templates preserve independent pro
   await expect(
     page.getByRole("button", { name: "Game", exact: true }),
   ).toHaveCount(0);
+});
+
+test("a new workspace offers a first project without inventing one", async ({
+  workspace: page,
+}) => {
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const heading = (name: string) =>
+    page.getByRole("heading", { name, exact: true });
+  const title = page.getByPlaceholder("New project title");
+  await press("Projects");
+  await expect(heading("Welcome to Script Orchard")).toBeVisible();
+  await expect(heading("Your projects")).toHaveCount(0);
+  await expect(heading("Compare branches")).toHaveCount(0);
+  await expect(page.locator("header button.project")).toHaveCount(0);
+  await expect(page.getByText("Untitled project")).toHaveCount(0);
+
+  // The form opens on request and keeps what was typed.
+  await expect(heading("New project")).toHaveCount(0);
+  await press("New project");
+  await expect(page.locator("#template-picker")).toBeFocused();
+  await expect(page.getByLabel(/Join this universe/)).toHaveCount(0);
+  await title.fill("The salt road");
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(
+    report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  await press("Cancel");
+  await expect(heading("New project")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New project" })).toBeFocused();
+  await press("New project");
+  await expect(title).toHaveValue("The salt road");
+  await page.locator("#template-picker").selectOption("novel");
+  await title.press("Enter");
+  await expect(scene(page)).toBeVisible();
+
+  await press("Projects");
+  await expect(heading("Welcome back")).toBeVisible();
+  await expect(page.locator(".project-card")).toHaveCount(1);
+  await expect(page.locator(".project-card")).toContainText("The salt road");
+  await expect(button(page, "Continue The salt road")).toBeVisible();
+
+  // Writing in the blank project makes it the writer's own.
+  await page.goto(url + "?book=main#/projects");
+  await expect(button(page, "Continue The salt road")).toBeVisible();
+  await press("Manuscript");
+  await scene(page).fill("Salt on the wind.");
+  await expect(button(page, "Saved")).toBeVisible();
+  await press("Projects");
+  await expect(page.locator(".project-card")).toHaveCount(2);
+  await expect(button(page, "Continue Untitled project")).toBeVisible();
+});
+
+test("opening a settings panel leaves everything above it in place", async ({
+  workspace: page,
+}) => {
+  await button(page, "Settings").click();
+  const tabs = page.getByRole("group", { name: "Settings sections" });
+  const place = (name: string) =>
+    tabs.getByRole("button", { name, exact: true }).boundingBox();
+  const workspace = await place("Workspace");
+  await button(page, "Appearance").click();
+  expect(await place("Workspace")).toEqual(workspace);
+  const panel = page.getByText("Layout, theme and shortcuts", { exact: true });
+  const before = await panel.boundingBox();
+  await panel.click();
+  await expect(page.getByLabel("theme", { exact: true })).toBeVisible();
+  expect(await panel.boundingBox()).toEqual(before);
 });
 
 test("encrypted project opens independently without replacing the source", async ({
@@ -715,6 +782,346 @@ test("encrypted project opens independently without replacing the source", async
   ).toBe(2);
 });
 
+test("prompts can be created, edited, reordered, deleted and restored", async ({
+  workspace: page,
+}) => {
+  const open = async () => {
+    await button(page, "Settings").click();
+    await button(page, "AI").click();
+  };
+  await open();
+  const own = page.getByRole("list", { name: "Your prompts" });
+  const names = own.locator(".arrange-name strong");
+  const initial = await names.allTextContents();
+  expect(initial).toContain("Make funnier");
+  await expect(button(page, "Restore defaults")).toHaveCount(0);
+
+  await button(page, "Delete Make funnier").click();
+  await expect(names).toHaveCount(initial.length - 1);
+  await button(page, "Undo").click();
+  await expect(names).toHaveText(initial);
+  await expect(button(page, "Restore defaults")).toHaveCount(0);
+
+  const up = button(page, "Move Improve dialogue up");
+  await up.click();
+  await expect(up).toBeFocused();
+  await up.press("Enter");
+  expect((await names.allTextContents()).indexOf("Improve dialogue")).toBe(
+    initial.indexOf("Improve dialogue") - 2,
+  );
+
+  await button(page, "Edit Critique pacing and humor").click();
+  await page.getByLabel("Prompt name").fill("Be a harsh editor");
+  await button(page, "Save").click();
+  await button(page, "New prompt").first().click();
+  await page.getByLabel("Prompt name").fill("Quieter");
+  await page.getByLabel("Instruction").fill("Make this scene quieter.");
+  await page.getByLabel("Also offer it when a chat starts").check();
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(
+    report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  // A half-written prompt is not lost by changing tabs.
+  await button(page, "Appearance").click();
+  await button(page, "Keep editing").click();
+  await button(page, "Add prompt").click();
+  await expect(names.last()).toHaveText("Quieter");
+
+  await page.reload();
+  await button(page, "Assistant").click();
+  const starters = page.locator(".starters");
+  await expect(button(page, "Be a harsh editor")).toBeVisible();
+  await starters.getByRole("button", { name: "Quieter" }).click();
+  await expect(page.getByPlaceholder("Ask about your writing…")).toHaveValue(
+    "Make this scene quieter.",
+  );
+  await starters.getByRole("button", { name: "Edit prompts" }).click();
+  await expect(names.last()).toHaveText("Quieter");
+  await button(page, "Restore defaults").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Restore defaults" })
+    .click();
+  await expect(names).toHaveText(initial);
+});
+test("Codex categories can be renamed, added and deleted", async ({
+  workspace: page,
+}) => {
+  await button(page, "Codex").click();
+  await button(page, "New entry").click();
+  await page.getByLabel("Name", { exact: true }).fill("Mara");
+  await button(page, "Create entry").click();
+  await button(page, "Edit categories").click();
+  const name = page.getByLabel("Name of Characters");
+  await name.fill("Cast");
+  await name.press("Enter");
+  await expect(button(page, "Cast holds characters")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByLabel("New category", { exact: true }).fill("Magic");
+  await button(page, "Add category").click();
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(
+    report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+
+  // Deleting a category that is in use asks where its entries go.
+  await button(page, "Delete Cast").click();
+  await page.getByLabel("Move 1 entry to").selectOption("Magic");
+  await button(page, "Move and delete").click();
+  await expect(page.getByLabel("Name of Cast")).toHaveCount(0);
+  await button(page, "Delete Lore").click();
+  await expect(page.getByLabel("Name of Lore")).toHaveCount(0);
+
+  await page.locator(".entry-card", { hasText: "Mara" }).click();
+  const category = page.getByLabel("Category", { exact: true });
+  await expect(category).toHaveValue("Magic");
+  await expect(category.locator("option", { hasText: "Lore" })).toHaveCount(0);
+  await category.selectOption({ label: "New category…" });
+  await page.getByPlaceholder("New category name").fill("Ghosts");
+  await page.getByPlaceholder("New category name").press("Enter");
+  await expect(category).toHaveValue("Ghosts");
+  await page.locator("header .sync").click();
+  await expect
+    .poll(async () => (await stored(page)).project.entries[0].category)
+    .toBe("Ghosts");
+});
+test("a longer autosave interval waits, and the save button does not", async ({
+  workspace: page,
+}) => {
+  await button(page, "Settings").click();
+  await button(page, "Appearance").click();
+  await page.getByLabel("Autosave interval").selectOption("30 seconds");
+  await button(page, "Manuscript").click();
+  await scene(page).click();
+  await page.keyboard.type("Held back.");
+  await page.waitForTimeout(2500);
+  const body = async () => firstScene(await stored(page)).body;
+  expect(await body()).not.toContain("Held back.");
+  await page.locator("header .sync").click();
+  await expect.poll(body).toContain("Held back.");
+});
+test("proofreading reviews findings in place, fixes them and learns words", async ({
+  workspace: page,
+}) => {
+  // Words from a version that kept them in the browser move to the account.
+  await page.evaluate(() => localStorage.setItem("words:owner", "quombly"));
+  await page.reload();
+  await scene(page).click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type(
+    "Teh quombly tide met Brannoch. We saw teh boat , and Brannoch waved. He he left.",
+  );
+  const top = () =>
+    scene(page).evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  // Marks and their count appear by themselves, in place of the browser's.
+  const open = page.getByRole("button", { name: /^Proofread/ });
+  await expect(open).toHaveAccessibleName("Proofread, 6 findings", {
+    timeout: 15000,
+  });
+  await expect(scene(page).locator(".proof-mark")).toHaveCount(6);
+  await expect(scene(page).locator(".proof-current")).toHaveCount(0);
+  await expect(scene(page)).toHaveAttribute("spellcheck", "false");
+  await page.keyboard.press("F7");
+  const card = page.getByRole("region", { name: "Proofreading" });
+  await expect(card).toContainText("1 of 6");
+  await expect(card).toContainText("Teh");
+  await expect(scene(page).locator(".proof-mark")).toHaveCount(6);
+  await expect(scene(page)).toHaveAttribute("spellcheck", "false");
+  expect(await top()).toBe(before);
+  const results = await new AxeBuilder({ page })
+    .include(".proof-card")
+    .analyze();
+  expect(results.violations).toEqual([]);
+
+  // One correction for every place, each with its own capitals.
+  await card.getByLabel("Change all 2").check();
+  await card.getByRole("button", { name: "The", exact: true }).click();
+  await expect(scene(page)).toContainText("The quombly tide");
+  await expect(scene(page)).toContainText("We saw the boat");
+  await expect(card).toContainText("Brannoch");
+  // Focus stays in the card, so a review needs only the keyboard.
+  await expect
+    .poll(() => card.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await card.getByRole("button", { name: "Add to project dictionary" }).click();
+  await expect(card).toContainText("boat ,");
+  await card.getByRole("button", { name: "boat,", exact: true }).click();
+  await expect(scene(page)).toContainText("the boat, and Brannoch waved");
+  await expect(card).toContainText("Repeated word");
+  await card.getByRole("button", { name: "Ignore" }).click();
+  await expect(card).toContainText("Nothing else to review in this scene.");
+  await expect
+    .poll(async () => (await stored(page)).project.dictionary)
+    .toEqual(["Brannoch"]);
+
+  // Clicking a marked word opens that finding, and undo brings text back.
+  await card.getByRole("button", { name: "Review 1 ignored" }).click();
+  await expect(card).toContainText("1 of 1");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(scene(page)).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Zzirt sang.");
+  await open.click();
+  await expect(card).toContainText("of 2");
+  await scene(page).getByText("Zzirt").click();
+  await expect(card).toContainText("2 of 2");
+  await expect(card).toContainText("Zzirt");
+
+  // Opening a review shows its current finding, also in a long scene.
+  await page.keyboard.press("F7");
+  await expect(card).toHaveCount(0);
+  await page.keyboard.press("Control+End");
+  for (let i = 0; i < 24; i++) await page.keyboard.press("Enter");
+  await expect(scene(page).getByText("Zzirt")).not.toBeInViewport();
+  await expect(open).toHaveAccessibleName("Proofread, 2 findings");
+  await page.keyboard.press("F7");
+  await expect(card).toBeVisible();
+  await expect(scene(page).locator(".proof-current")).toBeInViewport();
+});
+test("a wrong word is marked once the cursor leaves it, and corrected from a menu", async ({
+  workspace: page,
+}) => {
+  const marks = scene(page).locator(".proof-mark");
+  const menu = page.getByRole("menu", { name: /^Corrections/ });
+  await scene(page).click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("The harbour was quiet. Η Μαρία άνοιξε το παραθυρο");
+  // The word being typed stays plain, also after a pause.
+  await page.waitForTimeout(3000);
+  await expect(marks).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Proofread", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.type(" ");
+  await expect(marks).toHaveText(["παραθυρο"]);
+  // Typing goes on while earlier words are checked.
+  await page.keyboard.type("και teh boat left. ", { delay: 40 });
+  await expect(marks).toHaveText(["παραθυρο", "teh"]);
+
+  // Changing a word hides its mark until the cursor moves to another word.
+  await scene(page).getByText("teh", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("Mroe");
+  await page.waitForTimeout(400);
+  await expect(marks).toHaveCount(2);
+  await page.keyboard.press("Home");
+  await expect(marks).toHaveText(["παραθυρο", "teh", "Mroe"]);
+
+  await marks.first().click({ button: "right" });
+  await expect(menu).toContainText("The accent is missing");
+  const results = await new AxeBuilder({ page })
+    .include(".proof-menu")
+    .analyze();
+  expect(results.violations).toEqual([]);
+  await menu.getByRole("menuitem", { name: "παράθυρο" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(scene(page)).toBeFocused();
+  await expect(scene(page)).toContainText("άνοιξε το παράθυρο και");
+  await expect(marks).toHaveText(["teh", "Mroe"]);
+
+  // The keyboard reaches the same menu, and Escape returns to the text.
+  await marks.first().click({ button: "right" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(scene(page)).toBeFocused();
+  await marks.last().click({ button: "right" });
+  await menu
+    .getByRole("menuitem", { name: "Add to project dictionary" })
+    .click();
+  await expect(marks).toHaveText(["teh"]);
+  await expect
+    .poll(async () => (await stored(page)).project.dictionary)
+    .toEqual(["Mroe"]);
+  await marks.first().click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Review this scene" }).click();
+  await expect(
+    page.getByRole("region", { name: "Proofreading" }),
+  ).toContainText("1 of 1");
+  await page.keyboard.press("Escape");
+
+  // Without marks, the browser checks spelling itself.
+  await button(page, "Settings").click();
+  await button(page, "Appearance").click();
+  await page.getByLabel("Mark mistakes while I write").uncheck();
+  await button(page, "Manuscript").click();
+  await expect(scene(page)).toHaveAttribute("spellcheck", "true");
+  await expect(marks).toHaveCount(0);
+});
+test("proofreading recognises Greek and checks the languages a writer picks", async ({
+  workspace: page,
+}) => {
+  await scene(page).click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(
+    "Η θαλασα ηταν ήρεμη. Ο Πέτρος κοίταξε τη βάρκα και χαμογέλασε.",
+  );
+  await page.keyboard.press("F7");
+  const card = page.getByRole("region", { name: "Proofreading" });
+  await expect(card).toContainText("1 of 2");
+  await expect(card).toContainText("Spelling · Greek");
+  await card.getByRole("button", { name: "θάλασσα", exact: true }).click();
+  await expect(card).toContainText("The accent is missing");
+  await card.getByRole("button", { name: "ήταν", exact: true }).click();
+  await expect(scene(page)).toContainText("Η θάλασσα ήταν ήρεμη.");
+  await expect(card).toContainText("Checked in Greek.");
+
+  // Another language leaves the Greek text alone, and Automatic comes back.
+  await card.getByRole("button", { name: "Options…" }).click();
+  const picker = page.getByRole("group", { name: "Proofreading languages" });
+  const choice = (name: string) =>
+    picker.getByRole("button", { name, exact: true });
+  await expect(choice("Automatic")).toHaveAttribute("aria-pressed", "true");
+  await choice("French").click();
+  await choice("English").click();
+  await expect(choice("Automatic")).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => (await stored(page)).project.proofLanguages)
+    .toEqual(["en", "fr"]);
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText("Checked in English and French.");
+  await card.getByRole("button", { name: "Options…" }).click();
+  await choice("Automatic").click();
+  await expect(choice("French")).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText("Checked in Greek.");
+});
+test("project and general dictionaries can be edited in Settings", async ({
+  workspace: page,
+}) => {
+  await button(page, "Settings").click();
+  await button(page, "Appearance").click();
+  const list = (name: string) => page.getByRole("list", { name, exact: true });
+  const add = async (name: string, words: string) => {
+    await page.getByLabel("Add words to the " + name).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await add("project dictionary", "Brannoch, Ael-Thar");
+  await expect(list("Project dictionary").getByRole("listitem")).toHaveCount(2);
+  await add("general dictionary", "quombly zorp");
+  await expect(list("General dictionary").getByRole("listitem")).toHaveCount(2);
+  await page.getByLabel("Edit quombly").fill("quombling");
+  await page.keyboard.press("Enter");
+  await button(page, "Remove Brannoch").click();
+  await expect(page.getByLabel("Edit Brannoch")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("Edit Brannoch")).toBeVisible();
+  await button(page, "Remove zorp").click();
+  await expect
+    .poll(async () => (await stored(page)).project.dictionary)
+    .toEqual(["Ael-Thar", "Brannoch"]);
+  await page.reload();
+  await expect(page.getByLabel("Edit quombling")).toBeVisible();
+  await expect(page.getByLabel("Edit zorp")).toHaveCount(0);
+});
 test("million-word screenplay accepts keyboard edits, keeps cues and saves on reload", async ({
   workspace: page,
 }) => {

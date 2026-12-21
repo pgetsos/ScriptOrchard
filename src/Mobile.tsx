@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { book, today, useSaveStatus, type Studio } from "./store";
 import { id } from "../server/model";
+import { characterCategory } from "../server/categories";
 import { isUnlocked } from "./offline";
 import { useBackClose } from "./router";
 
@@ -175,7 +176,7 @@ function Capture({
                   id: id(),
                   title: label,
                   body,
-                  category: "Characters",
+                  category: characterCategory(p),
                   tags: [],
                   aliases: [],
                   always: false,

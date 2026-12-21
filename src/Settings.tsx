@@ -1,5 +1,5 @@
 import { presets, type Preset } from "../server/presets";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
 import { desktopVersion } from "../packaging/standalone/policy.json";
 import { version } from "../package.json";
@@ -11,7 +11,16 @@ import { Controls } from "./Controls";
 import { Account as PasswordAndDevices } from "./Account";
 import { LocalCopy, Team } from "./Team";
 import { Connections } from "./Dialogs";
-import { api, writer, type Studio } from "./store";
+import {
+  api,
+  autosaveChoices,
+  autosaveInterval,
+  writer,
+  type Studio,
+} from "./store";
+import { PromptSettings } from "./Prompts";
+import { ProofSettings } from "./Proofread";
+import { Group, leaveDraft } from "./ui";
 
 // Search can open one item. Collapsible settings are found by their summary.
 function reveal(key: string, label?: string) {
@@ -54,6 +63,10 @@ export function SettingsPage({ s }: { s: Studio }) {
   const focus = s.view("Settings:focus", "");
   const focusedLabel = items.find((i) => i.key === focus)?.label;
   const { setView } = s;
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    page.current?.scrollTo(0, 0);
+  }, [section]);
   useEffect(() => {
     if (chosen !== section) setView("Settings", section);
   }, [chosen, section, setView]);
@@ -63,15 +76,17 @@ export function SettingsPage({ s }: { s: Studio }) {
     requestAnimationFrame(() => reveal(focus, focusedLabel));
   }, [focus, setView, focusedLabel]);
   return (
-    <div className="game scroll settings-page">
+    <div className="game scroll settings-page" ref={page}>
       <Sections
         name="Settings"
         items={sections.map(label)}
         value={label(section)}
         select={(t) =>
-          s.setView(
-            "Settings",
-            sections.find((x) => label(x) === t) || "Account",
+          leaveDraft(s.entryDirty, () =>
+            s.setView(
+              "Settings",
+              sections.find((x) => label(x) === t) || "Account",
+            ),
           )
         }
       />
@@ -106,6 +121,7 @@ export function SettingsPage({ s }: { s: Studio }) {
               </p>
             )}
           </section>
+          {s.user.role !== "viewer" && <PromptSettings s={s} />}
         </Panel>
       ) : (
         <Panel title="Workspace">
@@ -139,10 +155,25 @@ export function SettingsPage({ s }: { s: Studio }) {
 function Account({ s }: { s: Studio }) {
   return (
     <Panel title="Account">
-      <p>
-        Signed in as <strong>{s.user.name}</strong> · {s.user.role}
-      </p>
-      <Item name="name">
+      <Group
+        title={s.user.name}
+        hint={"Signed in as " + s.user.role}
+        name="sign-out"
+        action={
+          <button
+            onClick={async () => {
+              try {
+                await s.save();
+                await api("logout", "POST");
+                location.reload();
+              } catch {}
+            }}
+          >
+            Sign out
+          </button>
+        }
+      />
+      <Group title="Collaboration" name="name">
         <label>
           Collaboration display name
           <input
@@ -155,22 +186,9 @@ function Account({ s }: { s: Studio }) {
           Other writers see this name in shared drafts. The owner assigns access
           to each project under Workspace.
         </small>
-      </Item>
+      </Group>
       <PasswordAndDevices s={s} />
       <Controls s={s} section="factor" />
-      <Item name="sign-out">
-        <button
-          onClick={async () => {
-            try {
-              await s.save();
-              await api("logout", "POST");
-              location.reload();
-            } catch {}
-          }}
-        >
-          Sign out
-        </button>
-      </Item>
     </Panel>
   );
 }
@@ -190,7 +208,11 @@ function GamePreference({ s }: { s: Studio }) {
     }
   }
   return (
-    <Item name="game-tools">
+    <Group
+      name="game-tools"
+      title="Writing tools"
+      hint="A preset shows the pages you need for the way you write. Only you see this choice."
+    >
       <label>
         Workspace preset
         <select
@@ -224,7 +246,7 @@ function GamePreference({ s }: { s: Studio }) {
           ))}
         </select>
       </label>
-      <small>{presets[s.preset]?.description} Only you see this choice.</small>
+      <small>{presets[s.preset]?.description}</small>
       <label>
         <input
           type="checkbox"
@@ -241,7 +263,7 @@ function GamePreference({ s }: { s: Studio }) {
         account. Hiding them keeps existing project data intact.
       </small>
       {error && <p role="alert">{error}</p>}
-    </Item>
+    </Group>
   );
 }
 function Appearance({ s, install }: { s: Studio; install: boolean }) {
@@ -249,80 +271,94 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
     <Panel title="Appearance">
       <GamePreference s={s} />
       <Preferences s={s} />
-      <label>
-        Personal dictionary
-        <textarea
-          maxLength={12000}
-          placeholder="Names and words to skip when proofreading"
-          defaultValue={localStorage.getItem("words:" + s.user.name) || ""}
-          onChange={(e) =>
-            localStorage.setItem("words:" + s.user.name, e.target.value)
-          }
-        />
-      </label>
-      <small>
-        Separate words with spaces or new lines. Stored on this device for your
-        proofreading checks.
-      </small>
-      <label>
-        <input
-          type="checkbox"
-          defaultChecked={
-            localStorage.getItem("notify:" + s.user.name) === "on"
-          }
-          onChange={async (e) => {
-            const input = e.target;
-            let enabled = input.checked;
-            if (
-              enabled &&
-              !window.orchard &&
-              (!("Notification" in window) ||
-                (await Notification.requestPermission()) !== "granted")
-            ) {
-              enabled = false;
-              input.checked = false;
-            }
-            localStorage.setItem(
-              "notify:" + s.user.name,
-              enabled ? "on" : "off",
-            );
-            window.dispatchEvent(new Event("orchard-notify"));
-          }}
-        />{" "}
-        Notify me when background AI jobs finish
-      </label>
-      <Item name="text-size">
-        <label>
-          Text size · {s.size}px
-          <input
-            type="range"
-            min={15}
-            max={28}
-            value={s.size}
-            onChange={(e) => {
-              s.resize(+e.target.value);
-              localStorage.setItem("size", e.target.value);
-            }}
-          />
-        </label>
-      </Item>
-      <Item name="links">
+      <Group title="Editor">
+        <Item name="autosave">
+          <label>
+            Autosave interval
+            <select
+              defaultValue={
+                autosaveChoices.findLast((n) => n <= autosaveInterval()) ??
+                autosaveChoices[0]
+              }
+              onChange={(e) =>
+                localStorage.setItem("autosave-ms", e.target.value)
+              }
+            >
+              {autosaveChoices.map((n) => (
+                <option key={n} value={n}>
+                  {n === 60000 ? "1 minute" : n / 1000 + " seconds"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            How soon a change is saved. The save button in the top bar saves
+            straight away.
+          </small>
+        </Item>
+        <Item name="text-size">
+          <label>
+            Text size · {s.size}px
+            <input
+              type="range"
+              min={15}
+              max={28}
+              value={s.size}
+              onChange={(e) => {
+                s.resize(+e.target.value);
+                localStorage.setItem("size", e.target.value);
+              }}
+            />
+          </label>
+        </Item>
+        <Item name="links">
+          <label>
+            <input
+              type="checkbox"
+              checked={s.links}
+              onChange={(e) => {
+                s.setLinks(e.target.checked);
+                localStorage.setItem("links", String(e.target.checked));
+              }}
+            />
+            Highlight Codex references in scenes
+          </label>
+        </Item>
+      </Group>
+      <ProofSettings s={s} />
+      <Group title="Notifications">
         <label>
           <input
             type="checkbox"
-            checked={s.links}
-            onChange={(e) => {
-              s.setLinks(e.target.checked);
-              localStorage.setItem("links", String(e.target.checked));
+            defaultChecked={
+              localStorage.getItem("notify:" + s.user.name) === "on"
+            }
+            onChange={async (e) => {
+              const input = e.target;
+              let enabled = input.checked;
+              if (
+                enabled &&
+                !window.orchard &&
+                (!("Notification" in window) ||
+                  (await Notification.requestPermission()) !== "granted")
+              ) {
+                enabled = false;
+                input.checked = false;
+              }
+              localStorage.setItem(
+                "notify:" + s.user.name,
+                enabled ? "on" : "off",
+              );
+              window.dispatchEvent(new Event("orchard-notify"));
             }}
           />
-          Highlight Codex references in scenes
+          Notify me when background AI jobs finish
         </label>
-      </Item>
+      </Group>
       {install && (
-        <Item name="install">
+        <Group title="App" name="install">
           <Install />
-        </Item>
+        </Group>
       )}
     </Panel>
   );
@@ -331,23 +367,20 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
 function ProjectSettings({ s, offline }: { s: Studio; offline: boolean }) {
   return (
     <Panel title="Project">
-      <p>
-        These settings apply to{" "}
-        <strong>{s.p.title || "Untitled project"}</strong>. Switch, create or
-        delete projects under Projects.
-      </p>
-      <Item name="project">
+      <Group
+        name="project"
+        title={s.p.title || "Untitled project"}
+        hint="Switch, create or delete projects under Projects."
+      >
         <div className="flow">
-          <button onClick={() => s.open("Project")}>
-            {s.p.title} · Edit project
-          </button>
+          <button onClick={() => s.open("Project")}>Edit project</button>
           <button onClick={() => s.open("Export")}>Import or export</button>
           <button onClick={() => s.open("History")}>Revision history</button>
           <button onClick={() => s.open("Full manuscript")}>
             Read full manuscript
           </button>
         </div>
-      </Item>
+      </Group>
       <Trash s={s} />
       {offline && <LocalCopy s={s} />}
     </Panel>

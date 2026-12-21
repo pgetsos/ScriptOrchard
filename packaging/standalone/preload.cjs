@@ -1,9 +1,17 @@
 const { contextBridge, ipcRenderer } = require("electron");
+// Electron wraps the message of a failed call. Keep only the part for people.
 const call = (command, ...args) =>
-  ipcRenderer.invoke("orchard-desktop", command, ...args);
+  ipcRenderer.invoke("orchard-desktop", command, ...args).catch((error) => {
+    throw Error(
+      String(error.message).replace(
+        /^Error invoking remote method '[^']*': (?:\w*Error: )?/,
+        "",
+      ),
+    );
+  });
 contextBridge.exposeInMainWorld("orchard", {
   archive: (action) => call("archive", action),
-  chooser: (on) => call("chooser", on),
+  hosted: (address) => call("hosted", address),
   filePhrase: () => call("filePhrase"),
   bind: (book, token) => call("bind", book, token),
   linked: (book) => call("linked", book),

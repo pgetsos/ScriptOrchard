@@ -20,7 +20,8 @@ import { outline } from "./model.ts";
 import { readRevision, type openStore } from "./storage.ts";
 import { audit, auditLog } from "./migrate.ts";
 import { schema } from "./schema.ts";
-import { proof } from "./proof.ts";
+import { review, suggest } from "./proof.ts";
+import { readLanguages } from "./languages.ts";
 import { rateLimit } from "express-rate-limit";
 import { log } from "./log.ts";
 const hash = (x: Uint8Array) => createHash("sha256").update(x).digest("hex");
@@ -347,12 +348,20 @@ export function services(
       .get(book, id)!;
     res.type(String(item.mime)).send(Buffer.from(item.body as Uint8Array));
   });
-  app.post("/api/proof", express.json({ limit: "512kb" }), (req, res) =>
+  app.post("/api/proof", express.json({ limit: "2mb" }), (req, res) => {
+    const { text, ignore, languages, before } = req.body;
     res.json(
-      proof(
-        String(req.body.text),
-        Array.isArray(req.body.ignore) ? req.body.ignore : [],
+      review(
+        String(text),
+        Array.isArray(ignore) ? ignore.slice(0, 20000).map(String) : [],
+        readLanguages(languages),
+        readLanguages(before),
       ),
+    );
+  });
+  app.post("/api/proof/word", express.json({ limit: "2kb" }), (req, res) =>
+    res.json(
+      suggest(String(req.body.word ?? ""), readLanguages([req.body.lang])[0]),
     ),
   );
   const room = (book: string, scene: string) =>

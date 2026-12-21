@@ -13,14 +13,6 @@ document.querySelector("p").textContent = creating
     : "Enter your workspace passphrase to continue.";
 again.hidden = !creating;
 first.placeholder = mode === "code" ? "Code" : "Passphrase";
-if (mode === "hosted") {
-  document.querySelector("h1").textContent = "Open a hosted workspace";
-  document.querySelector("p").textContent =
-    "Enter your trusted Script Orchard server address. Sign in separately. This temporary window cannot save offline drafts.";
-  first.type = "url";
-  first.placeholder = "https://writer.example.org";
-  first.setAttribute("aria-label", "Server address");
-}
 if (mode === "archive" || mode === "restore") {
   document.querySelector("h1").textContent = creating
     ? "Encrypt workspace backup"

@@ -4,8 +4,11 @@ const { randomUUID, createHash } = require("node:crypto");
 const { portableLimit } = require("./policy.json");
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 function hostedOrigin(input) {
-  const url = new URL(input);
+  const text = String(input ?? "").trim();
+  // People type a bare host name. Only https is ever assumed.
+  const url = URL.parse(text.includes("://") ? text : "https://" + text);
   if (
+    !url ||
     (url.protocol !== "https:" &&
       !(
         url.protocol === "http:" &&

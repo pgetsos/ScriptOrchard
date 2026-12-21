@@ -32,7 +32,7 @@ async function start({
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (
-      /^(path|home|user|userprofile|localappdata|appdata|temp|tmp|tmpdir|systemroot|windir|comspec|pathext|lang|xdg_.*|ollama_url|script_orchard_godot_dir|writer_codex|writer_claude)$/i.test(
+      /^(path|home|user|userprofile|localappdata|appdata|temp|tmp|tmpdir|systemroot|windir|comspec|pathext|lang|xdg_.*|ollama_url|script_orchard_godot_dir|writer_codex|writer_claude|codex_home|claude_config_dir)$/i.test(
         k,
       )
     )
@@ -128,7 +128,14 @@ async function start({
           : "Could not open the local workspace.",
       );
     ready = true;
-    return { origin, headers, cookie, stop, books: new Set(info.books) };
+    return {
+      origin,
+      headers,
+      cookie,
+      stop,
+      books: new Set(info.books),
+      untouched: info.untouched === true,
+    };
   } catch (error) {
     await stop();
     throw error;

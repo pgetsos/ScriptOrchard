@@ -1,5 +1,6 @@
 import TurndownService from "turndown";
 import { z } from "zod";
+import { characterTest } from "./categories.ts";
 import { mentions, outline, type Project, type Scene } from "./model.ts";
 
 const markdown = new TurndownService({ headingStyle: "atx" });
@@ -102,10 +103,11 @@ export function context(
               ].join("\n"),
             )
             .join("\n\n");
+  const isCharacter = characterTest(p);
   const relevant = p.entries.filter(
     (e) =>
       q.extra.includes(e.id) ||
-      ((/character|npc/i.test(e.category) ? q.characters : q.lore) !== false &&
+      ((isCharacter(e) ? q.characters : q.lore) !== false &&
         (e.always ||
           (q.auto &&
             !e.manual &&

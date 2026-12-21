@@ -1,4 +1,11 @@
 import type { Preset } from "../server/presets";
+import {
+  promptBody,
+  promptList,
+  type Prompt,
+  type PromptLists,
+} from "../server/prompts";
+import { changeWords, readWords } from "../server/dictionary";
 import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
 import { updateCast } from "../server/conversations";
@@ -22,6 +29,15 @@ import { sameFrame } from "./frame";
 import { channel, leaveDraft, notify } from "./ui";
 import { startBook, type Route } from "./route";
 export const book = startBook();
+export const autosaveChoices = [
+  300, 750, 1500, 3000, 5000, 10000, 30000, 60000,
+];
+/** How long after a change the project is saved, in milliseconds. */
+export const autosaveInterval = () =>
+  Math.min(
+    60000,
+    Math.max(300, Number(localStorage.getItem("autosave-ms")) || 750),
+  );
 export function recentBooks(name: string): string[] {
   try {
     const ids = JSON.parse(localStorage.getItem("visited:" + name) || "[]");
@@ -105,6 +121,9 @@ export type Snapshot = {
   preset?: Preset | null;
   defaultPreset?: Preset | null;
   projectPreset?: Preset | null;
+  prompts?: PromptLists;
+  /** Words proofreading accepts in every project of this writer. */
+  dictionary?: string[];
   rev: number;
   project: Project;
   base?: Project;
@@ -150,6 +169,8 @@ export function useDocument(
   preset: Preset,
   defaultPreset: Preset = preset,
   projectPreset: Preset | null = null,
+  prompts: PromptLists = {},
+  dictionary: string[] = [],
 ) {
   const [store] = useState(() => createDocument(initial));
   const setP = store.project.set,
@@ -178,7 +199,8 @@ export function useDocument(
     setError("Compare the restored version before saving.");
     if (first) local(true);
   }
-  const timer = useRef<number>(0);
+  const timer = useRef<number>(0),
+    unsavedSince = useRef(0);
   // Editors commit their text after a short pause instead of on every
   // keystroke, so typing doesn't re-render the whole studio. Anything that
   // reads or replaces the project first flushes these pending commits.
@@ -223,6 +245,8 @@ export function useDocument(
       preset,
       defaultPreset,
       projectPreset,
+      prompts,
+      dictionary,
       project: current.current,
       rev: rev.current,
       user,
@@ -326,6 +350,7 @@ export function useDocument(
   async function save(label = "Autosave"): Promise<number> {
     flushEdits();
     clearTimeout(timer.current);
+    unsavedSince.current = 0;
     if (running.current) await running.current;
     if (running.current) return save(label);
     if (restored.current) {
@@ -465,12 +490,16 @@ export function useDocument(
     local();
     setStatus("Editing…");
     clearTimeout(timer.current);
+    // Short intervals wait for a pause in typing. Long ones count from the
+    // first unsaved change, or steady typing would never be saved.
+    const interval = autosaveInterval(),
+      now = Date.now();
+    unsavedSince.current ||= now;
     timer.current = window.setTimeout(
       () => void save().catch(() => {}),
-      Math.min(
-        10000,
-        Math.max(300, Number(localStorage.getItem("autosave-ms")) || 750),
-      ),
+      interval > 10000
+        ? Math.max(0, unsavedSince.current + interval - now)
+        : interval,
     );
   }
   /**
@@ -757,7 +786,62 @@ export function useStudio(initial: Snapshot, start?: Route) {
     )
       setPage("Manuscript");
   }
-  const doc = useDocument(initial, preset, defaultPreset, projectPreset);
+  const [promptLists, setPromptLists] = useState(initial.prompts ?? {});
+  const promptQueue = useRef<{ job: Promise<unknown>; lists: PromptLists }>({
+    job: Promise.resolve(),
+    lists: promptLists,
+  });
+  /** Save the prompts of this workspace preset, or null for the defaults. */
+  async function savePrompts(prompts: Prompt[] | null) {
+    const queue = promptQueue.current;
+    const next = { ...queue.lists };
+    if (prompts) next[preset] = prompts;
+    else delete next[preset];
+    queue.lists = next;
+    setPromptLists(next);
+    // Requests go one at a time, so quick changes arrive in order.
+    const job = queue.job.then(() =>
+      api("prompts", "PUT", { preset, prompts }),
+    );
+    queue.job = job.catch(() => {});
+    try {
+      await job;
+    } catch (error) {
+      notify(
+        "Couldn’t save your prompts. " +
+          ((error as Error).message || "Try again."),
+        { tone: "error" },
+      );
+      throw error;
+    }
+  }
+  const [dictionary, setDictionary] = useState(initial.dictionary ?? []);
+  /** Change the general dictionary. */
+  async function saveWords(change: { add?: string[]; remove?: string[] }) {
+    setDictionary((list) => changeWords(list, change));
+    try {
+      const { words } = await api("dictionary", "PUT", change);
+      setDictionary(words);
+    } catch (error) {
+      setDictionary((list) =>
+        changeWords(list, { add: change.remove, remove: change.add }),
+      );
+      notify(
+        "Couldn’t save your dictionary. " +
+          ((error as Error).message || "Try again."),
+        { tone: "error" },
+      );
+      throw error;
+    }
+  }
+  const doc = useDocument(
+    initial,
+    preset,
+    defaultPreset,
+    projectPreset,
+    promptLists,
+    dictionary,
+  );
   const { p, update } = doc;
   const analysisProject = useMemo(
     () => (gameTools ? p : { ...p, game: undefined }),
@@ -826,6 +910,8 @@ export function useStudio(initial: Snapshot, start?: Route) {
   } | null>(null);
   const [ai, toggleAI] = useState(false);
   const [focus, setFocus] = useState(false);
+  // Proofreading stays open from scene to scene.
+  const [proofing, proofread] = useState(false);
   useEffect(() => setFocus(false), [page]);
   const [chat, setChat] = useState("");
   const [note, setNote] = useState("");
@@ -926,6 +1012,28 @@ export function useStudio(initial: Snapshot, start?: Route) {
     setFocus(false);
     if (innerWidth <= 1150) toggleSide(false);
   }
+  /** Accept a word in this project, or in all of the writer's projects. */
+  async function addWord(word: string, where: "project" | "general") {
+    const message = "Added “" + word + "” to the " + where + " dictionary";
+    if (where === "project")
+      return doc.undoable(message, (copy) => {
+        copy.dictionary = changeWords(copy.dictionary ?? [], { add: word });
+      });
+    await saveWords({ add: [word] });
+    notify(message, {
+      undo: () => void saveWords({ remove: [word] }).catch(() => {}),
+    });
+  }
+  // Earlier versions kept the writer's words in this browser only.
+  const moveWords = useEffectEvent(() => {
+    const key = "words:" + doc.user.name,
+      words = readWords(localStorage.getItem(key) || "");
+    if (words.length)
+      void saveWords({ add: words })
+        .then(() => localStorage.removeItem(key))
+        .catch(() => {});
+  });
+  useEffect(() => moveWords(), []);
   function replace(project: Project, label: string) {
     setBoard({ view: "Chapters", search: "", status: "" });
     update((copy) => {
@@ -940,6 +1048,9 @@ export function useStudio(initial: Snapshot, start?: Route) {
       delete copy.totalTarget;
       delete copy.deadline;
       delete copy.prompts;
+      delete copy.categories;
+      delete copy.dictionary;
+      delete copy.proofLanguages;
       delete copy.trash;
       delete copy.structures;
       delete copy.assistants;
@@ -967,6 +1078,15 @@ export function useStudio(initial: Snapshot, start?: Route) {
     defaultPreset,
     projectPreset,
     changePreset,
+    prompts: promptList(promptLists, preset),
+    customPrompts: !!promptLists[preset],
+    savePrompts,
+    promptBody: (key: string) => promptBody(promptLists, preset, key),
+    dictionary,
+    saveWords,
+    addWord,
+    proofing,
+    proofread,
     task,
     compose,
     split,

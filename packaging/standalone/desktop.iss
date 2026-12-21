@@ -11,6 +11,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\ScriptOrchard.exe
+SetupIconFile=icon.ico
 OutputDir={#Output}
 OutputBaseFilename=ScriptOrchard-Desktop-{#Version}-windows-x64-Setup
 Compression=lzma2/fast
@@ -20,7 +21,7 @@ CloseApplications=yes
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{userprograms}\Script Orchard Desktop"; Filename: "{app}\ScriptOrchard.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\Script Orchard Desktop"; Filename: "{app}\ScriptOrchard.exe"; WorkingDir: "{app}"; AppUserModelID: "io.github.pgetsos.ScriptOrchard"
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\ScriptOrchard.exe\shell\open\command"; ValueType: string; ValueData: """{app}\ScriptOrchard.exe"" ""%1"""
