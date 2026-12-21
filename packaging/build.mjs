@@ -131,6 +131,7 @@ function copyApp(root) {
     "server/jobs.ts",
     "server/log.ts",
     "server/ai.ts",
+    "server/categories.ts",
     "server/model.ts",
     "server/production.ts",
     "server/csv.ts",
