@@ -43,9 +43,9 @@ export function newer(v, installed) {
   return false;
 }
 export function compatibility(local, remote) {
-  if (!remote || !stable.test(remote))
-    return "Server version unknown. Check compatibility.";
-  return local === remote
+  // A server on another computer tells only its owner. The AI settings in the
+  // editor compare the versions after sign-in.
+  return local === remote || !stable.test(remote)
     ? ""
     : "Server " +
         remote +

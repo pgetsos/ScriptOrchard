@@ -20,6 +20,11 @@ services:
       BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-daily}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      # Set these when people open the workspace under a name of its own.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-}
+      SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODELS: ${OPENAI_MODELS:-}

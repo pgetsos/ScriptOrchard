@@ -336,11 +336,13 @@ async function start() {
         " | Claude Code: " +
         login.claudeStatus,
     );
-  if (remote !== appVersion)
+  if (!remote)
+    console.log(
+      "This server tells its version only to its owner. Sign in and open Settings to compare it.",
+    );
+  else if (remote !== appVersion)
     console.warn(
-      remote
-        ? "Server " + remote + " differs from bridge " + appVersion + "."
-        : "Server version unknown.",
+      "Server " + remote + " differs from bridge " + appVersion + ".",
     );
   if (args.check) {
     report(await providers(false));

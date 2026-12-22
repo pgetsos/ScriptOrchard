@@ -53,7 +53,7 @@ test("stable release order, compatibility and update schedule", () => {
     assert.ok(!newer(v, "0.9.9"));
   assert.equal(day, 24 * 60 * 60 * 1000);
   assert.equal(compatibility("0.7.1", "0.7.1"), "");
-  assert.match(compatibility("0.7.1", ""), /unknown/);
+  assert.equal(compatibility("0.7.1", ""), "");
   assert.match(compatibility("0.7.1", "0.7.2"), /differs/);
 });
 test("archives are named after the system and processor", () => {
