@@ -118,6 +118,7 @@ function copyApp(root) {
   for (const name of [
     "bridge.mjs",
     "providers.mjs",
+    "codex.mjs",
     "sync-game.mjs",
     "desktop.mjs",
     "packaging/launcher.mjs",
@@ -144,6 +145,9 @@ function copyApp(root) {
     "shared/voice.ts",
     "shared/text.ts",
     "shared/entities.ts",
+    "shared/mentions.ts",
+    "shared/doc.ts",
+    "shared/toMarkdown.ts",
     "src/storyboard.gd",
     "src/script_orchard.gd",
     "LICENSE",

@@ -15,9 +15,13 @@ import { openStore, readRevision } from "../server/storage.ts";
 import { migrate, version } from "../server/migrate.ts";
 import { restore, status } from "../server/database.ts";
 import { apply, diff } from "../shared/patch.ts";
-import { externalize, internalize, referenced } from "../server/media.ts";
+import {
+  externalize,
+  internalize,
+  referenced,
+  sniff,
+} from "../server/media.ts";
 import { withVoiceFiles, readInline } from "../shared/voice.ts";
-import { sniff } from "../server/services.ts";
 import { blank, id, newChapter, outline } from "../shared/model.ts";
 import { line } from "../shared/game.ts";
 
@@ -262,8 +266,11 @@ test("failed schema upgrades reuse the original copy and reject a changed copy",
   assert.throws(run, /Newer database/);
 });
 
-/** A database as release `from` left it: 0 before numbered upgrades, 1 in 0.9.1. */
-function legacy(file: string, from: 0 | 1, bodies: string[]) {
+/**
+ * A database as release `from` left it: 0 before numbered upgrades, 1 in 0.9.1.
+ * Converting the row `stuck` fails like a full disk would.
+ */
+function legacy(file: string, from: 0 | 1, bodies: string[], stuck = 0) {
   using db = new DatabaseSync(file);
   db.exec(
     "CREATE TABLE revisions(id INTEGER PRIMARY KEY, created TEXT, label TEXT, body TEXT)",
@@ -279,6 +286,12 @@ PRAGMA user_version=1`);
     "INSERT INTO revisions(created,label,body) VALUES('now','Autosave',?)",
   );
   for (const body of bodies) insert.run(body);
+  if (stuck)
+    db.exec(
+      "CREATE TRIGGER stuck BEFORE UPDATE ON revisions WHEN old.id=" +
+        stuck +
+        " BEGIN SELECT RAISE(ABORT,'Disk full'); END",
+    );
 }
 
 for (const from of [0, 1] as const) {
@@ -290,16 +303,16 @@ for (const from of [0, 1] as const) {
         (f) => f.startsWith("test.sqlite.") && f.endsWith(".sqlite"),
       );
     const body = JSON.stringify(blank());
-    legacy(file, from, [...Array(25).fill(body), "invalid"]);
+    legacy(file, from, Array(26).fill(body), 26);
 
-    // The first batch commits before the malformed second batch fails.
-    assert.throws(() => openStore(file), SyntaxError);
+    // The first batch commits before the second batch fails.
+    assert.throws(() => openStore(file), /Disk full/);
     const originals = copies();
     assert.equal(originals.length, 1);
     assert.ok(originals[0].startsWith("test.sqlite.v" + from + "-"));
     const copy = join(dir.path, originals[0]);
     const before = readFileSync(copy);
-    assert.throws(() => openStore(file), SyntaxError);
+    assert.throws(() => openStore(file), /Disk full/);
     assert.deepEqual(copies(), originals);
 
     {
@@ -312,7 +325,7 @@ for (const from of [0, 1] as const) {
           .get()!.n,
         25,
       );
-      repair.prepare("UPDATE revisions SET body=? WHERE id=26").run(body);
+      repair.exec("DROP TRIGGER stuck");
     }
     const store = openStore(file);
     try {
@@ -347,13 +360,13 @@ for (const from of [0, 1] as const) {
 test("rollback refuses the same changed snapshot that blocked migration", () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), "so-changed-copy-"));
   const file = join(dir.path, "writer.sqlite");
-  legacy(file, 1, ["invalid"]);
-  assert.throws(() => openStore(file), SyntaxError);
+  legacy(file, 1, [JSON.stringify(blank())], 1);
+  assert.throws(() => openStore(file), /Disk full/);
   const before = status(file);
   const copy = file + ".v1-" + before[1] + ".sqlite";
   {
     using changed = new DatabaseSync(copy);
-    changed.exec("UPDATE revisions SET label='changed'");
+    changed.exec("DROP TRIGGER stuck; UPDATE revisions SET label='changed'");
     assert.equal(
       changed.prepare("PRAGMA quick_check").get()!.quick_check,
       "ok",

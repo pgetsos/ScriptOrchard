@@ -127,10 +127,31 @@ function speller(code: Language): Speller {
 }
 
 const cache = new Map<string, string[]>();
-const spellers = new Map<Language, Speller>([
-  ["en", { known: english.isKnown, suggest: english.suggest }],
-]);
+const inEnglish: Speller = {
+  known: english.isKnown,
+  suggest: english.suggest,
+};
+const spellers = new Map<Language, Speller>(),
+  // The dictionaries used since the last rest, and when each was last used.
+  busy = new Set<Language>(),
+  used = new Map<Language, number>();
+/** Drops the dictionaries nobody has needed for this many milliseconds. */
+export function restDictionaries(after: number, now = Date.now()) {
+  for (const code of busy) used.set(code, now);
+  busy.clear();
+  for (const [code, last] of used) {
+    if (now - last < after) continue;
+    used.delete(code);
+    spellers.delete(code);
+    if (code === "en") english.rest();
+    for (const key of cache.keys())
+      if (key.startsWith(code + ":")) cache.delete(key);
+  }
+  return [...used.keys()];
+}
 export function spellerFor(code: Language): Speller {
+  busy.add(code);
+  if (code === "en") return inEnglish;
   let found = spellers.get(code);
   if (!found) {
     const made = speller(code);

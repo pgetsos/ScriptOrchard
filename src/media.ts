@@ -2,6 +2,7 @@
 // holds "media:<id>" references (see server/media.ts). Older projects may
 // still contain inline data URIs, which work as sources unchanged.
 import { api, book } from "./store";
+import { audioKind, godotPlays, readInline } from "../shared/voice";
 
 const reference = /^media:([A-Za-z0-9-]{8,64})$/;
 export const isMediaRef = (value?: string) => reference.test(value || "");
@@ -78,12 +79,6 @@ export async function inlineMedia<T>(project: T): Promise<T> {
   return copy;
 }
 
-export const audioExtension = (mime: string) =>
-  /ogg/.test(mime) ? "ogg" : /mpeg|mp3/.test(mime) ? "mp3" : "wav";
-
-/** Godot 4 plays WAV, Ogg Vorbis and MP3. */
-const playable = /^audio\/(wav|x-wav|wave|ogg|mpeg|mp3)$/;
-
 /**
  * Encodes decoded audio as 16-bit PCM WAV, mixed down to mono. Browsers
  * record WebM or MP4, which Godot can't decode.
@@ -124,9 +119,15 @@ export function encodeWav(buffer: AudioBuffer) {
   return new Blob([out.buffer], { type: "audio/wav" });
 }
 
-/** Keeps WAV, OGG and MP3 as they are and converts anything else to WAV. */
+/**
+ * Keeps the WAV, Ogg Vorbis and MP3 files Godot plays as they are and
+ * converts anything else, such as WebM, MP4 or Opus, to WAV. The content
+ * decides, because the type of a file only follows its name.
+ */
 export async function playableAudio(data: Blob) {
-  if (playable.test(data.type)) return data;
+  // Studio files can hold notes before the part that names the format.
+  const start = await data.slice(0, 1024 * 1024).arrayBuffer();
+  if (godotPlays(new Uint8Array(start))) return data;
   const context = new AudioContext();
   try {
     const decoded = await context.decodeAudioData(await data.arrayBuffer());
@@ -143,6 +144,21 @@ export async function storeAudio(data: Blob, title: string) {
   const audio = await playableAudio(data);
   if (audio.size > 60 * 1024 * 1024)
     throw Error("Recordings are limited to 60 MiB. Use a shorter take.");
-  const name = title.replace(/\.[^.]+$/, "") + "." + audioExtension(audio.type);
-  return uploadMedia(audio, name);
+  const kind = audioKind(
+    new Uint8Array(await audio.slice(0, 64).arrayBuffer()),
+  );
+  return uploadMedia(audio, title.replace(/\.[^.]+$/, "") + "." + kind);
+}
+
+/** Reads a recording for an export, as WAV when Godot can't play the original. */
+export async function exportAudio(value: string) {
+  const { bytes, mime } = await readInline(mediaBytes)(value);
+  if (godotPlays(bytes)) return { bytes, mime };
+  // The export names a file that cannot be converted and keeps its real type.
+  const wav = await playableAudio(
+    new Blob([new Uint8Array(bytes)], { type: mime }),
+  ).catch(() => undefined);
+  return wav
+    ? { bytes: new Uint8Array(await wav.arrayBuffer()), mime: wav.type }
+    : { bytes, mime };
 }

@@ -1400,6 +1400,8 @@ export function Voice({
       mounted.current = false;
     };
   }, []);
+  const label =
+    (line.speaker || "Narration") + " · “" + line.text.slice(0, 40) + "”";
   return (
     <details>
       <summary>Voice acting · {line.recording || "Unrecorded"}</summary>
@@ -1455,13 +1457,15 @@ export function Voice({
                 return;
               }
               try {
+                // The take belongs to this line, even if the writer has
+                // moved to another one while it was stored.
                 const audio = await storeAudio(file, file.name);
-                if (!mounted.current) return;
                 patch({ audio, recording: "Recorded" });
-                setError("");
+                if (mounted.current) setError("");
               } catch (err: any) {
-                if (mounted.current)
-                  setError(err.message || "Could not store the recording.");
+                const problem = err.message || "Could not store the recording.";
+                if (mounted.current) setError(problem);
+                else notify(label + " · " + problem, { tone: "error" });
               }
             }}
           />

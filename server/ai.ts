@@ -1,16 +1,15 @@
-import TurndownService from "turndown";
 import { z } from "zod";
 import { characterTest } from "../shared/categories.ts";
-import {
-  mentions,
-  outline,
-  type Project,
-  type Scene,
-} from "../shared/model.ts";
+import { fromHtml } from "../shared/doc.ts";
+import { mentioned } from "../shared/mentions.ts";
+import { outline, type Project, type Scene } from "../shared/model.ts";
+import { toMarkdown } from "../shared/toMarkdown.ts";
 
-const markdown = new TurndownService({ headingStyle: "atx" });
-export const prose = (s: Scene) =>
-  s.html ? markdown.turndown(s.body) : s.body;
+export const prose = (s: Pick<Scene, "body" | "html">) =>
+  s.html ? toMarkdown(fromHtml(s.body)) : s.body;
+/** Headings inside a scene stay below the scene's own heading. */
+const chapterProse = (s: Scene) =>
+  s.html ? toMarkdown(fromHtml(s.body), { rich: true, deeper: 4 }) : s.body;
 export function manuscript(project: Project) {
   let n = 0;
   return (
@@ -35,7 +34,8 @@ export function manuscript(project: Project) {
                 c.scenes
                   .map(
                     (s) =>
-                      (s.title ? "#### " + s.title + "\n\n" : "") + prose(s),
+                      (s.title ? "#### " + s.title + "\n\n" : "") +
+                      chapterProse(s),
                   )
                   .join("\n\n* * *\n\n"),
             )
@@ -66,6 +66,8 @@ export const request = z.object({
   stream: z.boolean().optional(),
   previous: z.boolean().optional(),
   future: z.boolean().optional(),
+  /** Asks the last question of the chat again. */
+  again: z.boolean().optional(),
 });
 export function context(
   p: Project,
@@ -109,6 +111,9 @@ export function context(
             )
             .join("\n\n");
   const isCharacter = characterTest(p);
+  const named = q.auto
+    ? mentioned(p.entries, text + "\n" + q.prompt)
+    : new Set<string>();
   const relevant = p.entries.filter(
     (e) =>
       q.extra.includes(e.id) ||
@@ -116,8 +121,7 @@ export function context(
         (e.always ||
           (q.auto &&
             !e.manual &&
-            (here.scene.cast?.includes(e.id) ||
-              mentions(e, text + "\n" + q.prompt))))),
+            (here.scene.cast?.includes(e.id) || named.has(e.id))))),
   );
   const notes = p.snippets.filter((s) => q.extra.includes(s.id));
   const reference = [...relevant, ...notes]
@@ -179,10 +183,12 @@ export function context(
       ].join("\n"),
     )
     .join("\n\n");
+  // Asking again leaves out the last question and its answer.
   const history =
     p.chats
       .find((c) => c.id === q.chat)
-      ?.messages.slice(-8)
+      ?.messages.slice(0, q.again ? -2 : undefined)
+      .slice(-8)
       .map(({ role, content }) => ({ role, content })) || [];
   const messages = [
     {

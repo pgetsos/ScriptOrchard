@@ -1,9 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync, unlinkSync } from "node:fs";
-import { outline, type Project } from "../shared/model.ts";
+import {
+  outline,
+  type Entry,
+  type Project,
+  type Scene,
+} from "../shared/model.ts";
 import { log } from "./log.ts";
-import { compressRevisions } from "./revisions.ts";
+import { compressRevisions, addRevisionColumns } from "./revisions.ts";
+import { same } from "../shared/patch.ts";
 
 /**
  * A schema upgrade is SQL or a function. Neighbouring ones run in a single
@@ -56,6 +62,7 @@ CREATE TABLE IF NOT EXISTS holds(book TEXT PRIMARY KEY);
   },
   "CREATE TABLE lockouts(name TEXT PRIMARY KEY, failures INTEGER NOT NULL, until INTEGER NOT NULL)",
   { batch: compressRevisions },
+  addRevisionColumns,
 ];
 
 function checksum(path: string) {
@@ -278,33 +285,68 @@ export function auditLog(
     )
     .all(book, before);
 }
+/**
+ * What a save changed, by name. Scenes and entries are followed by their id, so
+ * adding a chapter doesn't list every scene that got a new number after it.
+ */
 export function changes(a: Project, b: Project) {
-  const describe = (p: Project) =>
-    new Map([
-      ...outline(p).map(
-        (r) =>
-          [
-            "Scene " + r.n + "." + (r.si + 1) + " " + r.scene.title,
-            r.scene,
-          ] as const,
-      ),
-      ...p.entries.map(
-        (e) => ["Codex " + e.title + " · " + e.id.slice(0, 6), e] as const,
-      ),
-      ...Object.entries(p).filter(([k]) => !["acts", "entries"].includes(k)),
-      [
-        "Structure",
-        p.acts.map((a) => [
-          a.title,
-          a.chapters.map((c) => [c.title, c.recap, c.scenes.map((s) => s.id)]),
-        ]),
-      ],
-    ] as [string, unknown][]);
-  const left = describe(a),
-    right = describe(b);
-  return [...new Set([...left.keys(), ...right.keys()])]
-    .filter((k) => JSON.stringify(left.get(k)) !== JSON.stringify(right.get(k)))
-    .map((k) =>
-      !left.has(k) ? "Added " + k : !right.has(k) ? "Removed " + k : k,
+  if (a === b) return [];
+  const list: string[] = [];
+  function compare<T extends { id: string }>(
+    kind: string,
+    old: readonly T[],
+    next: readonly T[],
+    oldName: (x: T) => string,
+    name: (x: T) => string,
+  ) {
+    const left = new Map(old.map((x) => [x.id, x]));
+    const added: string[] = [],
+      changed: string[] = [];
+    for (const x of next) {
+      const before = left.get(x.id);
+      left.delete(x.id);
+      if (!before) added.push("Added " + name(x));
+      else if (!same(before, x)) changed.push(name(x));
+    }
+    const removed = [...left.values()].map((x) => "Removed " + oldName(x));
+    for (const [group, verb] of [
+      [changed, "Changed"],
+      [added, "Added"],
+      [removed, "Removed"],
+    ] as const)
+      if (group.length > 12) list.push(verb + " " + group.length + " " + kind);
+      else list.push(...group);
+  }
+  const scenes = (p: Project) => {
+    const rows = outline(p);
+    const names = new Map(
+      rows.map((r) => [
+        r.scene,
+        "Scene " + r.n + "." + (r.si + 1) + " " + r.scene.title,
+      ]),
     );
+    return [rows.map((r) => r.scene), (x: Scene) => names.get(x)!] as const;
+  };
+  const [oldScenes, oldName] = scenes(a),
+    [newScenes, newName] = scenes(b);
+  compare("scenes", oldScenes, newScenes, oldName, newName);
+  const entry = (e: Entry) => "Codex " + e.title + " · " + e.id.slice(0, 6);
+  compare("Codex entries", a.entries, b.entries, entry, entry);
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (key === "acts" || key === "entries") continue;
+    const before = a[key as keyof Project],
+      after = b[key as keyof Project];
+    if (before === undefined && after !== undefined) list.push("Added " + key);
+    else if (before !== undefined && after === undefined)
+      list.push("Removed " + key);
+    else if (!same(before, after)) list.push(key);
+  }
+  const structure = (p: Project) =>
+    p.acts.map((act) => [
+      act.title,
+      act.chapters.map((c) => [c.title, c.recap, c.scenes.map((x) => x.id)]),
+    ]);
+  if (a.acts !== b.acts && !same(structure(a), structure(b)))
+    list.push("Structure");
+  return list;
 }

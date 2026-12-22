@@ -71,7 +71,7 @@ writeFileSync(
 const files = unzipSync(readFileSync("release/source.zip"));
 for (const name of JSON.parse(readFileSync("source-files.json", "utf8"))) {
   if (
-    !/^(server\/|shared\/|src\/.*\.gd$|packaging\/|(?:bridge|desktop|sync-game|providers)\.mjs$|package(?:-lock)?\.json$|LICENSE$|.*\.md$)/.test(
+    !/^(server\/|shared\/|src\/.*\.gd$|packaging\/|(?:bridge|desktop|sync-game|providers|codex)\.mjs$|package(?:-lock)?\.json$|LICENSE$|.*\.md$)/.test(
       name,
     )
   )

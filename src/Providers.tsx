@@ -19,6 +19,7 @@ type Info = {
   chatgpt?: boolean;
   anthropic?: boolean;
   codexStatus?: string;
+  codexNote?: string;
   claudeStatus?: string;
   codexPlan?: string;
   claudePlan?: string;
@@ -186,7 +187,8 @@ function Subscription({
     (codex ? info?.codexStatus : info?.claudeStatus) ??
     (connected ? "connected" : "sign in required");
   const missing = status === "CLI not found",
-    failed = status === "check failed";
+    failed = status === "check failed",
+    outdated = status === "update needed";
   const waiting = signingIn === provider;
   const place = desktop ? "this computer" : "the bridge computer";
   const limits = codex ? info?.limits || [] : [];
@@ -205,13 +207,15 @@ function Subscription({
         ", then choose Recheck."
       : failed
         ? program + " did not respond. Choose Recheck to try again."
-        : status === "sign in with ChatGPT"
-          ? "Codex is not using a ChatGPT account. Sign in with ChatGPT to use your plan."
-          : status === "sign in with Claude"
-            ? "Claude Code is not using a Claude account. Sign in with Claude to use your plan."
-            : desktop
-              ? "Sign in with your " + name + " account to use your plan."
-              : "Sign in to " + program + " on " + place + ".";
+        : outdated
+          ? info.codexNote || "Update " + program + ", then choose Recheck."
+          : status === "sign in with ChatGPT"
+            ? "Codex is not using a ChatGPT account. Sign in with ChatGPT to use your plan."
+            : status === "sign in with Claude"
+              ? "Claude Code is not using a Claude account. Sign in with Claude to use your plan."
+              : desktop
+                ? "Sign in with your " + name + " account to use your plan."
+                : "Sign in to " + program + " on " + place + ".";
   else if (connected && !limits.length && !info?.remote)
     note = codex
       ? "Remaining usage is unavailable. Check it in Codex."
@@ -241,6 +245,8 @@ function Subscription({
           "Not found"
         ) : failed ? (
           "No answer"
+        ) : outdated ? (
+          "Update needed"
         ) : desktop ? (
           <button
             type="button"

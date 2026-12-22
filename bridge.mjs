@@ -212,10 +212,12 @@ app.use(
                 "Storyboard changed. Load from Godot and review before writing.",
             });
           return res.json(result);
-        } catch {
+        } catch (e) {
           return res.status(400).json({
             error:
-              "Check the configured project and storyboard. Use valid JSON up to 32 MiB and retry when idle.",
+              e?.code === "GAME_INVALID"
+                ? e.message
+                : "Check the configured project and storyboard. Use valid JSON up to 32 MiB and retry when idle.",
           });
         }
       }

@@ -11,6 +11,20 @@ type Rule = {
   /** A pattern the stem has to match. */
   fits: string;
 };
+/**
+ * Tells when a search has used its share of processor time. Unlike a clock,
+ * this gives a busy computer the same suggestions as an idle one.
+ */
+export function stopwatch(limit: number) {
+  const spent = () => {
+    const { user, system } = process.threadCpuUsage();
+    return (user + system) / 1000;
+  };
+  const end = spent() + limit;
+  let calls = 0,
+    late = false;
+  return () => (late ||= ++calls % 64 === 0 && spent() > end);
+}
 export type Checker = {
   has(word: string): boolean;
   /** Corrections, best first. Same-sounding words lead. */
@@ -254,7 +268,7 @@ export function createChecker(
   }
   const marked = (f: Form, flag: string) =>
     !!flag && (f.entry.includes(flag) || f.next.includes(flag));
-  function part(word: string, place: string, inner: boolean) {
+  function fitsPart(word: string, place: string, inner: boolean) {
     for (const f of forms(word)) {
       if (marked(f, forbidden)) return false;
       if (
@@ -264,6 +278,18 @@ export function createChecker(
         return true;
     }
     return false;
+  }
+  // Guesses for one joined word share most of their parts.
+  const parts = new Map<string, boolean>();
+  function part(word: string, place: string, inner: boolean) {
+    const key = (inner ? "+" : "-") + place + " " + word;
+    let fits = parts.get(key);
+    if (fits === undefined) {
+      fits = fitsPart(word, place, inner);
+      if (parts.size > 60000) parts.clear();
+      parts.set(key, fits);
+    }
+    return fits;
   }
   /** Joined words, such as Haustür: a start, any middles and an end. */
   function joined(word: string, depth = 0): boolean {
@@ -340,7 +366,9 @@ export function createChecker(
       for (const x of letters)
         if (x !== word[i]) yield word.slice(0, i) + x + word.slice(i + 1);
   }
+  /** Long words have many neighbours, so the search ends after a while. */
   function suggest(word: string) {
+    const late = stopwatch(600);
     const found = new Set<string>(),
       tried = new Set<string>([word]);
     const lower = word.toLowerCase();
@@ -365,7 +393,7 @@ export function createChecker(
     if (found.size < 4 && word.length < 24)
       for (const x of possible(lower)) {
         offer(x);
-        if (found.size > 11) break;
+        if (found.size > 11 || late()) break;
       }
     // Nothing fits, so this may be a slip in a joined word: keukentafl.
     if (!found.size && compounds && word.length > 7 && word.length < 32) {
@@ -373,7 +401,7 @@ export function createChecker(
       tried.clear();
       for (const x of near) offer(x);
       for (const x of possible(lower)) {
-        if (found.size > 4) break;
+        if (found.size > 4 || late()) break;
         offer(x);
       }
       whole = true;
@@ -382,11 +410,11 @@ export function createChecker(
     const heard = sound(lower);
     const same = (x: string) => sound(x.toLowerCase()) === heard;
     const search = (starts: string[], fits?: (x: string) => boolean) => {
-      const until = performance.now() + 150;
+      const enough = stopwatch(150);
       for (const x of starts)
         for (const y of likely(x)) {
           if (!fits || fits(y)) offer(y);
-          if (found.size > 11 || performance.now() > until) return;
+          if (found.size > 11 || enough() || late()) return;
         }
     };
     if (word.length > 3 && word.length < 20) {

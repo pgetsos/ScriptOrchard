@@ -266,8 +266,8 @@ test("search opens directly from focus and existing shortcuts take precedence", 
   await button(page, "Settings").click();
   await button(page, "Appearance").click();
   await page.getByText("Layout, theme and shortcuts", { exact: true }).click();
-  await expect(page.getByLabel(/Manuscript · Ctrl/)).toHaveValue("");
-  await expect(page.getByLabel(/Open review · Ctrl/)).toHaveValue("m");
+  await expect(button(page, "Manuscript shortcut: none")).toBeVisible();
+  await expect(button(page, "Open review shortcut: Ctrl+Alt+M")).toBeVisible();
 });
 
 test("a failed backup status refresh cannot mask a completed restore", async ({

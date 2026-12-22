@@ -1,0 +1,33 @@
+/* Shortcuts and tracked changes. */
+.shortcuts table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.shortcuts th {
+  font-weight: inherit;
+  text-align: start;
+}
+.shortcuts :is(th, td) {
+  padding: 3px 0;
+}
+.shortcut-keys {
+  min-width: 9em;
+}
+.tracked-changes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tracked-changes li {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.tracked-changes p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

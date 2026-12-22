@@ -1,3 +1,5 @@
+/** Longest text checked in one request. */
+export const proofLimit = 200_000;
 /** Languages proofreading can check, in the order Settings lists them. */
 export const languages = [
   { code: "en", name: "English" },
@@ -66,11 +68,13 @@ const everyday: [Exclude<Language, "el">, Set<string>][] = [
     ),
   ],
 ];
-const isGreek = /^\p{Script=Greek}/u;
+const isGreek = /^\p{Script=Greek}/u,
+  isLatin = /^\p{Script=Latin}/u;
 
 /**
  * What a paragraph is written in. Greek has its own letters, so it is counted
  * apart from the likeliest language of the Latin ones, if that is clear.
+ * Other scripts have no dictionary and are left out.
  */
 export function languageOf(paragraph: string): {
   code?: Exclude<Language, "el">;
@@ -78,7 +82,7 @@ export function languageOf(paragraph: string): {
   greek: number;
 } {
   const list = paragraph.toLowerCase().match(/\p{L}+/gu) ?? [];
-  const others = list.filter((w) => !isGreek.test(w));
+  const others = list.filter((w) => isLatin.test(w));
   // One word used often, such as "a", proves nothing.
   const different = [...new Set(others)];
   let best: Exclude<Language, "el"> | undefined,
@@ -95,7 +99,7 @@ export function languageOf(paragraph: string): {
   return {
     code: most > 1 && most > next ? best : undefined,
     words: others.length,
-    greek: list.length - others.length,
+    greek: list.filter((w) => isGreek.test(w)).length,
   };
 }
 /**

@@ -25,6 +25,7 @@ import { id, outline, type Project } from "../shared/model.ts";
 import { reconcile } from "../shared/merge.ts";
 import { diff } from "../shared/patch.ts";
 import { inlineMedia } from "./media";
+import { pressed } from "./desk";
 import { sameFrame } from "./frame";
 import { channel, leaveDraft, notify } from "./ui";
 import { startBook, type Route } from "./route";
@@ -621,11 +622,7 @@ export function useDocument(
       }
     }
     function key(e: KeyboardEvent) {
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        e.key.toLowerCase() === "s"
-      ) {
+      if (pressed(e, "save")) {
         e.preventDefault();
         request();
       }

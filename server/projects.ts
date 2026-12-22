@@ -1,7 +1,4 @@
 import { manuscriptWords } from "../shared/text.ts";
-import { pack, unpack } from "./portable.ts";
-import policy from "../packaging/standalone/policy.json" with { type: "json" };
-import express from "express";
 import { manualBackup } from "./verification.ts";
 import type { openStore } from "./storage.ts";
 import { freshGame, line, choice } from "../shared/game.ts";
@@ -12,7 +9,6 @@ import {
   untouched,
   type Project,
 } from "../shared/model.ts";
-import { sampleProject } from "./sample.ts";
 
 export function templateProject(kind: unknown) {
   const p = blank();
@@ -90,7 +86,7 @@ export function projectSummary(store: Store, book: string) {
   const rev = store.latest(book);
   const hit = cache.get(book);
   if (hit?.rev === rev) return hit;
-  const { project } = store.load(rev, book)!;
+  const { project } = store.head(book)!;
   const row = store.db
     .prepare("SELECT created FROM revisions WHERE id=?")
     .get(rev);
@@ -105,166 +101,6 @@ export function projectSummary(store: Store, book: string) {
   return summary;
 }
 
-/**
- * The project list, creation (blank, universe, duplicate or sample), rename
- * and deletion. Changes are owner only, which the API middleware enforces for
- * every non-GET request under /api/projects.
- */
-export function projects(
-  app: express.Express,
-  store: Store,
-  folder: string,
-  visible: (user: { name: string; role: string }, book: string) => boolean,
-  send: (book: string, event: string, data: unknown) => void,
-) {
-  const json = express.json({ limit: "4kb" });
-  const title = (value: unknown) =>
-    String(value || "")
-      .trim()
-      .slice(0, 150);
-  app.get("/api/portable", (_, res) => {
-    const { book } = res.locals;
-    try {
-      const data = pack(
-        store.db,
-        book,
-        store.load(undefined, book)!.project,
-        policy.portableLimit - 128,
-      );
-      res.set("Cache-Control", "no-store").type("application/json").send(data);
-    } catch {
-      res.status(400).json({
-        error: "Check for missing media and the 128 MiB portable size limit.",
-      });
-    }
-  });
-  app.post(
-    "/api/projects/portable",
-    express.json({ limit: policy.portableLimit }),
-    (req, res) => {
-      if (res.locals.user.role !== "owner") return res.sendStatus(403);
-      try {
-        const { project, files } = unpack(req.body);
-        const id = store.create(
-          project.title || "Imported project",
-          undefined,
-          undefined,
-          project,
-          files,
-        );
-        res.json({ id });
-      } catch {
-        res.status(400).json({
-          error:
-            "Could not import this project. Check the file format, media and free space.",
-        });
-      }
-    },
-  );
-  app.get("/api/projects", (_req, res) =>
-    res.json(
-      store
-        .books()
-        .filter((b) => visible(res.locals.user, b.id))
-        .map((b) => {
-          const { title, words, edited, untouched } = projectSummary(
-            store,
-            b.id,
-          );
-          return {
-            ...b,
-            title,
-            words,
-            edited,
-            ...(untouched ? { untouched } : {}),
-          };
-        }),
-    ),
-  );
-  app.post("/api/projects", json, (req, res) => {
-    const sample = req.body.sample === true;
-    const name = title(req.body.title) || (sample ? "The Lantern Tide" : "");
-    if (!name) return res.status(400).json({ error: "Enter a title" });
-    const branch =
-      typeof req.body.branch === "string"
-        ? req.body.branch
-        : req.body.branch
-          ? res.locals.book
-          : undefined;
-    if (branch && !store.universe(branch))
-      return res.status(400).json({ error: "Unknown project." });
-    const preset =
-      !branch && !sample && req.body.matchTemplate === true
-        ? req.body.template === "game"
-          ? "all"
-          : req.body.template === "screenplay"
-            ? "screen"
-            : req.body.template === "novel"
-              ? "writing"
-              : undefined
-        : undefined;
-    const id = store.create(
-      name,
-      req.body.share && !sample && !branch ? res.locals.book : undefined,
-      sample ? undefined : branch,
-      sample ? sampleProject() : templateProject(req.body.template),
-      [],
-      preset ? { name: res.locals.user.name, preset } : undefined,
-    );
-    res.json({ id, preset });
-  });
-  app.patch("/api/projects/:id", json, (req, res) => {
-    const book = req.params.id;
-    const name = title(req.body.title);
-    if (!store.universe(book))
-      return res.status(404).json({ error: "Project unavailable" });
-    if (!name) return res.status(400).json({ error: "Enter a title" });
-    const { rev, project } = store.load(undefined, book)!;
-    if (project.title === name) return res.json({ rev });
-    project.title = name;
-    const next = store.save(rev, project, "Rename", book, res.locals.user.name);
-    if (!next)
-      return res.status(409).json({ error: "The project changed. Retry." });
-    send(book, "message", "changed");
-    res.json({ rev: next });
-  });
-  app.delete("/api/projects/:id", json, async (req, res) => {
-    const book = req.params.id;
-    if (!store.universe(book))
-      return res.status(404).json({ error: "Project unavailable" });
-    const current = projectSummary(store, book).title;
-    if (title(req.body?.title) !== current.trim())
-      return res
-        .status(400)
-        .json({ error: "Type the project title exactly to delete it." });
-    if (store.books().length < 2)
-      return res
-        .status(400)
-        .json({ error: "The last project cannot be deleted." });
-    // A full snapshot comes first, so the project can still be recovered.
-    let name;
-    try {
-      name = await deletionBackup(store, folder, book);
-      if (!name)
-        return res.status(409).json({
-          error: "Project changed during backup. Review it before deleting.",
-        });
-    } catch {
-      return res
-        .status(500)
-        .json({ error: "The safety backup failed, so nothing was deleted." });
-    }
-    try {
-      store.remove(
-        book,
-        res.locals.user.name,
-        current + " · " + book + " · safety copy " + name,
-      );
-    } catch (e: any) {
-      return res.status(400).json({ error: e.message });
-    }
-    caches.get(store)?.delete(book);
-    send(book, "message", "changed");
-    res.json({ backup: name });
-  });
-}
+/** Drops the cached summary of a deleted project. */
+export const forgetSummary = (store: Store, book: string) =>
+  caches.get(store)?.delete(book);

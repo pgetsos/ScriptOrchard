@@ -1,4 +1,42 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { RequestHandler } from "express";
+import type { Identity } from "./accounts.ts";
+
+export type Role = Identity["role"];
+export type User = { name: string; role: Role };
+
+/**
+ * What a role may do in a project. Routes ask for an ability, never for a
+ * role name, so a new role is one more line here.
+ */
+const abilities = {
+  viewer: ["read"],
+  editor: ["read", "write"],
+  // The person who runs the workspace: accounts, backups, AI connections.
+  owner: ["read", "write", "manage"],
+} as const satisfies Record<Role, readonly string[]>;
+export type Ability = (typeof abilities)[Role][number];
+export const can = (role: Role, ability: Ability) =>
+  (abilities[role] as readonly Ability[] | undefined)?.includes(ability) ??
+  false;
+
+const refusals: Record<Ability, string> = {
+  read: "Your account has no access to this project.",
+  write: "This project is read only.",
+  manage: "Only the workspace owner can do this.",
+};
+/**
+ * Refuses a request unless the signed-in person has the ability. Before a
+ * project is chosen this looks at the account, afterwards at the role in that
+ * project.
+ */
+export const allow =
+  (ability: Ability): RequestHandler =>
+  (_req, res, next) => {
+    if (can(res.locals.user.role, ability)) return next();
+    res.status(403).json({ error: refusals[ability] });
+  };
+
 export function permissions(db: DatabaseSync) {
   function assign(name: string, book: string, role: string) {
     if (
@@ -13,13 +51,12 @@ export function permissions(db: DatabaseSync) {
       role,
     );
   }
-  function role(user: { name: string; role: string }, book: string) {
+  function role(user: User, book: string): Role | "none" {
     if (user.role === "owner") return "owner";
-    return String(
-      db
-        .prepare("SELECT role FROM project_access WHERE name=? AND book=?")
-        .get(user.name, book)?.role || "none",
-    );
+    const found = db
+      .prepare("SELECT role FROM project_access WHERE name=? AND book=?")
+      .get(user.name, book)?.role;
+    return found === "viewer" || found === "editor" ? found : "none";
   }
   return {
     assign,

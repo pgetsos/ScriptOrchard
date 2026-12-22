@@ -1,12 +1,27 @@
 import { NarrativeTests } from "./NarrativeTests";
-import { storeAudio } from "./media";
+import { exportAudio, uploadMedia } from "./media";
+import {
+  canRetry,
+  discardTake,
+  retryTake,
+  startTake,
+  stopTake,
+  taking,
+} from "./recorder";
 import { sceneLabel, ask } from "./ui";
 import { line, choice } from "../shared/game";
-import { useState, useRef, useEffect } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
+} from "react";
 import type { Line, Game } from "../shared/model";
 import { api, type Studio } from "./store";
 import { simulate } from "../shared/simulate";
 import { Square, Mic, Volume2 } from "lucide-react";
+import { listProblems, type VoiceProblem } from "../shared/voice";
 /**
  * The name game code uses to start a conversation, e.g. "Tavern door".
  * Spaces inside the name are kept; surrounding spaces go when leaving the
@@ -66,67 +81,36 @@ export function Director({
   line: Line;
   patch: (f: Partial<Line>) => void;
 }) {
-  const rec = useRef<MediaRecorder | null>(null),
-    [record, set] = useState(false),
-    [error, fail] = useState("");
+  const [error, fail] = useState("");
+  const take = useSyncExternalStore(taking.subscribe, taking.get);
+  const here = take?.line === line.id;
+  const record = here && take.phase === "recording";
   const live = useRef(true);
+  // Leaving the line ends its recording. The take is still stored on it.
+  const leave = useEffectEvent(() => {
+    if (taking.get()?.line === line.id) stopTake();
+  });
   useEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
-      rec.current?.stream.getTracks().forEach((t) => t.stop());
+      leave();
       window.speechSynthesis?.cancel();
     };
   }, []);
   async function capture() {
+    if (record) return stopTake();
+    fail("");
     try {
-      if (record) {
-        rec.current?.stop();
-        return;
-      }
-      const mime = ["audio/webm", "audio/mp4", "audio/ogg"].find((x) =>
-        MediaRecorder.isTypeSupported(x),
+      await startTake(
+        line.id,
+        (line.speaker || "Narration") +
+          " · “" +
+          (line.text.slice(0, 40) || "Empty line") +
+          "”",
+        (audio) => patch({ audio, recording: "Recorded" }),
+        () => live.current,
       );
-      if (!mime || !navigator.mediaDevices) throw Error();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const stop = () => stream.getTracks().forEach((t) => t.stop());
-      if (!live.current) {
-        stop();
-        return;
-      }
-      try {
-        const r = (rec.current = new MediaRecorder(stream, {
-          mimeType: mime,
-          audioBitsPerSecond: 64000,
-        }));
-        const chunks: Blob[] = [];
-        r.ondataavailable = (e) => chunks.push(e.data);
-        r.onstop = () => {
-          stop();
-          clearTimeout(timer);
-          if (!live.current) return;
-          set(false);
-          const take = new Blob(chunks, { type: mime });
-          if (!take.size) return fail("The take is silent. Record again.");
-          // Browsers record WebM or MP4; store WAV so Godot can play it.
-          storeAudio(take, "Take " + line.id).then(
-            (audio) => {
-              if (live.current) patch({ audio, recording: "Recorded" });
-            },
-            (e) =>
-              live.current && fail(e.message || "Could not store the take."),
-          );
-        };
-        r.start();
-        set(true);
-        fail("");
-        const timer = setTimeout(() => {
-          if (r.state === "recording") r.stop();
-        }, 90000);
-      } catch (e) {
-        stop();
-        throw e;
-      }
     } catch {
       fail(
         window.orchard
@@ -155,6 +139,7 @@ export function Director({
       </label>
       <div className="flow">
         <button
+          disabled={!!take && !record}
           onClick={async () => {
             if (
               record ||
@@ -196,6 +181,23 @@ export function Director({
           Read aloud
         </button>
       </div>
+      {take?.phase === "storing" && (
+        <small role="status">
+          Storing the take{here ? "" : " for " + take.label}…
+        </small>
+      )}
+      {take?.phase === "failed" && (
+        <div className="flow">
+          <small role="alert" className="grow">
+            {here ? "" : take.label + " · "}
+            {take.error}
+          </small>
+          {canRetry() && <button onClick={retryTake}>Try again</button>}
+          <button onClick={discardTake}>
+            {canRetry() ? "Discard take" : "Dismiss"}
+          </button>
+        </div>
+      )}
       {error && <small role="alert">{error}</small>}
     </details>
   );
@@ -455,7 +457,9 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
     configured: boolean;
   }>();
   const [busy, wait] = useState(false),
-    [status, show] = useState("");
+    [status, show] = useState(""),
+    // Takes the last sync wrote in a format Godot cannot play.
+    [unplayable, list] = useState<VoiceProblem[]>([]);
   const owner = s.user.role === "owner";
   useEffect(() => {
     if (!owner) return;
@@ -473,12 +477,13 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
     if (
       !(await ask({
         title: "Update the Godot project?",
-        body: "game.json, storyboard.gd, script_orchard.gd and SCRIPT_ORCHARD-LICENSE.txt in the configured project’s script_orchard_generated folder will be replaced. The export includes all dialogue, translations and any attached audio.",
+        body: "game.json, storyboard.gd, script_orchard.gd, SCRIPT_ORCHARD-LICENSE.txt and the recordings in the configured project’s script_orchard_generated folder will be replaced. The export includes all dialogue, translations and any attached audio. If a recording cannot be read, nothing changes.",
         confirm: "Replace files",
       }))
     )
       return;
     wait(true);
+    list([]);
     show("Saving changes…");
     try {
       const rev = await s.save();
@@ -488,13 +493,70 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
           r.count +
           (r.count === 1 ? " line" : " lines") +
           " to " +
-          r.path,
+          r.path +
+          (r.recordings
+            ? " · " +
+              r.recordings +
+              (r.recordings === 1 ? " recording" : " recordings")
+            : "") +
+          (r.kept
+            ? " · Kept " +
+              r.kept +
+              (r.kept === 1
+                ? " unused recording that was changed in Godot"
+                : " unused recordings that were changed in Godot")
+            : ""),
       );
+      list(r.unplayable || []);
     } catch (e: any) {
       show(e.message);
     } finally {
       wait(false);
     }
+  }
+  /** Replaces takes Godot cannot play with WAV copies. */
+  async function convert() {
+    wait(true);
+    show("Converting recordings…");
+    const failed: VoiceProblem[] = [];
+    let count = 0;
+    for (const problem of unplayable) {
+      const audioOf = (g?: Game) => {
+        const l = g?.lines.find((l) => l.id === problem.line);
+        return problem.locale ? l?.takes?.[problem.locale]?.audio : l?.audio;
+      };
+      const before = audioOf(s.latest.current.game);
+      if (!before) continue;
+      try {
+        const { bytes, mime } = await exportAudio(before);
+        if (!/wav/.test(mime)) throw Error();
+        const audio = await uploadMedia(
+          new Blob([new Uint8Array(bytes)], { type: mime }),
+          "Take " + problem.line + ".wav",
+        );
+        if (audioOf(s.latest.current.game) !== before) continue;
+        s.update((p) => {
+          const l = p.game!.lines.find((l) => l.id === problem.line)!;
+          if (problem.locale) l.takes![problem.locale].audio = audio;
+          else l.audio = audio;
+        });
+        count++;
+      } catch {
+        failed.push(problem);
+      }
+    }
+    list(failed);
+    show(
+      "Converted " +
+        count +
+        (count === 1 ? " recording" : " recordings") +
+        " to WAV." +
+        (count ? " Sync again to update Godot." : "") +
+        (failed.length
+          ? " This browser cannot read the rest. Attach them again as WAV, OGG or MP3."
+          : ""),
+    );
+    wait(false);
   }
   return (
     <div className="game-sync">
@@ -540,6 +602,17 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
         !status && <small>Checking connection…</small>
       )}
       {status && <small role="status">{status}</small>}
+      {unplayable.length > 0 && (
+        <div role="alert">
+          <p>
+            Godot plays WAV, Ogg Vorbis and MP3. It cannot play{" "}
+            {listProblems(unplayable)}.
+          </p>
+          <button disabled={busy} onClick={() => void convert()}>
+            Convert to WAV
+          </button>
+        </div>
+      )}
     </div>
   );
 }

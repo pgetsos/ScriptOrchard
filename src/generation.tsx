@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { diffWords } from "diff";
 import { mergeRevision, planRevision, splitBlocks } from "./revision";
 import { book, api } from "./store";
+/** Remote providers need consent before sending text. API endpoints may be hosted. */
+export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
 export type ModelPref = { preferred: string; backup: string };
 export function preference(task: string): ModelPref {
   return JSON.parse(
@@ -11,11 +13,17 @@ export function preference(task: string): ModelPref {
 export function remember(task: string, p: ModelPref) {
   localStorage.setItem("provider:" + task, JSON.stringify(p));
 }
+export type Result = {
+  content: string;
+  sources?: string[];
+  /** The model reached its output limit. */
+  truncated?: boolean;
+};
 export async function streamText(
   input: any,
   signal: AbortSignal,
   render: (s: string) => void,
-) {
+): Promise<Result> {
   const r = await fetch("/api/chat", {
     method: "POST",
     headers: {
@@ -27,8 +35,11 @@ export async function streamText(
     signal,
   });
   if (!r.ok || !r.body)
-    throw Error(
-      (await r.json().catch(() => ({}))).error || "Generation unavailable.",
+    throw Object.assign(
+      Error(
+        (await r.json().catch(() => ({}))).error || "Generation unavailable.",
+      ),
+      { status: r.status },
     );
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "",
@@ -49,7 +60,31 @@ export async function streamText(
         render(content);
       }
     }
-    if (done) throw Error("Incomplete reply");
+    if (done) throw Error("The reply ended early.");
+  }
+}
+/**
+ * Asks for a reply and keeps what arrived when it ends early, with the reason
+ * in `stopped`. Without any text, the problem is thrown as usual.
+ */
+export async function replyText(
+  input: any,
+  signal: AbortSignal,
+  render: (s: string) => void,
+): Promise<Result & { stopped?: string }> {
+  let content = "";
+  try {
+    const result = await streamText(input, signal, (s) =>
+      render((content = s)),
+    );
+    if (!result.content?.trim())
+      throw Error("The provider returned an empty reply. Try again.");
+    return result.truncated
+      ? { ...result, stopped: "The reply reached the output limit." }
+      : result;
+  } catch (e: any) {
+    if (!content.trim()) throw signal.aborted ? Error("Stopped") : e;
+    return { content, stopped: signal.aborted ? "Stopped." : e.message };
   }
 }
 /**

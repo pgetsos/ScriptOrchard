@@ -1,0 +1,57 @@
+// Images and recordings of a project.
+import { randomUUID } from "node:crypto";
+import express, { type Express } from "express";
+import type { Services } from "../app.ts";
+import { sniff } from "../media.ts";
+import { audit } from "../migrate.ts";
+
+export function mediaRoutes(app: Express, { db }: Services) {
+  app.post(
+    "/api/media",
+    express.raw({ type: "application/octet-stream", limit: "64mb" }),
+    (req, res) => {
+      const data = req.body;
+      if (!Buffer.isBuffer(data) || data.length < 12)
+        return res.sendStatus(400);
+      const mime = sniff(data);
+      if (!mime)
+        return res.status(400).json({
+          error: "Use PNG, JPEG or WebP images, or WAV, OGG or MP3 audio.",
+        });
+      const id = randomUUID(),
+        title = String(req.query.title || "Image").slice(0, 120);
+      db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
+        res.locals.book,
+        id,
+        title,
+        mime,
+        data,
+      );
+      audit(db, res.locals.book, res.locals.user.name, "Uploaded", title);
+      res.json({ id, title });
+    },
+  );
+  app.get("/api/media", (_req, res) =>
+    res.json(
+      db
+        .prepare(
+          "SELECT id,title,length(body) AS size FROM media WHERE book=? ORDER BY rowid DESC",
+        )
+        .all(res.locals.book),
+    ),
+  );
+  app.get("/api/media/:id", (req, res) => {
+    const { book } = res.locals,
+      id = req.params.id;
+    if (!db.prepare("SELECT 1 FROM media WHERE book=? AND id=?").get(book, id))
+      return res.sendStatus(404);
+    // A media id (random, or a hash of the bytes) always names the same content.
+    res.set("Cache-Control", "private, max-age=31536000, immutable");
+    if (/^[\w-]{1,100}$/.test(id)) res.set("ETag", '"' + id + '"');
+    if (req.fresh) return res.status(304).end();
+    const item = db
+      .prepare("SELECT body,mime FROM media WHERE book=? AND id=?")
+      .get(book, id)!;
+    res.type(String(item.mime)).send(Buffer.from(item.body as Uint8Array));
+  });
+}

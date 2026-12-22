@@ -300,20 +300,23 @@ async function start() {
       join(home, "private"),
   );
   const { providers } = await import("../providers.mjs");
-  const login = await providers(false);
-  console.log(
-    "ChatGPT (Codex): " +
-      login.codexStatus +
-      " | Claude Code: " +
-      login.claudeStatus,
-  );
+  const report = (login) =>
+    console.log(
+      "ChatGPT (Codex): " +
+        login.codexStatus +
+        " | Claude Code: " +
+        login.claudeStatus,
+    );
   if (remote !== appVersion)
     console.warn(
       remote
         ? "Server " + remote + " differs from bridge " + appVersion + "."
         : "Server version unknown.",
     );
-  if (args.check) return;
+  if (args.check) {
+    report(await providers(false));
+    return;
+  }
   const { listener, canRestart } = await import("../bridge.mjs");
   if (!listener.listening) await once(listener, "listening");
   const url = "http://127.0.0.1:" + local + "/";
@@ -331,7 +334,8 @@ async function start() {
         claude: info.claudeStatus,
         open: settings.openBrowser !== false,
       });
-    send(login);
+    // Checking the CLIs can take minutes on a busy computer. Open first.
+    send({ codexStatus: "checking…", claudeStatus: "checking…" });
     let checking = false;
     const refresh = async () => {
       if (checking) return;
@@ -358,6 +362,7 @@ async function start() {
         checking = false;
       }
     };
+    void refresh();
     setInterval(refresh, 60000).unref();
     process.on("message", (m) => {
       if (m === "refresh") void refresh();
@@ -371,7 +376,7 @@ async function start() {
       }
     });
     process.once("disconnect", () => process.exit(0));
-  }
+  } else void providers(false).then(report);
   if (!args["no-open"] && settings.openBrowser !== false) {
     const browser = spawn(
       windows ? "rundll32.exe" : "xdg-open",

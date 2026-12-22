@@ -1,5 +1,30 @@
 import { z } from "zod";
 const text = z.string();
+// The server keeps the newest version of a project in memory and frozen, and a
+// save shares every unchanged part with it. An item that was checked and has
+// been frozen since can't have become invalid, so it isn't checked again.
+const checked = new WeakMap<object, z.ZodType>();
+function item<T extends z.ZodType>(inner: T) {
+  return z.any().transform((value, ctx): z.output<T> => {
+    if (checked.get(value) === inner && Object.isFrozen(value)) return value;
+    const result = inner.safeParse(value);
+    if (!result.success) {
+      for (const { message, path } of result.error.issues)
+        ctx.addIssue({ code: "custom", message, path });
+      return z.NEVER;
+    }
+    if (result.data && typeof result.data === "object")
+      checked.set(result.data, inner);
+    return result.data;
+  });
+}
+/** Freezes a checked project. Parts that are frozen already are skipped. */
+export function freeze<T>(value: T): T {
+  if (!value || typeof value !== "object" || Object.isFrozen(value))
+    return value;
+  for (const part of Object.values(value)) freeze(part);
+  return Object.freeze(value);
+}
 const record = z.object({ id: text.min(1), title: text });
 const note = z.object({
   id: text,
@@ -117,50 +142,52 @@ export const gameSchema = z
       }),
     ),
     lines: z.array(
-      z.object({
-        id: text,
-        position: coords.optional(),
-        entry: text.optional(),
-        trigger: text.optional(),
-        requirements: z.array(condition).optional(),
-        sequence: z
-          .array(
-            z.object({
-              id: text,
-              at: z.number().nonnegative(),
-              kind: text,
-              value: text,
-            }),
-          )
-          .optional(),
-        cue: text.optional(),
-        animation: text.optional(),
-        emotion: text.optional(),
-        direction: text.optional(),
-        recording: text.optional(),
-        audio: audio.optional(),
-        takes: z
-          .record(
-            text,
-            z.object({
-              audio: audio.optional(),
-              script: text.optional(),
-              speaker: text.optional(),
-              status: text.optional(),
-              seconds: z.number().min(0).max(600).optional(),
-            }),
-          )
-          .optional(),
-        speaker: text,
-        character: text.optional(),
-        scene: text,
-        kind: text,
-        text,
-        choices: z.array(choice),
-        translations: z.record(text, text),
-        approvals,
-        translatedFrom: z.record(text, text).optional(),
-      }),
+      item(
+        z.object({
+          id: text,
+          position: coords.optional(),
+          entry: text.optional(),
+          trigger: text.optional(),
+          requirements: z.array(condition).optional(),
+          sequence: z
+            .array(
+              z.object({
+                id: text,
+                at: z.number().nonnegative(),
+                kind: text,
+                value: text,
+              }),
+            )
+            .optional(),
+          cue: text.optional(),
+          animation: text.optional(),
+          emotion: text.optional(),
+          direction: text.optional(),
+          recording: text.optional(),
+          audio: audio.optional(),
+          takes: z
+            .record(
+              text,
+              z.object({
+                audio: audio.optional(),
+                script: text.optional(),
+                speaker: text.optional(),
+                status: text.optional(),
+                seconds: z.number().min(0).max(600).optional(),
+              }),
+            )
+            .optional(),
+          speaker: text,
+          character: text.optional(),
+          scene: text,
+          kind: text,
+          text,
+          choices: z.array(choice),
+          translations: z.record(text, text),
+          approvals,
+          translatedFrom: z.record(text, text).optional(),
+        }),
+      ),
     ),
   })
   .refine((g) => {
@@ -184,81 +211,145 @@ export const gameSchema = z
       }),
     "Duplicate variable or quest key",
   );
-const scene = record.extend({
-  tension: z.number().optional(),
-  emotion: z.number().optional(),
-  tracking: z
-    .object({ author: text, date: text, body: text, html: z.boolean() })
-    .optional(),
-  drafts: z.array(record.extend({ body: text, html: z.boolean() })).optional(),
-  pin: coords.optional(),
-  body: text,
-  summary: text,
-  status: text.optional(),
-  labels: text.optional(),
-  cast: z.array(text).optional(),
-  location: text.optional(),
-  threads: text.optional(),
-  beats: text.optional(),
-  dependsOn: z.array(text.min(1)).optional(),
-  // Optional word target for this scene.
-  target: z.number().int().nonnegative().optional(),
-  comments: z.array(note).optional(),
-  html: z.boolean().default(false),
+const scene = item(
+  record.extend({
+    tension: z.number().optional(),
+    emotion: z.number().optional(),
+    tracking: z
+      .object({ author: text, date: text, body: text, html: z.boolean() })
+      .optional(),
+    drafts: z
+      .array(record.extend({ body: text, html: z.boolean() }))
+      .optional(),
+    pin: coords.optional(),
+    body: text,
+    summary: text,
+    status: text.optional(),
+    labels: text.optional(),
+    cast: z.array(text).optional(),
+    location: text.optional(),
+    threads: text.optional(),
+    beats: text.optional(),
+    dependsOn: z.array(text.min(1)).optional(),
+    // Optional word target for this scene.
+    target: z.number().int().nonnegative().optional(),
+    comments: z.array(note).optional(),
+    html: z.boolean().default(false),
+  }),
+);
+const chapter = item(
+  record.extend({
+    recap: text.optional(),
+    scenes: z.array(scene).min(1),
+  }),
+);
+const act = item(record.extend({ chapters: z.array(chapter).min(1) }));
+const entry = item(
+  record.extend({
+    category: text,
+    tags: z.array(text),
+    aliases: z.array(text),
+    body: text,
+    always: z.boolean(),
+    manual: z.boolean(),
+    shared: z.boolean().optional(),
+    voice: text.optional(),
+    parent: text.optional(),
+    knowledge: z
+      .array(z.object({ id: text, scene: text, body: text }))
+      .optional(),
+    imageId: z.string().uuid().optional(),
+    portrait: text
+      .max(450000)
+      .refine(
+        (s) =>
+          mediaRef.test(s) ||
+          /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s),
+        "Invalid portrait",
+      )
+      .optional(),
+    fields: z.array(z.object({ id: text, name: text, value: text })).optional(),
+    relations: z
+      .array(z.object({ id: text, other: text, description: text }))
+      .optional(),
+    progression: z
+      .array(z.object({ id: text, scene: text, body: text }))
+      .optional(),
+    edited: text.optional(),
+  }),
+);
+const snippet = item(
+  record.extend({ body: text, pinned: z.boolean(), date: text }),
+);
+const answer = z.object({
+  content: text,
+  model: text.optional(),
+  /** The reply ended before the model was done. */
+  stopped: z.boolean().optional(),
 });
-const chapter = record.extend({
-  recap: text.optional(),
-  scenes: z.array(scene).min(1),
+const message = answer.extend({
+  role: z.enum(["user", "assistant"]),
+  /** Every answer to the question before, including the one shown. */
+  versions: z.array(answer).optional(),
 });
-const act = record.extend({ chapters: z.array(chapter).min(1) });
-const entry = record.extend({
-  category: text,
-  tags: z.array(text),
-  aliases: z.array(text),
-  body: text,
-  always: z.boolean(),
-  manual: z.boolean(),
-  shared: z.boolean().optional(),
-  voice: text.optional(),
-  parent: text.optional(),
-  knowledge: z
-    .array(z.object({ id: text, scene: text, body: text }))
-    .optional(),
-  imageId: z.string().uuid().optional(),
-  portrait: text
-    .max(450000)
+const chat = item(
+  record.extend({
+    messages: z.array(message),
+    date: text,
+    pinned: z.boolean(),
+  }),
+);
+// What one of two writers changed when both changed the same thing. The
+// project keeps the other version until someone decides, see shared/merge.ts.
+// Any field can be affected, so the values are JSON.
+const conflict = item(
+  z.object({
+    id: text.min(1),
+    // Keys on the way to the value, and "#" plus an id for items of a list.
+    path: z.array(text).max(64),
+    kind: z.enum(["passage", "value", "order", "deleted"]),
+    // The paragraph before a passage, to find its place again.
+    after: text.optional(),
+    base: text.optional(),
+    mine: text.optional(),
+    theirs: text.optional(),
+    author: text,
+    date: text,
+  }),
+);
+// What a title page and a copyright page need. Everything is optional.
+const publishing = z.object({
+  contact: text.max(2000).optional(),
+  copyright: text.max(4000).optional(),
+  dedication: text.max(4000).optional(),
+  // Screenplay title pages: "written by", "based on ..." and the draft date.
+  credit: text.max(500).optional(),
+  source: text.max(2000).optional(),
+  draft: text.max(200).optional(),
+  isbn: text.max(40).optional(),
+  cover: text
+    .max(2900000)
     .refine(
       (s) =>
         mediaRef.test(s) ||
-        /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s),
-      "Invalid portrait",
+        /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s),
+      "Invalid cover",
     )
     .optional(),
-  fields: z.array(z.object({ id: text, name: text, value: text })).optional(),
-  relations: z
-    .array(z.object({ id: text, other: text, description: text }))
-    .optional(),
-  progression: z
-    .array(z.object({ id: text, scene: text, body: text }))
-    .optional(),
-  edited: text.optional(),
 });
-const snippet = record.extend({ body: text, pinned: z.boolean(), date: text });
-const message = z.object({
-  role: z.enum(["user", "assistant"]),
-  content: text,
-  model: text.optional(),
-});
-const chat = record.extend({
-  messages: z.array(message),
-  date: text,
-  pinned: z.boolean(),
-});
-export const schema = z
+/** Accepts every project an earlier release stored, whatever its size. */
+export const stored = z
   .object({
     version: z.literal(1),
     title: text,
     author: text,
+    // The language the manuscript is written in, as a BCP 47 tag such as
+    // "en-GB". Exports, hyphenation and fonts follow it.
+    language: text
+      .max(35)
+      .regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/)
+      .optional(),
+    publishing: publishing.optional(),
     maps: z
       .array(
         record.extend({
@@ -318,7 +409,7 @@ export const schema = z
         }),
       )
       .optional(),
-    game: gameSchema.optional(),
+    game: item(gameSchema).optional(),
     events: z
       .array(
         record.extend({
@@ -337,6 +428,8 @@ export const schema = z
     categories: z
       .array(record.extend({ characters: z.boolean().optional() }))
       .optional(),
+    // Edits waiting for a writer's decision.
+    conflicts: z.array(conflict).optional(),
     // Words that proofreading accepts in this project.
     dictionary: z.array(text).optional(),
     // Languages to proofread in. Without a list, they are recognised.
@@ -406,7 +499,40 @@ export const schema = z
     }
     return queue.length === scenes.length;
   }, "Duplicate or circular scene dependencies");
-export type Project = z.infer<typeof schema>;
+
+// Far beyond any real project. They stop a request from building lists and
+// names that would slow down every screen and every other writer.
+const limits = { id: 300, name: 20_000, text: 20_000_000, list: 200_000 };
+const names = new Set(["title", "name", "category", "kind", "status", "key"]);
+/** The first field that is out of proportion, or nothing. */
+export function outsize(
+  value: unknown,
+  skip: (part: object) => boolean = Object.isFrozen,
+  key = "",
+): string {
+  if (typeof value === "string") {
+    const limit =
+      key === "id" ? limits.id : names.has(key) ? limits.name : limits.text;
+    return value.length > limit ? key || "text" : "";
+  }
+  if (!value || typeof value !== "object" || skip(value)) return "";
+  const parts = Object.entries(value);
+  if (parts.length > limits.list) return key || "list";
+  for (const [name, part] of parts) {
+    if (name.length > limits.name) return key || "name";
+    const found = outsize(part, skip, Array.isArray(value) ? "" : name);
+    if (found) return found;
+  }
+  return "";
+}
+/** Checks what a writer sends or imports. */
+export const schema = stored.superRefine((project, ctx) => {
+  const field = outsize(project);
+  if (field) ctx.addIssue({ code: "custom", message: "Too large: " + field });
+});
+export type Publishing = z.infer<typeof publishing>;
+export type Project = z.infer<typeof stored>;
+export type Conflict = NonNullable<Project["conflicts"]>[number];
 export type Act = Project["acts"][number];
 export type Chapter = Act["chapters"][number];
 export type Scene = Chapter["scenes"][number];

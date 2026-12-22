@@ -29,7 +29,10 @@ export const strongPassword = (password: string) =>
   password.length >= 16 && password.length <= 256;
 export function accounts(db: DatabaseSync) {
   return {
-    list: () => db.prepare("SELECT name,role FROM writers ORDER BY name").all(),
+    list: () =>
+      db
+        .prepare("SELECT name,role FROM writers ORDER BY name")
+        .all() as Identity[],
     exists: (name: string) =>
       !!db.prepare("SELECT 1 FROM writers WHERE name=?").get(name),
     // Keeps the role, project access and two-step sign-in of the account.

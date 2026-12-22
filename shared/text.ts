@@ -51,11 +51,13 @@ export const blockTags = new Set([
  * Walk HTML once, passing text runs and tag names to the callback. The input
  * can be hostile, so nothing here looks at the same characters repeatedly: a
  * scene of a hundred thousand "<" signs takes the same time as ordinary prose.
+ * Both callbacks also get the position in the input. Comments, scripts and
+ * styles are left out.
  */
 export function scanHtml(
   html: string,
-  onText: (text: string) => void,
-  onTag: (name: string, closing: boolean, source: string) => void,
+  onText: (text: string, at: number) => void,
+  onTag: (name: string, closing: boolean, source: string, at: number) => void,
 ) {
   let at = 0,
     from = 0,
@@ -64,7 +66,7 @@ export function scanHtml(
   const missing = new Set<string>();
   const last = html.lastIndexOf(">");
   const flush = (to: number) => {
-    if (to > from) onText(html.slice(from, to));
+    if (to > from) onText(html.slice(from, to), from);
   };
   while (at < html.length) {
     const open = html.indexOf("<", at);
@@ -114,7 +116,7 @@ export function scanHtml(
       }
       continue;
     }
-    onTag(name, closing, html.slice(open, i + 1));
+    onTag(name, closing, html.slice(open, i + 1), open);
   }
   flush(html.length);
 }

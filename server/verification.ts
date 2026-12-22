@@ -12,8 +12,8 @@ import {
   renameSync,
   unlinkSync,
 } from "node:fs";
-import { schema } from "../shared/schema.ts";
-import { readRevision } from "./revisions.ts";
+import { stored } from "../shared/schema.ts";
+import { readStored } from "./revisions.ts";
 import { version, upgrades } from "./migrate.ts";
 export function verifyDatabase(db: DatabaseSync) {
   if (
@@ -26,13 +26,10 @@ export function verifyContents(db: DatabaseSync) {
   verifyDatabase(db);
   const books = db.prepare("SELECT id FROM books").all();
   if (!books.length) throw Error("No projects in backup");
-  const query = db.prepare(
-    "SELECT body FROM revisions WHERE book=? ORDER BY id DESC LIMIT 1",
-  );
   for (const { id } of books) {
-    const row = query.get(id);
+    const row = readStored(db, String(id));
     if (!row) throw Error("Missing manuscript revision");
-    const project = schema.parse(readRevision(row.body));
+    const project = stored.parse(row.project);
     verifyMedia(db, String(id), project);
   }
 }

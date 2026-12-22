@@ -22,12 +22,10 @@ test("Fountain preserves scene breaks, dialogue and synopses", () => {
     "Title: Road\nAuthor: Me\n\n# North\n## Act one\nEXT. ROAD - DAY\n= The hitchhiker\n\nSAM\nHello\n\n.Elsewhere\n\nShe walks.",
   );
   assert.equal(p.title, "Road");
-  const scenes = outline(fromFountain(fountain(p, (s) => s.body))).map(
-    (r) => r.scene,
-  );
+  const scenes = outline(fromFountain(fountain(p))).map((r) => r.scene);
   assert.equal(scenes.length, 2);
   assert.equal(scenes[0].summary, "The hitchhiker");
-  assert.equal(scenes[0].body, "SAM\nHello");
+  assert.equal(scenes[0].body, "<p>SAM</p><p>Hello</p>");
   assert.equal(scenes[1].title, "Elsewhere");
 });
 test("authenticator matches RFC vector and rejects replay", () => {

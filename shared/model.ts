@@ -1,3 +1,4 @@
+import { mentioned } from "./mentions.ts";
 import type { Project, Entry, Act, Chapter, Scene } from "./schema.ts";
 export type * from "./schema.ts";
 export function id(): string {
@@ -65,15 +66,6 @@ export function outline(p: Pick<Project, "acts">) {
   );
 }
 export type Position = ReturnType<typeof outline>[number];
-export function mentions(entry: Entry, body: string) {
-  return [entry.title, ...entry.aliases].some(
-    (s) =>
-      s.trim() &&
-      new RegExp(
-        "(?<![\\p{L}\\p{N}])" +
-          s.replace(/[.*+?^\x24{}()|[\]\\]/g, "\\$&") +
-          "(?![\\p{L}\\p{N}])",
-        "iu",
-      ).test(body),
-  );
-}
+/** Whether a text names one entry. Use mentioned() for many entries. */
+export const mentions = (entry: Entry, body: string) =>
+  mentioned([entry], body).size > 0;

@@ -20,11 +20,15 @@ type Visit = (
   value: string,
 ) => void;
 /** Calls `visit` for every string stored under a media key anywhere in `value`. */
-export function eachMedia(value: unknown, visit: Visit) {
+export function eachMedia(
+  value: unknown,
+  visit: Visit,
+  skip: (part: object) => boolean = () => false,
+) {
   const stack = [value];
   while (stack.length) {
     const at = stack.pop();
-    if (!at || typeof at !== "object") continue;
+    if (!at || typeof at !== "object" || skip(at)) continue;
     if (Array.isArray(at)) {
       for (const item of at)
         if (item && typeof item === "object") stack.push(item);
@@ -40,11 +44,16 @@ export function eachMedia(value: unknown, visit: Visit) {
   }
 }
 
+// Frozen parts were stored before, so their media have been moved already.
 export const hasInlineMedia = (project: unknown) => {
   let found = false;
-  eachMedia(project, (_, __, value) => {
-    if (value.startsWith("data:")) found = true;
-  });
+  eachMedia(
+    project,
+    (_, __, value) => {
+      if (value.startsWith("data:")) found = true;
+    },
+    Object.isFrozen,
+  );
   return found;
 };
 
@@ -108,4 +117,18 @@ export function copyMedia(
     "INSERT OR IGNORE INTO media(book,id,title,mime,body) SELECT ?,id,title,mime,body FROM media WHERE book=? AND id=?",
   );
   for (const id of ids) copy.run(to, from, id);
+}
+
+/** Detects accepted media from magic bytes. Audio is limited to formats Godot plays. */
+export function sniff(data: Buffer) {
+  const ascii = (from: number, to: number) => data.toString("ascii", from, to);
+  if (data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
+    return "image/png";
+  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return "audio/wav";
+  if (ascii(0, 4) === "OggS") return "audio/ogg";
+  if (ascii(0, 3) === "ID3" || (data[0] === 0xff && (data[1] & 0xe6) === 0xe2))
+    return "audio/mpeg";
+  return "";
 }

@@ -24,8 +24,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Extension, getHTMLFromFragment, type Editor } from "@tiptap/core";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { manuscriptLinks, safeBody } from "./manuscript";
 import { nameMatcher, wikiLinked } from "./names";
 import { insertMarkdown } from "./markdown";
 import { countWords } from "../shared/text";
@@ -64,19 +63,7 @@ import { outline, type Entry } from "../shared/model";
 import { id, type Scene } from "../shared/model";
 import { book, api, useCursors, writer, type Studio } from "./store";
 
-export const manuscriptLinks = {
-  openOnClick: false,
-  autolink: false,
-  linkOnPaste: false,
-  isAllowedUri: (url: string) => /^https?:\/\//i.test(url),
-};
-
-export function safeBody(scene: Scene) {
-  return DOMPurify.sanitize(
-    scene.html ? scene.body : marked.parse(scene.body, { async: false }),
-    { FORBID_TAGS: ["img", "style", "svg"] },
-  );
-}
+export { manuscriptLinks, safeBody };
 function writingGuides(screen: () => boolean) {
   return Extension.create({
     name: "writingGuides",

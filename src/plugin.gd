@@ -21,17 +21,28 @@ func import_story(path: String):
         return
     var dest := "res://script_orchard_generated"
     var output := dest + "/game.json"
-    if path != ProjectSettings.globalize_path(output):
-        DirAccess.make_dir_recursive_absolute(dest)
-        if DirAccess.copy_absolute(path, output + ".part") != OK or DirAccess.rename_absolute(output + ".part", output) != OK:
-            push_error("Cannot update Script Orchard story")
-            return
-    var recordings := copy_recordings(runtime, dest)
+    DirAccess.make_dir_recursive_absolute(dest)
+    # Recordings go first, so game.json never names files still to come.
+    var missing := PackedStringArray()
+    var recordings := copy_recordings(runtime, dest, missing)
+    if ProjectSettings.globalize_path(path) != ProjectSettings.globalize_path(output) and not replace_file(path, output):
+        push_error("Cannot update Script Orchard story")
+        return
     get_editor_interface().get_resource_filesystem().scan()
     print("Updated ", output, " (", runtime.lines.size(), " lines, ", recordings, " recordings)")
+    if not missing.is_empty():
+        push_error("%d recordings are not beside the JSON file or cannot be copied, so earlier copies stay: %s. Extract the whole ZIP and import its game.json." % [missing.size(), ", ".join(missing)])
+
+# Copy beside the target first. A full disk then never leaves half a file.
+func replace_file(source: String, target: String) -> bool:
+    var part := target + ".part"
+    if DirAccess.copy_absolute(source, part) == OK and DirAccess.rename_absolute(part, target) == OK:
+        return true
+    DirAccess.remove_absolute(part)
+    return false
 
 # Recordings travel in vo/ beside game.json. Copy the ones the story names.
-func copy_recordings(runtime, dest: String) -> int:
+func copy_recordings(runtime, dest: String, missing: PackedStringArray) -> int:
     var done := {}
     for line in runtime.lines.values():
         var clips: Array = [line.get("audio", "")]
@@ -49,8 +60,8 @@ func copy_recordings(runtime, dest: String) -> int:
             if ProjectSettings.globalize_path(source) == ProjectSettings.globalize_path(target):
                 continue
             DirAccess.make_dir_recursive_absolute(target.get_base_dir())
-            if DirAccess.copy_absolute(source, target) != OK:
-                push_warning("Cannot copy the recording " + clip)
+            if not replace_file(source, target):
+                missing.append(clip)
                 done.erase(clip)
     return done.size()
 

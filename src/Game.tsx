@@ -48,8 +48,8 @@ import { Canvas, Speaker, Voice } from "./GameTools";
 import { ConditionList, VariableSelect } from "./Conditions";
 import { analyze, gameContext } from "../shared/graph";
 import { zipSync, strToU8 } from "fflate";
-import { withVoiceFiles, readInline } from "../shared/voice";
-import { mediaBytes } from "./media";
+import { listProblems, withVoiceFiles } from "../shared/voice";
+import { exportAudio } from "./media";
 import godotLicense from "../LICENSE?raw";
 import player from "./player.gd?raw";
 import plugin from "./plugin.gd?raw";
@@ -444,6 +444,14 @@ export function GameStudio({ s }: { s: Studio }) {
     s.update((p) => fn((p.game ??= freshGame())));
   }
   function patch(fields: Partial<Line>) {
+    // A take can finish after its line was deleted.
+    if (
+      fields.audio &&
+      !s.latest.current.game?.lines.some((l) => l.id === current.id)
+    )
+      return notify("The line was deleted, so its new take was not kept.", {
+        tone: "error",
+      });
     if (fields.audio?.startsWith("data:")) {
       const project = s.latest.current;
       const size =
@@ -731,7 +739,7 @@ export function GameStudio({ s }: { s: Studio }) {
   async function save(csv = false) {
     // Recordings travel as files in vo/ beside game.json, so a game with
     // recordings downloads as a ZIP.
-    const voice = csv ? null : await withVoiceFiles(g, readInline(mediaBytes));
+    const voice = csv ? null : await withVoiceFiles(g, exportAudio);
     const json = voice
       ? JSON.stringify(
           {
@@ -745,11 +753,19 @@ export function GameStudio({ s }: { s: Studio }) {
         )
       : "";
     const zip = voice && Object.keys(voice.files).length > 0;
-    if (voice?.missing.length)
+    if (voice?.unread.length)
       notify(
-        voice.missing.length +
-          " recording(s) could not be read and were left out of the export.",
-        { tone: "error" },
+        "Left out of the export because the recording could not be read: " +
+          listProblems(voice.unread, 3) +
+          ". Try again before replacing files in your game.",
+        { tone: "error", seconds: 20 },
+      );
+    if (voice?.unplayable.length)
+      notify(
+        "Convert these recordings to WAV. Godot cannot play them: " +
+          listProblems(voice.unplayable, 3) +
+          ".",
+        { tone: "error", seconds: 20 },
       );
     const url = URL.createObjectURL(
       new Blob(

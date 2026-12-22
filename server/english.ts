@@ -1,13 +1,41 @@
 // English spelling. British and American forms are both accepted.
 import nspell from "nspell";
 import dictionary from "dictionary-en";
+import { stopwatch } from "./hunspell.ts";
 
-let spell: ReturnType<typeof nspell> | undefined;
+type Spell = ReturnType<typeof nspell>;
+let spell: Spell | undefined;
 const checker = () =>
   (spell ??= nspell({
     aff: Buffer.from(dictionary.aff),
     dic: Buffer.from(dictionary.dic),
   }));
+/** Frees the memory of the word list until it is needed again. */
+export function rest() {
+  spell = undefined;
+  cache.clear();
+}
+/** Corrections from the checker, or none once the search takes too long. */
+function search(word: string): string[] {
+  const all = checker() as Spell & { data: Record<string, unknown> };
+  const late = stopwatch(600),
+    stopped = Error("late");
+  // The checker has no time limit, but it asks for one word after another.
+  const limited: Spell = Object.assign(Object.create(all), {
+    data: new Proxy(all.data, {
+      get(words, key) {
+        if (late()) throw stopped;
+        return Reflect.get(words, key);
+      },
+    }),
+  });
+  try {
+    return limited.suggest(word);
+  } catch (error) {
+    if (error === stopped) return [];
+    throw error;
+  }
+}
 const listed = (word: string) => {
   const s = checker();
   return s.correct(word) || s.correct(word.toLowerCase());
@@ -136,8 +164,7 @@ export function suggest(raw: string): string[] {
   }
   // Longer words take the checker a long time and rarely match anything.
   if (word.length < 18)
-    for (const x of checker().suggest(word))
-      found.push(x, x.replace(american, "$1our"));
+    for (const x of search(word)) found.push(x, x.replace(american, "$1our"));
   const cased = found.map((x) =>
     /^\p{Lu}/u.test(word) ? x[0].toUpperCase() + x.slice(1) : x,
   );

@@ -10,7 +10,9 @@ import { version } from "../package.json";
 const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
 );
-import { Structures, Drafts, discard } from "./Workspace";
+import { Drafts } from "./Drafts";
+import { Structures } from "./Structures";
+import { discard } from "./Trash";
 import { Dictionaries } from "./Proofread";
 import { CodexEditor, NewEntry } from "./Codex";
 import { Group, leaveDraft, notify, sceneLabel, Toasts } from "./ui";
@@ -719,17 +721,7 @@ function Transfer({ s }: { s: Studio }) {
           ))}
           <button
             onClick={() => {
-              const file = fountain(s.p, (x) => {
-                if (!x.html) return x.body;
-                const root = DOMPurify.sanitize(x.body, { RETURN_DOM: true })!;
-                root
-                  .querySelectorAll("br")
-                  .forEach((el) => el.replaceWith("\n"));
-                root
-                  .querySelectorAll("p,li,h1,h2,h3")
-                  .forEach((el) => el.append("\n\n"));
-                return root.textContent?.trim() || "";
-              });
+              const file = fountain(s.p);
               const a = document.createElement("a");
               a.href = URL.createObjectURL(
                 new Blob([file], { type: "text/plain" }),

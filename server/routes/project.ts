@@ -1,0 +1,171 @@
+// The open project: reading it, saving it, its history and searching it.
+import { isDeepStrictEqual } from "node:util";
+import express, { type Express } from "express";
+import { schema } from "../../shared/schema.ts";
+import type { Project } from "../../shared/model.ts";
+import type { Services } from "../app.ts";
+import { importArchive } from "../import.ts";
+import { hasInlineMedia } from "../media.ts";
+import { passages, recall } from "../memory.ts";
+import { importWord } from "../word-import.ts";
+
+export const conflict =
+  "A newer revision exists. Download your unsaved copy before reloading.";
+
+export function projectRoutes(app: Express, tools: Services) {
+  const { access, db, live, preferences, relay, store } = tools;
+  const current = (book: string) => store.load(undefined, book)!;
+  app.get("/api/project", (_req, res) =>
+    res.json({ ...current(res.locals.book), user: res.locals.user }),
+  );
+  app.get("/api/workspace", (_req, res) => {
+    const { book, user } = res.locals;
+    res.json({
+      ...current(book),
+      gameTools: preferences.gameTools(user.name, book),
+      preset:
+        preferences.preset(user.name, book) ?? preferences.preset(user.name),
+      defaultPreset: preferences.preset(user.name),
+      projectPreset: preferences.preset(user.name, book),
+      prompts: preferences.prompts(user.name),
+      dictionary: preferences.words(user.name),
+      user,
+    });
+  });
+  app.get("/api/activity", (_req, res) =>
+    res.json(
+      db
+        .prepare(
+          "SELECT day,words FROM activity WHERE book=? ORDER BY day DESC LIMIT 60",
+        )
+        .all(res.locals.book),
+    ),
+  );
+  app.get("/api/history", (_req, res) =>
+    res.json(store.history(res.locals.book)),
+  );
+  app.get("/api/history/:id", (req, res) => {
+    const result = store.load(Number(req.params.id), res.locals.book);
+    if (!result) {
+      res.sendStatus(404);
+      return;
+    }
+    res.json(result);
+  });
+  app.post(
+    "/api/preview",
+    express.raw({ type: "application/octet-stream", limit: "32mb" }),
+    async (req, res) => {
+      try {
+        const project =
+          req.body[0] === 80
+            ? req.get("X-Word") === "1"
+              ? await importWord(req.body)
+              : importArchive(req.body)
+            : schema.parse(JSON.parse(req.body.toString()));
+        res.json(project);
+      } catch {
+        res.status(400).json({
+          error:
+            "Invalid file. Choose a Word DOCX, Script Orchard JSON backup or a full NovelCrafter Markdown ZIP with act titles and asterisk dividers.",
+        });
+      }
+    },
+  );
+  const json = express.json({ limit: "32mb" });
+  app.put("/api/project", json, (req, res) => {
+    const { book, user } = res.locals;
+    if (req.body?.account && req.body.account !== user.name) {
+      res.status(403).json({
+        error: "Sign back in with the original account before syncing.",
+      });
+      return;
+    }
+    // Autosave sends a patch against the revision it last saved. A patch for an
+    // older revision conflicts, exactly like a full upload would.
+    const received = store.receive(book, req.body ?? {});
+    if (!("project" in received)) {
+      res.status(received.status).json({ error: received.error });
+      return;
+    }
+    const { project } = received;
+    const label = ["Restore", "Import", "Snapshot"].includes(req.body.label)
+      ? req.body.label
+      : "Autosave";
+    if (
+      user.role !== "owner" &&
+      store
+        .books()
+        .some(
+          (b) =>
+            b.universe === store.universe(book) &&
+            access.role(user, b.id) !== "editor",
+        )
+    ) {
+      const shared = (p: Project) =>
+        p.entries
+          .filter((e) => e.shared)
+          .map(({ knowledge, progression, imageId, ...item }) => item);
+      if (
+        !isDeepStrictEqual(shared(store.head(book)!.project), shared(project))
+      )
+        return res.status(403).json({
+          error:
+            "Shared Codex changes need editing rights in every linked project.",
+        });
+    }
+    const moved = hasInlineMedia(project);
+    const rev = store.save(
+      req.body.rev,
+      project,
+      label,
+      book,
+      user.name,
+      undefined,
+      req.body.day,
+    );
+    if (!rev) {
+      res.status(409).json({ error: conflict });
+      return;
+    }
+    live.changed(book);
+    res.json({
+      rev,
+      // The stored copy differs when imports, restores or older clients sent
+      // embedded media: return it so the client continues from that version.
+      ...(label === "Import" || label === "Restore" || moved
+        ? { project: store.head(book)!.project }
+        : {}),
+    });
+  });
+  app.post(["/api/recall", "/api/passages"], json, async (req, res) => {
+    const { book, user } = res.locals,
+      owner = user.role === "owner";
+    const source = current(book);
+    if (source.rev !== req.body.rev)
+      return res.status(409).json({ error: conflict });
+    const corpus = passages(source.project, String(req.body.before || ""));
+    if (req.body.across && owner)
+      for (const other of store.books()) {
+        if (other.id === book) continue;
+        const p = current(other.id).project;
+        for (const x of passages(p))
+          corpus.push({
+            ...x,
+            book: other.id,
+            label: p.title + " · " + x.label,
+          });
+      }
+    if (req.path === "/api/passages") return res.json(corpus);
+    const query = String(req.body.query || "");
+    const ctl = tools.controller(res);
+    if (relay.local() && owner) {
+      const result = await relay.run(
+        { kind: "search", corpus, query },
+        ctl.signal,
+      );
+      if (result?.hits) return res.json(result);
+    }
+    res.json(await recall(corpus, query, ctl.signal));
+  });
+}

@@ -7,6 +7,7 @@ import { book } from "./store";
 import { Mobile, useTextSizes, incoming } from "./Mobile";
 import { Workshop } from "./Workshop";
 import { SidebarToggle, Tabs } from "./Workspace";
+import { pressed, useShortcut } from "./desk";
 import { Composer } from "./Composer";
 import { createRoot } from "react-dom/client";
 import {
@@ -293,15 +294,11 @@ function Workspace({ initial }: { initial: Snapshot }) {
   }, [toggleSide]);
   const [compact, setCompact] = useState(innerWidth <= 940);
   const [palette, showPalette] = useState(false);
+  const searchKeys = useShortcut("palette");
   // The keyboard shortcut must be ready on the first frame showing Search.
   useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        !e.shiftKey &&
-        e.key.toLowerCase() === "k"
-      ) {
+      if (pressed(e, "palette")) {
         e.preventDefault();
         if (
           document.querySelector(
@@ -350,6 +347,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         (e.target instanceof Element && !!e.target.closest(".ProseMirror"));
       if (
         e.key === "Escape" &&
+        !e.isComposing &&
         free &&
         !document.querySelector("dialog[open]")
       ) {
@@ -405,16 +403,18 @@ function Workspace({ initial }: { initial: Snapshot }) {
             <button
               className="jump"
               onClick={() => showPalette(true)}
-              aria-keyshortcuts="Control+K"
+              aria-keyshortcuts={searchKeys.aria}
               title={
-                s.gameTools
-                  ? "Search scenes, Codex, dialogue and actions (Ctrl+K)"
-                  : "Search scenes, Codex and actions (Ctrl+K)"
+                (s.gameTools
+                  ? "Search scenes, Codex, dialogue and actions"
+                  : "Search scenes, Codex and actions") + searchKeys.hint
               }
             >
               <Search aria-hidden="true" />
               <span>Search</span>
-              <kbd aria-hidden="true">Ctrl K</kbd>
+              {searchKeys.keys && (
+                <kbd aria-hidden="true">{searchKeys.keys}</kbd>
+              )}
             </button>
             <button
               className="header-action"

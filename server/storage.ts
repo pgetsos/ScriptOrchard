@@ -6,17 +6,83 @@ import {
   type Preset,
 } from "../shared/presets.ts";
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
-import { schema } from "../shared/schema.ts";
+import { freeze, outsize, schema, stored } from "../shared/schema.ts";
+import { apply, copy, same } from "../shared/patch.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { blank, type Project } from "../shared/model.ts";
 import { importArchive } from "./import.ts";
-import { encodeRevision, readRevision } from "./revisions.ts";
-import { externalize, copyMedia, referenced } from "./media.ts";
+import {
+  dropRevisions,
+  encodeDifference,
+  follow,
+  fullCopyEvery,
+  markDamaged,
+  readFullCopy,
+  readRevision,
+  readRow,
+  readStored,
+  Unreadable,
+} from "./revisions.ts";
+import { externalize, copyMedia, hasInlineMedia, referenced } from "./media.ts";
+import { log } from "./log.ts";
 
-export { readRevision };
+export { readRevision, readStored };
 const HOUR = 3600000,
   DAY = 24 * HOUR;
+const megabyte = 1024 * 1024;
+/** Snapshots, imports and restores kept for one day of a project, for good. */
+export const keptPerDay = 50;
+// Newest versions kept in memory, so an autosave doesn't have to read, check
+// and compress the whole project again.
+const memoryLimit = 96 * megabyte,
+  idleLimit = 10 * 60000,
+  recentVersions = 8;
+
+type Version = {
+  rev: number;
+  /** Frozen. Copy it before changing anything. */
+  project: Project;
+  /** Upper bound of the project's size as JSON. */
+  size: number;
+  /** The full copy that new revisions are compared with. */
+  full?: { id: number; project: Project; size: number; uses: number };
+  recent: Map<number, Project>;
+  used: number;
+};
+const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+const automatic = (label: string) =>
+  label === "Autosave" || label === "Universe";
+const scenesOf = (p: Project) =>
+  p.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes));
+
+/** Net words between two versions. Scenes both share aren't counted. */
+export function wordChange(before: Project, after: Project) {
+  const old = scenesOf(before),
+    next = scenesOf(after);
+  const was = new Set(old),
+    is = new Set(next);
+  return (
+    manuscriptWords(next.filter((s) => !was.has(s))) -
+    manuscriptWords(old.filter((s) => !is.has(s)))
+  );
+}
+
+/**
+ * The date a writer's words count for: theirs, when it is a real date within
+ * a day of the server's, which covers every time zone. Otherwise the server's.
+ */
+export function activityDay(day: unknown, now = Date.now()) {
+  const server = new Date(now).toISOString().slice(0, 10);
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day))
+    return server;
+  const time = Date.parse(day + "T00:00:00Z");
+  return Math.abs(time - Date.parse(server + "T00:00:00Z")) <= DAY &&
+    new Date(time).toISOString().slice(0, 10) === day
+    ? day
+    : server;
+}
 
 export function openStore(path: string, seed?: string) {
   const db = new DatabaseSync(path);
@@ -32,62 +98,308 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
   migrate(db, path);
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL");
   const write = db.prepare(
-    "INSERT INTO revisions(created,label,body,book) VALUES(?,?,?,?)",
+    "INSERT INTO revisions(created,label,body,book,base) VALUES(?,?,?,?,?)",
   );
-  function insert(project: Project, label: string, book = "main") {
-    return Number(
-      write.run(new Date().toISOString(), label, encodeRevision(project), book)
-        .lastInsertRowid,
-    );
+  const newest = db.prepare(
+    "SELECT id FROM revisions WHERE book=? AND damaged=0 ORDER BY id DESC LIMIT 1",
+  );
+  /** The newest readable revision of a project, 0 without one. */
+  const latest = (book = "main") => Number(newest.get(book)?.id ?? 0);
+
+  const versions = new Map<string, Version>();
+  const changedElsewhere = db.prepare("PRAGMA data_version");
+  let dataVersion = 0;
+  const idle = setInterval(() => {
+    for (const [book, v] of versions)
+      if (Date.now() - v.used > idleLimit) versions.delete(book);
+  }, 60000);
+  idle.unref();
+  function remember(book: string, version: Version) {
+    versions.delete(book);
+    versions.set(book, version);
+    let total = 0;
+    for (const v of versions.values()) total += v.size;
+    const oldest = [...versions].sort(([, a], [, b]) => a.used - b.used);
+    for (const [other, v] of oldest) {
+      if (total <= memoryLimit) break;
+      if (other === book) continue;
+      versions.delete(other);
+      total -= v.size;
+    }
+    return version;
   }
+  function open(book: string, rev: number): Version | undefined {
+    const row = readRow(db, book, rev);
+    if (!row) return;
+    const id = row.base ?? row.id;
+    const content =
+      row.base === null ? row.content : readFullCopy(db, book, row.base);
+    const base = freeze(stored.parse(content));
+    // A copy from an earlier release can lack fields that have a default now.
+    // New differences must fit the stored copy exactly.
+    const exact = same(base, content);
+    const project =
+      row.base === null
+        ? base
+        : freeze(stored.parse(follow(exact ? base : content, row.content)));
+    const uses = Number(
+      db
+        .prepare("SELECT count(*) AS n FROM revisions WHERE book=? AND base=?")
+        .get(book, id)!.n,
+    );
+    return {
+      rev,
+      project,
+      size: bytes(project),
+      full: exact ? { id, project: base, size: bytes(base), uses } : undefined,
+      recent: new Map(),
+      used: Date.now(),
+    };
+  }
+  /**
+   * The newest version of a project, shared by everyone who asks. It is
+   * frozen. Use load() for a copy to change.
+   */
+  function head(book = "main"): Version | undefined {
+    // Another program wrote to the database, for example a manual restore.
+    const seen = Number(changedElsewhere.get()!.data_version);
+    if (seen !== dataVersion) {
+      versions.clear();
+      dataVersion = seen;
+    }
+    for (let rev = latest(book); rev; rev = latest(book)) {
+      const known = versions.get(book);
+      if (known?.rev === rev) {
+        known.used = Date.now();
+        return known;
+      }
+      try {
+        const version = open(book, rev);
+        return version && remember(book, version);
+      } catch (error) {
+        // Continue with the newest revision that can be read.
+        if (!(error instanceof Unreadable)) throw error;
+        markDamaged(db, book, rev, error);
+      }
+    }
+  }
+  /** An earlier version, sharing what it can with the newest one. Frozen. */
+  function version(book: string, rev: number): Project | undefined {
+    const now = head(book);
+    if (!now || rev > now.rev) return;
+    if (rev === now.rev) return now.project;
+    const recent = now.recent.get(rev);
+    if (recent) return recent;
+    try {
+      const row = readRow(db, book, rev);
+      if (!row) return;
+      if (row.base === null) return freeze(stored.parse(row.content));
+      const base =
+        now.full?.id === row.base
+          ? now.full.project
+          : readFullCopy(db, book, row.base);
+      return freeze(stored.parse(follow(base, row.content)));
+    } catch (error) {
+      if (!(error instanceof Unreadable)) throw error;
+      markDamaged(db, book, rev, error);
+    }
+  }
+  /** A copy of a revision, or of the newest one, that can be changed. */
+  function load(rev?: number, book = "main") {
+    const now = head(book);
+    if (rev === undefined)
+      return now && { rev: now.rev, project: copy(now.project) };
+    const project = version(book, rev);
+    return project && { rev, project: copy(project) };
+  }
+
+  // Versions written by the open transaction. They count once it commits.
+  const written = new Map<string, Version>();
+  function transaction<T>(run: () => T) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = run();
+      db.exec("COMMIT");
+      for (const [book, version] of written) remember(book, version);
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    } finally {
+      written.clear();
+    }
+  }
+  function insert(value: Project, label: string, book = "main") {
+    const project = freeze(stored.parse(value));
+    const known = versions.get(book);
+    const before = known && known.rev === latest(book) ? known : undefined;
+    const full =
+      before?.full && before.full.uses < fullCopyEvery
+        ? before.full
+        : undefined;
+    const difference =
+      full && encodeDifference(full.project, project, full.size);
+    const text = difference ? "" : JSON.stringify(project);
+    const rev = Number(
+      write.run(
+        new Date().toISOString(),
+        label,
+        difference?.body ?? gzipSync(text, { level: 6 }),
+        book,
+        difference ? full!.id : null,
+      ).lastInsertRowid,
+    );
+    const size = difference
+      ? full!.size + difference.size
+      : Buffer.byteLength(text);
+    written.set(book, {
+      rev,
+      project,
+      size,
+      full: difference
+        ? { ...full!, uses: full!.uses + 1 }
+        : { id: rev, project, size, uses: 0 },
+      recent: new Map(
+        before
+          ? [...before.recent, [before.rev, before.project] as const].slice(
+              -recentVersions,
+            )
+          : [],
+      ),
+      used: Date.now(),
+    });
+    return { rev, project };
+  }
+
+  const limit =
+    (Number(process.env.PROJECT_LIMIT_MB) > 0
+      ? Number(process.env.PROJECT_LIMIT_MB)
+      : 64) * megabyte;
+  /**
+   * Checks what a writer sent, changes to a revision or a whole project, and
+   * returns the project it makes. Nothing is stored yet.
+   */
+  function receive(
+    book: string,
+    input: { rev?: unknown; patch?: unknown; project?: unknown },
+  ): { project: Project } | { status: 400 | 409 | 413; error: string } {
+    const before = head(book);
+    if (!before || (input.patch !== undefined && input.rev !== before.rev))
+      return {
+        status: 409,
+        error:
+          "A newer revision exists. Download your unsaved copy before reloading.",
+      };
+    let next = input.project,
+      size = 0;
+    if (input.patch !== undefined) {
+      try {
+        next = apply<unknown>(before.project, input.patch);
+      } catch {
+        return { status: 400, error: "Invalid project changes" };
+      }
+      size = before.size + bytes(input.patch);
+    } else if (next && typeof next === "object") size = bytes(next);
+    // The sum above is never too small. Measure only when it could matter.
+    if (size > limit && bytes(next) > Math.max(limit, bytes(before.project)))
+      return {
+        status: 413,
+        error:
+          "This project is larger than the server accepts. Move part of it to a new project.",
+      };
+    let parsed = schema.safeParse(next);
+    // A project from before the limits stays editable.
+    if (!parsed.success && outsize(before.project, () => false))
+      parsed = stored.safeParse(next);
+    return parsed.success
+      ? { project: parsed.data }
+      : { status: 400, error: "Invalid project data" };
+  }
+
   const pruned = new Map<string, number>();
   /**
    * Keeps automatic revisions by age: the newest 50, then the latest one per
    * hour for a week and the latest one per day for 90 days. Snapshots,
    * imports, restores and the revision before each import or restore stay.
+   * Only when there are more than 50 of them in one day, the oldest of that
+   * day go after a week.
    */
   function prune(book: string, now = Date.now()) {
     const rows = db
       .prepare(
-        "SELECT id,created FROM revisions WHERE book=? AND label IN ('Autosave','Universe') ORDER BY id DESC",
+        "SELECT id,created,label FROM revisions WHERE book=? ORDER BY id DESC",
       )
-      .all(book) as { id: number; created: string }[];
-    const protect = new Set(
-      db
-        .prepare(
-          "SELECT max(b.id) AS id FROM revisions a JOIN revisions b ON a.book=b.book AND b.id<a.id WHERE a.book=? AND a.label IN ('Import','Restore') GROUP BY a.id",
-        )
-        .all(book)
-        .map((r) => Number(r.id)),
-    );
+      .all(book) as { id: number; created: string; label: string }[];
+    const damaged = new Set(unreadable(book));
+    const protect = new Set<number>();
+    rows.forEach((row, i) => {
+      if ((row.label === "Import" || row.label === "Restore") && rows[i + 1])
+        protect.add(rows[i + 1].id);
+    });
     const hours = new Set<string>(),
       days = new Set<string>(),
+      named = new Map<string, number>(),
       drop: number[] = [];
-    rows.forEach((row, i) => {
+    let recent = 0;
+    for (const row of rows) {
       const age = now - Date.parse(row.created),
         hour = row.created.slice(0, 13),
         day = row.created.slice(0, 10);
-      const keep =
-        i < 50 ||
-        protect.has(row.id) ||
+      if (protect.has(row.id)) {
+        if (automatic(row.label)) {
+          recent++;
+          hours.add(hour);
+          days.add(day);
+        }
+        continue;
+      }
+      if (!automatic(row.label)) {
+        const count = (named.get(day) ?? 0) + 1;
+        named.set(day, count);
+        if (count > keptPerDay && age > 7 * DAY) drop.push(row.id);
+        continue;
+      }
+      // A damaged revision must not take the place of a readable one.
+      if (damaged.has(row.id)) {
+        if (age > 90 * DAY) drop.push(row.id);
+        continue;
+      }
+      if (
+        recent++ < 50 ||
         (age <= 7 * DAY && !hours.has(hour)) ||
-        (age <= 90 * DAY && !days.has(day));
-      if (!keep) return drop.push(row.id);
-      hours.add(hour);
-      days.add(day);
-    });
-    if (drop.length)
-      db.prepare(
-        "DELETE FROM revisions WHERE book=? AND id IN (SELECT value FROM json_each(?))",
-      ).run(book, JSON.stringify(drop));
+        (age <= 90 * DAY && !days.has(day))
+      ) {
+        hours.add(hour);
+        days.add(day);
+      } else drop.push(row.id);
+    }
+    if (drop.length) {
+      transaction(() => dropRevisions(db, book, drop));
+      // The copy that new revisions build on is a different one now.
+      const full = versions.get(book)?.full;
+      if (full && drop.includes(full.id)) versions.delete(book);
+    }
     pruned.set(book, now);
     return drop.length;
   }
-  const latest = (book = "main") =>
-    Number(
-      db.prepare("SELECT max(id) as id FROM revisions WHERE book=?").get(book)
-        ?.id,
-    );
+  /** Tidies up after the reply to a save, at most every ten minutes. */
+  function pruneSoon(book: string) {
+    if (Date.now() - (pruned.get(book) || 0) <= 10 * 60000) return;
+    pruned.set(book, Date.now());
+    setTimeout(() => {
+      try {
+        if (db.isOpen) prune(book);
+      } catch (error) {
+        log("error", "Could not thin out old revisions", { book, error });
+      }
+    }, 500).unref();
+  }
+  const unreadable = (book: string) =>
+    db
+      .prepare("SELECT id FROM revisions WHERE book=? AND damaged=1")
+      .all(book)
+      .map((r) => Number(r.id));
+
   // A new database starts with one project. "main" may later be deleted
   // while other projects remain, so it is not recreated.
   if (
@@ -96,7 +408,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       .get()
   )
     db.exec("INSERT INTO books VALUES('main','main')");
-  else if (latest() && !universe("main"))
+  else if (
+    db.prepare("SELECT 1 FROM revisions WHERE book='main' LIMIT 1").get() &&
+    !universe("main")
+  )
     db.exec("INSERT OR IGNORE INTO books VALUES('main','main')");
   if (!db.prepare("SELECT 1 FROM revisions LIMIT 1").get()) {
     let archive: Buffer | undefined;
@@ -107,123 +422,128 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         if (e.code !== "ENOENT" || process.env.REQUIRE_SEED === "true") throw e;
       }
     }
-    insert(
-      archive ? importArchive(archive) : blank(),
-      archive ? "NovelCrafter import" : "New project",
+    transaction(() =>
+      insert(
+        archive ? importArchive(archive) : blank(),
+        archive ? "NovelCrafter import" : "New project",
+      ),
     );
   }
-  function load(rev?: number, book = "main") {
-    const row = db
-      .prepare("SELECT body FROM revisions WHERE id=? AND book=?")
-      .get(rev ?? latest(book), book);
-    if (!row) return;
-    return {
-      rev: rev ?? latest(book),
-      project: schema.parse(readRevision(row.body)),
-    };
-  }
+
+  /**
+   * Stores a new revision and returns its number, or null when `expected` is
+   * no longer the newest. The project passed in stays as it is: read the
+   * stored one from head(), where embedded media have become references.
+   */
   function save(
     expected: number,
-    p: Project,
+    value: Project,
     label: string,
     book = "main",
     actor = "owner",
     closeRoom?: { scene: string; revision: number },
+    day?: unknown,
   ) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      if (expected !== latest(book)) {
-        db.exec("ROLLBACK");
-        return null;
-      }
-      const before = load(expected, book)!.project;
+    const rev = transaction(() => {
+      const before = head(book)?.project;
+      if (!before || expected !== latest(book)) return null;
       if (closeRoom) {
         const closed = db
           .prepare("DELETE FROM rooms WHERE book=? AND scene=? AND rowid=?")
           .run(book, closeRoom.scene, closeRoom.revision);
-        if (!closed.changes) {
-          db.exec("ROLLBACK");
-          return null;
-        }
+        if (!closed.changes) return null;
         audit(db, book, actor, "Closed shared draft", closeRoom.scene);
       }
+      let p = value;
       // Older clients and backups embed recordings and portraits.
-      externalize(db, book, p);
-      const sharing = label !== "Import" && label !== "Restore";
-      const published = (project: Project) =>
-        project.entries
-          .filter((e) => e.shared)
-          .map(({ progression, knowledge, imageId, ...e }) => e);
-      if (
-        sharing &&
-        JSON.stringify(published(before)) !== JSON.stringify(published(p))
-      ) {
-        const old = published(before),
-          changed = published(p);
-        for (const other of books().filter(
-          (b) => b.id !== book && b.universe === universe(book),
-        )) {
-          copyMedia(db, book, other.id, referenced(changed));
-          const sibling = load(undefined, other.id)!.project;
-          sibling.entries = sibling.entries.filter(
-            (e) =>
-              !e.shared ||
-              !old.some((o) => o.id === e.id) ||
-              changed.some((c) => c.id === e.id),
-          );
-          for (const e of changed) {
-            const at = sibling.entries.findIndex((x) => x.id === e.id);
-            if (at < 0) sibling.entries.push(e);
-            else if (sibling.entries[at].shared)
-              sibling.entries[at] = {
-                ...e,
-                progression: sibling.entries[at].progression,
-                knowledge: sibling.entries[at].knowledge,
-                imageId:
-                  sibling.entries[at].portrait === e.portrait
-                    ? sibling.entries[at].imageId
-                    : undefined,
-              };
-            else throw Error("Conflicting private entry");
-          }
-          const copy = insert(schema.parse(sibling), "Universe", other.id);
-          auditSave(db, other.id, actor, "Universe", copy, [
-            "Shared Codex update",
-          ]);
-        }
-      }
-      if (!sharing) {
+      if (hasInlineMedia(p)) externalize(db, book, (p = copy(p)));
+      const shared = (project: Project) =>
+        project.entries.filter((e) => e.shared);
+      if (label === "Import" || label === "Restore") {
         const historical = new Map(
           p.entries.map((e) => [
             e.id,
             { progression: e.progression, knowledge: e.knowledge },
           ]),
         );
-        const keep = before.entries.filter((e) => e.shared);
-        p.entries = p.entries
-          .filter((e) => !keep.some((k) => k.id === e.id))
-          .map((e) => ({ ...e, shared: false }));
-        p.entries.push(...keep.map((e) => ({ ...e, ...historical.get(e.id) })));
-      }
-      if (sharing) {
-        const count = (project: Project) =>
-          manuscriptWords(
-            project.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)),
-          );
-        const change = count(p) - count(before);
-        if (change)
+        const keep = shared(before);
+        p = {
+          ...p,
+          entries: [
+            ...p.entries
+              .filter((e) => !keep.some((k) => k.id === e.id))
+              .map((e) => ({ ...e, shared: false })),
+            ...keep.map((e) => ({ ...e, ...historical.get(e.id) })),
+          ],
+        };
+      } else {
+        publish(book, actor, shared(before), shared(p));
+        const words = wordChange(before, p);
+        if (words)
           db.prepare(
             "INSERT INTO activity VALUES(?,?,?) ON CONFLICT(book,day) DO UPDATE SET words=words+excluded.words",
-          ).run(book, new Date().toISOString().slice(0, 10), change);
+          ).run(book, activityDay(day), words);
       }
-      const rev = insert(schema.parse(p), label, book);
-      auditSave(db, book, actor, label, rev, changes(before, p));
-      if (Date.now() - (pruned.get(book) || 0) > 10 * 60000) prune(book);
-      db.exec("COMMIT");
-      return rev;
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
+      const next = insert(p, label, book);
+      auditSave(
+        db,
+        book,
+        actor,
+        label,
+        next.rev,
+        changes(before, next.project),
+      );
+      return next.rev;
+    });
+    if (rev) pruneSoon(book);
+    return rev;
+  }
+  /** Copies changes to shared Codex entries to the other projects. */
+  function publish(
+    book: string,
+    actor: string,
+    before: Project["entries"],
+    after: Project["entries"],
+  ) {
+    if (
+      before.length === after.length &&
+      before.every((e, i) => e === after[i])
+    )
+      return;
+    const content = (list: Project["entries"]) =>
+      list.map(({ progression, knowledge, imageId, ...e }) => e);
+    const old = content(before),
+      changed = content(after);
+    if (same(old, changed)) return;
+    for (const other of books().filter(
+      (b) => b.id !== book && b.universe === universe(book),
+    )) {
+      const sibling = head(other.id)?.project;
+      if (!sibling) continue;
+      copyMedia(db, book, other.id, referenced(changed));
+      const entries = sibling.entries.filter(
+        (e) =>
+          !e.shared ||
+          !old.some((o) => o.id === e.id) ||
+          changed.some((c) => c.id === e.id),
+      );
+      for (const e of changed) {
+        const at = entries.findIndex((x) => x.id === e.id);
+        if (at < 0) entries.push(e);
+        else if (entries[at].shared)
+          entries[at] = {
+            ...e,
+            progression: entries[at].progression,
+            knowledge: entries[at].knowledge,
+            imageId:
+              entries[at].portrait === e.portrait
+                ? entries[at].imageId
+                : undefined,
+          };
+        else throw Error("Conflicting private entry");
+      }
+      const { rev } = insert({ ...sibling, entries }, "Universe", other.id);
+      auditSave(db, other.id, actor, "Universe", rev, ["Shared Codex update"]);
     }
   }
   function books() {
@@ -253,11 +573,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     }
     p.title = title;
     if (source && parent)
-      p.entries = load(undefined, source)!
+      p.entries = head(source)!
         .project.entries.filter((e) => e.shared)
         .map(({ progression, knowledge, imageId, ...e }) => e);
-    db.exec("BEGIN IMMEDIATE");
-    try {
+    return transaction(() => {
       db.prepare("INSERT INTO books VALUES(?,?)").run(id, parent || id);
       if (preference)
         db.prepare("INSERT INTO settings VALUES(?,?)").run(
@@ -273,26 +592,22 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
           item.mime,
           item.body,
         );
-      externalize(db, id, p);
-      insert(schema.parse(p), "New project", id);
+      let project = p;
+      if (hasInlineMedia(p)) externalize(db, id, (project = copy(p)));
+      insert(project, "New project", id);
       audit(db, id, "owner", "Created", title);
       if (branch)
         db.prepare(
           "INSERT INTO media SELECT ?,id,title,mime,body FROM media WHERE book=?",
         ).run(id, branch);
-      db.exec("COMMIT");
       return id;
-    } catch (err) {
-      db.exec("ROLLBACK");
-      throw err;
-    }
+    });
   }
   // Remove a project and everything stored for it. Audit entries stay, and
   // the deletion is logged for the whole workspace.
   function remove(book: string, actor = "owner", detail = book) {
     if (!universe(book)) throw Error("Unknown project");
-    db.exec("BEGIN IMMEDIATE");
-    try {
+    transaction(() => {
       if (books().length < 2) throw Error("The last project cannot be deleted");
       for (const table of [
         "revisions",
@@ -311,28 +626,37 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       ).run(presetPrefix, suffix, suffix);
       db.prepare("DELETE FROM books WHERE id=?").run(book);
       audit(db, "*", actor, "Deleted project", detail);
-      db.exec("COMMIT");
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
+    });
+    versions.delete(book);
   }
   return {
     db,
+    head,
+    version,
     load,
     latest,
+    receive,
     create,
     remove,
     books,
     universe,
     save,
     prune,
-    history: (book = "main") =>
-      db
+    /** Every revision, newest first, with a mark on those that can't be read. */
+    history(book = "main") {
+      const damaged = new Set(unreadable(book));
+      return db
         .prepare(
           "SELECT id,created,label FROM revisions WHERE book=? ORDER BY id DESC",
         )
-        .all(book),
-    close: () => db.close(),
+        .all(book)
+        .map((row) =>
+          damaged.has(Number(row.id)) ? { ...row, unreadable: true } : row,
+        );
+    },
+    close() {
+      clearInterval(idle);
+      db.close();
+    },
   };
 }

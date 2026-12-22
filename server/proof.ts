@@ -1,6 +1,12 @@
 import { knownWords, wordKey } from "../shared/dictionary.ts";
 import { clipped } from "./english.ts";
-import { languageOf, languagesOf, type Language } from "../shared/languages.ts";
+import {
+  languageOf,
+  languagesOf,
+  proofLimit,
+  type Language,
+} from "../shared/languages.ts";
+import { countWords } from "../shared/text.ts";
 import { greekSlip, spellerFor, unmixed } from "./spelling.ts";
 
 export type Finding = {
@@ -15,8 +21,7 @@ export type Finding = {
   /** Ready replacements. Spelling suggestions are looked up on request. */
   fixes?: string[];
 };
-/** Longest text checked in one request, and the most findings returned. */
-export const proofLimit = 200_000;
+/** The most findings returned at once. */
 const most = 500;
 
 const set = (words: string) => new Set(words.split(" "));
@@ -59,6 +64,9 @@ type Rule = [
   Language?,
 ];
 const bare = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "");
+// The text can be anything, such as 200,000 letters without a space. Each rule
+// reads a run of letters or spaces once: it starts only where the run starts,
+// and looks at what comes before a word only after finding that word.
 const rules: Rule[] = [
   [
     /(?<![\p{L}\p{M}'’-])(\p{L}+)[ \t\u00a0]+\1(?![\p{L}\p{M}'’-])/giu,
@@ -70,7 +78,7 @@ const rules: Rule[] = [
     },
   ],
   [
-    /(\p{L}+["”’»)]?)[ \t\u00a0]+([,;!?]|\.(?!\s*\.|[\p{L}\d]))/gu,
+    /(?<!\p{L})(\p{L}+["”’»)]?)[ \t\u00a0]+([,;!?]|\.(?!\s*\.|[\p{L}\d]))/gu,
     (m, lang) =>
       // French puts a space before these.
       lang === "fr" && /[;!?]/.test(m[2])
@@ -78,7 +86,7 @@ const rules: Rule[] = [
         : { fix: m[1] + m[2], hint: "Extra space before punctuation" },
   ],
   [
-    /(\p{L}{2,})\.[ \t\u00a0]+(\p{Ll}[\p{L}'’]*)/gu,
+    /(?<!\p{L})(\p{L}{2,})\.[ \t\u00a0]+(\p{Ll}[\p{L}'’]*)/gu,
     (m) =>
       abbreviations.has(m[1].toLowerCase())
         ? null
@@ -105,7 +113,7 @@ const rules: Rule[] = [
     "en",
   ],
   [
-    /(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? ))(they|we|you) (is|was)\b/giu,
+    /(they|we|you)(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? )\1) (is|was)\b/giu,
     (m) => ({
       fix: m[1] + (m[2] === "is" ? " are" : " were"),
       hint: "The verb does not match “" + m[1].toLowerCase() + "”",
@@ -113,7 +121,7 @@ const rules: Rule[] = [
     "en",
   ],
   [
-    /(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? ))(she|he|it) are\b/giu,
+    /(she|he|it)(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? )\1) are\b/giu,
     (m) => ({
       fix: m[1] + " is",
       hint: "The verb does not match “" + m[1].toLowerCase() + "”",
@@ -137,7 +145,7 @@ const rules: Rule[] = [
     "en",
   ],
   [
-    /(?<![\p{L}\p{M}'’.-])(a|(?<=(?:^|[.!?\n]\s*|["“])\s*)A|an|An) (\p{Ll}[\p{L}'’]+)/gu,
+    /(?<![\p{L}\p{M}'’.-])(a|A(?<=(?:^|[.!?\n"“])\s*A)|an|An) (\p{Ll}[\p{L}'’]+)/gu,
     (m) => {
       const next = m[2].toLowerCase();
       if (notArticle.has(next)) return null;
@@ -178,7 +186,7 @@ const rules: Rule[] = [
     "el",
   ],
   [
-    /(?<=(?:^|[.!;\u037e…]|[«"“—–-])\s*)(Που|Πως) (?=[^.!;\u037e…\n]{1,160}[;\u037e])/gmu,
+    /(Που|Πως)(?<=(?:^|[.!;\u037e…«"“—–-])\s*\1) (?=[^.!;\u037e…\n]{1,160}[;\u037e])/gmu,
     (m) => ({
       fix: m[1] === "Που" ? "Πού" : "Πώς",
       hint: "Questions take an accent: “πού”, “πώς”",
@@ -187,10 +195,28 @@ const rules: Rule[] = [
   ],
 ];
 
+/** Where a web or email address starts in text without spaces, or -1. */
+export function addressAt(text: string) {
+  const mail = text.indexOf("@", 1);
+  if (mail > 0 && text.lastIndexOf(".", text.length - 2) > mail + 1) return 0;
+  let at = text.search(/(?:https?:\/\/|www\.)\S/i);
+  const site = /[\w-]\.(?:com|org|net|io)\b/i.exec(text);
+  if (site) {
+    let start = site.index;
+    while (start && /[\w-]/.test(text[start - 1])) start--;
+    if (at < 0 || start < at) at = start;
+  }
+  return at;
+}
+
 /** A Greek name without its ending, so Γιάννης also covers Γιάννη. */
 const greekStem = (word: string) =>
   bare(word).replace(/(?:ους|ου|οι|ος|ων|ης|ας|ες|εις|ις|ο|ε|η|α|ι)$/, "");
 const greek = /\p{Script=Greek}/u;
+// Words in other scripts have no dictionary and no rules here.
+const readable = /^\p{M}*[\p{Script=Latin}\p{Script=Greek}]/u,
+  unreadable =
+    /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
 
 /** The likeliest corrections of one word, best first. */
 export const suggest = (word: string, lang: Language = "en") =>
@@ -215,7 +241,7 @@ export function review(
   /** Some paragraphs are in a language without a dictionary here. */
   foreign: boolean;
 } {
-  const languages = chosen.length
+  let languages = chosen.length
     ? chosen
     : languagesOf(text.slice(0, proofLimit), before);
   const skip = knownWords(names);
@@ -223,12 +249,10 @@ export function review(
     [...skip].map(greekStem).filter((x) => x.length > 2 && greek.test(x)),
   );
   // Addresses are not prose. Blanks keep every position the same.
-  const source = text
-    .slice(0, proofLimit)
-    .replace(
-      /(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+|[\w-]+\.(?:com|org|net|io)\b\S*/gi,
-      (x) => " ".repeat(x.length),
-    );
+  const source = text.slice(0, proofLimit).replace(/\S+/g, (x) => {
+    const at = addressAt(x);
+    return at < 0 ? x : x.slice(0, at) + " ".repeat(x.length - at);
+  });
   const latin = languages.filter((l) => l !== "el"),
     hasGreek = languages.includes("el");
   // Where each paragraph starts, and the language of its Latin letters.
@@ -237,13 +261,21 @@ export function review(
     lang?: Language;
     words: number;
     unknown: number;
+    /** Words in a script that has no dictionary here. */
+    other: number;
   }[] = [];
   let start = 0,
     last = latin[0];
   for (const line of source.split("\n")) {
     const { code } = latin.length > 1 ? languageOf(line) : { code: undefined };
     if (code && latin.includes(code)) last = code;
-    paragraphs.push({ at: start, words: 0, unknown: 0, lang: last });
+    paragraphs.push({
+      at: start,
+      words: 0,
+      unknown: 0,
+      other: 0,
+      lang: last,
+    });
     start += line.length + 1;
   }
   const paragraphAt = (at: number) => {
@@ -267,6 +299,7 @@ export function review(
         ? hasGreek && ("el" as const)
         : paragraphAt(m.index).lang;
       if (!lang || (only && lang !== only) || m[0].includes("\n")) continue;
+      if (unreadable.test(m[0])) continue;
       const result = read(m, lang);
       if (!result) continue;
       const word = m[0].slice(result.skip ?? 0).trimEnd(),
@@ -295,15 +328,23 @@ export function review(
   // A word used as a name in one place is a name at the start of a sentence too.
   const called = new Set<string>();
   for (const m of source.matchAll(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu)) {
+    const at = m.index,
+      paragraph = paragraphAt(at);
+    if (!readable.test(m[0])) {
+      // Chinese, Japanese and Thai have no spaces between words.
+      const n = countWords(m[0]);
+      paragraph.words += n;
+      paragraph.unknown += n;
+      paragraph.other += n;
+      continue;
+    }
+    if (m[0].length > 62) continue;
     const word = m[0].replace(/['’]s$/i, ""),
-      at = m.index,
       key = wordKey(word);
     if (word.length < 3 || word.length > 60 || skip.has(key)) continue;
     const isGreek = greek.test(word),
       mixed = isGreek && /[\p{Script=Latin}µ]/u.test(word);
-    const paragraph = paragraphAt(at);
     paragraph.words++;
-    if (!/^[\p{Script=Latin}\p{Script=Greek}]/u.test(word)) paragraph.unknown++;
     if (isGreek) {
       if (!hasGreek || stems.has(greekStem(key))) continue;
     } else {
@@ -411,9 +452,15 @@ export function review(
       ? []
       : paragraphs.filter((x) => x.words > 5 && x.unknown * 2 > x.words),
   );
+  const used = paragraphs.filter((x) => x.words);
+  // Nothing here could be read, so no language was checked.
+  if (!chosen.length && used.length && used.every((x) => x.other === x.words))
+    languages = [];
   return {
     languages,
-    foreign: strange.size > 0,
+    foreign:
+      strange.size > 0 ||
+      (!chosen.length && used.some((x) => x.other * 2 > x.words)),
     findings: items
       .filter((x) => !strange.size || !strange.has(paragraphAt(x.at)))
       .sort((a, b) => a.at - b.at),
