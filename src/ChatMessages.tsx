@@ -149,11 +149,11 @@ export function ReplyMessage({
   writer?: string;
   busy: boolean;
   /** Shows another version. */
-  choose?: (at: number) => void;
+  choose: (at: number) => void;
   /** Asks the model again. Only for the last reply. */
   more?: { ready: boolean; ask: (kind: "again" | "continue") => void };
   /** Saves the reply as a snippet. */
-  keep?: () => void;
+  keep: () => void;
   /** Puts the reply in the manuscript. */
   insert?: {
     label: string;
@@ -190,15 +190,13 @@ export function ReplyMessage({
         >
           <Copy />
         </button>
-        {keep && (
-          <button
-            title="Save as snippet"
-            aria-label="Save as snippet"
-            onClick={keep}
-          >
-            <CopyPlus />
-          </button>
-        )}
+        <button
+          title="Save as snippet"
+          aria-label="Save as snippet"
+          onClick={keep}
+        >
+          <CopyPlus />
+        </button>
       </div>
       <Reply text={message.content} />
       {stopped && <p className="reply-ended">This reply ended early.</p>}
@@ -225,14 +223,12 @@ export function ReplyMessage({
               {stopped ? "Retry" : "Regenerate"}
             </button>
           )}
-          {choose && (
-            <Versions
-              count={versions.list.length}
-              at={versions.at}
-              busy={busy}
-              choose={choose}
-            />
-          )}
+          <Versions
+            count={versions.list.length}
+            at={versions.at}
+            busy={busy}
+            choose={choose}
+          />
         </div>
       )}
       {insert && (

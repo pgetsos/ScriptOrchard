@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Project } from "../shared/model.ts";
-import { referenced } from "./media.ts";
+import { mediaIds } from "./media.ts";
 import { schema } from "../shared/schema.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -19,12 +19,6 @@ const envelope = z.object({
   project: schema,
   media: z.array(media),
 });
-export function mediaIds(p: Project) {
-  const found = referenced(p);
-  for (const entry of p.entries) if (entry.imageId) found.add(entry.imageId);
-  for (const map of p.maps ?? []) if (map.image) found.add(map.image);
-  return found;
-}
 const digest = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 export function pack(
@@ -60,7 +54,7 @@ export function pack(
 }
 export function unpack(input: unknown) {
   const { project, media } = envelope.parse(input);
-  const needed = mediaIds(project);
+  const needed = new Set(mediaIds(project));
   const files = media.map(({ id, title, mime, data, checksum }) => {
     const body = Buffer.from(data, "base64");
     if (!needed.delete(id) || digest(body) !== checksum)

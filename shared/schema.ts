@@ -4,8 +4,11 @@ const text = z.string();
 // save shares every unchanged part with it. An item that was checked and has
 // been frozen since can't have become invalid, so it isn't checked again.
 const checked = new WeakMap<object, z.ZodType>();
+const contents = new WeakMap<z.ZodType, z.ZodType>();
+/** What an item is checked against, for code that walks the schema. */
+export const itemType = (type: z.ZodType) => contents.get(type);
 function item<T extends z.ZodType>(inner: T) {
-  return z.any().transform((value, ctx): z.output<T> => {
+  const type = z.any().transform((value, ctx): z.output<T> => {
     if (checked.get(value) === inner && Object.isFrozen(value)) return value;
     const result = inner.safeParse(value);
     if (!result.success) {
@@ -17,6 +20,8 @@ function item<T extends z.ZodType>(inner: T) {
       checked.set(result.data, inner);
     return result.data;
   });
+  contents.set(type, inner);
+  return type;
 }
 /** Freezes a checked project. Parts that are frozen already are skipped. */
 export function freeze<T>(value: T): T {

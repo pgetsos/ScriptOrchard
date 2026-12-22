@@ -1,5 +1,5 @@
 import type { Act, Chapter, Project, Scene } from "./model.ts";
-import { fromHtml, type Block } from "./doc.ts";
+import { cleanText, fromHtml, type Block } from "./doc.ts";
 import { fromMarkdown } from "./fromMarkdown.ts";
 import {
   blockElements,
@@ -39,13 +39,14 @@ export function sceneElements(scene: Body): Element[] {
 // One place decides what an act, chapter or scene without a title is called,
 // so a chapter has the same number in every format.
 
+const label = (title: string) => cleanText(title).replace(/\s+/g, " ").trim();
 export const actName = (act: Pick<Act, "title">, index: number) =>
-  act.title.trim() || "Act " + (index + 1);
+  label(act.title) || "Act " + (index + 1);
 /** `n` counts chapters through the whole manuscript, as outline() does. */
 export const chapterName = (chapter: Pick<Chapter, "title">, n: number) =>
-  chapter.title.trim() || "Chapter " + n;
+  label(chapter.title) || "Chapter " + n;
 export const sceneName = (scene: Pick<Scene, "title">, index: number) =>
-  scene.title.trim() || "Scene " + (index + 1);
+  label(scene.title) || "Scene " + (index + 1);
 
 export type BookChapter = {
   chapter: Chapter;
@@ -59,18 +60,34 @@ export type BookAct = {
   name?: string;
   chapters: BookChapter[];
 };
-/** Acts and chapters with the names readers see. */
-export function structure(p: Pick<Project, "acts">): BookAct[] {
+/** Names for acts and chapters without a title, given their number. */
+export type Numbered = {
+  act: (n: number) => string;
+  chapter: (n: number) => string;
+};
+/**
+ * Acts and chapters with the names readers see. Finished books pass names in
+ * the language of the manuscript.
+ */
+export function structure(
+  p: Pick<Project, "acts">,
+  numbered?: Numbered,
+): BookAct[] {
   let n = 0;
   return p.acts.map((act, i) => ({
     act,
-    ...(p.acts.length > 1 || act.title.trim() ? { name: actName(act, i) } : {}),
+    ...(p.acts.length > 1 || label(act.title)
+      ? {
+          name: label(act.title) || numbered?.act(i + 1) || actName(act, i),
+        }
+      : {}),
     chapters: act.chapters.map((chapter) => ({
       chapter,
       n: ++n,
-      name: chapterName(chapter, n),
+      name:
+        label(chapter.title) || numbered?.chapter(n) || chapterName(chapter, n),
     })),
   }));
 }
 export const bookTitle = (p: Pick<Project, "title">) =>
-  p.title.replace(/\s+/g, " ").trim() || "Untitled";
+  label(p.title) || "Untitled";

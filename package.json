@@ -7,7 +7,7 @@
     "node": ">=24.13"
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build && node server/offline.mjs && node server/source.mjs",
+    "build": "tsc --noEmit && vite build && node server/offline.mjs && node server/fonts.mjs && node server/source.mjs",
     "start": "node --env-file-if-exists=.env server/main.ts",
     "test": "node --test tests/*.test.ts packaging/*.test.mjs",
     "typecheck": "tsc --noEmit",
@@ -26,7 +26,6 @@
     "files": "node ci/files.mjs"
   },
   "dependencies": {
-    "@fontsource/noto-sans": "^5.3.1",
     "@simplewebauthn/server": "^14.1.0",
     "@tiptap/extension-collaboration": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
@@ -52,6 +51,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "fflate": "^0.8.4",
+    "linebreak": "^2.2.0",
     "mammoth": "^1.13.1",
     "marked": "^18.4.1",
     "nodemailer": "^10.6.4",

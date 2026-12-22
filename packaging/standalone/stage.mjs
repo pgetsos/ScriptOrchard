@@ -74,6 +74,7 @@ for (const name of listed) {
 }
 cpSync("dist", join(root, "dist"), { recursive: true });
 cpSync("release/source.zip", join(root, "release/source.zip"));
+cpSync("release/fonts", join(root, "release/fonts"), { recursive: true });
 execFileSync(
   process.execPath,
   [

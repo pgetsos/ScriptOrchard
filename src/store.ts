@@ -541,6 +541,13 @@ export function useDocument(
   }
   const write = useEffectEvent(() => void save().catch(() => {}));
   const receive = useEffectEvent(acceptRemote);
+  // Readers get a smaller copy. Merging it into a tab opened for writing, or
+  // the other way round, would look like deletions.
+  const sameAccess = useEffectEvent((role?: string) => {
+    if (!role || role === user.role) return true;
+    setError("Your access to this project changed. Reload the page.");
+    return false;
+  });
   const commit = useEffectEvent(() => {
     flushEdits();
     flushLocal();
@@ -565,7 +572,7 @@ export function useDocument(
       try {
         const comparing = restored.current;
         const data = await api<
-          Snapshot & { names: string[]; cursors: Cursor[] }
+          Snapshot & { names: string[]; cursors: Cursor[]; role?: string }
         >(
           "live?" +
             new URLSearchParams({
@@ -595,6 +602,7 @@ export function useDocument(
           JSON.stringify(store.cursors.get()) !== JSON.stringify(data.cursors)
         )
           store.cursors.set(data.cursors);
+        if (!sameAccess(data.role)) return;
         if (data.project) receive(data);
         if (
           !restored.current &&

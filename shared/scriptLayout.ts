@@ -2,7 +2,7 @@ import { blockTags, decodeEntities, scanHtml } from "./text.ts";
 import { cue, type Cue } from "./script.ts";
 export { cue, type Cue };
 
-type Body = { html?: boolean; body: string };
+type Body = { html?: boolean; body: string; title?: string };
 type Row = { text: string; closes: boolean };
 /** Lines of a scene, and whether each one ends a paragraph. */
 function rows(scene: Body): Row[] {
@@ -39,16 +39,22 @@ export const paragraphs = (scene: Body) => rows(scene).map((row) => row.text);
 
 const lineCounts = new WeakMap<
   Body,
-  { body: string; html?: boolean; lines: number }
+  { body: string; html?: boolean; title?: string; lines: number }
 >();
 function sceneLines(scene: Body) {
   const saved = lineCounts.get(scene);
-  if (saved && saved.body === scene.body && saved.html === scene.html)
+  if (
+    saved &&
+    saved.body === scene.body &&
+    saved.html === scene.html &&
+    saved.title === scene.title
+  )
     return saved.lines;
   let lines = 0,
     previous = "action" as Cue,
     speech = false,
-    inside = false;
+    inside = false,
+    opens: Cue | undefined;
   for (const { text, closes } of rows(scene)) {
     // A line break inside a speech goes on with the speech.
     previous =
@@ -56,6 +62,7 @@ function sceneLines(scene: Body) {
         ? "dialogue"
         : cue(text, previous);
     speech = previous !== "action" && previous !== "heading";
+    if (text.trim()) opens ??= previous;
     lines +=
       Math.max(
         1,
@@ -67,12 +74,15 @@ function sceneLines(scene: Body) {
       lines++;
     inside = !closes;
   }
-  lineCounts.set(scene, { body: scene.body, html: scene.html, lines });
+  // A scene that starts without a heading gets its title as one.
+  if (scene.title?.trim() && opens && opens !== "heading") lines += 3;
+  const { body, html, title } = scene;
+  lineCounts.set(scene, { body, html, title, lines });
   return lines;
 }
 export function pageEstimate(scenes: Body[]) {
   return Math.max(
     1,
-    Math.ceil(scenes.reduce((n, scene) => n + sceneLines(scene), 0) / 55),
+    Math.ceil(scenes.reduce((n, scene) => n + sceneLines(scene), 0) / 54),
   );
 }

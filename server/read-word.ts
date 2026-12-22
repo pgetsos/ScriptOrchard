@@ -23,6 +23,9 @@ const styles = [
   "p.Subtitle => nwauthor:fresh",
   "p[style-name='Subtitle'] => nwauthor:fresh",
   "p.SceneBreak => nwbreak:fresh",
+  "p.Quote => blockquote > p:fresh",
+  "p[style-name='Quote'] => blockquote > p:fresh",
+  "p[style-name='Intense Quote'] => blockquote > p:fresh",
   // Title pages and contents that an export added.
   "p.FrontMatter => !",
   ...[1, 2, 3].flatMap((n) => [

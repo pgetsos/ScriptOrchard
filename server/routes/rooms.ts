@@ -4,6 +4,7 @@ import express, { type Express } from "express";
 import * as Y from "yjs";
 import { outline } from "../../shared/model.ts";
 import { schema } from "../../shared/schema.ts";
+import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { audit } from "../migrate.ts";
 
@@ -17,7 +18,7 @@ export function roomRoutes(app: Express, tools: Services) {
         "SELECT rowid AS revision,base,state FROM rooms WHERE book=? AND scene=?",
       )
       .get(book, scene);
-  app.get("/api/room/:scene", (req, res) => {
+  app.get("/api/room/:scene", allow("desk"), (req, res) => {
     const record = room(res.locals.book, req.params.scene);
     if (!record) return res.json(null);
     const state = Buffer.from(record.state as Uint8Array);
@@ -71,7 +72,7 @@ export function roomRoutes(app: Express, tools: Services) {
         return res
           .status(409)
           .json({ error: "New edits arrived. Reopen the room to review." });
-      live.send(book, "room", { scene, closed: true });
+      live.send(book, "room", { scene, closed: true }, "desk");
       live.send(book, "message", "changed");
       return res.json({ rev: saved, project: store.head(book)!.project });
     }
@@ -110,13 +111,12 @@ export function roomRoutes(app: Express, tools: Services) {
         revision: Number(result.lastInsertRowid),
         previous: prior?.revision,
       };
-      live.send(book, "room", {
-        scene,
-        base,
-        update,
-        ...stamp,
-        actor: user.name,
-      });
+      live.send(
+        book,
+        "room",
+        { scene, base, update, ...stamp, actor: user.name },
+        "desk",
+      );
       res.json(stamp);
     } finally {
       doc.destroy();

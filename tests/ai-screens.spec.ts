@@ -178,19 +178,10 @@ test("people who only read see no controls that refuse", async ({
     const other = await context.newPage();
     await other.goto(url);
     await chooseWritingAndGames(other);
-    await button(other, "Assistant").click();
-    const panel = other.locator(".assistant");
-    await expect(panel).toContainText("Choose a conversation above");
-    await expect(panel.getByRole("button", { name: "New chat" })).toHaveCount(
-      0,
-    );
-    await other
-      .getByLabel("Conversation", { exact: true })
-      .selectOption({ index: 1 });
-    await expect(panel.locator(".thread-answer")).toContainText("The Heron.");
-    await expect(button(other, "Regenerate")).toHaveCount(0);
-    await capture(other, "assistant-reader");
-    await button(other, "Close assistant").click();
+    // Readers don't get the conversations of the people who write.
+    await expect(other.locator("main")).toBeVisible();
+    await expect(button(other, "Assistant")).toHaveCount(0);
+    await expect(button(other, "Writing assistant")).toHaveCount(0);
     await button(other, "Review").click();
     await expect(other.locator("main")).toContainText("can’t check the plot");
     await expect(button(other, "Search story memory")).toHaveCount(0);

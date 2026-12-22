@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { openDesktopFile } from "./Desktop";
 import { nameMatcher } from "./names";
-import { lowerText, sceneText, wordCount } from "../shared/text";
+import { excerpt, lowerText, sceneText, wordCount } from "../shared/text";
 import { FindReplace } from "./FindReplace";
 import { modelList, preference } from "./generation";
 import { assess, requestParts, scopeText } from "./tokens";
@@ -58,6 +58,9 @@ function useOpen() {
 }
 export function Board({ s }: { s: Studio }) {
   const { board, setBoard } = s;
+  // Summaries are notes of the writers. Readers see how a scene starts.
+  const summary = (scene: Scene) =>
+    s.user.role === "viewer" ? excerpt(scene) : scene.summary;
   const [arranging, arrange] = useState(new Set<string>());
   const [detailed, showDetails] = useOpen();
   const needle = useDeferredValue(board.search.trim().toLowerCase());
@@ -200,7 +203,7 @@ export function Board({ s }: { s: Studio }) {
               </button>
               <Summary
                 sceneId={r.scene.id}
-                text={r.scene.summary || r.scene.beats || ""}
+                text={summary(r.scene) || r.scene.beats || ""}
               />
             </section>
           ))}
@@ -285,7 +288,7 @@ export function Board({ s }: { s: Studio }) {
                       </select>
                       <Summary
                         sceneId={x.id}
-                        text={x.summary}
+                        text={summary(x)}
                         onChange={
                           s.user.role === "viewer"
                             ? undefined

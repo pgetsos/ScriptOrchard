@@ -441,15 +441,17 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 <span>Export</span>
               )}
             </button>
-            <button
-              className="primary header-action"
-              aria-label="Assistant"
-              aria-expanded={ai}
-              onClick={() => (ai ? s.toggleAI(false) : s.assistant())}
-            >
-              <Sparkles />
-              <span>Assistant</span>
-            </button>
+            {s.user.role !== "viewer" && (
+              <button
+                className="primary header-action"
+                aria-label="Assistant"
+                aria-expanded={ai}
+                onClick={() => (ai ? s.toggleAI(false) : s.assistant())}
+              >
+                <Sparkles />
+                <span>Assistant</span>
+              </button>
+            )}
           </header>
         )}
         <SaveAnnouncer s={s} />
@@ -558,7 +560,10 @@ function Workspace({ initial }: { initial: Snapshot }) {
               )}
             </Live>
           </main>
-          <Live s={s}>{(s) => <Assistant s={s} />}</Live>
+          {/* Conversations belong to the people who write. */}
+          {s.user.role !== "viewer" && (
+            <Live s={s}>{(s) => <Assistant s={s} />}</Live>
+          )}
         </div>
         <Mobile s={s} compact={compact} />
         {s.task && (

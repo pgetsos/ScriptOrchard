@@ -63,9 +63,8 @@ export function Assistant({ s }: { s: Studio }) {
     /new|again|continue/.test(request.mode)
       ? request
       : null;
-  const viewer = s.user.role === "viewer",
-    // The panel stays out of focus mode, and a reply goes on without it.
-    shown = ai && !s.focus;
+  // The panel stays out of focus mode, and a reply goes on without it.
+  const shown = ai && !s.focus;
   const [wide, setWide] = useState(
     () => localStorage.getItem("assistant-wide") === "true",
   );
@@ -141,8 +140,8 @@ export function Assistant({ s }: { s: Studio }) {
     }
   }
   useEffect(() => {
-    if (ai && !viewer) void refresh();
-  }, [ai, viewer]);
+    if (ai) void refresh();
+  }, [ai]);
   useLayoutEffect(() => {
     follow.current = true;
   }, [shown, chat, wide]);
@@ -332,16 +331,14 @@ export function Assistant({ s }: { s: Studio }) {
         <Sparkles aria-hidden="true" />
         <strong>Assistant</strong>
         <div className="grow" />
-        {!viewer && (
-          <button
-            title="New conversation"
-            disabled={pending}
-            onClick={() => switchChat("", true)}
-          >
-            <Plus />
-            New chat
-          </button>
-        )}
+        <button
+          title="New conversation"
+          disabled={pending}
+          onClick={() => switchChat("", true)}
+        >
+          <Plus />
+          New chat
+        </button>
         <button
           title={wide ? "Return to sidebar" : "Expand chat"}
           aria-label={wide ? "Return to sidebar" : "Expand chat"}
@@ -363,9 +360,7 @@ export function Assistant({ s }: { s: Studio }) {
           <option value="">
             {!chat && writing
               ? writing.prompt.slice(0, 66)
-              : viewer
-                ? "Choose a conversation"
-                : "New conversation"}
+              : "New conversation"}
           </option>
           {p.chats.map((c) => (
             <option key={c.id} value={c.id}>
@@ -386,16 +381,7 @@ export function Assistant({ s }: { s: Studio }) {
             el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
       >
-        {viewer && !current?.messages.length && (
-          <div className="starters">
-            <small>
-              {p.chats.length
-                ? "Choose a conversation above to read it."
-                : "This project has no conversations yet."}
-            </small>
-          </div>
-        )}
-        {!viewer && !current?.messages.length && !writing && (
+        {!current?.messages.length && !writing && (
           <Starters
             s={s}
             disabled={pending}
@@ -418,50 +404,36 @@ export function Assistant({ s }: { s: Studio }) {
               writer={newest?.model}
               notify={notify}
               busy={pending}
-              choose={
-                viewer
-                  ? undefined
-                  : (at) =>
-                      s.update((copy) => {
-                        const x = copy.chats.find((c) => c.id === chat)
-                          ?.messages[i];
-                        if (x) showVersion(x, at);
-                      })
+              choose={(at) =>
+                s.update((copy) => {
+                  const x = copy.chats.find((c) => c.id === chat)?.messages[i];
+                  if (x) showVersion(x, at);
+                })
               }
               more={
-                !viewer && !pending && m === last && question?.role === "user"
+                !pending && m === last && question?.role === "user"
                   ? { ready: models.includes(model), ask: more }
                   : undefined
               }
-              keep={
-                viewer
-                  ? undefined
-                  : () => {
-                      s.update((copy) =>
-                        copy.snippets.unshift({
-                          id: id(),
-                          title: chatTitle(current) + " · " + (i + 1),
-                          date: today(),
-                          body: m.content,
-                          pinned: false,
-                        }),
-                      );
-                      notify("Saved to Snippets");
-                    }
-              }
-              insert={
-                viewer
-                  ? undefined
-                  : {
-                      label: action,
-                      replace: !!target?.replace,
-                      place:
-                        destination && s.split
-                          ? sceneLabel(destination)
-                          : undefined,
-                      run: () => applyReply(m.content),
-                    }
-              }
+              keep={() => {
+                s.update((copy) =>
+                  copy.snippets.unshift({
+                    id: id(),
+                    title: chatTitle(current) + " · " + (i + 1),
+                    date: today(),
+                    body: m.content,
+                    pinned: false,
+                  }),
+                );
+                notify("Saved to Snippets");
+              }}
+              insert={{
+                label: action,
+                replace: !!target?.replace,
+                place:
+                  destination && s.split ? sceneLabel(destination) : undefined,
+                run: () => applyReply(m.content),
+              }}
             />
           );
         })}
@@ -475,126 +447,115 @@ export function Assistant({ s }: { s: Studio }) {
           </small>
         )}
       </div>
-      {viewer ? (
-        <small className="chat-reader">
-          You can read this project’s conversations. Sending messages needs an
-          account that can edit it.
+      <ChatContext s={s} choice={context} change={change} models={models} />
+      <ContextMeter
+        s={s}
+        model={model}
+        context={contextSize}
+        request={{
+          scene: row.scene.id,
+          scope,
+          prompt: text,
+          extra,
+          auto,
+          chat,
+          previous,
+          future,
+        }}
+      />
+      <div className="model">
+        <select
+          aria-label="Assistant model"
+          value={model}
+          onChange={(e) => {
+            pick(e.target.value);
+            localStorage.setItem("model", e.target.value);
+          }}
+          disabled={pending || !models.length}
+        >
+          {!models.length && <option value="">No model connected</option>}
+          {models.map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+        </select>
+        <button title="Refresh models" disabled={pending} onClick={refresh}>
+          <RefreshCw />
+        </button>
+      </div>
+      {cloud(model) && (
+        <small>
+          Send shares this context and recent messages with {model}.
         </small>
+      )}
+      {offline && (
+        <div className="model-note">
+          <small>{offline}</small>
+          {s.user.role === "owner" &&
+            !models.length &&
+            offline !== "Checking providers…" && (
+              <button onClick={() => s.open("Connect AI")}>Connect AI</button>
+            )}
+        </div>
+      )}
+      {request ? (
+        <div className="reply-progress">
+          <Activity
+            started={request.started}
+            label={
+              request.mode === "manual"
+                ? "Preparing prompt…"
+                : request.mode === "queue"
+                  ? "Queueing revisions…"
+                  : stream
+                    ? request.model + " is replying…"
+                    : "Waiting for " + request.model + "…"
+            }
+            delayed={
+              !stream &&
+              !/manual|queue/.test(request.mode) &&
+              request.model.startsWith("ChatGPT")
+            }
+          />
+          {request.mode !== "queue" && (
+            <button title="Stop" onClick={stop}>
+              <Square /> Stop
+            </button>
+          )}
+        </div>
       ) : (
         <>
-          <ChatContext s={s} choice={context} change={change} models={models} />
-          <ContextMeter
-            s={s}
-            model={model}
-            context={contextSize}
-            request={{
-              scene: row.scene.id,
-              scope,
-              prompt: text,
-              extra,
-              auto,
-              chat,
-              previous,
-              future,
-            }}
-          />
-          <div className="model">
-            <select
-              aria-label="Assistant model"
-              value={model}
-              onChange={(e) => {
-                pick(e.target.value);
-                localStorage.setItem("model", e.target.value);
+          {" "}
+          <div className="prompt">
+            <textarea
+              ref={input}
+              aria-label="Message"
+              placeholder="Ask about your writing…"
+              rows={3}
+              value={text}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || composing(e)) return;
+                e.preventDefault();
+                void (models.length ? send() : prepare());
               }}
-              disabled={pending || !models.length}
+            />
+            <button
+              className="primary"
+              title="Send"
+              disabled={!text.trim() || !models.length}
+              onClick={send}
             >
-              {!models.length && <option value="">No model connected</option>}
-              {models.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-            <button title="Refresh models" disabled={pending} onClick={refresh}>
-              <RefreshCw />
+              <Send />
             </button>
           </div>
-          {cloud(model) && (
-            <small>
-              Send shares this context and recent messages with {model}.
-            </small>
-          )}
-          {offline && (
-            <div className="model-note">
-              <small>{offline}</small>
-              {s.user.role === "owner" &&
-                !models.length &&
-                offline !== "Checking providers…" && (
-                  <button onClick={() => s.open("Connect AI")}>
-                    Connect AI
-                  </button>
-                )}
-            </div>
-          )}
-          {request ? (
-            <div className="reply-progress">
-              <Activity
-                started={request.started}
-                label={
-                  request.mode === "manual"
-                    ? "Preparing prompt…"
-                    : request.mode === "queue"
-                      ? "Queueing revisions…"
-                      : stream
-                        ? request.model + " is replying…"
-                        : "Waiting for " + request.model + "…"
-                }
-                delayed={
-                  !stream &&
-                  !/manual|queue/.test(request.mode) &&
-                  request.model.startsWith("ChatGPT")
-                }
-              />
-              {request.mode !== "queue" && (
-                <button title="Stop" onClick={stop}>
-                  <Square /> Stop
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              {" "}
-              <div className="prompt">
-                <textarea
-                  ref={input}
-                  aria-label="Message"
-                  placeholder="Ask about your writing…"
-                  rows={3}
-                  value={text}
-                  onChange={(e) => type(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || e.shiftKey || composing(e)) return;
-                    e.preventDefault();
-                    void (models.length ? send() : prepare());
-                  }}
-                />
-                <button
-                  className="primary"
-                  title="Send"
-                  disabled={!text.trim() || !models.length}
-                  onClick={send}
-                >
-                  <Send />
-                </button>
-              </div>
-              <button
-                className="manual-prompt"
-                disabled={!text.trim()}
-                onClick={prepare}
-              >
-                <ClipboardCopy />
-                Use Codex or Claude manually
-              </button>
-            </>
-          )}
+          <button
+            className="manual-prompt"
+            disabled={!text.trim()}
+            onClick={prepare}
+          >
+            <ClipboardCopy />
+            Use Codex or Claude manually
+          </button>
         </>
       )}
       {preview && (

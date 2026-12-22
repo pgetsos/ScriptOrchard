@@ -877,13 +877,15 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             ))
           }
         </Menu>
-        <button
-          title="Writing assistant"
-          className="accent"
-          onClick={() => compose()}
-        >
-          <Sparkles />
-        </button>
+        {s.user.role !== "viewer" && (
+          <button
+            title="Writing assistant"
+            className="accent"
+            onClick={() => compose()}
+          >
+            <Sparkles />
+          </button>
+        )}
         <button
           title="Scene comments"
           aria-pressed={comments}
@@ -968,7 +970,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
                 update((p) =>
                   (outline(p)[index].scene.comments ??= []).push({
                     id: id(),
-                    author: writer(),
+                    // The server signs other people's comments itself.
+                    author: s.user.role === "owner" ? writer() : s.user.name,
                     body: note,
                     from,
                     quote: original,

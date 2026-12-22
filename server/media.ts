@@ -5,8 +5,9 @@
 // however many revisions or projects mention it.
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { Project } from "../shared/model.ts";
 
-export const MEDIA_KEYS = new Set(["portrait", "audio"]);
+export const MEDIA_KEYS = new Set(["portrait", "audio", "cover"]);
 const reference = /^media:([A-Za-z0-9-]{8,64})$/;
 const inline = /^data:((?:audio|image)\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/;
 
@@ -57,7 +58,13 @@ export const hasInlineMedia = (project: unknown) => {
   return found;
 };
 
-/** Media ids a project refers to. */
+const titles: Record<string, string> = {
+  audio: "Recording",
+  cover: "Cover",
+  portrait: "Portrait",
+};
+
+/** Media ids under the keys above. */
 export function referenced(project: unknown) {
   const ids = new Set<string>();
   eachMedia(project, (_, __, value) => {
@@ -65,6 +72,19 @@ export function referenced(project: unknown) {
     if (id) ids.add(id);
   });
   return ids;
+}
+
+const known = new WeakMap<Project, Set<string>>();
+/** All media ids a project refers to, with images of maps and entries. */
+export function mediaIds(p: Project): ReadonlySet<string> {
+  const hit = known.get(p);
+  if (hit) return hit;
+  const found = referenced(p);
+  for (const entry of p.entries) if (entry.imageId) found.add(entry.imageId);
+  for (const map of p.maps ?? []) if (map.image) found.add(map.image);
+  // Stored versions are frozen, so what they refer to can't change.
+  if (Object.isFrozen(p)) known.set(p, found);
+  return found;
 }
 
 /**
@@ -82,7 +102,7 @@ export function externalize(db: DatabaseSync, book: string, project: unknown) {
     const body = Buffer.from(match[2], "base64");
     const mime = match[1] === "audio/x-wav" ? "audio/wav" : match[1];
     const id = createHash("sha256").update(body).digest("hex").slice(0, 32);
-    store.run(book, id, key === "audio" ? "Recording" : "Portrait", mime, body);
+    store.run(book, id, titles[key], mime, body);
     holder[key] = mediaRef(id);
     moved++;
   });

@@ -10,10 +10,12 @@ export type User = { name: string; role: Role };
  * role name, so a new role is one more line here.
  */
 const abilities = {
+  // Reads the copy that shared/reader.ts makes, and nothing else.
   viewer: ["read"],
-  editor: ["read", "write"],
+  // Also sees unfinished work: drafts, notes, history and shared rooms.
+  editor: ["read", "desk", "write"],
   // The person who runs the workspace: accounts, backups, AI connections.
-  owner: ["read", "write", "manage"],
+  owner: ["read", "desk", "write", "manage"],
 } as const satisfies Record<Role, readonly string[]>;
 export type Ability = (typeof abilities)[Role][number];
 export const can = (role: Role, ability: Ability) =>
@@ -22,6 +24,7 @@ export const can = (role: Role, ability: Ability) =>
 
 const refusals: Record<Ability, string> = {
   read: "Your account has no access to this project.",
+  desk: "Your account can read this project, but not its drafts, notes or history.",
   write: "This project is read only.",
   manage: "Only the workspace owner can do this.",
 };

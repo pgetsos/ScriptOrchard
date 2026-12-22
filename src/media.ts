@@ -49,7 +49,7 @@ export async function inlineMedia<T>(project: T): Promise<T> {
     const holder = at as Record<string, unknown>;
     for (const [key, value] of Object.entries(holder)) {
       if (
-        (key === "portrait" || key === "audio") &&
+        (key === "portrait" || key === "audio" || key === "cover") &&
         typeof value === "string"
       ) {
         if (isMediaRef(value))

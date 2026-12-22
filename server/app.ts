@@ -4,9 +4,12 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import express, { type Response } from "express";
+import type { Project } from "../shared/model.ts";
+import { readerProject } from "../shared/reader.ts";
 import pkg from "../package.json" with { type: "json" };
-import { permissions } from "./access.ts";
+import { can, permissions, type Role } from "./access.ts";
 import { accounts, ownerPassword, same } from "./accounts.ts";
+import { exporter } from "./export/worker.ts";
 import { factors } from "./factors.ts";
 import { guesses } from "./guesses.ts";
 import { compress, headers, onError, trace } from "./http.ts";
@@ -23,7 +26,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes, jobQueue } from "./routes/ai.ts";
 import { changeRoutes } from "./routes/changes.ts";
 import { exportRoutes } from "./routes/exports.ts";
-import { liveRoutes } from "./routes/live.ts";
+import { endLostStreams, liveRoutes } from "./routes/live.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { preferenceRoutes } from "./routes/preferences.ts";
 import { projectRoutes } from "./routes/project.ts";
@@ -122,10 +125,14 @@ function createServices(
     ai: aiAccess(db),
     live: liveHub(store.universe),
     proofs: proofreader(),
+    exports: exporter(),
     endpoint,
     relay,
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
     owner,
+    /** The part of a project that someone with this role may see. Frozen. */
+    view: (role: Role, project: Project) =>
+      can(role, "desk") ? project : readerProject(project),
     /** Asks for the owner password again. The Desktop window has none. */
     confirm: async (value: string) => !!local || owner.verify(value),
     inflight,
@@ -218,6 +225,7 @@ export function createApp(options: Options) {
   const services = createServices(app, options, proxy.address);
   loginRoute(app, services);
   app.use("/api", authenticate(services));
+  app.use("/api", endLostStreams(services));
   sessionRoutes(app, services);
   // The archive is generated at build time from reviewed source inputs only.
   app.get("/api/source", (_req, res) => {
@@ -249,7 +257,11 @@ export function createApp(options: Options) {
       stopping = true;
       services.live.close();
       for (const ctl of services.inflight) ctl.abort();
-      await Promise.all([services.proofs.close(), services.jobs.close()]);
+      await Promise.all([
+        services.proofs.close(),
+        services.exports.close(),
+        services.jobs.close(),
+      ]);
     },
   };
 }

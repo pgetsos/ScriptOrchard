@@ -1,9 +1,10 @@
 // The open project: reading it, saving it, its history and searching it.
 import { isDeepStrictEqual } from "node:util";
-import express, { type Express } from "express";
+import express, { type Express, type Response } from "express";
 import { isNewer, newerFile } from "../../shared/newer.ts";
 import { schema } from "../../shared/schema.ts";
 import type { Project } from "../../shared/model.ts";
+import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { importArchive } from "../import.ts";
 import { hasInlineMedia } from "../media.ts";
@@ -14,15 +15,19 @@ export const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
 
 export function projectRoutes(app: Express, tools: Services) {
-  const { access, db, live, preferences, relay, store } = tools;
-  const current = (book: string) => store.load(undefined, book)!;
+  const { access, db, live, preferences, relay, store, view } = tools;
+  /** The newest version, as the person who asks may see it. */
+  function current({ book, user }: Response["locals"]) {
+    const { rev, project } = store.head(book)!;
+    return { rev, project: view(user.role, project) };
+  }
   app.get("/api/project", (_req, res) =>
-    res.json({ ...current(res.locals.book), user: res.locals.user }),
+    res.json({ ...current(res.locals), user: res.locals.user }),
   );
   app.get("/api/workspace", (_req, res) => {
     const { book, user } = res.locals;
     res.json({
-      ...current(book),
+      ...current(res.locals),
       gameTools: preferences.gameTools(user.name, book),
       preset:
         preferences.preset(user.name, book) ?? preferences.preset(user.name),
@@ -33,7 +38,7 @@ export function projectRoutes(app: Express, tools: Services) {
       user,
     });
   });
-  app.get("/api/activity", (_req, res) =>
+  app.get("/api/activity", allow("desk"), (_req, res) =>
     res.json(
       db
         .prepare(
@@ -42,16 +47,17 @@ export function projectRoutes(app: Express, tools: Services) {
         .all(res.locals.book),
     ),
   );
-  app.get("/api/history", (_req, res) =>
+  app.get("/api/history", allow("desk"), (_req, res) =>
     res.json(store.history(res.locals.book)),
   );
-  app.get("/api/history/:id", (req, res) => {
-    const result = store.load(Number(req.params.id), res.locals.book);
-    if (!result) {
+  app.get("/api/history/:id", allow("desk"), (req, res) => {
+    const rev = Number(req.params.id);
+    const project = store.version(res.locals.book, rev);
+    if (!project) {
       res.sendStatus(404);
       return;
     }
-    res.json(result);
+    res.json({ rev, project });
   });
   app.post(
     "/api/preview",
@@ -144,14 +150,14 @@ export function projectRoutes(app: Express, tools: Services) {
   app.post(["/api/recall", "/api/passages"], json, async (req, res) => {
     const { book, user } = res.locals,
       owner = user.role === "owner";
-    const source = current(book);
+    const source = store.head(book)!;
     if (source.rev !== req.body.rev)
       return res.status(409).json({ error: conflict });
     const corpus = passages(source.project, String(req.body.before || ""));
     if (req.body.across && owner)
       for (const other of store.books()) {
         if (other.id === book) continue;
-        const p = current(other.id).project;
+        const p = store.head(other.id)!.project;
         for (const x of passages(p))
           corpus.push({
             ...x,

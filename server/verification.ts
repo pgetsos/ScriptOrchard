@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
 import { join, dirname } from "node:path";
-import { mediaIds } from "./portable.ts";
+import { mediaIds } from "./media.ts";
 import {
   copyFileSync,
   mkdtempSync,

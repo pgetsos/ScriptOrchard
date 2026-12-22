@@ -1,0 +1,282 @@
+import type { Project, Scene } from "./model.ts";
+import { blockTags, decodeEntities, scanHtml } from "./text.ts";
+
+// Scene HTML comes from people's browsers, from imports and from other tools.
+// Only what the editor can make of it is stored. Whatever the editor writes
+// itself comes back unchanged, character for character: a save that changed
+// it would look like somebody else's edit.
+//
+// A new kind of formatting in src/Writing.tsx needs its tag or attribute here.
+
+const inline =
+  "a b br cite code del em i img ins kbd mark s small span strike strong sub sup tt u wbr";
+const tags = new Set([
+  ...blockTags,
+  ...inline.split(" "),
+  "caption",
+  "col",
+  "colgroup",
+]);
+/** What is inside these is not text of the scene, so it goes with them. */
+const dropped = new Set([
+  "audio",
+  "button",
+  "canvas",
+  "head",
+  "iframe",
+  "math",
+  "noembed",
+  "noframes",
+  "noscript",
+  "object",
+  "select",
+  "svg",
+  "template",
+  "textarea",
+  "title",
+  "video",
+  "xmp",
+]);
+
+const whole = /^\d{1,9}$/,
+  name = /^[^<>]{1,300}$/;
+const position = /^(?:left|center|right|justify)$/;
+const everywhere: Record<string, RegExp> = {
+  dir: /^(?:ltr|rtl|auto)$/,
+  lang: /^[a-z]{2,3}(?:-[a-z0-9]{1,8}){0,4}$/i,
+  hidden: /^(?:|hidden)$/,
+};
+const cell = {
+  colspan: whole,
+  rowspan: whole,
+  colwidth: /^\d{1,5}(?:,\d{1,5}){0,50}$/,
+  align: position,
+};
+const tracked = { cite: name, datetime: name, title: name };
+const attributes: Record<string, Record<string, RegExp>> = {
+  // The scheme is checked after decoding, so "&#106;avascript:" is refused too.
+  a: {
+    href: /^https?:\/\/[^\s<>]+$/i,
+    target: /^_blank$/,
+    rel: /^[a-z ]{1,100}$/,
+  },
+  code: { class: /^language-[^\s<>]{1,100}$/ },
+  colgroup: { span: whole },
+  del: tracked,
+  img: {
+    src: /^\/api\/media\/[A-Za-z0-9-]{8,64}$/,
+    alt: /^[^<>]{0,2000}$/,
+    width: whole,
+    height: whole,
+  },
+  ins: tracked,
+  li: { value: whole },
+  ol: { start: /^-?\d{1,9}$/, type: /^[1aAiI]$/ },
+  p: { align: position },
+  span: { "data-codex": name, "data-entry": name, class: /^reference$/ },
+  td: cell,
+  th: cell,
+};
+for (const level of "123456") attributes["h" + level] = attributes.p;
+
+const styles: Record<string, RegExp> = {
+  "text-align": position,
+  width: /^\d{1,5}(?:\.\d{1,4})?(?:px|%)$/,
+  "min-width": /^\d{1,5}(?:\.\d{1,4})?(?:px|%)$/,
+  "font-weight": /^(?:bold|normal|[1-9]00)$/,
+  "font-style": /^(?:italic|normal)$/,
+  "text-decoration": /^(?:underline|line-through)$/,
+  display: /^none$/,
+};
+/** The declarations that are allowed, or the same text if all are. */
+function cleanStyle(css: string) {
+  if (css.length > 2000) return "";
+  const parts = css.split(";").filter((part) => part.trim());
+  const good = parts.filter((part) => {
+    const at = part.indexOf(":"),
+      key = part.slice(0, at).trim().toLowerCase();
+    return (
+      Object.hasOwn(styles, key) && styles[key].test(part.slice(at + 1).trim())
+    );
+  });
+  return good.length === parts.length
+    ? css
+    : good.map((x) => x.trim()).join("; ");
+}
+
+const attribute =
+  /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+const escape = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+
+/** An opening tag with the attributes that are allowed, or "" without it. */
+function cleanTag(tag: string, source: string) {
+  const plain = "<" + tag;
+  if (source.length === plain.length + 1 && source.startsWith(plain))
+    return source;
+  const known = Object.hasOwn(attributes, tag) ? attributes[tag] : undefined;
+  const kept: string[] = [],
+    seen = new Set<string>();
+  // The tag as written is fine as long as nothing in it had to go.
+  let intact = source.startsWith(plain),
+    at = plain.length;
+  const end = source.length - (source.endsWith("/>") ? 2 : 1);
+  let spaced = false;
+  while (at < end) {
+    if (/\s/.test(source[at])) {
+      spaced = true;
+      at++;
+      continue;
+    }
+    attribute.lastIndex = at;
+    const m = attribute.exec(source);
+    if (!spaced || !m) intact = false;
+    spaced = false;
+    if (!m || attribute.lastIndex > end) {
+      intact = false;
+      at++;
+      continue;
+    }
+    at = attribute.lastIndex;
+    const key = m[1].toLowerCase(),
+      value = decodeEntities(m[2] ?? m[3] ?? m[4] ?? "");
+    const rule =
+      known && Object.hasOwn(known, key)
+        ? known[key]
+        : Object.hasOwn(everywhere, key)
+          ? everywhere[key]
+          : undefined;
+    const result =
+      key === "style" ? cleanStyle(value) : rule?.test(value) ? value : null;
+    if (seen.has(key) || result === null || (key === "style" && !result)) {
+      intact = false;
+      continue;
+    }
+    seen.add(key);
+    if (result !== value || m[4] !== undefined || key !== m[1]) intact = false;
+    kept.push(" " + key + '="' + escape(result) + '"');
+  }
+  if (tag === "img" && !seen.has("src")) return "";
+  return intact ? source : plain + kept.join("") + ">";
+}
+
+/**
+ * Scene HTML with only the tags and attributes the editor knows. Text stays,
+ * also inside tags that go. Takes time in proportion to the length, whatever
+ * the input is.
+ */
+export function cleanHtml(html: string) {
+  if (!html.includes("<")) return html;
+  const out: string[] = [];
+  // Where an element that goes with its content started. One that is never
+  // closed loses only its tag, or a stray "<svg>" would delete a chapter.
+  let open: { tag: string; depth: number; at: number } | undefined;
+  scanHtml(
+    html,
+    (text) => out.push(text.replaceAll("<", "&lt;")),
+    (tag, closing, source) => {
+      if (dropped.has(tag)) {
+        if (!open) {
+          if (!closing && !source.endsWith("/>"))
+            open = { tag, depth: 1, at: out.length };
+        } else if (open.tag === tag) {
+          open.depth += closing ? -1 : source.endsWith("/>") ? 0 : 1;
+          if (!open.depth) {
+            out.length = open.at;
+            open = undefined;
+          }
+        }
+        return;
+      }
+      if (!tags.has(tag)) return;
+      out.push(
+        closing
+          ? source.length === tag.length + 3
+            ? source
+            : "</" + tag + ">"
+          : cleanTag(tag, source),
+      );
+    },
+  );
+  const result = out.join("");
+  return result === html ? html : result;
+}
+
+type Text = { body: string; html: boolean };
+/**
+ * A project with clean scene HTML, in scenes, their drafts and the trash.
+ * What `stored` holds already was cleaned before. Returns the same object when
+ * there is nothing to change.
+ */
+export function cleanProject(project: Project, stored?: Project): Project {
+  const known = new Set<string>();
+  const texts = (scene: Scene): Text[] => [
+    scene,
+    ...(scene.tracking ? [scene.tracking] : []),
+    ...(scene.drafts ?? []),
+  ];
+  const trashed = (p: Project) =>
+    (p.trash ?? []).flatMap(({ item }) =>
+      "chapters" in item
+        ? item.chapters.flatMap((c) => c.scenes)
+        : "scenes" in item
+          ? item.scenes
+          : "html" in item
+            ? [item]
+            : [],
+    );
+  const written = (p: Project) =>
+    p.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes));
+  if (stored)
+    for (const scene of [...written(stored), ...trashed(stored)])
+      for (const { body, html } of texts(scene)) if (html) known.add(body);
+  const clean = <T extends Text>(part: T): T => {
+    if (!part.html || known.has(part.body)) return part;
+    const body = cleanHtml(part.body);
+    return body === part.body ? part : { ...part, body };
+  };
+  const list = <T>(items: T[], change: (item: T) => T) => {
+    const next = items.map(change);
+    return next.some((x, i) => x !== items[i]) ? next : items;
+  };
+  const scene = (x: Scene): Scene => {
+    const next = clean(x),
+      tracking = x.tracking && clean(x.tracking),
+      drafts = x.drafts && list(x.drafts, clean);
+    return tracking === x.tracking && drafts === x.drafts
+      ? next
+      : { ...next, tracking, drafts };
+  };
+  type Chapter = Project["acts"][number]["chapters"][number];
+  type Act = Project["acts"][number];
+  const chapter = (x: Chapter): Chapter => {
+    const scenes = list(x.scenes, scene);
+    return scenes === x.scenes ? x : { ...x, scenes };
+  };
+  const act = (x: Act): Act => {
+    const chapters = list(x.chapters, chapter);
+    return chapters === x.chapters ? x : { ...x, chapters };
+  };
+  const acts = list(project.acts, act);
+  const trash =
+    project.trash &&
+    list(project.trash, (x) => {
+      const { item } = x;
+      const next =
+        "chapters" in item
+          ? act(item)
+          : "scenes" in item
+            ? chapter(item)
+            : "html" in item
+              ? scene(item)
+              : item;
+      return next === item ? x : { ...x, item: next };
+    });
+  return acts === project.acts && trash === project.trash
+    ? project
+    : { ...project, acts, trash };
+}

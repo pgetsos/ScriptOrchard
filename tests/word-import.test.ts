@@ -79,6 +79,13 @@ test("Title, Heading 1 and Heading 2 are book, acts and chapters", async () => {
   ]);
 });
 
+test("quotations stay quotations", async () => {
+  const book = await read([p("A."), styled("Quote", "Q."), p("B.")]);
+  assert.deepEqual(shape(book), [
+    ["", ["", "|<p>A.</p><blockquote><p>Q.</p></blockquote><p>B.</p>"]],
+  ]);
+});
+
 test("a single Heading 1 above the chapters is the name of the book", async () => {
   const parts = [
     heading(1, "The Mill"),

@@ -15,8 +15,17 @@ const plain = (text: string): Block[] =>
           { text: line },
         ]),
     }));
+/**
+ * Whether a paragraph has more emphasis marks than anyone types. Pairing them
+ * takes marked a time that grows with their square.
+ */
+const crowded = (markdown: string) =>
+  markdown
+    .split(/\n[ \t]*\n/)
+    .some((part) => (part.match(/[*_]+/g)?.length ?? 0) > 400);
 /** Markdown as blocks, read the way the editor opens a Markdown scene. */
 export function fromMarkdown(markdown: string): Block[] {
+  if (crowded(markdown)) return plain(markdown);
   let html: string;
   try {
     html = marked.parse(markdown, { async: false });

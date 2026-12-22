@@ -41,8 +41,10 @@ export function useActivity(s: Studio) {
   const [base, setBase] = useState<number | null>(null);
   const first = useRef(true);
   const status = useSaveStatus(s);
+  // The daily word log is for the people who write.
+  const viewer = s.user.role === "viewer";
   useEffect(() => {
-    if (status !== "Saved" && !first.current) return;
+    if (viewer || (status !== "Saved" && !first.current)) return;
     first.current = false;
     let live = true;
     const timer = setTimeout(() => {
@@ -61,7 +63,7 @@ export function useActivity(s: Studio) {
       live = false;
       clearTimeout(timer);
     };
-  }, [status, s.latest]);
+  }, [status, s.latest, viewer]);
   const day = utcDay();
   return {
     log,

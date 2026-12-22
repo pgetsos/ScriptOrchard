@@ -42,12 +42,13 @@ jobs:
         run: npm run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # The server also serves the source archive the build writes to
-          # release/, so the browser tests need it next to dist/.
+          # The server also reads the source archive and the PDF fonts that the
+          # build writes to release/, so the browser tests need them next to dist/.
           name: build
           path: |
             dist/
             release/source.zip
+            release/fonts/
           if-no-files-found: error
           retention-days: 3
 

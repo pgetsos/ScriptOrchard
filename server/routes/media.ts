@@ -1,11 +1,18 @@
 // Images and recordings of a project.
 import { randomUUID } from "node:crypto";
-import express, { type Express } from "express";
+import express, { type Express, type Response } from "express";
+import { can } from "../access.ts";
 import type { Services } from "../app.ts";
-import { sniff } from "../media.ts";
+import { mediaIds, sniff } from "../media.ts";
 import { audit } from "../migrate.ts";
 
-export function mediaRoutes(app: Express, { db }: Services) {
+export function mediaRoutes(app: Express, { db, store, view }: Services) {
+  /** Whether someone may see a file: readers only those of their copy. */
+  function visible({ book, user }: Response["locals"]) {
+    if (can(user.role, "desk")) return () => true;
+    const ids = mediaIds(view(user.role, store.head(book)!.project));
+    return (id: string) => ids.has(id);
+  }
   app.post(
     "/api/media",
     express.raw({ type: "application/octet-stream", limit: "64mb" }),
@@ -31,19 +38,24 @@ export function mediaRoutes(app: Express, { db }: Services) {
       res.json({ id, title });
     },
   );
-  app.get("/api/media", (_req, res) =>
+  app.get("/api/media", (_req, res) => {
+    const seen = visible(res.locals);
     res.json(
       db
         .prepare(
           "SELECT id,title,length(body) AS size FROM media WHERE book=? ORDER BY rowid DESC",
         )
-        .all(res.locals.book),
-    ),
-  );
+        .all(res.locals.book)
+        .filter((item) => seen(String(item.id))),
+    );
+  });
   app.get("/api/media/:id", (req, res) => {
     const { book } = res.locals,
       id = req.params.id;
-    if (!db.prepare("SELECT 1 FROM media WHERE book=? AND id=?").get(book, id))
+    if (
+      !visible(res.locals)(id) ||
+      !db.prepare("SELECT 1 FROM media WHERE book=? AND id=?").get(book, id)
+    )
       return res.sendStatus(404);
     // A media id (random, or a hash of the bytes) always names the same content.
     // Asking again after an hour costs little and notices lost access.
