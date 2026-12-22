@@ -24,6 +24,7 @@ import {
 import { id, outline, type Project } from "../shared/model.ts";
 import { reconcile } from "../shared/merge.ts";
 import { diff } from "../shared/patch.ts";
+import { leaving } from "./leaving";
 import { inlineMedia } from "./media";
 import { pressed } from "./desk";
 import { sameFrame } from "./frame";
@@ -56,17 +57,20 @@ export async function api<T = any>(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const binary = data instanceof File;
+  const binary = data instanceof File,
+    body = binary ? data : JSON.stringify(data);
   const r = await fetch("/api/" + path, {
     method,
     signal,
+    // The last save of a closing page. Browsers allow 64 KB for these.
+    keepalive: leaving && typeof body === "string" && body.length < 20_000,
     headers: {
       "X-Writer": "1",
       "X-Project": book,
       ...(binary && /\.docx$/i.test(data.name) ? { "X-Word": "1" } : {}),
       "Content-Type": binary ? "application/octet-stream" : "application/json",
     },
-    body: binary ? data : JSON.stringify(data),
+    body,
   });
   if (r.status === 401) throw Error("Sign in to continue");
   if (r.status === 429) {

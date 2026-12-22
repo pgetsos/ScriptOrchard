@@ -4,7 +4,10 @@ import { untouched } from "../shared/model";
 import { Clapperboard } from "lucide-react";
 import { Recovery, useDesktopMenu, type Draft } from "./Desktop";
 import { book } from "./store";
+import { saveAndLeave } from "./leaving";
 import { Mobile, useTextSizes, incoming } from "./Mobile";
+import { AutoTeam } from "./AutoTeam";
+import { composing } from "./keys";
 import { Workshop } from "./Workshop";
 import { SidebarToggle, Tabs } from "./Workspace";
 import { pressed, useShortcut } from "./desk";
@@ -347,7 +350,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         (e.target instanceof Element && !!e.target.closest(".ProseMirror"));
       if (
         e.key === "Escape" &&
-        !e.isComposing &&
+        !composing(e) &&
         free &&
         !document.querySelector("dialog[open]")
       ) {
@@ -544,12 +547,13 @@ function Workspace({ initial }: { initial: Snapshot }) {
                   <Suspense fallback={<Loading />}>
                     <Page s={s} />
                   </Suspense>
-                  <Workshop s={s} />
+                  {s.page === "Workshop" && <Workshop s={s} />}
+                  <AutoTeam s={s} />
                 </>
               )}
             </Live>
           </main>
-          {!focus && <Live s={s}>{(s) => <Assistant s={s} />}</Live>}
+          <Live s={s}>{(s) => <Assistant s={s} />}</Live>
         </div>
         <Mobile s={s} compact={compact} />
         {s.task && (
@@ -760,7 +764,7 @@ function SampleOffer({ s }: { s: Studio }) {
         onClick={async () => {
           wait(true);
           try {
-            await s.save();
+            await saveAndLeave(s);
             const { id } = await api("projects", "POST", { sample: true });
             localStorage.setItem("sample-offer", "opened");
             location.assign(projectAddress(id));

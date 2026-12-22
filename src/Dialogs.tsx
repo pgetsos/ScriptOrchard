@@ -5,7 +5,7 @@ import { Connections, HostedWorkspace } from "./Connections";
 import { Drafts } from "./Drafts";
 import { EditItem } from "./EditItem";
 import { History } from "./History";
-import { Dictionaries } from "./Proofread";
+import { Dictionaries } from "./Dictionaries";
 import { Reader } from "./Reader";
 import type { Studio } from "./store";
 import { Transfer } from "./Transfer";

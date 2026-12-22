@@ -1,12 +1,12 @@
 import {
-  Changes,
-  streamText,
+  cloud,
   preference,
   remember,
   expand,
   recall,
   modelList,
   ollamaContext,
+  upToDate,
 } from "./generation";
 import { ContextMeter } from "./ContextMeter";
 import { ProviderInfo } from "./Providers";
@@ -16,7 +16,11 @@ import { ask, onEscape } from "./ui";
 import { today, type Studio } from "./store";
 import { id } from "../shared/model";
 import { promptLimits, type Prompt } from "../shared/prompts";
+import { focusBack } from "./focusBack";
 import { PromptHelp, revise } from "./Prompts";
+import { useBackClose } from "./router";
+import { SuggestionCard } from "./SuggestionCard";
+import { useDrafts } from "./useDrafts";
 const custom = "Custom instruction";
 export type Task = {
   title: string;
@@ -26,12 +30,8 @@ export type Task = {
   instruction?: string;
   accept?: (result: string) => void;
 };
-type Reply = { model: string; text?: string; error?: string };
-// Remote providers need consent before sending text. API endpoints may be hosted.
-export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
 export function Composer({ s, task }: { s: Studio; task: Task }) {
-  const ref = useRef<HTMLDialogElement>(null),
-    ctl = useRef<AbortController | null>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   const [models, set] = useState<string[]>([]),
     [model, pick] = useState(""),
     [others, choose] = useState<string[]>([]),
@@ -45,14 +45,13 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       previous: task.scope !== "None",
       future: task.scope === "Full manuscript",
     }),
-    [replies, show] = useState<Reply[]>([]),
-    [busy, wait] = useState(false),
-    [error, fail] = useState(""),
     [status, notify] = useState(""),
     [title, label] = useState("");
   const [backup, setBackup] = useState(preference(name).backup),
-    [memory, setMemory] = useState(false),
-    [partials, partial] = useState<Record<string, string>>({});
+    [memory, setMemory] = useState(false);
+  const { suggestions, change, busy, error, fail, generate, again, stop } =
+    useDrafts(s, notify);
+  const viewer = s.user.role === "viewer";
   const [persona, choosePersona] = useState("");
   const [contextSize, setContextSize] = useState(ollamaContext);
   const shared = s.p.prompts || [];
@@ -81,9 +80,10 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
   }
   const load = useEffectEvent(() => void refresh());
   useEffect(() => {
+    const back = focusBack();
     ref.current?.showModal();
     load();
-    return () => ctl.current?.abort();
+    return back;
   }, []);
   const close = () => s.compose(null);
   async function keep(list: Prompt[], message: string) {
@@ -96,14 +96,24 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
   // task without asking while one is unused.
   const kept = useRef(new Set<string>());
   const unused =
-    busy || replies.some((r) => r.text && !kept.current.has(r.text));
-  async function leave(then?: () => void) {
+    busy ||
+    suggestions.some((x) => x.drafts.some((d) => !kept.current.has(d.text)));
+  // Closing the tab or switching project asks first, too.
+  const { modalDirty } = s;
+  useEffect(() => {
+    if (!unused) return;
+    modalDirty.current = true;
+    return () => {
+      modalDirty.current = false;
+    };
+  }, [unused, modalDirty]);
+  async function leave(then?: () => void, stay?: () => void) {
     if (
       !unused ||
       (await ask({
         title: busy ? "Stop generating?" : "Discard these suggestions?",
         body: busy
-          ? "The reply is still being written. Closing loses it."
+          ? "Closing loses what has been written so far. To keep it, go back and choose Stop."
           : "They haven’t been used or saved, and generating them again may cost another request.",
         confirm: busy ? "Stop and close" : "Discard",
         cancel: "Keep open",
@@ -112,21 +122,19 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     ) {
       close();
       then?.();
-    }
+    } else stay?.();
   }
+  useBackClose(true, (stay) => void leave(undefined, stay));
   const selected = [
     model,
     ...(compare ? others.filter((x) => x !== model && models.includes(x)) : []),
   ];
-  async function generate() {
-    const control = (ctl.current = new AbortController());
-    wait(true);
-    fail("");
-    notify("");
-    partial({});
-    show(selected.map((model) => ({ model })));
-    try {
-      const rev = await s.save();
+  const receivers = [
+    ...new Set([...selected, ...(compare ? [] : [backup])].filter(cloud)),
+  ];
+  const start = () =>
+    generate(selected, async (signal) => {
+      notify("");
       const row = s.rows.find((r) => r.scene.id === task.scene) ?? s.row;
       const values = {
         scene: row.scene.title,
@@ -143,10 +151,14 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         throw Error("Choose one to five steps.");
       let evidence = "";
       if (memory) {
-        const info = await recall(
-          (task.original || row.scene.summary || row.scene.title) + " " + text,
-          rev,
-          task.scene,
+        const info = await upToDate(s, signal, (rev) =>
+          recall(
+            (task.original || row.scene.summary || row.scene.title) +
+              " " +
+              text,
+            rev,
+            task.scene,
+          ),
         );
         evidence = info.hits.map((h) => h.label + "\n" + h.text).join("\n\n");
         notify(
@@ -157,78 +169,47 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             " earlier passages",
         );
       }
-      const input = {
-        rev,
-        scene: task.scene,
-        chat: "",
-        scope,
-        auto: true,
-        extra: [],
-        ...context,
-        memory: evidence,
+      const profile = s.p.assistants?.find((a) => a.id === persona)?.body || "";
+      return {
+        steps: steps.length,
+        prompt: (index, previous) =>
+          profile +
+          "\n" +
+          expand(steps[index], { ...values, previous }) +
+          (task.original && !steps[index].includes("{{selection}}")
+            ? "\nSelected passage\n" + task.original
+            : "") +
+          (index && !steps[index].includes("{{previous}}")
+            ? "\nPrevious draft\n" + previous
+            : "") +
+          (task.accept && !task.instruction
+            ? "\nReturn the requested text only. No preface or Markdown."
+            : ""),
+        material: {
+          scene: task.scene,
+          chat: "",
+          scope,
+          auto: true,
+          extra: [],
+          ...context,
+          memory: evidence,
+        },
+        // Comparing models is about each one, so none stands in for another.
+        backup: !compare && models.includes(backup) ? backup : "",
       };
-      await Promise.all(
-        selected.map(async (model) => {
-          let result: Reply;
-          try {
-            let output = "",
-              provider = model;
-            for (const [index, step] of steps.entries()) {
-              const prompt =
-                (s.p.assistants?.find((a) => a.id === persona)?.body || "") +
-                "\n" +
-                expand(step, { ...values, previous: output }) +
-                (task.original && !step.includes("{{selection}}")
-                  ? "\nSelected passage\n" + task.original
-                  : "") +
-                (index && !step.includes("{{previous}}")
-                  ? "\nPrevious draft\n" + output
-                  : "") +
-                (task.accept && !task.instruction
-                  ? "\nReturn the requested text only. No preface or Markdown."
-                  : "");
-              const send = (m: string) =>
-                streamText(
-                  { ...input, model: m, prompt },
-                  control.signal,
-                  (chunk) => partial((old) => ({ ...old, [model]: chunk })),
-                );
-              try {
-                output = (await send(provider)).content;
-              } catch (e) {
-                if (
-                  control.signal.aborted ||
-                  compare ||
-                  !backup ||
-                  provider === backup ||
-                  !models.includes(backup)
-                )
-                  throw e;
-                provider = backup;
-                notify("Primary model failed. Using " + provider);
-                output = (await send(provider)).content;
-              }
-            }
-            result = { model, text: output };
-          } catch (e: any) {
-            result = {
-              model,
-              error: control.signal.aborted ? "Stopped" : e.message,
-            };
-          }
-          show((old) => old.map((r) => (r.model === model ? result : r)));
-        }),
-      );
+    });
+  function accept(value: string) {
+    try {
+      task.accept!(value);
+      close();
     } catch (e: any) {
       fail(e.message);
-      show([]);
-    } finally {
-      wait(false);
     }
   }
   return (
     <dialog
       className="wide compose"
+      aria-label="Writing assistant"
       ref={ref}
       onKeyDown={onEscape(() => void leave())}
       onCancel={(e) => {
@@ -430,16 +411,19 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             Compare models
           </button>
           {busy ? (
-            <button onClick={() => ctl.current?.abort()}>Stop</button>
+            <button onClick={stop}>Stop</button>
           ) : (
             <button
               className="primary"
               disabled={
-                !text.trim() || !model || (compare && selected.length < 2)
+                viewer ||
+                !text.trim() ||
+                !model ||
+                (compare && selected.length < 2)
               }
-              onClick={generate}
+              onClick={start}
             >
-              {replies.length ? "Regenerate" : "Generate"}
+              {suggestions.length ? "Regenerate" : "Generate"}
             </button>
           )}
         </div>
@@ -526,21 +510,33 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
               : undefined
           }
         />
-        {[...selected, ...(!compare ? [backup] : [])].some(cloud) && (
+        {receivers.length > 0 && (
           <small>
             Generate sends this instruction and selected context to{" "}
-            {[...new Set([...selected, ...(!compare ? [backup] : [])])]
-              .filter(cloud)
-              .join(", ")}{" "}
-            using your subscription.
+            {receivers.join(", ")}
+            {receivers.every((m) => m.startsWith("API"))
+              ? "."
+              : " using your subscription."}
           </small>
         )}
         <details>
           <summary>Connections and usage</summary>
           <ProviderInfo compact />
         </details>
+        {viewer && (
+          <small>
+            Your account can only read this project, so it can’t generate text.
+          </small>
+        )}
         {error && <p role="alert">{error}</p>}
         {status && <small role="status">{status}</small>}
+        <span className="sr-only" role="status">
+          {busy
+            ? "Generating…"
+            : suggestions.some((x) => x.drafts.length)
+              ? "Suggestions are ready."
+              : ""}
+        </span>
         <div className="twins">
           {task.original && (
             <section>
@@ -548,89 +544,42 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
               <p className="preserve">{task.original}</p>
             </section>
           )}
-          {replies.map((r, i) => (
-            <section key={r.model}>
-              <h3>{r.model}</h3>
-              {r.error ? (
-                <p role="alert">{r.error}</p>
-              ) : r.text !== undefined ? (
-                <>
-                  {task.original && task.accept && (
-                    <Changes
-                      key={r.text}
-                      original={task.original}
-                      text={r.text}
-                      apply={(value) => {
-                        try {
-                          task.accept!(value);
-                          close();
-                        } catch (e: any) {
-                          fail(e.message);
-                        }
-                      }}
-                    />
-                  )}
-                  <textarea
-                    aria-label={"Suggestion " + (i + 1)}
-                    rows={8}
-                    value={r.text}
-                    onChange={(e) =>
-                      show(
-                        replies.map((x, j) =>
-                          i === j ? { ...x, text: e.target.value } : x,
-                        ),
-                      )
-                    }
-                  />
-                  <div className="flow">
-                    {task.accept && (
-                      <button
-                        className="primary"
-                        disabled={!r.text.trim()}
-                        onClick={() => {
-                          try {
-                            task.accept!(r.text!);
-                            close();
-                          } catch (e: any) {
-                            fail(e.message);
-                          }
-                        }}
-                      >
-                        Accept
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        s.update((p) =>
-                          p.snippets.unshift({
-                            id: id(),
-                            date: today(),
-                            title: chosen?.title || name,
-                            body: r.text!,
-                            pinned: false,
-                          }),
-                        );
-                        kept.current.add(r.text!);
-                        notify("Saved to Snippets");
-                      }}
-                    >
-                      Save as snippet
-                    </button>
-                    <button
-                      onClick={() => {
-                        const rest = replies.filter((x) => x !== r);
-                        if (busy || rest.some((x) => x.text)) show(rest);
-                        else close();
-                      }}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p className="preserve">{partials[r.model] || "Generating…"}</p>
-              )}
-            </section>
+          {suggestions.map((x, i) => (
+            <SuggestionCard
+              key={x.model}
+              name={"Suggestion " + (i + 1)}
+              suggestion={x}
+              original={task.original}
+              busy={busy}
+              change={(next) => change(x.model, () => next)}
+              accept={task.accept && accept}
+              again={(rest) => void again(x, rest)}
+              keep={(text) => {
+                s.update((p) =>
+                  p.snippets.unshift({
+                    id: id(),
+                    date: today(),
+                    title: chosen?.title || name,
+                    body: text,
+                    pinned: false,
+                  }),
+                );
+                kept.current.add(text);
+                notify("Saved to Snippets");
+              }}
+              reject={() => {
+                const drafts = x.drafts.toSpliced(x.shown, 1);
+                const others = suggestions.some(
+                  (y) => y !== x && y.drafts.length,
+                );
+                if (!drafts.length && !others && !busy) return close();
+                change(x.model, () =>
+                  drafts.length
+                    ? { ...x, drafts, shown: Math.max(0, x.shown - 1) }
+                    : null,
+                );
+              }}
+            />
           ))}
         </div>
       </div>

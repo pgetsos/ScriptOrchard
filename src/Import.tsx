@@ -2,6 +2,7 @@ import { useState } from "react";
 import { lossText } from "../shared/newer";
 import { desktopFile } from "./Desktop";
 import { openFile, type Opened } from "./importing";
+import { saveAndLeave } from "./leaving";
 import { ProjectPreview, replaceNote } from "./ProjectPreview";
 import { projectAddress } from "./route";
 import { api, type Studio } from "./store";
@@ -99,7 +100,7 @@ export function ImportPreview({
   const { busy, error, run } = useTask();
   const { role } = s.user;
   async function importPortable(link: boolean) {
-    await s.save();
+    await saveAndLeave(s);
     const { id } = await api("projects/portable", "POST", archive);
     if (link && token) await window.orchard!.bind(id, token);
     location.assign(projectAddress(id));

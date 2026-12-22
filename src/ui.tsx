@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { Position, Scene } from "../shared/model";
+import { composing } from "./keys";
 
 /** The one place that decides how a scene is named in lists and pickers. */
 export const sceneTitle = (scene: Pick<Scene, "title">) =>
@@ -240,8 +241,7 @@ export function ask(options: Omit<Question, "resolve">): Promise<boolean> {
  */
 export const onEscape =
   (leave: () => void) => (e: ReactKeyboardEvent<HTMLDialogElement>) => {
-    if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing)
-      return;
+    if (e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
     e.preventDefault();
     leave();
   };

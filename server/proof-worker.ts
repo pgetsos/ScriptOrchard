@@ -107,6 +107,7 @@ export function proofreader({
     }, timeout);
   }
   function run(task: Task, who = "", signal?: AbortSignal): Promise<any> {
+    if (signal?.aborted) return Promise.reject(new ProofError("Stopped"));
     if (
       waiting.length >= most ||
       waiting.filter((x) => x.who === who).length >= each

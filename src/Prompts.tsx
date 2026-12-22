@@ -143,7 +143,13 @@ function PromptList({
   name: string;
   change: (list: Prompt[], message?: string) => void;
 }) {
-  const [editing, edit] = useState("");
+  const [editing, open] = useState(""),
+    [opener, leave] = useState("");
+  function edit(key: string) {
+    // The button that opened the form comes back, and takes focus again.
+    leave(key ? "" : editing);
+    open(key);
+  }
   const full = list.length >= promptLimits.count;
   return (
     <>
@@ -165,6 +171,7 @@ function PromptList({
                 <div className="arrange-row">
                   <button
                     className="arrange-name"
+                    autoFocus={opener === p.id}
                     title={p.body}
                     onClick={() => edit(p.id)}
                   >
@@ -226,6 +233,7 @@ function PromptList({
       ) : (
         <button
           className="self-start"
+          autoFocus={opener === "new"}
           disabled={full}
           title={
             full ? "Keep up to " + promptLimits.count + " prompts" : undefined

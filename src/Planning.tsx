@@ -4,11 +4,12 @@ import { BeatEditor, openOverview } from "./SceneOverview";
 import { scenePlace } from "./scenes";
 import { Analysis } from "./Reading";
 import { Cork } from "./Cork";
-import { Insights } from "./World";
+import { Insights } from "./Insights";
 import { Pacing, Threads } from "./StoryLab";
 import { boardViews } from "./Palette";
 import { useState, useEffect, useId, useMemo, useDeferredValue } from "react";
 import { api, book, recentBooks, type Studio } from "./store";
+import { saveAndLeave } from "./leaving";
 import { projectAddress } from "./route";
 import {
   outline,
@@ -692,12 +693,12 @@ export function ProjectsPage({ s }: { s: Studio }) {
   }
   const open = (id: string) =>
     run(async () => {
-      await s.save();
+      await saveAndLeave(s);
       location.assign(projectAddress(id));
     });
   const create = (body: object) =>
     run(async () => {
-      await s.save();
+      await saveAndLeave(s);
       const { id, preset } = await api("projects", "POST", body);
       location.assign(
         projectAddress(id, preset === "all" ? "game" : "manuscript"),

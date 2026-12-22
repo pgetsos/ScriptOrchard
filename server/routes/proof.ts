@@ -10,12 +10,23 @@ export function proofRoutes(app: Express, { proofs, controller }: Services) {
     check: (who: string, signal: AbortSignal) => Promise<unknown>,
   ) {
     const ctl = controller(res);
+    let answer;
     try {
-      res.json(await check(res.locals.user.name, ctl.signal));
+      answer = await check(res.locals.user.name, ctl.signal);
     } catch (error) {
       if (!(error instanceof ProofError)) throw error;
-      if (!ctl.signal.aborted) res.status(503).json({ error: error.message });
+      answer = { error: error.message };
+      res.status(503);
     }
+    // The writer left and needs no answer.
+    if (res.destroyed) return;
+    // The server is stopping. It still answers, and does not wait for more.
+    if (ctl.signal.aborted) {
+      res.set("Connection", "close");
+      if (res.statusCode === 503)
+        answer = { error: "The server is restarting. Retry shortly." };
+    }
+    res.json(answer);
   }
   app.post("/api/proof", express.json({ limit: "2mb" }), (req, res) => {
     const { text, ignore, languages, before } = req.body ?? {};

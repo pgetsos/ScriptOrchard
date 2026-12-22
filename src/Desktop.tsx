@@ -12,6 +12,7 @@ import {
   type Snapshot,
   type Studio,
 } from "./store";
+import { saveAndLeave } from "./leaving";
 import { ask, Group, notify } from "./ui";
 import { projectAddress } from "./route";
 
@@ -165,7 +166,7 @@ export function DesktopPreferences({
     } else {
       if (s.entryDirty.current || s.modalDirty.current)
         throw Error("Finish your current edit before recovering a project.");
-      await s.save();
+      await saveAndLeave(s);
       const { id } = await api<{ id: string }>("desktop-recover", "POST", {
         project: draft.project,
       });
@@ -598,10 +599,10 @@ export function takeImport() {
 async function openBook(s: Studio, id: string) {
   if (s.entryDirty.current || s.modalDirty.current)
     throw Error("Finish your current edit before switching projects.");
-  await s.save();
   const projects = await api<RecentProject[]>("projects");
   if (!projects.some((p) => p.id === id))
     throw Error("This project is no longer available.");
+  await saveAndLeave(s);
   location.assign(projectAddress(id));
 }
 async function backupNow(s: Studio) {

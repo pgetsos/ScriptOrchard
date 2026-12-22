@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { diffWords } from "diff";
 import { mergeRevision, planRevision, splitBlocks } from "./revision";
-import { book, api } from "./store";
+import { book, api, type Studio } from "./store";
 /** Remote providers need consent before sending text. API endpoints may be hosted. */
 export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
 export type ModelPref = { preferred: string; backup: string };
@@ -64,6 +64,26 @@ export async function streamText(
   }
 }
 /**
+ * Asks about the project as it is now. Someone else can save it in between,
+ * and then the server refuses, so this waits for their changes and asks again.
+ */
+export async function upToDate<T>(
+  s: Studio,
+  signal: AbortSignal,
+  request: (rev: number) => Promise<T>,
+) {
+  for (let tries = 1; ; tries++) {
+    const rev = await s.save();
+    signal.throwIfAborted();
+    try {
+      return await request(rev);
+    } catch (e: any) {
+      if (e.status !== 409 || tries > 5) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+/**
  * Asks for a reply and keeps what arrived when it ends early, with the reason
  * in `stopped`. Without any text, the problem is thrown as usual.
  */
@@ -83,8 +103,14 @@ export async function replyText(
       ? { ...result, stopped: "The reply reached the output limit." }
       : result;
   } catch (e: any) {
-    if (!content.trim()) throw signal.aborted ? Error("Stopped") : e;
-    return { content, stopped: signal.aborted ? "Stopped." : e.message };
+    const problem = signal.aborted
+      ? Error("Stopped")
+      : // Browsers describe a broken connection each in their own way.
+        e instanceof TypeError || e instanceof SyntaxError
+        ? Error("The connection was interrupted. Try again.")
+        : e;
+    if (!content.trim()) throw problem;
+    return { content, stopped: problem.message };
   }
 }
 /**

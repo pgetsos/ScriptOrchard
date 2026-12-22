@@ -3,7 +3,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { Menu, sceneLabel, sceneTitle } from "./ui";
 import { openOverview, previewScene } from "./SceneOverview";
 import { CodexLink, CodexPicker } from "./Mentions";
-import { Inline } from "./Workshop";
+import { Inline } from "./Autocomplete";
 import { SidebarToggle } from "./Workspace";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
@@ -30,14 +30,9 @@ import { insertMarkdown } from "./markdown";
 import { countWords } from "../shared/text";
 import { GoalMeter } from "./Goals";
 import { SceneFind } from "./EditorFind";
-import {
-  acceptedWords,
-  ownWords,
-  nativeSpelling,
-  Proofread,
-  ProofreadButton,
-  type Accepted,
-} from "./Proofread";
+import { Proofread, ProofreadButton } from "./Proofread";
+import { acceptedWords, ownWords, type Accepted } from "./ownWords";
+import { nativeSpelling } from "./proofMarks";
 import {
   Sparkles,
   Columns2,

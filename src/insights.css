@@ -1,0 +1,26 @@
+/* What the plot check found, passage by passage. */
+.audit {
+  max-height: 60vh;
+  overflow: auto;
+  border-block: 1px solid var(--edge);
+}
+.audit div + div {
+  border-top: 1px solid var(--edge);
+}
+.audit div {
+  padding-block: 12px;
+}
+.audit button {
+  padding-inline: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.audit small {
+  display: block;
+  margin-block: 4px;
+}
+.audit p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+}

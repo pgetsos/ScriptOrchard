@@ -18,8 +18,9 @@ import {
   writer,
   type Studio,
 } from "./store";
+import { saveAndLeave } from "./leaving";
 import { PromptSettings } from "./Prompts";
-import { ProofSettings } from "./Proofread";
+import { ProofSettings } from "./Dictionaries";
 import { Group, leaveDraft } from "./ui";
 
 // Search can open one item. Collapsible settings are found by their summary.
@@ -163,7 +164,7 @@ function Account({ s }: { s: Studio }) {
           <button
             onClick={async () => {
               try {
-                await s.save();
+                await saveAndLeave(s);
                 await api("logout", "POST");
                 location.reload();
               } catch {}
