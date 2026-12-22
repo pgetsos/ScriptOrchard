@@ -1,3 +1,4 @@
+import { composing } from "./keys";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Studio } from "./store";
 import { leaveDraft, sceneLabel } from "./ui";
@@ -302,6 +303,7 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
+          if (composing(e)) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             const step = e.key === "ArrowDown" ? 1 : -1;

@@ -1,0 +1,308 @@
+import type { Editor } from "@tiptap/core";
+import {
+  Bold,
+  ChevronDown,
+  Columns2,
+  History,
+  Italic,
+  List,
+  ListOrdered,
+  Maximize,
+  MessageSquare,
+  Minimize,
+  Quote,
+  Redo2,
+  Sparkles,
+  Underline,
+  Undo2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { useShortcut } from "./desk";
+import { ProofreadButton } from "./Proofread";
+import type { Studio } from "./store";
+import { Menu } from "./ui";
+import { SidebarToggle } from "./Workspace";
+
+/** Formatting, and everything else someone can do with a scene. */
+export function SceneToolbar({
+  s,
+  editor,
+  second,
+  inline,
+  toggleInline,
+  typewriter,
+  toggleTypewriter,
+  comments,
+  toggleComments,
+  openComments,
+  find,
+  compose,
+}: {
+  s: Studio;
+  editor: Editor;
+  second?: boolean;
+  /** Suggestions while typing. */
+  inline: boolean;
+  toggleInline: () => void;
+  typewriter: boolean;
+  toggleTypewriter: () => void;
+  /** Whether the comments are shown, and how many are open. */
+  comments: boolean;
+  toggleComments: () => void;
+  openComments: number;
+  find: () => void;
+  compose: (continuation?: boolean) => void;
+}) {
+  const { rows, open, focus, setFocus } = s;
+  const [tools, showTools] = useState(
+    () => localStorage.getItem("writing-tools") === "true",
+  );
+  useEffect(
+    () => localStorage.setItem("writing-tools", String(tools)),
+    [tools],
+  );
+  const replaceKeys = useShortcut("replace");
+  // Someone who can only read finds text, and nothing that would change it.
+  const editable = editor.isEditable;
+  function format(k: string) {
+    // Making the chain already moves the focus to the text a moment later.
+    if (k === "find") return find();
+    if (k === "drafts") return s.open("Drafts");
+    const c = editor.chain().focus();
+    if (["left", "center", "right", "justify"].includes(k))
+      c.setTextAlign(k).run();
+    else if (k === "highlight") c.toggleHighlight().run();
+    else if (k === "strike") c.toggleStrike().run();
+    else if (k === "super") c.toggleSuperscript().run();
+    else if (k === "sub") c.toggleSubscript().run();
+    else if (k === "rule") c.setHorizontalRule().run();
+    else if (k === "clear") c.unsetAllMarks().clearNodes().run();
+    else if (k === "inline") toggleInline();
+    else if (k === "continue") compose(true);
+    else if (k === "typewriter") toggleTypewriter();
+  }
+  const actions = [
+    {
+      title: "Bold",
+      icon: Bold,
+      key: "bold",
+      run: () => editor.chain().focus().toggleBold().run(),
+    },
+    {
+      title: "Italic",
+      icon: Italic,
+      key: "italic",
+      run: () => editor.chain().focus().toggleItalic().run(),
+    },
+    {
+      title: "Underline",
+      icon: Underline,
+      key: "underline",
+      run: () => editor.chain().focus().toggleUnderline().run(),
+    },
+    {
+      title: "Bulleted list",
+      icon: List,
+      key: "bulletList",
+      run: () => editor.chain().focus().toggleBulletList().run(),
+    },
+    {
+      title: "Numbered list",
+      icon: ListOrdered,
+      key: "orderedList",
+      run: () => editor.chain().focus().toggleOrderedList().run(),
+    },
+    {
+      title: "Quote",
+      icon: Quote,
+      key: "blockquote",
+      run: () => editor.chain().focus().toggleBlockquote().run(),
+    },
+  ];
+  return (
+    <div className="toolbar" data-expanded={tools}>
+      {!focus && (
+        <>
+          <SidebarToggle s={s} />
+          <i />
+        </>
+      )}
+      <button
+        className="mobile-format"
+        aria-expanded={tools}
+        onClick={() => showTools(!tools)}
+      >
+        {tools ? "Hide tools" : "Format"}
+        <ChevronDown />
+      </button>
+      {s.preset === "screen" && editable && (
+        <select
+          style={{ maxWidth: "9em" }}
+          aria-label="Screenplay cue"
+          value=""
+          onChange={(e) => {
+            editor
+              .chain()
+              .focus()
+              .insertContent([
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: e.target.value }],
+                },
+              ])
+              .run();
+          }}
+        >
+          <option value="" disabled>
+            Insert cue
+          </option>
+          {["INT. ", "EXT. ", "CUT TO:", "FADE OUT.", "(beat)"].map((cue) => (
+            <option key={cue} value={cue}>
+              {cue}
+            </option>
+          ))}
+        </select>
+      )}
+      {editable && (
+        <>
+          <button
+            title="Undo"
+            disabled={!editor.can().undo()}
+            onClick={() => editor.chain().focus().undo().run()}
+          >
+            <Undo2 className="mirror" />
+          </button>
+          <button
+            title="Redo"
+            disabled={!editor.can().redo()}
+            onClick={() => editor.chain().focus().redo().run()}
+          >
+            <Redo2 className="mirror" />
+          </button>
+          <i />
+          <label className="format">
+            <select
+              aria-label="Block format"
+              value={editor.getAttributes("heading").level || 0}
+              onChange={(e) => {
+                const v = Number(e.target.value) as 1 | 2 | 3;
+                const chain = editor.chain().focus();
+                if (v) chain.setHeading({ level: v }).run();
+                else chain.setParagraph().run();
+              }}
+            >
+              <option value={0}>Paragraph</option>
+              {[1, 2, 3].map((n) => (
+                <option key={n} value={n}>
+                  Heading {n}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+          {actions.map(({ title, icon: Icon, key, run }, i) => (
+            <button
+              className={i % 3 === 0 ? "sep" : ""}
+              key={key}
+              aria-pressed={editor.isActive(key)}
+              title={title}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={run}
+            >
+              <Icon />
+            </button>
+          ))}
+        </>
+      )}
+      <div className="grow" />
+      <Menu className="format-more" label="More writing tools" text="More">
+        {(close) =>
+          Object.entries({
+            continue: "Continue at cursor",
+            find: "Find and replace" + replaceKeys.hint,
+            drafts: "Track edits and drafts",
+            inline: inline
+              ? "Disable autocomplete"
+              : "Autocomplete with Ollama",
+            typewriter: typewriter ? "Leave typewriter" : "Typewriter mode",
+            left: "Align left",
+            center: "Center",
+            right: "Align right",
+            justify: "Justify",
+            highlight: "Highlight",
+            strike: "Strikethrough",
+            super: "Superscript",
+            sub: "Subscript",
+            rule: "Scene break",
+            clear: "Clear formatting",
+          })
+            .filter(([k]) => editable || k === "find")
+            .map(([k, title]) => (
+              <button
+                key={k}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  format(k);
+                }}
+              >
+                {title}
+              </button>
+            ))
+        }
+      </Menu>
+      {/* The server keeps comments, drafts and history from readers. */}
+      {editable && (
+        <button
+          title="Writing assistant"
+          className="accent"
+          onClick={() => compose()}
+        >
+          <Sparkles />
+        </button>
+      )}
+      {editable && (
+        <button
+          title="Scene comments"
+          aria-label={
+            "Scene comments" + (openComments ? `, ${openComments} open` : "")
+          }
+          aria-pressed={comments}
+          onClick={toggleComments}
+        >
+          <MessageSquare />
+          {openComments || ""}
+        </button>
+      )}
+      {!second && editable && <ProofreadButton s={s} editor={editor} />}
+      {!second && (
+        <button
+          title="Split editor"
+          disabled={rows.length < 2}
+          onClick={() =>
+            s.splitWith(s.split ? "" : rows.find((r) => r !== s.row)!.scene.id)
+          }
+        >
+          <Columns2 />
+        </button>
+      )}
+      {!second && editable && (
+        <button title="Co-write this scene" onClick={() => open("Co-write")}>
+          Co-write
+        </button>
+      )}
+      {editable && (
+        <button title="Revision history" onClick={() => open("History")}>
+          <History />
+        </button>
+      )}
+      <button
+        title={focus ? "Exit focus" : "Focus mode"}
+        onClick={() => setFocus(!focus)}
+      >
+        {focus ? <Minimize /> : <Maximize />}
+      </button>
+    </div>
+  );
+}

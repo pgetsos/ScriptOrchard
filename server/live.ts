@@ -70,6 +70,7 @@ export function liveHub(
       const timer = setInterval(() => {
         if (current(res, stream)) res.write(": ping\n\n");
       }, 20000);
+      timer.unref();
       res.on("close", () => {
         clearInterval(timer);
         streams.delete(res);

@@ -3,6 +3,8 @@ import express, { type Express, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { strongPassword } from "../accounts.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
+import { auditFailure } from "../housekeeping.ts";
 import { log, logEvery } from "../log.ts";
 import { audit } from "../migrate.ts";
 import {
@@ -54,7 +56,7 @@ export function loginRoute(app: Express, tools: Services) {
           ip: req.ip,
           reason,
         });
-        audit(db, "*", who, "Sign-in failed", reason + " · " + req.ip);
+        auditFailure(db, who, reason, req.ip);
       };
       if (!user) {
         failed("Wrong username or password");
@@ -114,25 +116,21 @@ export function authenticate({ sessions }: Services): RequestHandler {
  * access to the open project can still manage their own sign-in.
  */
 export function sessionRoutes(app: Express, tools: Services) {
-  const { db, factors, live, local, owner, sessions, users, confirm } = tools;
+  const { db, factors, local, owner, sessions, users, confirm } = tools;
   app.post("/api/logout", (req, res) => {
     sessions.end(res.locals.session);
-    live.recheck();
     clearSession(req, res);
     res.json({ ok: true });
   });
-  factors.routes(
-    app,
-    async (name, password) =>
-      name === "owner"
-        ? confirm(password)
-        : !!(await users.verify(name, password)),
-    live.recheck,
+  factors.routes(app, async (name, password) =>
+    name === "owner"
+      ? confirm(password)
+      : !!(await users.verify(name, password)),
   );
   app.post(
     "/api/password",
     rateLimit({ windowMs: 60000, limit: 8 }),
-    express.json({ limit: "4kb" }),
+    json("4kb"),
     async (req, res) => {
       const { name } = res.locals.user;
       if (local)
@@ -164,7 +162,6 @@ export function sessionRoutes(app: Express, tools: Services) {
       if (name === "owner") await owner.set(next);
       else await users.setPassword(name, next);
       const revoked = sessions.endOthers(name, res.locals.session);
-      live.recheck();
       audit(db, "*", name, "Password", "Changed · other sessions signed out");
       log("info", "Password changed", {
         requestId: res.locals.requestId,
@@ -187,7 +184,6 @@ export function sessionRoutes(app: Express, tools: Services) {
       return res
         .status(404)
         .json({ error: "This device is already signed out." });
-    live.recheck();
     audit(db, "*", name, "Sessions", "Signed out one device");
     log("info", "Session revoked", {
       requestId: res.locals.requestId,
@@ -198,7 +194,6 @@ export function sessionRoutes(app: Express, tools: Services) {
   const endOthers: RequestHandler = (_req, res) => {
     const { name } = res.locals.user;
     const revoked = sessions.endOthers(name, res.locals.session);
-    live.recheck();
     audit(db, "*", name, "Sessions", "Signed out other devices");
     log("info", "Other sessions revoked", {
       requestId: res.locals.requestId,

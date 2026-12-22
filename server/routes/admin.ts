@@ -9,13 +9,14 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
-import express, { type Express } from "express";
+import type { Express } from "express";
 import { rateLimit } from "express-rate-limit";
 import { outline } from "../../shared/model.ts";
 import { leftOut, lossText } from "../../shared/newer.ts";
 import { stored } from "../../shared/schema.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
 import { log } from "../log.ts";
 import { audit, auditLog } from "../migrate.ts";
 import { readStored } from "../revisions.ts";
@@ -115,7 +116,7 @@ export function adminRoutes(app: Express, tools: Services) {
     "/api/copies/preview",
     allow("manage"),
     rateLimit({ limit: 30, windowMs: 60000 }),
-    express.json({ limit: "4kb" }),
+    json("4kb"),
     async (req, res) => {
       if (!(await confirm(String(req.body?.password))))
         return res.status(403).json({ error: "Check the owner password." });
@@ -139,7 +140,7 @@ export function adminRoutes(app: Express, tools: Services) {
     "/api/copies/:name",
     allow("manage"),
     rateLimit({ limit: 20, windowMs: 60000 }),
-    express.json({ limit: "4kb" }),
+    json("4kb"),
     async (req, res) => {
       const { book, user } = res.locals;
       if (!(await confirm(String(req.body?.password))))
@@ -161,7 +162,7 @@ export function adminRoutes(app: Express, tools: Services) {
     "/api/copies",
     allow("manage"),
     rateLimit({ limit: 8, windowMs: 60000 }),
-    express.json({ limit: "4kb" }),
+    json("4kb"),
     async (req, res) => {
       const { book, user } = res.locals;
       if (!(await confirm(String(req.body?.password))))

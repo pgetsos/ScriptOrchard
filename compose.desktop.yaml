@@ -26,6 +26,8 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-}
       SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
+      MEDIA_QUOTA_MB: ${MEDIA_QUOTA_MB:-}
+      AUDIT_DAYS: ${AUDIT_DAYS:-}
     volumes:
       - manuscripts:/data
       - backups:/backups

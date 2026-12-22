@@ -3,12 +3,14 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { changeDesk, record, resetKeys, useDesk } from "./desk";
 import { comboOf, composing, keyLabel } from "./keys";
 import { actionNames, actions, shortcutProblem, type Action } from "./bindings";
+import "./desk.css";
 
 /** Every shortcut that can be changed. Select one, then press the new keys. */
 export function Shortcuts({ game }: { game: boolean }) {
   const { keys } = useDesk();
   const [editing, edit] = useState<Action | "">(""),
-    [error, fail] = useState("");
+    [error, setError] = useState<{ name?: Action; text: string }>({ text: "" });
+  const fail = (text: string, name?: Action) => setError({ name, text });
   const shown = actionNames.filter((name) => game || name !== "game");
   useEffect(() => {
     record(!!editing);
@@ -39,7 +41,7 @@ export function Shortcuts({ game }: { game: boolean }) {
     const combo = comboOf(e.nativeEvent);
     if (!combo) return;
     const problem = shortcutProblem(combo, name, keys, shown);
-    if (problem) fail(problem);
+    if (problem) fail(problem, name);
     else save(name, combo);
   }
   return (
@@ -64,7 +66,12 @@ export function Shortcuts({ game }: { game: boolean }) {
               active = editing === name;
             return (
               <tr key={name}>
-                <th scope="row">{title}</th>
+                <th scope="row">
+                  {title}
+                  {error.text && error.name === name && (
+                    <small role="alert">{error.text}</small>
+                  )}
+                </th>
                 <td>
                   <button
                     type="button"
@@ -85,7 +92,7 @@ export function Shortcuts({ game }: { game: boolean }) {
                     onBlur={() => active && edit("")}
                     onKeyDown={(e) => press(name, e)}
                   >
-                    {active ? "Press new keys…" : keyLabel(combo) || "None"}
+                    {active ? "Press keys…" : keyLabel(combo) || "None"}
                   </button>
                 </td>
                 <td>
@@ -102,7 +109,7 @@ export function Shortcuts({ game }: { game: boolean }) {
                           keys,
                           shown,
                         );
-                        if (problem) fail(problem);
+                        if (problem) fail(problem, name);
                         else save(name, usual);
                       }}
                     >
@@ -115,7 +122,6 @@ export function Shortcuts({ game }: { game: boolean }) {
           })}
         </tbody>
       </table>
-      {error && <p role="alert">{error}</p>}
       <button
         type="button"
         onClick={() => {

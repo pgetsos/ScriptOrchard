@@ -1,5 +1,19 @@
-import { outline, type Project } from "../shared/model.ts";
-import { blockTags, decodeEntities, encodeText } from "../shared/text.ts";
+import type { Project } from "../shared/model.ts";
+import {
+  blockTags,
+  decodeEntities,
+  encodeText,
+  scanHtml,
+} from "../shared/text.ts";
+import {
+  codeName,
+  fields,
+  type Field,
+  type Kind,
+  type Target,
+} from "./places.ts";
+export { fields, kinds } from "./places.ts";
+export type { Field, Kind, Target } from "./places.ts";
 
 // The one find and replace engine for Review, Codex renames and the scene
 // editor. Rich scene bodies are searched as text: tags and attributes never
@@ -33,18 +47,26 @@ export function validate(query: string, o: FindOptions) {
   }
 }
 
-/** Non-empty matches in order. Empty matches (e.g. /a*\/) are skipped. */
-export function matchesIn(text: string, re: RegExp, limit = 100000) {
-  const out: RegExpExecArray[] = [];
+/** Calls back with each match that isn't empty, in order, until it says no. */
+export function eachMatch(
+  text: string,
+  re: RegExp,
+  found: (m: RegExpExecArray) => void | false,
+) {
   re.lastIndex = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (!m[0]) {
       re.lastIndex = m.index + (text.codePointAt(m.index)! > 0xffff ? 2 : 1);
       continue;
     }
-    out.push(m);
-    if (out.length >= limit) break;
+    const next = re.lastIndex;
+    if (found(m) === false) break;
+    re.lastIndex = next;
   }
+}
+export function matchesIn(text: string, re: RegExp) {
+  const out: RegExpExecArray[] = [];
+  eachMatch(text, re, (m) => void out.push(m));
   return out;
 }
 
@@ -74,6 +96,17 @@ export function expand(
   );
 }
 
+/** The text would grow beyond what a project can hold. */
+export class TooLong extends Error {}
+/** Adds up the length of replacements, which $` and $' can make enormous. */
+function meter(max: number) {
+  let size = 0;
+  return (value: string) => {
+    size += value.length;
+    if (size > max) throw new TooLong();
+    return value;
+  };
+}
 /** Replace selected matches (all when pick is omitted) in plain text. */
 export function replaceText(
   text: string,
@@ -81,46 +114,64 @@ export function replaceText(
   replacement: string,
   o: FindOptions = {},
   pick?: (ordinal: number) => boolean,
+  moved?: (move: Move) => void,
+  max = Infinity,
 ) {
+  const measured = meter(max);
   let out = "",
     last = 0,
-    count = 0;
-  matchesIn(text, re).forEach((m, i) => {
-    if (pick && !pick(i)) return;
-    out += text.slice(last, m.index) + expand(replacement, m, o.regex);
+    count = 0,
+    ordinal = 0;
+  eachMatch(text, re, (m) => {
+    if (pick && !pick(ordinal++)) return;
+    const value = measured(expand(replacement, m, o.regex));
+    out += text.slice(last, m.index) + value;
     last = m.index + m[0].length;
+    // The editor counts the start of the first paragraph as one.
+    moved?.({ from: m.index + 1, to: last + 1, value });
     count++;
   });
   return { text: count ? out + text.slice(last) : text, count };
 }
 
-type Segment = { raw: string; text?: string };
-const token =
-  /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+type Segment = { raw: string; text?: string; at: number };
 /**
  * Split HTML into runs of text that read continuously. Inline tags stay inside
- * a run; block tags and line breaks end it.
+ * a run; block tags and line breaks end it. Comments are kept as they are.
  */
 function runs(html: string) {
   const list: Segment[][] = [[]];
   const segments: Segment[] = [];
   let last = 0;
-  const text = (raw: string) => {
-    if (!raw) return;
-    const s = { raw, text: decodeEntities(raw) };
-    segments.push(s);
-    list.at(-1)!.push(s);
+  // About where the editor would say this text is: letters count once, and so
+  // does the start or end of a block.
+  let at = 0;
+  const skipTo = (to: number) => {
+    if (to > last) segments.push({ raw: html.slice(last, to), at });
   };
-  for (const m of html.matchAll(token)) {
-    text(html.slice(last, m.index));
-    segments.push({ raw: m[0] });
-    if (m[2] && blockTags.has(m[2].toLowerCase()) && list.at(-1)!.length)
-      list.push([]);
-    last = m.index + m[0].length;
-  }
-  text(html.slice(last));
+  scanHtml(
+    html,
+    (raw, from) => {
+      skipTo(from);
+      const s = { raw, text: decodeEntities(raw), at };
+      segments.push(s);
+      list.at(-1)!.push(s);
+      last = from + raw.length;
+      at += s.text.length;
+    },
+    (name, _closing, raw, from) => {
+      skipTo(from);
+      segments.push({ raw, at });
+      last = from + raw.length;
+      if (!blockTags.has(name)) return;
+      if (!/^(thead|tbody|tfoot)$/.test(name)) at++;
+      if (list.at(-1)!.length) list.push([]);
+    },
+  );
+  skipTo(html.length);
   return { segments, runs: list.filter((r) => r.length) };
 }
+const textOf = (run: Segment[]) => run.map((s) => s.text).join("");
 
 export type TextMatch = {
   ordinal: number;
@@ -129,7 +180,7 @@ export type TextMatch = {
   after: string;
 };
 const context = (text: string, start: number, end: number) => ({
-  text: text.slice(start, end),
+  text: text.slice(start, Math.min(end, start + 300)),
   before: text.slice(Math.max(0, start - 48), start).replace(/\s+/g, " "),
   after: text.slice(end, end + 72).replace(/\s+/g, " "),
 });
@@ -139,26 +190,40 @@ export function findIn(
   value: string,
   html: boolean,
   re: RegExp,
-  limit = 100000,
+  limit = Infinity,
 ) {
   const found: TextMatch[] = [];
-  const texts = html
-    ? runs(value).runs.map((run) => run.map((s) => s.text).join(""))
-    : [value];
-  for (const text of texts)
-    for (const m of matchesIn(text, re, limit - found.length)) {
-      found.push({
-        ordinal: found.length,
-        ...context(text, m.index, m.index + m[0].length),
-      });
-      if (found.length >= limit) return found;
-    }
+  countIn(value, html, re, (m, ordinal) => {
+    if (ordinal >= limit) return false;
+    const end = m.index + m[0].length;
+    found.push({ ordinal, ...context(m.input, m.index, end) });
+  });
   return found;
 }
+/** The number of matches. Calls back with each of them and its number. */
+function countIn(
+  value: string,
+  html: boolean,
+  re: RegExp,
+  each?: (m: RegExpExecArray, ordinal: number) => void | false,
+) {
+  let count = 0,
+    on = true;
+  for (const text of html ? runs(value).runs.map(textOf) : [value]) {
+    eachMatch(text, re, (m) => {
+      if (each?.(m, count) === false) return (on = false);
+      count++;
+    });
+    if (!on) break;
+  }
+  return count;
+}
 
+type Move = { from: number; to: number; value: string };
 /**
  * Replace selected matches in HTML text without touching tags or attributes.
- * A match spanning formatting takes the formatting where it starts.
+ * A match spanning formatting takes the formatting where it starts. `moved`
+ * gets each replacement with its place in the text.
  */
 export function replaceInHTML(
   html: string,
@@ -166,42 +231,49 @@ export function replaceInHTML(
   replacement: string,
   o: FindOptions = {},
   pick?: (ordinal: number) => boolean,
+  moved?: (move: Move) => void,
+  max = Infinity,
 ) {
+  const measured = meter(max);
   const { segments, runs: list } = runs(html);
   let ordinal = 0,
     count = 0;
   for (const run of list) {
-    const text = run.map((s) => s.text).join("");
+    const text = textOf(run);
     const edits: { start: number; end: number; value: string }[] = [];
-    for (const m of matchesIn(text, re)) {
-      if (!pick || pick(ordinal))
-        edits.push({
-          start: m.index,
-          end: m.index + m[0].length,
-          value: expand(replacement, m, o.regex),
-        });
+    eachMatch(text, re, (m) => {
+      if (!pick || pick(ordinal)) {
+        const start = m.index,
+          end = start + m[0].length,
+          value = measured(expand(replacement, m, o.regex));
+        edits.push({ start, end, value });
+        moved?.({ from: run[0].at + start, to: run[0].at + end, value });
+      }
       ordinal++;
-    }
+    });
     if (!edits.length) continue;
     count += edits.length;
-    let offset = 0;
+    let offset = 0,
+      first = 0;
     for (const s of run) {
       const from = offset,
         to = offset + s.text!.length;
       offset = to;
-      let next = "",
-        at = from,
+      const next: string[] = [];
+      let at = from,
         changed = false;
-      for (const e of edits) {
-        if (e.start >= to || e.end <= from) continue;
+      // Matches are in order, so those of earlier pieces are done with.
+      while (first < edits.length && edits[first].end <= from) first++;
+      for (let i = first; i < edits.length && edits[i].start < to; i++) {
+        const e = edits[i];
         changed = true;
-        next += s.text!.slice(at - from, Math.max(e.start, from) - from);
+        next.push(s.text!.slice(at - from, Math.max(e.start, from) - from));
         // The replacement goes where the match starts.
-        if (e.start >= from) next += e.value;
+        if (e.start >= from) next.push(e.value);
         at = Math.min(e.end, to);
       }
       if (!changed) continue;
-      s.raw = encodeText(next + s.text!.slice(at - from));
+      s.raw = encodeText(next.join("") + s.text!.slice(at - from));
     }
   }
   return { html: count ? segments.map((s) => s.raw).join("") : html, count };
@@ -215,9 +287,11 @@ export function replaceIn(
   replacement: string,
   o: FindOptions = {},
   pick?: (ordinal: number) => boolean,
+  moved?: (move: Move) => void,
+  max = Infinity,
 ) {
-  if (!html) return replaceText(value, re, replacement, o, pick);
-  const r = replaceInHTML(value, re, replacement, o, pick);
+  if (!html) return replaceText(value, re, replacement, o, pick, moved, max);
+  const r = replaceInHTML(value, re, replacement, o, pick, moved, max);
   return { text: r.html, count: r.count };
 }
 
@@ -271,310 +345,17 @@ export function wrapPhrases(
   return out.join("");
 }
 
-export type Kind =
-  "Scenes" | "Planning" | "Codex" | "Snippets" | "World" | "Dialogue";
-export const kinds: Kind[] = [
-  "Scenes",
-  "Planning",
-  "Codex",
-  "Snippets",
-  "World",
-  "Dialogue",
-];
-export type Target = {
-  type:
-    | "project"
-    | "act"
-    | "chapter"
-    | "scene"
-    | "entry"
-    | "snippet"
-    | "event"
-    | "map"
-    | "promise"
-    | "line";
-  id: string;
-};
-export type Field = {
-  key: string;
-  kind: Kind;
-  label: string;
-  html: boolean;
-  target: Target;
-  get: () => string;
-  set: (value: string) => void;
-};
-
-/** Every searchable text in a project, in reading order. */
-export function fields(p: Project): Field[] {
-  const list: Field[] = [];
-  const add = (
-    o: any,
-    prop: string,
-    key: string,
-    kind: Kind,
-    label: string,
-    target: Target,
-    html = false,
-  ) => {
-    if (typeof o?.[prop] !== "string") return;
-    list.push({
-      key,
-      kind,
-      label,
-      html,
-      target,
-      get: () => o[prop],
-      set: (v) => (o[prop] = v),
-    });
-  };
-  const entryIds = new Set(p.entries.map((e) => e.id));
-  add(p, "title", "project:title", "Planning", "Project title", {
-    type: "project",
-    id: "",
-  });
-  for (const a of p.acts) {
-    add(a, "title", "act:" + a.id + ":title", "Planning", "Act title", {
-      type: "act",
-      id: a.id,
-    });
-  }
-  let n = 0;
-  for (const a of p.acts)
-    for (const c of a.chapters) {
-      n++;
-      const where = { type: "chapter" as const, id: c.id };
-      add(
-        c,
-        "title",
-        "chapter:" + c.id + ":title",
-        "Planning",
-        "Chapter " + n + " · Title",
-        where,
-      );
-      add(
-        c,
-        "recap",
-        "chapter:" + c.id + ":recap",
-        "Planning",
-        "Chapter " + n + " · Recap",
-        where,
-      );
-    }
-  for (const r of outline(p)) {
-    const x = r.scene,
-      name =
-        r.n + "." + (r.si + 1) + " " + (x.title.trim() || "Untitled scene"),
-      where = { type: "scene" as const, id: x.id };
-    add(
-      x,
-      "title",
-      "scene:" + x.id + ":title",
-      "Scenes",
-      name + " · Title",
-      where,
-    );
-    add(x, "body", "scene:" + x.id + ":body", "Scenes", name, where, x.html);
-    add(
-      x,
-      "summary",
-      "scene:" + x.id + ":summary",
-      "Scenes",
-      name + " · Summary",
-      where,
-    );
-    for (const [prop, title] of [
-      ["beats", "Beats"],
-      ["threads", "Plot threads"],
-      ["labels", "Labels"],
-    ])
-      add(
-        x,
-        prop,
-        "scene:" + x.id + ":" + prop,
-        "Planning",
-        name + " · " + title,
-        where,
-      );
-    // A location may hold an entry ID instead of a name.
-    if (x.location && !entryIds.has(x.location))
-      add(
-        x,
-        "location",
-        "scene:" + x.id + ":location",
-        "Planning",
-        name + " · Location",
-        where,
-      );
-  }
-  for (const e of p.entries) {
-    const name = e.title || "Untitled entry",
-      where = { type: "entry" as const, id: e.id },
-      k = "entry:" + e.id + ":";
-    add(e, "title", k + "title", "Codex", name + " · Name", where);
-    e.aliases.forEach((_, i) =>
-      add(
-        e.aliases,
-        String(i),
-        k + "alias:" + i,
-        "Codex",
-        name + " · Alias",
-        where,
-      ),
-    );
-    e.tags.forEach((_, i) =>
-      add(e.tags, String(i), k + "tag:" + i, "Codex", name + " · Tag", where),
-    );
-    add(e, "body", k + "body", "Codex", name + " · Description", where);
-    add(e, "voice", k + "voice", "Codex", name + " · Voice", where);
-    for (const f of e.fields || [])
-      add(
-        f,
-        "value",
-        k + "field:" + f.id,
-        "Codex",
-        name + " · " + (f.name || "Field"),
-        where,
-      );
-    for (const f of e.knowledge || [])
-      add(
-        f,
-        "body",
-        k + "knowledge:" + f.id,
-        "Codex",
-        name + " · Learned fact",
-        where,
-      );
-    for (const f of e.progression || [])
-      add(
-        f,
-        "body",
-        k + "progression:" + f.id,
-        "Codex",
-        name + " · Turning point",
-        where,
-      );
-    for (const f of e.relations || [])
-      add(
-        f,
-        "description",
-        k + "relation:" + f.id,
-        "Codex",
-        name + " · Relationship",
-        where,
-      );
-  }
-  const title = (key: string) =>
-    p.entries.find((e) => e.id === key)?.title || "?";
-  for (const c of p.connections || [])
-    add(
-      c,
-      "note",
-      "connection:" + c.id + ":note",
-      "Codex",
-      title(c.source) + " → " + title(c.target) + " · Relationship note",
-      { type: "entry", id: c.source },
-    );
-  for (const x of p.snippets) {
-    const where = { type: "snippet" as const, id: x.id },
-      name = x.title || "Untitled snippet";
-    add(
-      x,
-      "title",
-      "snippet:" + x.id + ":title",
-      "Snippets",
-      name + " · Title",
-      where,
-    );
-    add(x, "body", "snippet:" + x.id + ":body", "Snippets", name, where);
-  }
-  for (const x of p.events || []) {
-    const where = { type: "event" as const, id: x.id };
-    add(
-      x,
-      "title",
-      "event:" + x.id + ":title",
-      "World",
-      "Timeline · " + (x.title || "Event"),
-      where,
-    );
-    add(
-      x,
-      "body",
-      "event:" + x.id + ":body",
-      "World",
-      "Timeline · " + (x.title || "Event") + " · Notes",
-      where,
-    );
-  }
-  for (const x of p.promises || [])
-    add(
-      x,
-      "title",
-      "promise:" + x.id + ":title",
-      "Planning",
-      "Setup and payoff · " + (x.title || "Untitled"),
-      { type: "promise", id: x.id },
-    );
-  for (const x of p.maps || [])
-    add(
-      x,
-      "title",
-      "map:" + x.id + ":title",
-      "World",
-      "Map · " + (x.title || "Untitled"),
-      { type: "map", id: x.id },
-    );
-  for (const l of p.game?.lines || []) {
-    const where = { type: "line" as const, id: l.id },
-      who = l.speaker || "Narration";
-    add(
-      l,
-      "speaker",
-      "line:" + l.id + ":speaker",
-      "Dialogue",
-      who + " · Speaker",
-      where,
-    );
-    add(l, "text", "line:" + l.id + ":text", "Dialogue", who, where);
-    for (const lang of Object.keys(l.translations))
-      add(
-        l.translations,
-        lang,
-        "line:" + l.id + ":tr:" + lang,
-        "Dialogue",
-        who + " · " + lang,
-        where,
-      );
-    for (const c of l.choices) {
-      add(
-        c,
-        "text",
-        "choice:" + c.id + ":text",
-        "Dialogue",
-        who + " · Choice",
-        where,
-      );
-      for (const lang of Object.keys(c.translations))
-        add(
-          c.translations,
-          lang,
-          "choice:" + c.id + ":tr:" + lang,
-          "Dialogue",
-          who + " · Choice · " + lang,
-          where,
-        );
-    }
-  }
-  return list;
-}
-
 /** A serialisable snapshot of fields, searchable without the project. */
-export type Corpus = Omit<Field, "get" | "set"> & { value: string };
+export type Corpus = Omit<Field, "get" | "set" | "comments"> & {
+  value: string;
+};
 export const corpus = (p: Project, filter?: (f: Field) => boolean): Corpus[] =>
   fields(p)
     .filter((f) => (!filter || filter(f)) && f.get())
-    .map(({ get, set: _set, ...f }) => ({ ...f, value: get() }));
+    .map(({ get, set: _set, comments: _comments, ...f }) => ({
+      ...f,
+      value: get(),
+    }));
 
 export type Match = TextMatch & {
   id: string;
@@ -582,36 +363,285 @@ export type Match = TextMatch & {
   kind: Kind;
   label: string;
   target: Target;
+  /** What a pattern puts in its place. */
+  becomes?: string;
 };
-export function search(
+export type Found = {
+  /** The first matches, to show. */
+  matches: Match[];
+  /** Matches in the chosen places, and in every place. */
+  total: number;
+  counts: Partial<Record<Kind, number>>;
+};
+
+/** Either every match except some, or only some. Matches are named by ID. */
+export type Selection = { all: boolean; except: ReadonlySet<string> };
+export const everything: Selection = { all: true, except: new Set() };
+export const isPicked = (s: Selection, match: string) =>
+  s.all !== s.except.has(match);
+export const countPicked = (s: Selection, total: number) =>
+  s.all ? total - s.except.size : s.except.size;
+export function toggle(s: Selection, match: string): Selection {
+  const except = new Set(s.except);
+  if (!except.delete(match)) except.add(match);
+  return { ...s, except };
+}
+
+/** Runs a job that reports its progress to the end. */
+export function finish<T>(job: Generator<number, T>) {
+  let step = job.next();
+  while (!step.done) step = job.next();
+  return step.value;
+}
+export type SearchOptions = {
+  limit?: number;
+  /** Places to look. Others are only counted. */
+  kinds?: ReadonlySet<Kind>;
+  replacement?: string;
+};
+/** Searches field by field and yields the share that is done. */
+export function* searching(
   list: Corpus[],
   query: string,
   o: FindOptions,
-  limit = 2000,
-) {
+  { limit = 2000, kinds, replacement }: SearchOptions = {},
+): Generator<number, Found> {
   const re = compile(query, o);
-  const matches: Match[] = [];
-  let total = 0;
-  if (!re) return { matches, total };
+  const found: Found = { matches: [], total: 0, counts: {} };
+  if (!re) return found;
+  const { matches, counts } = found;
+  const size = list.reduce((n, f) => n + f.value.length, 1);
+  let read = 0;
   for (const f of list) {
-    const found = findIn(f.value, f.html, re);
-    total += found.length;
-    for (const m of found)
-      if (matches.length < limit)
-        matches.push({
-          ...m,
-          id: f.key + "#" + m.ordinal,
-          field: f.key,
-          kind: f.kind,
-          label: f.label,
-          target: f.target,
-        });
+    const chosen = !kinds || kinds.has(f.kind);
+    const n = countIn(f.value, f.html, re, (m, ordinal) => {
+      if (!chosen || matches.length >= limit) return;
+      matches.push({
+        ordinal,
+        ...context(m.input, m.index, m.index + m[0].length),
+        id: f.key + "#" + ordinal,
+        field: f.key,
+        kind: f.kind,
+        label: f.label,
+        target: f.target,
+        ...(replacement !== undefined && o.regex
+          ? { becomes: expand(replacement, m, true).slice(0, 300) }
+          : {}),
+      });
+    });
+    if (n) counts[f.kind] = (counts[f.kind] ?? 0) + n;
+    if (chosen) found.total += n;
+    read += f.value.length;
+    yield read / size;
   }
-  return { matches, total };
+  return found;
+}
+export const search = (
+  list: Corpus[],
+  query: string,
+  o: FindOptions,
+  limit?: number,
+) => finish(searching(list, query, o, { limit }));
+
+type Edit = { key: string; before: string; after: string; count: number };
+type Quote = { quote: string; from: number };
+type Follow = { body: string; id: string; before: Quote; after: Quote };
+/** Everything a replacement changes, worked out before anything does. */
+export type Plan = {
+  edits: Edit[];
+  /** Comments keep the passage they are about. */
+  comments: Follow[];
+  count: number;
+  /** Matches that stay, as the new text isn't allowed there. */
+  refused: number;
+};
+export type ReplaceOptions = {
+  selection?: Selection;
+  filter?: (f: Field) => boolean;
+};
+
+/** Where a comment's passage is after some of the text was replaced. */
+function follow(value: string, html: boolean, moves: Move[], old: Quote) {
+  let start = -1;
+  const near = (at: number) => Math.abs(at - old.from);
+  const texts = html
+    ? runs(value).runs.map((run) => ({ text: textOf(run), at: run[0].at }))
+    : [{ text: value, at: 1 }];
+  let text = "",
+    base = 0;
+  for (const run of texts)
+    for (
+      let i = run.text.indexOf(old.quote);
+      i >= 0;
+      i = run.text.indexOf(old.quote, i + 1)
+    )
+      if (start < 0 || near(run.at + i) < near(start)) {
+        start = run.at + i;
+        text = run.text;
+        base = run.at;
+      }
+  if (start < 0) return old;
+  const end = start + old.quote.length;
+  let quote = "",
+    at = start,
+    shift = 0;
+  for (const { from, to, value } of moves) {
+    if (from >= end) break;
+    if (to <= start) {
+      shift += value.length - (to - from);
+      continue;
+    }
+    quote += text.slice(at - base, Math.max(at, from) - base);
+    // The new text goes where the old one started, which can be before.
+    if (from >= start || to >= end) quote += value;
+    if (from < start) shift += (to >= end ? 0 : value.length) + from - start;
+    at = Math.min(to, end);
+  }
+  quote += text.slice(at - base, end - base);
+  if (!shift && quote === old.quote) return old;
+  return { quote: quote || old.quote, from: start + shift };
+}
+
+/** Works out a replacement and yields the share that is done. */
+export function* planning(
+  p: Project,
+  query: string,
+  o: FindOptions,
+  replacement: string,
+  { selection = everything, filter }: ReplaceOptions = {},
+): Generator<number, Plan> {
+  const plan: Plan = { edits: [], comments: [], count: 0, refused: 0 };
+  const re = compile(query, o);
+  if (!re) return plan;
+  const wanted = selection.all
+    ? undefined
+    : new Set(
+        [...selection.except].map((id) => id.slice(0, id.lastIndexOf("#"))),
+      );
+  const all = fields(p).filter(
+    (f) => (!filter || filter(f)) && (!wanted || wanted.has(f.key)),
+  );
+  const taken = {
+    variables: new Set(p.game?.variables.flatMap((v) => [v.id, v.key])),
+    quests: new Set(p.game?.quests.flatMap((q) => [q.id, q.key])),
+    starts: new Set(p.game?.lines.map((l) => l.entry?.trim())),
+  };
+  const size = all.reduce((n, f) => n + f.get().length, 1);
+  let read = 0;
+  for (const f of all) {
+    const before = f.get();
+    read += before.length;
+    if (!before) continue;
+    const quoting = f.comments?.filter((n) => n.quote) ?? [];
+    const moves: Move[] = [];
+    const pick =
+      selection.all && !selection.except.size
+        ? undefined
+        : (i: number) => isPicked(selection, f.key + "#" + i);
+    let after: { text: string; count: number } | undefined;
+    try {
+      after = replaceIn(
+        before,
+        f.html,
+        re,
+        replacement,
+        o,
+        pick,
+        quoting.length ? (move) => void moves.push(move) : undefined,
+        // Markup adds to the length, so leave some room.
+        (f.max ?? Infinity) * 0.9,
+      );
+    } catch (e) {
+      if (!(e instanceof TooLong)) throw e;
+    }
+    const names = f.unique && taken[f.unique];
+    const name = after?.text.trim() ?? "";
+    if (
+      !after ||
+      after.text.length > (f.max ?? Infinity) ||
+      (names &&
+        after.count > 0 &&
+        after.text !== before &&
+        (names.has(name) ||
+          (f.unique === "starts" ? !name : !codeName.test(after.text))))
+    ) {
+      countIn(before, f.html, re, (_, i) => {
+        if (!pick || pick(i)) plan.refused++;
+      });
+      yield read / size;
+      continue;
+    }
+    if (after.count) {
+      names?.add(name);
+      plan.count += after.count;
+      plan.edits.push({
+        key: f.key,
+        before,
+        after: after.text,
+        count: after.count,
+      });
+      for (const { id, quote, from } of quoting) {
+        const old = { quote, from },
+          next = follow(before, f.html, moves, old);
+        if (next !== old)
+          plan.comments.push({ body: f.key, id, before: old, after: next });
+      }
+    }
+    yield read / size;
+  }
+  return plan;
 }
 
 /**
- * Replace in a project copy. With selected, only those match IDs change, and
+ * Carries out a plan. A text that changed since is left as it is now, and
+ * counted. With `dry`, only counts.
+ */
+export function carryOut(p: Project, plan: Plan, dry = false) {
+  const now = new Map(fields(p).map((f) => [f.key, f]));
+  const done = new Map<string, Edit>();
+  let count = 0,
+    skipped = 0;
+  for (const edit of plan.edits) {
+    const f = now.get(edit.key);
+    if (f?.get() !== edit.before) {
+      skipped++;
+      continue;
+    }
+    count += edit.count;
+    if (dry) continue;
+    f.set(edit.after);
+    done.set(edit.key, edit);
+  }
+  if (dry) return { count, skipped };
+  for (const { body, id, before, after } of plan.comments) {
+    const comment =
+      done.has(body) &&
+      now
+        .get(body)
+        ?.comments?.find((n) => n.id === id && n.quote === before.quote);
+    if (comment) Object.assign(comment, after);
+  }
+  // Keep translations current when their source and text changed together.
+  const sources: [{ translatedFrom?: Record<string, string> }, string][] = [];
+  for (const l of p.game?.lines || []) {
+    sources.push([l, "line:" + l.id]);
+    for (const c of l.choices) sources.push([c, "choice:" + c.id]);
+  }
+  for (const [x, k] of sources) {
+    const source = done.get(k + ":text");
+    if (!source || !x.translatedFrom) continue;
+    for (const lang of Object.keys(x.translatedFrom))
+      if (
+        x.translatedFrom[lang] === source.before &&
+        done.has(k + ":tr:" + lang)
+      )
+        x.translatedFrom[lang] = source.after;
+  }
+  return { count, skipped };
+}
+
+/**
+ * Plan and carry out at once. With selected, only those match IDs change, and
  * fields whose text differs from expected (the searched snapshot) are skipped.
  */
 export function replaceAll(
@@ -625,60 +655,32 @@ export function replaceAll(
     filter?: (f: Field) => boolean;
   } = {},
 ) {
-  const re = compile(query, o);
-  let count = 0,
-    skipped = 0;
-  if (!re) return { count, skipped };
-  const changed = new Map<string, { before: string; after: string }>();
-  const { selected, expected } = options;
-  const wanted =
-    selected &&
-    new Set([...selected].map((id) => id.slice(0, id.lastIndexOf("#"))));
-  const all = fields(p).filter((f) => !options.filter || options.filter(f));
-  for (const f of all) {
-    const value = f.get();
-    if (!value) continue;
-    if (wanted && !wanted.has(f.key)) continue;
-    if (expected && expected.has(f.key) && expected.get(f.key) !== value) {
-      skipped++;
-      continue;
-    }
-    const r = replaceIn(
-      value,
-      f.html,
-      re,
-      replacement,
-      o,
-      selected ? (i) => selected.has(f.key + "#" + i) : undefined,
-    );
-    if (!r.count) continue;
-    f.set(r.text);
-    count += r.count;
-    changed.set(f.key, { before: value, after: r.text });
-  }
-  // Keep translations current when their source and text changed together.
-  const sources: [{ translatedFrom?: Record<string, string> }, string][] = [];
-  for (const l of p.game?.lines || []) {
-    sources.push([l, "line:" + l.id]);
-    for (const c of l.choices) sources.push([c, "choice:" + c.id]);
-  }
-  for (const [x, k] of sources) {
-    const source = changed.get(k + ":text");
-    if (!source || !x.translatedFrom) continue;
-    for (const lang of Object.keys(x.translatedFrom))
-      if (
-        x.translatedFrom[lang] === source.before &&
-        changed.has(k + ":tr:" + lang)
-      )
-        x.translatedFrom[lang] = source.after;
-  }
-  return { count, skipped };
+  const { selected, expected, filter } = options;
+  let skipped = 0;
+  const plan = finish(
+    planning(p, query, o, replacement, {
+      selection: selected && { all: false, except: selected },
+      filter(f) {
+        if (filter && !filter(f)) return false;
+        const same = !expected?.has(f.key) || expected.get(f.key) === f.get();
+        if (!same) skipped++;
+        return same;
+      },
+    }),
+  );
+  return { count: carryOut(p, plan).count, skipped };
 }
 
 /** Rename a Codex entry and replace its old name as a whole word everywhere else. */
 export const renameOptions: FindOptions = { matchCase: true, wholeWord: true };
-export const renameFilter = (entry: string) => (f: Field) =>
+export const renameFilter = (entry: string) => (f: Pick<Field, "key">) =>
   f.key !== "entry:" + entry + ":title";
+export function setName(p: Project, entry: string, name: string) {
+  const e = p.entries.find((x) => x.id === entry);
+  if (!e) return;
+  e.title = name;
+  e.edited = new Date().toISOString();
+}
 export function rename(
   p: Project,
   entry: string,
@@ -686,11 +688,9 @@ export function rename(
   selected?: Set<string>,
   expected?: Map<string, string>,
 ) {
-  const e = p.entries.find((x) => x.id === entry);
-  if (!e || !name.trim()) return { count: 0, skipped: 0 };
-  const old = e.title;
-  e.title = name;
-  e.edited = new Date().toISOString();
+  const old = p.entries.find((x) => x.id === entry)?.title;
+  if (old === undefined || !name.trim()) return { count: 0, skipped: 0 };
+  setName(p, entry, name);
   if (!old.trim() || old === name) return { count: 0, skipped: 0 };
   return replaceAll(p, old, renameOptions, name, {
     selected,

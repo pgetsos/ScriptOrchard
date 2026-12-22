@@ -1,13 +1,14 @@
 // Personal settings belong to the signed-in writer, including viewers.
-import express, { type Express } from "express";
+import type { Express } from "express";
 import { isPreset } from "../../shared/presets.ts";
 import { readPrompts } from "../../shared/prompts.ts";
 import { changeWords } from "../../shared/dictionary.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
 
 export function preferenceRoutes(app: Express, tools: Services) {
   const { access, preferences, store } = tools;
-  app.put("/api/writing-tools", express.json({ limit: "1kb" }), (req, res) => {
+  app.put("/api/writing-tools", json("1kb"), (req, res) => {
     const { user } = res.locals;
     const choice =
       req.body?.preset ??
@@ -33,8 +34,8 @@ export function preferenceRoutes(app: Express, tools: Services) {
     preferences.setPreset(user.name, choice);
     res.json({ gameTools: choice === "all", preset: choice });
   });
-  app.put("/api/prompts", express.json({ limit: "8mb" }), (req, res) => {
-    const { preset, prompts } = req.body ?? {};
+  app.put("/api/prompts", json("8mb"), (req, res) => {
+    const { preset, prompts } = req.body;
     if (!isPreset(preset)) return res.sendStatus(400);
     const { name } = res.locals.user;
     const lists = preferences.prompts(name);
@@ -49,10 +50,10 @@ export function preferenceRoutes(app: Express, tools: Services) {
     preferences.setPrompts(name, lists);
     res.json({ prompts: lists });
   });
-  app.put("/api/dictionary", express.json({ limit: "512kb" }), (req, res) => {
+  app.put("/api/dictionary", json("512kb"), (req, res) => {
     const { name } = res.locals.user;
     // Changes rather than a whole list, so two open devices keep both edits.
-    const words = changeWords(preferences.words(name), req.body ?? {});
+    const words = changeWords(preferences.words(name), req.body);
     preferences.setWords(name, words);
     res.json({ words });
   });

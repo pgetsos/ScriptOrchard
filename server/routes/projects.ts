@@ -1,9 +1,10 @@
 // The project list, creation (blank, universe, duplicate or sample), rename
 // and deletion. Changes are for the owner.
-import express, { type Express } from "express";
+import type { Express } from "express";
 import policy from "../../packaging/standalone/policy.json" with { type: "json" };
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
 import { unpack } from "../portable.ts";
 import {
   deletionBackup,
@@ -15,7 +16,7 @@ import { sampleProject } from "../sample.ts";
 
 export function projectListRoutes(app: Express, tools: Services) {
   const { access, backupDir, live, store } = tools;
-  const json = express.json({ limit: "4kb" });
+  const body = json("4kb");
   const title = (value: unknown) =>
     String(value || "")
       .trim()
@@ -43,7 +44,7 @@ export function projectListRoutes(app: Express, tools: Services) {
   app.post(
     "/api/projects/portable",
     allow("manage"),
-    express.json({ limit: policy.portableLimit }),
+    json(policy.portableLimit),
     (req, res) => {
       try {
         const { project, files } = unpack(req.body);
@@ -63,7 +64,7 @@ export function projectListRoutes(app: Express, tools: Services) {
       }
     },
   );
-  app.post("/api/projects", allow("manage"), json, (req, res) => {
+  app.post("/api/projects", allow("manage"), body, (req, res) => {
     const sample = req.body.sample === true;
     const name = title(req.body.title) || (sample ? "The Lantern Tide" : "");
     if (!name) return res.status(400).json({ error: "Enter a title" });
@@ -95,7 +96,7 @@ export function projectListRoutes(app: Express, tools: Services) {
     );
     res.json({ id, preset });
   });
-  app.patch("/api/projects/:id", allow("manage"), json, (req, res) => {
+  app.patch("/api/projects/:id", allow("manage"), body, (req, res) => {
     const book = req.params.id;
     const name = title(req.body.title);
     if (!store.universe(book))
@@ -110,12 +111,12 @@ export function projectListRoutes(app: Express, tools: Services) {
     live.send(book, "message", "changed");
     res.json({ rev: next });
   });
-  app.delete("/api/projects/:id", allow("manage"), json, async (req, res) => {
+  app.delete("/api/projects/:id", allow("manage"), body, async (req, res) => {
     const book = req.params.id;
     if (!store.universe(book))
       return res.status(404).json({ error: "Project unavailable" });
     const current = projectSummary(store, book).title;
-    if (title(req.body?.title) !== current.trim())
+    if (title(req.body.title) !== current.trim())
       return res
         .status(400)
         .json({ error: "Type the project title exactly to delete it." });

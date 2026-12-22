@@ -8,6 +8,9 @@ import type { Project, Scene } from "./schema.ts";
 // The table below decides about every field of shared/schema.ts. A field that
 // is missing here is not sent, and tests/reader.test.ts fails until somebody
 // decides about it.
+//
+// People who may also comment would get one more rule here. A link to some of
+// the chapters would remove the others first and then use the same table.
 
 /** Sent as it is. Only for values without fields of their own. */
 const keep = "keep";

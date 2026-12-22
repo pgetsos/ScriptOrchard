@@ -1,12 +1,17 @@
 // Images and recordings of a project.
 import { randomUUID } from "node:crypto";
 import express, { type Express, type Response } from "express";
-import { can } from "../access.ts";
+import { z } from "zod";
+import { allow, can } from "../access.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
 import { mediaIds, sniff } from "../media.ts";
 import { audit } from "../migrate.ts";
 
-export function mediaRoutes(app: Express, { db, store, view }: Services) {
+export function mediaRoutes(
+  app: Express,
+  { db, media, store, view }: Services,
+) {
   /** Whether someone may see a file: readers only those of their copy. */
   function visible({ book, user }: Response["locals"]) {
     if (can(user.role, "desk")) return () => true;
@@ -15,6 +20,15 @@ export function mediaRoutes(app: Express, { db, store, view }: Services) {
   }
   app.post(
     "/api/media",
+    // Refused before the file is read, when its size is known.
+    (req, res, next) => {
+      const error = media.full(
+        res.locals.book,
+        Number(req.get("content-length")) || 0,
+      );
+      if (error) res.status(413).json({ error });
+      else next();
+    },
     express.raw({ type: "application/octet-stream", limit: "64mb" }),
     (req, res) => {
       const data = req.body;
@@ -25,6 +39,8 @@ export function mediaRoutes(app: Express, { db, store, view }: Services) {
         return res.status(400).json({
           error: "Use PNG, JPEG or WebP images, or WAV, OGG or MP3 audio.",
         });
+      const error = media.full(res.locals.book, data.length);
+      if (error) return res.status(413).json({ error });
       const id = randomUUID(),
         title = String(req.query.title || "Image").slice(0, 120);
       db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(
@@ -38,6 +54,21 @@ export function mediaRoutes(app: Express, { db, store, view }: Services) {
       res.json({ id, title });
     },
   );
+  // What the project stores and which files nothing uses, for its owner.
+  app.get("/api/media-usage", allow("manage"), async (_req, res) => {
+    res.json(await media.usage(res.locals.book));
+  });
+  app.delete("/api/media", allow("manage"), json("64kb"), async (req, res) => {
+    const ids = z.array(z.string().max(100)).max(1000).safeParse(req.body.ids);
+    if (!ids.success)
+      return res.status(400).json({ error: "Choose the files to remove." });
+    const { book, user } = res.locals;
+    const removed = await media.remove(book, ids.data, user.name);
+    res.json({
+      removed,
+      kept: ids.data.filter((id) => !removed.includes(id)),
+    });
+  });
   app.get("/api/media", (_req, res) => {
     const seen = visible(res.locals);
     res.json(

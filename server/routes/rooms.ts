@@ -1,11 +1,13 @@
 // Scenes that several people write in at the same time.
 import { createHash, randomUUID } from "node:crypto";
-import express, { type Express } from "express";
+import type { Express } from "express";
 import * as Y from "yjs";
 import { outline } from "../../shared/model.ts";
 import { schema } from "../../shared/schema.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
+import { keepsVersion } from "../labels.ts";
 import { audit } from "../migrate.ts";
 
 const hash = (x: Uint8Array) => createHash("sha256").update(x).digest("hex");
@@ -29,7 +31,7 @@ export function roomRoutes(app: Express, tools: Services) {
       version: hash(state),
     });
   });
-  app.post("/api/room/:scene", express.json({ limit: "8mb" }), (req, res) => {
+  app.post("/api/room/:scene", json("8mb"), (req, res) => {
     const { book, user } = res.locals,
       scene = String(req.params.scene),
       prior = room(book, scene);
@@ -64,10 +66,16 @@ export function roomRoutes(app: Express, tools: Services) {
         return res
           .status(400)
           .json({ error: "The draft exceeds the manuscript limits." });
-      const saved = store.save(rev, project.data, "Snapshot", book, user.name, {
-        scene,
-        revision: Number(prior.revision),
-      });
+      const saved = store.save(
+        rev,
+        project.data,
+        "Snapshot",
+        book,
+        user.name,
+        { scene, revision: Number(prior.revision) },
+        undefined,
+        keepsVersion(db, book, user.name, "Snapshot"),
+      );
       if (!saved)
         return res
           .status(409)
@@ -76,6 +84,8 @@ export function roomRoutes(app: Express, tools: Services) {
       live.send(book, "message", "changed");
       return res.json({ rev: saved, project: store.head(book)!.project });
     }
+    if (typeof update !== "string")
+      return res.status(400).json({ error: "Send the changes to the draft." });
     if ((init && prior) || (!init && (!prior || base !== prior.base)))
       return res.status(409).json({ error: "Room changed. Reopen the draft." });
     if (init) {
@@ -89,7 +99,13 @@ export function roomRoutes(app: Express, tools: Services) {
     const doc = new Y.Doc();
     try {
       if (prior) Y.applyUpdate(doc, prior.state as Uint8Array);
-      Y.applyUpdate(doc, Buffer.from(update, "base64"));
+      try {
+        Y.applyUpdate(doc, Buffer.from(update, "base64"));
+      } catch {
+        return res
+          .status(400)
+          .json({ error: "These changes to the draft are damaged." });
+      }
       const state = Buffer.from(Y.encodeStateAsUpdate(doc));
       if (state.length > 5e6) return res.sendStatus(413);
       // REPLACE allocates a fresh rowid while the previous row still exists.

@@ -5,13 +5,15 @@ import type { Services } from "../app.ts";
 import { presence } from "../live.ts";
 
 /**
- * After a request that signs people out or changes what they may do, their
- * open streams end at once.
+ * Any change may sign somebody out or take away their access, so afterwards
+ * the streams of people without access end at once. Writing changes nothing
+ * about that, and its requests are the frequent ones.
  */
 export function endLostStreams({ live }: Services): RequestHandler {
-  const paths = /^\/(?:accounts|sessions|password|logout|factor)(?:\/|$)/;
+  const writing =
+    /^\/(?:project|room|media|proof|chat|prompt|recall|passages|preview)(?:\/|$)/;
   return (req, res, next) => {
-    if (req.method !== "GET" && paths.test(req.path))
+    if (req.method !== "GET" && !writing.test(req.path))
       res.once("finish", () => live.recheck());
     next();
   };

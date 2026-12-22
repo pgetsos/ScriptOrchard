@@ -45,6 +45,7 @@ export function desktop(app: express.Express, dir: string, enabled: boolean) {
       express.json({ limit: "4mb" }),
       (req, res) => {
         if (req.params.op === "check") return res.sendStatus(204);
+        if (!req.body) return res.sendStatus(400);
         if (req.params.op === "pull") {
           seen = Date.now();
           local = req.body.local !== false;

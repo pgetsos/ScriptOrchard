@@ -1,3 +1,4 @@
+import "./desk.css";
 import { useEffect, useRef, useState } from "react";
 
 const clamp = (n: number, min: number, max: number) =>
@@ -75,7 +76,7 @@ export function Resizer({
       ref={grip}
       role="separator"
       tabIndex={0}
-      className={className}
+      className={"resizer " + (className ?? "")}
       aria-label={label}
       aria-controls={controls}
       aria-orientation={horizontal ? "horizontal" : "vertical"}

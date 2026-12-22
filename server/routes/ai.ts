@@ -6,6 +6,7 @@ import { outline } from "../../shared/model.ts";
 import { allow, can } from "../access.ts";
 import { answer, completeLocal, context, models, request } from "../ai.ts";
 import type { DesktopService, Services } from "../app.ts";
+import { needsBody } from "../body.ts";
 import { createQueue } from "../jobs.ts";
 import { log, logEvery, safeUrl } from "../log.ts";
 import { output } from "../memory.ts";
@@ -124,9 +125,9 @@ export function aiRoutes(app: Express, tools: Services) {
         : { allowed: ai.allowed(user.role), daily, used: ai.used(user.name) },
     );
   });
-  app.put("/api/ai-access", allow("manage"), json, (req, res) => {
+  app.put("/api/ai-access", allow("manage"), json, needsBody, (req, res) => {
     try {
-      const { roles, daily } = ai.save(req.body ?? {});
+      const { roles, daily } = ai.save(req.body);
       audit(
         db,
         "*",
@@ -144,7 +145,7 @@ export function aiRoutes(app: Express, tools: Services) {
   app.get("/api/ai-endpoint", allow("manage"), (_req, res) =>
     res.json(endpoint.describe()),
   );
-  app.put("/api/ai-endpoint", allow("manage"), json, (req, res) => {
+  app.put("/api/ai-endpoint", allow("manage"), json, needsBody, (req, res) => {
     const { user, book } = res.locals;
     try {
       const result = endpoint.save(req.body || {});

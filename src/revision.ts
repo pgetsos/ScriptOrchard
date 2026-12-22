@@ -1,5 +1,6 @@
 import { diffArrays } from "diff";
 import { htmlText } from "../shared/text.ts";
+import { blocksOf } from "./blocks.ts";
 import { wrapPhrases } from "./find.ts";
 
 // Applies an AI revision of a whole scene paragraph by paragraph. Unchanged
@@ -19,18 +20,15 @@ const normal = (text: string) =>
     .replace(/[\u2013\u2014]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
-const voids = new Set(["br", "hr", "img", "wbr"]);
 
 /** Split editor HTML into its top-level blocks. */
 export function splitBlocks(html: string): Block[] {
   const blocks: Block[] = [];
-  const tags =
-    /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:[^>"']|"[^"]*"|'[^']*')*>/g;
-  let depth = 0,
-    start = 0,
-    loose = "";
   let leading = "";
-  const push = (piece: string) => {
+  for (const { name, raw } of blocksOf(html)) {
+    let piece = raw.trim();
+    if (!piece) continue;
+    if (!name) piece = "<p>" + piece + "</p>";
     const text = normal(htmlText(piece));
     if (text || /<(hr|img|table)\b/i.test(piece)) {
       blocks.push({ html: leading + piece, text });
@@ -38,27 +36,7 @@ export function splitBlocks(html: string): Block[] {
     } else if (blocks.length) blocks.at(-1)!.html += piece;
     // Empty paragraphs travel with their neighbours.
     else leading += piece;
-  };
-  for (const m of html.matchAll(tags)) {
-    if (!m[2]) continue;
-    const name = m[2].toLowerCase();
-    const selfClosing = voids.has(name) || m[0].endsWith("/>");
-    if (depth === 0) {
-      loose += html.slice(start, m.index);
-      if (loose.trim()) push("<p>" + loose.trim() + "</p>");
-      loose = "";
-      start = m.index;
-    }
-    if (m[1]) depth = Math.max(0, depth - 1);
-    else if (!selfClosing) depth++;
-    if (depth === 0) {
-      const end = m.index + m[0].length;
-      push(html.slice(start, end));
-      start = end;
-    }
   }
-  const rest = html.slice(start);
-  if (rest.trim()) push(depth ? rest : "<p>" + rest.trim() + "</p>");
   if (leading) blocks.push({ html: leading, text: "" });
   return blocks;
 }

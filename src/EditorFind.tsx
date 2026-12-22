@@ -8,45 +8,71 @@ import {
   type EditorState,
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { useEffect, useRef, useState, useEffectEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { compile, expand, matchesIn, validate, type FindOptions } from "./find";
+import { compile, eachMatch, expand, validate, type FindOptions } from "./find";
+import { createFinder, Superseded } from "./finder";
+import type { Hit as PatternHit } from "./find.worker";
+import { pressed } from "./desk";
+import { composing } from "./keys";
 
 // Ctrl+F / Ctrl+H in the scene editor. Matches are highlighted with
 // decorations and replaced through editor transactions, so Undo works.
+// Plain text is found at once. Patterns people write are tried in a worker,
+// where one that never ends can be stopped.
 
-type Hit = { from: number; to: number; m: RegExpExecArray };
+type Hit = { from: number; to: number; m?: RegExpExecArray };
 type FindState = {
   re: RegExp | null;
   current: number;
   hits: Hit[];
+  /** The text changed since the pattern was tried. */
+  stale: boolean;
   set: DecorationSet;
 };
+type Change = { re?: RegExp | null; hits?: Hit[]; current?: number };
 export const findKey = new PluginKey<FindState>("sceneFind");
 
-function collect(doc: PMNode, re: RegExp | null) {
-  const hits: Hit[] = [];
-  if (!re) return hits;
+/** Every paragraph with its place. One sign per inline leaf keeps offsets
+ * equal to positions. */
+function paragraphs(doc: PMNode) {
+  const list: { pos: number; text: string }[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;
-    // One character per inline leaf keeps offsets equal to positions.
-    const text = node.textBetween(0, node.content.size, undefined, "\ufffc");
-    for (const m of matchesIn(text, re, 5000 - hits.length))
-      hits.push({
-        from: pos + 1 + m.index,
-        to: pos + 1 + m.index + m[0].length,
-        m,
+    if (node.content.size)
+      list.push({
+        pos: pos + 1,
+        text: node.textBetween(0, node.content.size, undefined, "\ufffc"),
       });
     return false;
   });
+  return list;
+}
+function collect(doc: PMNode, re: RegExp | null) {
+  const hits: Hit[] = [];
+  if (re)
+    for (const { pos, text } of paragraphs(doc))
+      eachMatch(text, re, (m) => {
+        const from = pos + m.index;
+        hits.push({ from, to: from + m[0].length });
+      });
   return hits;
 }
+/** The matches near the current one. Thousands more would slow down typing. */
+const drawn = 1000;
 function decorate(doc: PMNode, hits: Hit[], current: number) {
+  const first = Math.max(0, current - drawn);
   return DecorationSet.create(
     doc,
-    hits.map((h, i) =>
+    hits.slice(first, current + drawn).map((h, i) =>
       Decoration.inline(h.from, h.to, {
-        class: i === current ? "find-match find-current" : "find-match",
+        class: first + i === current ? "find-match find-current" : "find-match",
       }),
     ),
   );
@@ -59,22 +85,36 @@ export function findPlugin() {
         re: null,
         current: 0,
         hits: [],
+        stale: false,
         set: DecorationSet.empty,
       }),
       apply(tr, old, _prev, state) {
-        const meta = tr.getMeta(findKey) as
-          { re?: RegExp | null; current?: number } | undefined;
+        const meta = tr.getMeta(findKey) as Change | undefined;
         if (!meta && (!tr.docChanged || (!old.re && !old.hits.length)))
           return old;
         const re = meta && "re" in meta ? (meta.re ?? null) : old.re;
-        const hits =
-          !meta?.re && !tr.docChanged && re === old.re
-            ? old.hits
-            : collect(state.doc, re);
+        let { hits, stale } = old;
+        if (meta?.hits || (meta && "re" in meta)) {
+          hits = meta.hits ?? collect(state.doc, re);
+          stale = false;
+        } else if (tr.docChanged) {
+          if (re) hits = collect(state.doc, re);
+          else {
+            hits = hits
+              .map((h) => ({
+                ...h,
+                from: tr.mapping.map(h.from, 1),
+                to: tr.mapping.map(h.to, -1),
+              }))
+              .filter((h) => h.to > h.from);
+            stale = true;
+          }
+        }
         let current = meta?.current ?? old.current;
         if (!hits.length) current = 0;
         else current = ((current % hits.length) + hits.length) % hits.length;
-        return { re, current, hits, set: decorate(state.doc, hits, current) };
+        const set = decorate(state.doc, hits, current);
+        return { re, current, hits, stale, set };
       },
     },
     props: {
@@ -84,38 +124,113 @@ export function findPlugin() {
 }
 const findState = (state: EditorState) => findKey.getState(state);
 
+type Bar = {
+  open: boolean;
+  replace: boolean;
+  /** Counts the times someone asked for it, also while it is open. */
+  asked: number;
+  close: () => void;
+};
+/** Opens and closes the bar, and puts the focus back where it was. */
+export function useSceneFind(editor: Editor | null, main: boolean) {
+  const [state, set] = useState({ open: false, replace: false, asked: 0 });
+  const opener = useRef<Element | null>(null);
+  function open(replace: boolean) {
+    if (!state.open) opener.current = document.activeElement;
+    set({ open: true, replace, asked: state.asked + 1 });
+  }
+  function close() {
+    set({ ...state, open: false, replace: false });
+    const back = opener.current;
+    if (!editor || editor.isDestroyed) return;
+    if (
+      back instanceof HTMLElement &&
+      back.isConnected &&
+      !back.contains(editor.view.dom) &&
+      !editor.view.dom.contains(back)
+    )
+      back.focus({ preventScroll: true });
+    else if (editor.isEditable) editor.commands.focus();
+    else editor.view.dom.focus({ preventScroll: true });
+  }
+  function press(e: KeyboardEvent) {
+    const replace = pressed(e, "replace");
+    if (e.defaultPrevented || (!replace && !pressed(e, "find"))) return;
+    e.preventDefault();
+    open(replace);
+  }
+  // The shortcut also works before anything has the focus.
+  const elsewhere = useEffectEvent((e: KeyboardEvent) => {
+    const at = document.activeElement;
+    if (
+      main &&
+      editor &&
+      !editor.isDestroyed &&
+      (!at || at.contains(editor.view.dom)) &&
+      !document.querySelector("dialog[open]")
+    )
+      press(e);
+  });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => elsewhere(e);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return {
+    open,
+    onKeyDown: (e: ReactKeyboardEvent) => press(e.nativeEvent),
+    bar: { ...state, close } satisfies Bar,
+  };
+}
+
 /** Find and replace bar for one scene editor. */
 export function SceneFind({
   editor,
   open,
   replace,
+  asked,
   close,
-}: {
-  editor: Editor;
-  open: boolean;
-  replace: boolean;
-  close: () => void;
-}) {
+}: Bar & { editor: Editor }) {
   const [query, setQuery] = useState(""),
     [replacement, setReplacement] = useState(""),
     [options, setOptions] = useState<FindOptions>({}),
+    [problem, setProblem] = useState(""),
+    [searching, setSearching] = useState(false),
     [, rerender] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const visible = useRef(open);
   visible.current = open;
+  const [finder] = useState(() => createFinder());
+  useEffect(() => () => finder.stop(), [finder]);
+  const error = validate(query, options);
+  // A pattern that took too long isn't tried again until it changes.
+  const again = useEffectEvent(() => {
+    if (options.regex && query && !error && !problem) void tryPattern(false);
+  });
   useEffect(() => {
     if (editor.isDestroyed) return;
     editor.registerPlugin(findPlugin());
+    let timer = 0;
+    // Marks that appear under an input method would break off its word.
+    const retry = () => {
+      if (editor.isDestroyed) return;
+      if (editor.view.composing) timer = window.setTimeout(retry, 200);
+      else again();
+    };
     const refresh = () => {
-      if (visible.current) rerender((n) => n + 1);
+      if (!visible.current) return;
+      rerender((n) => n + 1);
+      if (!findState(editor.state)?.stale) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(retry, 200);
     };
     editor.on("transaction", refresh);
     return () => {
+      clearTimeout(timer);
       editor.off("transaction", refresh);
       if (!editor.isDestroyed) editor.unregisterPlugin(findKey);
     };
   }, [editor]);
-  const error = validate(query, options);
   function reveal(index: number, select = true) {
     const s = findState(editor.state);
     if (!s?.hits.length) return;
@@ -126,16 +241,59 @@ export function SceneFind({
         TextSelection.create(editor.state.doc, s.hits[i].from, s.hits[i].to),
       );
     editor.view.dispatch(tr);
-    requestAnimationFrame(() =>
-      editor.view.dom
-        .querySelector(".find-current")
-        ?.scrollIntoView({ block: "center" }),
-    );
+    requestAnimationFrame(() => {
+      if (!editor.isDestroyed)
+        editor.view.dom
+          .querySelector(".find-current")
+          ?.scrollIntoView({ block: "center" });
+    });
+  }
+  const change = (meta: Change) =>
+    editor.view.dispatch(editor.state.tr.setMeta(findKey, meta));
+  async function tryPattern(show: boolean) {
+    const { doc } = editor.state,
+      list = paragraphs(doc);
+    setSearching(true);
+    try {
+      const found: PatternHit[] = await finder.ask({
+        type: "paragraphs",
+        query,
+        options,
+        texts: list.map((x) => x.text),
+      });
+      setSearching(false);
+      // The text changed meanwhile, which starts another search.
+      if (editor.isDestroyed || !editor.state.doc.eq(doc)) return;
+      const hits = found.map(({ text, at, groups, names }) => {
+        const from = list[text].pos + at;
+        const m = Object.assign(groups as string[], {
+          index: at,
+          input: list[text].text,
+          groups: names,
+        }) as RegExpExecArray;
+        return { from, to: from + m[0].length, m };
+      });
+      change({ hits, ...(show ? { current: 0 } : {}) });
+      if (show) reveal(0, false);
+    } catch (e) {
+      if (e instanceof Superseded) return;
+      setSearching(false);
+      setProblem((e as Error).message);
+      if (!editor.isDestroyed) change({ hits: [] });
+    }
   }
   const find = useEffectEvent(() => {
     if (editor.isDestroyed || !findState(editor.state)) return;
+    finder.stop();
+    setProblem("");
+    setSearching(false);
+    if (open && !error && query && options.regex) {
+      change({ re: null, hits: [], current: 0 });
+      void tryPattern(true);
+      return;
+    }
     const re = open && !error ? compile(query, options) : null;
-    editor.view.dispatch(editor.state.tr.setMeta(findKey, { re, current: 0 }));
+    change({ re, current: 0 });
     if (re) reveal(0, false);
   });
   useEffect(() => find(), [open, query, options, editor]);
@@ -144,10 +302,12 @@ export function SceneFind({
       input.current?.focus();
       input.current?.select();
     }
-  }, [open, replace]);
+  }, [open, replace, asked]);
   if (!open || editor.isDestroyed) return null;
   const state = findState(editor.state);
   const hits = state?.hits || [];
+  // Only replace what is known to match the text as it is now.
+  const ready = !!hits.length && !state?.stale && !searching;
   const current = state?.current || 0;
   /** Enter selects the highlighted match first, then moves on. */
   function step(back: boolean) {
@@ -156,11 +316,13 @@ export function SceneFind({
     const onHit = hit && hit.from === from && hit.to === to;
     reveal(onHit ? current + (back ? -1 : 1) : current);
   }
+  const written = ({ m }: Hit) =>
+    m ? expand(replacement, m, options.regex) : replacement;
   function replaceOne() {
     const s = findState(editor.state);
     const hit = s?.hits[s.current];
-    if (!hit || !editor.isEditable) return;
-    const text = expand(replacement, hit.m, options.regex);
+    if (!hit || s?.stale || !editor.isEditable) return;
+    const text = written(hit);
     const tr = editor.state.tr;
     if (text) tr.insertText(text, hit.from, hit.to);
     else tr.delete(hit.from, hit.to);
@@ -169,10 +331,10 @@ export function SceneFind({
   }
   function replaceAll() {
     const s = findState(editor.state);
-    if (!s?.hits.length || !editor.isEditable) return;
+    if (!s?.hits.length || s.stale || !editor.isEditable) return;
     const tr = editor.state.tr;
     for (const hit of [...s.hits].reverse()) {
-      const text = expand(replacement, hit.m, options.regex);
+      const text = written(hit);
       if (text) tr.insertText(text, hit.from, hit.to);
       else tr.delete(hit.from, hit.to);
     }
@@ -195,12 +357,10 @@ export function SceneFind({
       role="search"
       aria-label="Find in scene"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          close();
-          editor.commands.focus();
-        }
+        if (e.key !== "Escape" || composing(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
       }}
     >
       <div className="find-row">
@@ -209,11 +369,11 @@ export function SceneFind({
           type="search"
           aria-label="Find in scene"
           placeholder="Find in scene"
-          aria-invalid={!!error}
+          aria-invalid={!!(error || problem)}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !composing(e)) {
               e.preventDefault();
               step(e.shiftKey);
             }
@@ -221,10 +381,15 @@ export function SceneFind({
         />
         <output aria-live="polite">
           {error ||
+            problem ||
             (query
               ? hits.length
-                ? current + 1 + " of " + hits.length
-                : "No matches"
+                ? (current + 1).toLocaleString() +
+                  " of " +
+                  hits.length.toLocaleString()
+                : searching
+                  ? "Searching…"
+                  : "No matches"
               : "")}
         </output>
         {toggle("matchCase", "Match case", "Aa")}
@@ -252,10 +417,7 @@ export function SceneFind({
           type="button"
           title="Close find"
           aria-label="Close find"
-          onClick={() => {
-            close();
-            editor.commands.focus();
-          }}
+          onClick={close}
         >
           <X />
         </button>
@@ -268,16 +430,16 @@ export function SceneFind({
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !composing(e)) {
                 e.preventDefault();
                 replaceOne();
               }
             }}
           />
-          <button type="button" disabled={!hits.length} onClick={replaceOne}>
+          <button type="button" disabled={!ready} onClick={replaceOne}>
             Replace
           </button>
-          <button type="button" disabled={!hits.length} onClick={replaceAll}>
+          <button type="button" disabled={!ready} onClick={replaceAll}>
             Replace all
           </button>
         </div>

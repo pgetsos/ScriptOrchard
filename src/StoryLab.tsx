@@ -1,3 +1,4 @@
+import { composing } from "./keys";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
@@ -361,7 +362,9 @@ export function Timeline({ s }: { s: Studio }) {
                   disabled={viewer}
                   onChange={(e) => edit({ track: e.target.value })}
                   onBlur={() => setNewTrack(false)}
-                  onKeyDown={(e) => e.key === "Enter" && setNewTrack(false)}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && !composing(e) && setNewTrack(false)
+                  }
                 />
               ) : (
                 <select

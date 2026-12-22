@@ -14,8 +14,11 @@ import { factors } from "./factors.ts";
 import { guesses } from "./guesses.ts";
 import { compress, headers, onError, trace } from "./http.ts";
 import { readSession } from "./cookies.ts";
+import { housekeeping } from "./housekeeping.ts";
 import { desktopKey, workspaceKey } from "./keys.ts";
+import { exportPaths, limitRequests, takeTurns } from "./limits.ts";
 import { liveHub } from "./live.ts";
+import { mediaLibrary } from "./mediaLibrary.ts";
 import { checkHost, fromHere, watchProxy } from "./network.ts";
 import { openai } from "./openai.ts";
 import { preferences } from "./preferences.ts";
@@ -124,6 +127,7 @@ function createServices(
     preferences: preferences(db),
     ai: aiAccess(db),
     live: liveHub(store.universe),
+    media: mediaLibrary(store),
     proofs: proofreader(),
     exports: exporter(),
     endpoint,
@@ -223,6 +227,12 @@ export function createApp(options: Options) {
   app.get("/api/bridge-check", (_req, res) => res.send("OK"));
   // The paired computer's routes have a key of their own, not a session.
   const services = createServices(app, options, proxy.address);
+  const house = housekeeping({
+    store,
+    queue: local?.queue || store.db,
+    media: services.media,
+  });
+  house.start();
   loginRoute(app, services);
   app.use("/api", authenticate(services));
   app.use("/api", endLostStreams(services));
@@ -233,14 +243,17 @@ export function createApp(options: Options) {
   });
   accountRoutes(app, services);
   preferenceRoutes(app, services);
-  app.use("/api", openProject(services));
+  app.use("/api", openProject(services), ...limitRequests());
+  app.use(exportPaths, takeTurns());
   adminRoutes(app, services);
   mediaRoutes(app, services);
   proofRoutes(app, services);
   roomRoutes(app, services);
   projectListRoutes(app, services);
   liveRoutes(app, services);
-  changeRoutes(app, services);
+  changeRoutes(app, services, (project, user) =>
+    services.view(user.role, project),
+  );
   exportRoutes(app, services);
   projectRoutes(app, services);
   if (local) {
@@ -256,6 +269,7 @@ export function createApp(options: Options) {
     async stop() {
       stopping = true;
       services.live.close();
+      house.stop();
       for (const ctl of services.inflight) ctl.abort();
       await Promise.all([
         services.proofs.close(),

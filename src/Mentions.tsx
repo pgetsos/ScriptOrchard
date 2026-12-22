@@ -3,6 +3,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Entry } from "../shared/model";
+import { composing } from "./keys";
 
 // A normal text mark keeps the name editable and the exported prose clean.
 export const CodexLink = Mark.create({
@@ -161,7 +162,7 @@ export function CodexPicker({
         (up ? caret.top - 6 - list.offsetHeight : caret.bottom + 6) + "px";
     }
     function key(e: KeyboardEvent) {
-      if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)
+      if (composing(e) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)
         return;
       if (e.key === "Escape") {
         dismissed.current = match!.from;

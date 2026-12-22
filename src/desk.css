@@ -1,0 +1,48 @@
+/* Shortcuts, resize bars and tracked changes: what editor.css doesn't have. */
+.shortcuts :is(th, td) {
+  padding-inline-end: 8px;
+}
+.shortcuts td {
+  width: 1%;
+  white-space: nowrap;
+}
+.shortcuts th [role="alert"] {
+  display: block;
+  color: var(--danger);
+}
+.shortcuts .shortcut-keys {
+  min-width: 10em;
+}
+.shortcuts > button {
+  margin-top: 10px;
+}
+.resizer:focus-visible {
+  background: var(--accent);
+  outline: 2px solid var(--accent);
+}
+.resizer:is([aria-orientation="horizontal"]) {
+  cursor: ns-resize;
+}
+.tracked-actions {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-block: 6px;
+  background: var(--card);
+}
+:is(.tracked-changes, .tracked-text) :is(ins, del) {
+  color: inherit;
+  text-decoration-thickness: 1px;
+}
+:is(.tracked-changes, .tracked-text) ins {
+  background: color-mix(in srgb, var(--series-2) 30%, transparent);
+  text-underline-offset: 0.17em;
+}
+:is(.tracked-changes, .tracked-text) del {
+  background: color-mix(in srgb, var(--danger) 24%, transparent);
+}
+@media (width <= 700px) {
+  .tracked-actions label {
+    width: 100%;
+  }
+}

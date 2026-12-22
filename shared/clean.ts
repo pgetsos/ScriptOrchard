@@ -55,10 +55,12 @@ const cell = {
 const tracked = { cite: name, datetime: name, title: name };
 const attributes: Record<string, Record<string, RegExp>> = {
   // The scheme is checked after decoding, so "&#106;avascript:" is refused too.
+  // A class is not kept: it could borrow the look or place of a button.
   a: {
-    href: /^https?:\/\/[^\s<>]+$/i,
-    target: /^_blank$/,
-    rel: /^[a-z ]{1,100}$/,
+    href: /^https?:\/\/./i,
+    target: /^[\w-]{1,50}$/,
+    rel: /^[\w .:-]{0,200}$/,
+    title: /^/,
   },
   code: { class: /^language-[^\s<>]{1,100}$/ },
   colgroup: { span: whole },
@@ -86,7 +88,9 @@ const styles: Record<string, RegExp> = {
   "font-weight": /^(?:bold|normal|[1-9]00)$/,
   "font-style": /^(?:italic|normal)$/,
   "text-decoration": /^(?:underline|line-through)$/,
-  display: /^none$/,
+  // Hidden text must not appear because its style went.
+  display: /^none$/i,
+  visibility: /^hidden$/i,
 };
 /** The declarations that are allowed, or the same text if all are. */
 function cleanStyle(css: string) {
@@ -116,8 +120,7 @@ const escape = (text: string) =>
 /** An opening tag with the attributes that are allowed, or "" without it. */
 function cleanTag(tag: string, source: string) {
   const plain = "<" + tag;
-  if (source.length === plain.length + 1 && source.startsWith(plain))
-    return source;
+  if (source === plain + ">") return tag === "img" ? "" : source;
   const known = Object.hasOwn(attributes, tag) ? attributes[tag] : undefined;
   const kept: string[] = [],
     seen = new Set<string>();
@@ -193,13 +196,7 @@ export function cleanHtml(html: string) {
         return;
       }
       if (!tags.has(tag)) return;
-      out.push(
-        closing
-          ? source.length === tag.length + 3
-            ? source
-            : "</" + tag + ">"
-          : cleanTag(tag, source),
-      );
+      out.push(closing ? "</" + tag + ">" : cleanTag(tag, source));
     },
   );
   const result = out.join("");
@@ -207,64 +204,55 @@ export function cleanHtml(html: string) {
 }
 
 type Text = { body: string; html: boolean };
+type Act = Project["acts"][number];
+type Chapter = Act["chapters"][number];
+
+/** Every place of a scene that holds text. */
+const textsOf = (scene: Scene): Text[] => [
+  scene,
+  ...(scene.tracking ? [scene.tracking] : []),
+  ...(scene.drafts ?? []),
+];
+/** All scenes of a project by id, also those in the trash. */
+export function scenesById(project: Project) {
+  const found = new Map<string, Scene>();
+  const add = (chapters: Chapter[]) => {
+    for (const { scenes } of chapters)
+      for (const scene of scenes) found.set(scene.id, scene);
+  };
+  for (const { item } of project.trash ?? [])
+    if ("chapters" in item) add(item.chapters);
+    else if ("scenes" in item) add([item]);
+    else if ("html" in item) found.set(item.id, item);
+  for (const act of project.acts) add(act.chapters);
+  return found;
+}
+/** Changes the items of a list, or returns the same list. */
+function each<T>(items: T[], change: (item: T) => T) {
+  const next = items.map(change);
+  return next.some((x, i) => x !== items[i]) ? next : items;
+}
+
 /**
- * A project with clean scene HTML, in scenes, their drafts and the trash.
- * What `stored` holds already was cleaned before. Returns the same object when
- * there is nothing to change.
+ * A project with every scene changed, also those in the trash. What did not
+ * change stays the same object, up to the project itself.
  */
-export function cleanProject(project: Project, stored?: Project): Project {
-  const known = new Set<string>();
-  const texts = (scene: Scene): Text[] => [
-    scene,
-    ...(scene.tracking ? [scene.tracking] : []),
-    ...(scene.drafts ?? []),
-  ];
-  const trashed = (p: Project) =>
-    (p.trash ?? []).flatMap(({ item }) =>
-      "chapters" in item
-        ? item.chapters.flatMap((c) => c.scenes)
-        : "scenes" in item
-          ? item.scenes
-          : "html" in item
-            ? [item]
-            : [],
-    );
-  const written = (p: Project) =>
-    p.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes));
-  if (stored)
-    for (const scene of [...written(stored), ...trashed(stored)])
-      for (const { body, html } of texts(scene)) if (html) known.add(body);
-  const clean = <T extends Text>(part: T): T => {
-    if (!part.html || known.has(part.body)) return part;
-    const body = cleanHtml(part.body);
-    return body === part.body ? part : { ...part, body };
-  };
-  const list = <T>(items: T[], change: (item: T) => T) => {
-    const next = items.map(change);
-    return next.some((x, i) => x !== items[i]) ? next : items;
-  };
-  const scene = (x: Scene): Scene => {
-    const next = clean(x),
-      tracking = x.tracking && clean(x.tracking),
-      drafts = x.drafts && list(x.drafts, clean);
-    return tracking === x.tracking && drafts === x.drafts
-      ? next
-      : { ...next, tracking, drafts };
-  };
-  type Chapter = Project["acts"][number]["chapters"][number];
-  type Act = Project["acts"][number];
+export function mapScenes(
+  project: Project,
+  scene: (scene: Scene) => Scene,
+): Project {
   const chapter = (x: Chapter): Chapter => {
-    const scenes = list(x.scenes, scene);
+    const scenes = each(x.scenes, scene);
     return scenes === x.scenes ? x : { ...x, scenes };
   };
   const act = (x: Act): Act => {
-    const chapters = list(x.chapters, chapter);
+    const chapters = each(x.chapters, chapter);
     return chapters === x.chapters ? x : { ...x, chapters };
   };
-  const acts = list(project.acts, act);
+  const acts = each(project.acts, act);
   const trash =
     project.trash &&
-    list(project.trash, (x) => {
+    each(project.trash, (x) => {
       const { item } = x;
       const next =
         "chapters" in item
@@ -279,4 +267,33 @@ export function cleanProject(project: Project, stored?: Project): Project {
   return acts === project.acts && trash === project.trash
     ? project
     : { ...project, acts, trash };
+}
+
+/**
+ * A project with clean scene HTML, in scenes, their drafts and the trash.
+ * Text that `stored` already holds in the same scene is left alone. Returns
+ * the same object when there is nothing to change.
+ */
+export function cleanProject(project: Project, stored?: Project): Project {
+  const before = stored && scenesById(stored);
+  const scene = (x: Scene): Scene => {
+    const old = before?.get(x.id);
+    if (old === x) return x;
+    // Only what was HTML before: plain text can become HTML in this save.
+    const known = old
+      ? textsOf(old).flatMap((text) => (text.html ? [text.body] : []))
+      : [];
+    const clean = <T extends Text>(part: T): T => {
+      if (!part.html || known.includes(part.body)) return part;
+      const body = cleanHtml(part.body);
+      return body === part.body ? part : { ...part, body };
+    };
+    const next = clean(x),
+      tracking = x.tracking && clean(x.tracking),
+      drafts = x.drafts && each(x.drafts, clean);
+    return tracking === x.tracking && drafts === x.drafts
+      ? next
+      : { ...next, tracking, drafts };
+  };
+  return mapScenes(project, scene);
 }

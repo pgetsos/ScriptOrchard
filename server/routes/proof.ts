@@ -1,6 +1,7 @@
-import express, { type Express, type Response } from "express";
+import type { Express, Response } from "express";
 import { proofLimit, readLanguages } from "../../shared/languages.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
 import { ProofError } from "../proof-worker.ts";
 
 export function proofRoutes(app: Express, { proofs, controller }: Services) {
@@ -28,8 +29,8 @@ export function proofRoutes(app: Express, { proofs, controller }: Services) {
     }
     res.json(answer);
   }
-  app.post("/api/proof", express.json({ limit: "2mb" }), (req, res) => {
-    const { text, ignore, languages, before } = req.body ?? {};
+  app.post("/api/proof", json("2mb"), (req, res) => {
+    const { text, ignore, languages, before } = req.body;
     return proofed(res, (who, signal) =>
       proofs.review(
         [
@@ -43,8 +44,8 @@ export function proofRoutes(app: Express, { proofs, controller }: Services) {
       ),
     );
   });
-  app.post("/api/proof/word", express.json({ limit: "2kb" }), (req, res) => {
-    const { word, lang } = req.body ?? {};
+  app.post("/api/proof/word", json("2kb"), (req, res) => {
+    const { word, lang } = req.body;
     return proofed(res, (who, signal) =>
       proofs.suggest(
         [String(word ?? "").slice(0, 60), readLanguages([lang])[0]],

@@ -194,3 +194,67 @@ test("only roles that work on a project have the desk", () => {
     [false, true, true],
   );
 });
+
+test("streams end at once when somebody loses their access", async () => {
+  const app = await startApp();
+  try {
+    const owner = await app.login();
+    const other = app.store.create("Other");
+    const change = (body: object) =>
+      app.call("/api/accounts", owner, { project: "main", ...body });
+    const ends = async (stream: { ended: boolean }) => {
+      const start = Date.now();
+      await until(() => stream.ended, 3000);
+      assert.ok(Date.now() - start < 3000);
+    };
+    const [ann, ben, cleo, dora] = await Promise.all(
+      ["ann", "ben", "cleo", "dora"].map((name) => app.person(name, "editor")),
+    );
+    app.services.access.assign("dora", other, "editor");
+    const streams = {
+      ann: await app.listen(ann),
+      ben: await app.listen(ben),
+      cleo: await app.listen(cleo),
+      dora: await app.listen(dora, other),
+      owner: await app.listen(owner),
+    };
+    assert.equal((await change({ name: "ann", remove: true })).status, 200);
+    await ends(streams.ann);
+    // An editor who becomes a reader opens a new stream, without shared drafts.
+    assert.equal(
+      (await change({ name: "ben", permission: "viewer" })).status,
+      200,
+    );
+    await ends(streams.ben);
+    assert.equal((await app.call("/api/logout", cleo, {})).status, 200);
+    await ends(streams.cleo);
+    assert.equal(
+      (
+        await app.call(
+          "/api/projects/" + other,
+          owner,
+          { title: "Other" },
+          "DELETE",
+        )
+      ).status,
+      200,
+    );
+    await ends(streams.dora);
+    assert.equal(streams.owner.ended, false);
+    const again = await app.listen(ben);
+    assert.equal(again.status, 200);
+    app.services.live.send("main", "room", { scene: "s" }, "desk");
+    app.services.live.changed("main");
+    await until(
+      () =>
+        again.text.includes("changed") &&
+        streams.owner.text.includes("changed"),
+    );
+    assert.ok(streams.owner.text.includes("event: room"));
+    assert.ok(!again.text.includes("event: room"));
+    again.close();
+    streams.owner.close();
+  } finally {
+    await app.stop();
+  }
+});

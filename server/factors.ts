@@ -5,9 +5,10 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import express from "express";
+import type express from "express";
 import qr from "qrcode";
 import { rateLimit } from "express-rate-limit";
+import { json } from "./body.ts";
 import { audit } from "./migrate.ts";
 import { log } from "./log.ts";
 import { sealer } from "./seal.ts";
@@ -157,7 +158,6 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
   function routes(
     app: express.Express,
     check: (user: string, password: string) => Promise<boolean>,
-    ended: () => void,
   ) {
     app.get("/api/factor", (_, r) =>
       r.json({
@@ -168,11 +168,11 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
     app.post(
       "/api/factor",
       rateLimit({ limit: 10, windowMs: 60000 }),
-      express.json({ limit: "4kb" }),
+      json("4kb"),
       async (req, res) => {
         const name = res.locals.user.name,
           token = res.locals.session,
-          input = req.body ?? {},
+          input = req.body,
           code = String(input.code || "").trim();
         if (
           !(await check(name, String(input.password || ""))) ||
@@ -233,7 +233,6 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
           name,
           token,
         );
-        ended();
         audit(
           db,
           "*",

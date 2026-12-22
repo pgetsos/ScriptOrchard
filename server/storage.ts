@@ -8,6 +8,7 @@ import {
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { freeze, outsize, schema, stored } from "../shared/schema.ts";
 import { apply, copy, same } from "../shared/patch.ts";
+import { cleanProject } from "../shared/clean.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -254,9 +255,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     }
   }
   function insert(value: Project, label: string, book = "main") {
-    const project = freeze(stored.parse(value));
     const known = versions.get(book);
     const before = known && known.rev === latest(book) ? known : undefined;
+    // Every way into the database passes here, so no route can forget it.
+    const project = freeze(stored.parse(cleanProject(value, before?.project)));
     // Differences that take more room than the copy they save are no use.
     const full =
       before?.full &&
@@ -498,6 +500,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     actor = "owner",
     closeRoom?: { scene: string; revision: number },
     day?: unknown,
+    /** Whether a named version stays for good, or is thinned out by age. */
+    keep = true,
   ) {
     const rev = transaction(() => {
       const before = head(book)?.project;
@@ -539,15 +543,9 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
             "INSERT INTO activity VALUES(?,?,?) ON CONFLICT(book,day) DO UPDATE SET words=words+excluded.words",
           ).run(book, activityDay(day), words);
       }
-      const next = insert(p, label, book);
-      auditSave(
-        db,
-        book,
-        actor,
-        label,
-        next.rev,
-        changes(before, next.project),
-      );
+      const kept = keep ? label : "Autosave";
+      const next = insert(p, kept, book);
+      auditSave(db, book, actor, kept, next.rev, changes(before, next.project));
       return next.rev;
     });
     if (rev) pruneSoon(book);

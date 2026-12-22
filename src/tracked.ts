@@ -535,7 +535,14 @@ export function compareVersions(
         lead: last && last.change < 0 ? near(last.b, true) : "",
         tail: next && next.change < 0 ? near(next.b, false) : "",
       });
-      if (look) show("look", spoken(part.b), part.change);
+      // A heading that became smaller, or a paragraph that moved to the right.
+      const restyled =
+        part.a.length === part.b.length &&
+        [...part.a, ...part.b].every((t) => t.block && !t.whole);
+      if (restyled) {
+        show("same", "\n");
+        show("look", "¶ ", part.change);
+      } else if (look) show("look", spoken(part.b), part.change);
       else {
         show("removed", spoken(part.a, true), part.change);
         show("added", spoken(part.b, true), part.change);

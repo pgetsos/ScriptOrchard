@@ -1,11 +1,12 @@
 import "./editor.css";
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { id, outline, type Scene } from "../shared/model";
 import { sceneText } from "../shared/text";
 import { safeBody } from "./manuscript";
 import type { Studio } from "./store";
 import { assemble, compareVersions } from "./tracked";
 import { notify } from "./ui";
+import "./desk.css";
 
 const page = 100;
 
@@ -152,7 +153,32 @@ function Changes({
   const [selection, select] = useState({ nodes, picked: new Set<number>() });
   const picked =
     selection.nodes === nodes ? selection.picked : new Set<number>();
+  const name = useId();
+  // After a decision, the keyboard goes on with the change that follows.
+  const root = useRef<HTMLDivElement>(null);
+  const next = useRef<{ at: number; button: string } | null>(null);
+  useEffect(() => {
+    const to = next.current;
+    next.current = null;
+    if (!to || !root.current) return;
+    const items = root.current.querySelectorAll(".tracked-changes > li");
+    const item = items[Math.min(to.at, items.length - 1)];
+    (
+      item?.querySelector<HTMLElement>(`[data-decide="${to.button}"]`) ??
+      root.current
+    ).focus();
+  }, [nodes]);
   function decide(some: Set<number>, accept: boolean) {
+    s.flushEdits();
+    const now = find(s.latest.current);
+    if (now.body !== body || now.tracking?.body !== before.body)
+      return notify("The scene changed. Review the changes again.", {
+        tone: "error",
+      });
+    next.current = {
+      at: Math.min(...some),
+      button: accept ? "accept" : "reject",
+    };
     const result = accept
       ? assemble(nodes, (i) => some.has(i), false)
       : assemble(nodes, (i) => !some.has(i), true);
@@ -160,13 +186,7 @@ function Changes({
       some.size === 1 ? "Change " : some.size.toLocaleString() + " changes ";
     s.undoable(what + (accept ? "accepted" : "rejected"), (p) => {
       const x = find(p);
-      if (x.body !== body || x.tracking?.body !== before.body) {
-        notify("The scene changed. Review the changes again.", {
-          tone: "error",
-        });
-        return;
-      }
-      Object.assign(accept ? x.tracking : x, { body: result, html: rich });
+      Object.assign(accept ? x.tracking! : x, { body: result, html: rich });
     });
   }
   function toggle(i: number) {
@@ -174,14 +194,24 @@ function Changes({
     if (!next.delete(i)) next.add(i);
     select({ nodes, picked: next });
   }
-  if (!changes.length) return <p>No changes to review.</p>;
+  if (!changes.length)
+    return (
+      <div ref={root} tabIndex={-1}>
+        No changes to review.
+      </div>
+    );
   return (
-    <>
-      <div className="flow">
+    <div ref={root} className="stack" tabIndex={-1}>
+      <div className="flow tracked-actions">
         <label>
           <input
             type="checkbox"
             checked={picked.size === changes.length}
+            ref={(box) => {
+              if (box)
+                box.indeterminate =
+                  picked.size > 0 && picked.size < changes.length;
+            }}
             onChange={(e) =>
               select({
                 nodes,
@@ -208,21 +238,25 @@ function Changes({
                 checked={picked.has(i)}
                 onChange={() => toggle(i)}
               />
-              {c.label}
+              <span id={name + "what" + i}>{c.label}</span>
             </label>
-            <p>
-              {c.lead}
+            <p id={name + "text" + i}>
+              {c.lead.trimStart()}
               {!c.look && c.before && <del>{c.before}</del>}
               {c.after && <ins>{c.after}</ins>}
               {c.tail}
             </p>
             <div className="flow">
-              <button onClick={() => decide(new Set([i]), true)}>
-                Accept edit
-              </button>
-              <button onClick={() => decide(new Set([i]), false)}>
-                Reject edit
-              </button>
+              {[true, false].map((accept) => (
+                <button
+                  key={String(accept)}
+                  data-decide={accept ? "accept" : "reject"}
+                  aria-describedby={name + "what" + i + " " + name + "text" + i}
+                  onClick={() => decide(new Set([i]), accept)}
+                >
+                  {accept ? "Accept edit" : "Reject edit"}
+                </button>
+              ))}
             </div>
           </li>
         ))}
@@ -232,7 +266,7 @@ function Changes({
           Show more changes ({(changes.length - shown).toLocaleString()} left)
         </button>
       )}
-      <p className="preserve">
+      <p className="preserve tracked-text">
         {segments.map((x, i) =>
           x.kind === "removed" ? (
             <del key={i}>{x.text}</del>
@@ -243,6 +277,6 @@ function Changes({
           ),
         )}
       </p>
-    </>
+    </div>
   );
 }

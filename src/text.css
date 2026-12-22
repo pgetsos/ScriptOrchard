@@ -1,0 +1,13 @@
+/* Text of the project in any direction. The editor marks each paragraph (see
+   decorations.ts); where text is only shown, the browser decides. */
+.prose .tiptap {
+  text-align: start;
+}
+.reader :is(p, h1, h2, h3, h4, li, blockquote, td, th) {
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+/* Arrows that mean "back" and "on" turn around with the interface. */
+:root[dir="rtl"] .mirror {
+  transform: scaleX(-1);
+}

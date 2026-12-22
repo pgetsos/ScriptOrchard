@@ -214,9 +214,10 @@ export function audit(
   user: string,
   action: string,
   detail: string,
+  now = Date.now(),
 ) {
   db.prepare("INSERT INTO audit VALUES(?,?,?,?,?)").run(
-    Date.now(),
+    now,
     book,
     user,
     action,
@@ -265,8 +266,8 @@ export function auditSave(
   );
 }
 /** Entries about writing rather than accounts, sign-ins and backups. */
-const edits =
-  "(action LIKE '% #%' OR action IN ('Universe','Uploaded','Shared draft','Closed shared draft'))";
+export const edits =
+  "(action LIKE '% #%' OR action IN ('Universe','Uploaded','Removed media','Shared draft','Closed shared draft'))";
 export function auditLog(
   db: DatabaseSync,
   book: string,

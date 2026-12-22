@@ -41,9 +41,49 @@ export function modelList(value: unknown) {
     ),
   ].slice(0, 100);
 }
+// Longest answer that is read, in bytes. A service that never stops sending
+// must not fill the memory of the server.
+const longest = 16 * 1024 * 1024;
+/** The text of an answer, up to a number of bytes. The rest is not read. */
+async function readText(r: Response, most = longest) {
+  const reader = r.body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  while (size < most) {
+    const { value, done } = await reader.read();
+    if (done) return Buffer.concat(parts).toString("utf8");
+    parts.push(value);
+    size += value.length;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(parts).toString("utf8", 0, most);
+}
+async function readJson(r: Response): Promise<any> {
+  try {
+    return JSON.parse(await readText(r));
+  } catch {
+    return null;
+  }
+}
+/** Why an answer cannot be a reply, or undefined when it can. */
+function unusable(r: Response) {
+  // Redirects are not followed: they could lead to a service nobody chose.
+  if (r.status >= 300 && r.status < 400)
+    return "The AI endpoint redirects to another address. Enter that address in Connect AI if you trust it.";
+  // Some services leave the type out, or call JSON plain text.
+  const type = r.headers.get("content-type") ?? "";
+  if (
+    r.ok &&
+    !/^(?:$|text\/event-stream|text\/plain|application\/(?:[\w.-]+\+)?json)/i.test(
+      type,
+    )
+  )
+    return "The AI endpoint answered with a page or file instead of data. Check its address, which often ends in /v1.";
+}
 // Extracts a short reason from an error response without echoing large bodies.
 async function reason(r: Response) {
-  const text = (await r.text().catch(() => "")).slice(0, 4000);
+  const text = await readText(r, 4000).catch(() => "");
   let detail = text;
   try {
     const data = JSON.parse(text);
@@ -120,9 +160,14 @@ export function openai(
       return cache.names;
     const r = await fetch(c.baseUrl + "/models", {
       headers: headers(c.key),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
+    const refusal = unusable(r);
+    if (refusal) {
+      await r.body?.cancel();
+      throw Error(refusal);
+    }
     let names: string[];
     if (!r.ok) {
       const detail = await reason(r);
@@ -131,7 +176,7 @@ export function openai(
         names = c.models;
       else throw Error(upstream(r.status, detail));
     } else {
-      const data = (await r.json().catch(() => null)) as any;
+      const data = await readJson(r);
       const ids = (
         Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []
       )
@@ -197,7 +242,7 @@ export function openai(
     try {
       r = await fetch(c.baseUrl + "/chat/completions", {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         headers: {
           ...headers(c.key),
           "Content-Type": "application/json",
@@ -227,6 +272,16 @@ export function openai(
               ". Check the address and that the service is running.",
       };
     }
+    const refusal = unusable(r);
+    if (refusal) {
+      await r.body?.cancel();
+      log("warn", "AI endpoint gave no usable answer", {
+        endpoint: c.baseUrl,
+        model,
+        status: r.status,
+      });
+      return { error: refusal };
+    }
     if (!r.ok) {
       const detail = await reason(r);
       log("warn", "AI endpoint rejected a request", {
@@ -239,7 +294,7 @@ export function openai(
     }
     if (!/text\/event-stream/i.test(r.headers.get("content-type") || "")) {
       // Some servers ignore stream:true and answer with one JSON object.
-      const data = (await r.json().catch(() => null)) as any;
+      const data = await readJson(r);
       const choice = data?.choices?.[0];
       const content = choice?.message?.content;
       if (typeof content !== "string" || !content.trim())
@@ -260,6 +315,9 @@ export function openai(
       while (true) {
         const next = await reader.read();
         rest += next.value || "";
+        // One line holds a few words, so a huge one is no reply either.
+        if (rest.length > 2 * 1024 * 1024 || content.length > longest)
+          throw Error("The reply is too long");
         const lines = rest.split(/\r?\n/);
         rest = lines.pop() || "";
         if (next.done && rest) lines.push(rest);

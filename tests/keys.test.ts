@@ -298,7 +298,7 @@ test("two-step sign-in set up now is sealed for one account", async (t) => {
   const bare = await s.call("factor", mara, {}, "POST", {
     "Content-Type": "text/plain",
   });
-  assert.equal(bare.status, 403, "a request without JSON is refused");
+  assert.equal(bare.status, 400, "a request without JSON is refused");
   const enable = async (cookie: string, password: string) => {
     const step = async (data: object) => {
       const r = await s.call("factor", cookie, { password, ...data });

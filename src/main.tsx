@@ -1006,11 +1006,21 @@ if (viewport && "virtualKeyboard" in navigator)
 // After an upgrade, a tab opened earlier asks for screens from the previous
 // build, which no longer exist. Reload once to pick up the new version instead
 // of showing an error. The page asks first if anything is unsaved.
+// Leaving also breaks off a screen that is still loading. Reloading then would
+// bring the page back, so first see whether it goes.
+let leaving = 0;
+window.addEventListener("beforeunload", () => {
+  leaving = Date.now();
+});
 window.addEventListener("vite:preloadError", (event) => {
   const last = Number(sessionStorage.getItem("reloaded-for-update")) || 0;
   if (Date.now() - last < 60000) return;
-  sessionStorage.setItem("reloaded-for-update", String(Date.now()));
   event.preventDefault();
-  location.reload();
+  const reload = () => {
+    sessionStorage.setItem("reloaded-for-update", String(Date.now()));
+    location.reload();
+  };
+  if (Date.now() - leaving < 5000) setTimeout(reload, 5000);
+  else reload();
 });
 createRoot(document.getElementById("root")!).render(<App />);

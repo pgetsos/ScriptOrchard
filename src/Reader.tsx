@@ -1,5 +1,7 @@
+import "./text.css";
 import { useState } from "react";
 import { manuscriptWords } from "../shared/text";
+import { textLanguage } from "./direction";
 import { safeBody } from "./manuscript";
 import type { Studio } from "./store";
 import { sceneLabel } from "./ui";
@@ -80,6 +82,7 @@ export function Reader({ s, close }: { s: Studio; close: () => void }) {
       </div>
       <div
         className="reader"
+        {...textLanguage(p)}
         key={scope}
         data-tone={paper}
         style={{ fontSize: readingSize }}

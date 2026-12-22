@@ -8,6 +8,9 @@ import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import type { Project } from "../shared/model.ts";
 
+// The export test intercepts requests. WebKit can bypass page.route once a
+// service worker takes control of the page.
+base.use({ serviceWorkers: "block" });
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`;
 const test = base.extend<{ workspace: Page }>({

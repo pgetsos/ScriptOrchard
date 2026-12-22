@@ -1,13 +1,17 @@
 // The open project: reading it, saving it, its history and searching it.
 import { isDeepStrictEqual } from "node:util";
 import express, { type Express, type Response } from "express";
+import { cleanProject } from "../../shared/clean.ts";
 import { isNewer, newerFile } from "../../shared/newer.ts";
 import { schema } from "../../shared/schema.ts";
 import type { Project } from "../../shared/model.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
+import { json } from "../body.ts";
+import { signed } from "../authors.ts";
 import { importArchive } from "../import.ts";
-import { hasInlineMedia } from "../media.ts";
+import { keepsVersion, labelOf } from "../labels.ts";
+import { embeddedSize } from "../mediaLibrary.ts";
 import { passages, recall } from "../memory.ts";
 import { importWord } from "../word-import.ts";
 
@@ -15,7 +19,7 @@ export const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
 
 export function projectRoutes(app: Express, tools: Services) {
-  const { access, db, live, preferences, relay, store, view } = tools;
+  const { access, db, live, media, preferences, relay, store, view } = tools;
   /** The newest version, as the person who asks may see it. */
   function current({ book, user }: Response["locals"]) {
     const { rev, project } = store.head(book)!;
@@ -81,10 +85,10 @@ export function projectRoutes(app: Express, tools: Services) {
       }
     },
   );
-  const json = express.json({ limit: "32mb" });
-  app.put("/api/project", json, (req, res) => {
+  const body = json("32mb");
+  app.put("/api/project", body, (req, res) => {
     const { book, user } = res.locals;
-    if (req.body?.account && req.body.account !== user.name) {
+    if (req.body.account && req.body.account !== user.name) {
       res.status(403).json({
         error: "Sign back in with the original account before syncing.",
       });
@@ -92,15 +96,14 @@ export function projectRoutes(app: Express, tools: Services) {
     }
     // Autosave sends a patch against the revision it last saved. A patch for an
     // older revision conflicts, exactly like a full upload would.
-    const received = store.receive(book, req.body ?? {});
+    const received = store.receive(book, req.body);
     if (!("project" in received)) {
       res.status(received.status).json({ error: received.error });
       return;
     }
-    const { project } = received;
-    const label = ["Restore", "Import", "Snapshot"].includes(req.body.label)
-      ? req.body.label
-      : "Autosave";
+    const stored = store.head(book)!;
+    let project = cleanProject(received.project, stored.project);
+    const label = labelOf(req.body.label);
     if (
       user.role !== "owner" &&
       store
@@ -115,15 +118,24 @@ export function projectRoutes(app: Express, tools: Services) {
         p.entries
           .filter((e) => e.shared)
           .map(({ knowledge, progression, imageId, ...item }) => item);
-      if (
-        !isDeepStrictEqual(shared(store.head(book)!.project), shared(project))
-      )
+      if (!isDeepStrictEqual(shared(stored.project), shared(project)))
         return res.status(403).json({
           error:
             "Shared Codex changes need editing rights in every linked project.",
         });
     }
-    const moved = hasInlineMedia(project);
+    if (user.role !== "owner")
+      project = signed(
+        project,
+        [stored.project, ...[...stored.recent.values()].reverse()],
+        user.name,
+        label === "Import" || label === "Restore",
+      );
+    // Older clients and files embed images and recordings in the project.
+    const embedded = embeddedSize(project),
+      full = embedded && media.full(book, embedded);
+    if (full) return void res.status(413).json({ error: full });
+    const adjusted = project !== received.project || embedded > 0;
     const rev = store.save(
       req.body.rev,
       project,
@@ -132,6 +144,7 @@ export function projectRoutes(app: Express, tools: Services) {
       user.name,
       undefined,
       req.body.day,
+      keepsVersion(db, book, user.name, label),
     );
     if (!rev) {
       res.status(409).json({ error: conflict });
@@ -140,14 +153,15 @@ export function projectRoutes(app: Express, tools: Services) {
     live.changed(book);
     res.json({
       rev,
-      // The stored copy differs when imports, restores or older clients sent
-      // embedded media: return it so the client continues from that version.
-      ...(label === "Import" || label === "Restore" || moved
+      // The stored copy can differ from what was sent: shared entries after an
+      // import, embedded media, formatting the editor doesn't know, names of
+      // authors. The client continues from the stored one.
+      ...(label === "Import" || label === "Restore" || adjusted
         ? { project: store.head(book)!.project }
         : {}),
     });
   });
-  app.post(["/api/recall", "/api/passages"], json, async (req, res) => {
+  app.post(["/api/recall", "/api/passages"], body, async (req, res) => {
     const { book, user } = res.locals,
       owner = user.role === "owner";
     const source = store.head(book)!;

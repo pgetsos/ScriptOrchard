@@ -13,6 +13,7 @@ import {
   utcDay,
   type Activity,
 } from "./wordGoals";
+import { composing } from "./keys";
 
 // Manuscript words when this browser tab first showed a goal, per project.
 const started = Date.now();
@@ -229,7 +230,7 @@ export function GoalMeter({
       className="goals"
       ref={box}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
+        if (e.key === "Escape" && open && !composing(e)) {
           e.stopPropagation();
           setOpen(false);
           box.current?.querySelector("button")?.focus();

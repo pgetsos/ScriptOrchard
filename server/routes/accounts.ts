@@ -3,13 +3,13 @@ import express, { type Express } from "express";
 import { allow } from "../access.ts";
 import { strongPassword } from "../accounts.ts";
 import type { Services } from "../app.ts";
+import { needsBody } from "../body.ts";
 import { log } from "../log.ts";
 import { audit } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
 
 export function accountRoutes(app: Express, tools: Services) {
-  const { access, db, factors, live, preferences, sessions, store, users } =
-    tools;
+  const { access, db, factors, preferences, sessions, store, users } = tools;
   const list = () =>
     users.list().map((u) => ({
       name: u.name,
@@ -26,6 +26,7 @@ export function accountRoutes(app: Express, tools: Services) {
     "/api/accounts/password",
     allow("manage"),
     express.json({ limit: "4kb" }),
+    needsBody,
     async (req, res) => {
       const name = String(req.body?.name || "")
         .trim()
@@ -41,7 +42,6 @@ export function accountRoutes(app: Express, tools: Services) {
       // Whoever was guessing codes knew the password that just changed.
       factors.unlock(name);
       const revoked = sessions.endAll(name);
-      live.recheck();
       audit(
         db,
         "*",
@@ -61,6 +61,7 @@ export function accountRoutes(app: Express, tools: Services) {
     "/api/accounts",
     allow("manage"),
     express.json({ limit: "4kb" }),
+    needsBody,
     async (req, res) => {
       const body = req.body ?? {};
       const name = String(body.name || "")
@@ -96,7 +97,6 @@ export function accountRoutes(app: Express, tools: Services) {
           });
           return;
         }
-      live.recheck();
       audit(
         db,
         target,
