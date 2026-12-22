@@ -16,12 +16,16 @@ import {
   useEffect,
   useEffectEvent,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import type { Line, Game } from "../shared/model";
 import { api, type Studio } from "./store";
 import { simulate } from "../shared/simulate";
+import { startLines } from "../shared/story";
+import { Virtual } from "./Virtual";
 import { Square, Mic, Volume2 } from "lucide-react";
 import { listProblems, type VoiceProblem } from "../shared/voice";
+import type { Edit } from "./game/edit";
 /**
  * The name game code uses to start a conversation, e.g. "Tavern door".
  * Spaces inside the name are kept; surrounding spaces go when leaving the
@@ -79,7 +83,7 @@ export function Director({
 }: {
   g: Game;
   line: Line;
-  patch: (f: Partial<Line>) => void;
+  patch: (f: Partial<Line>, undo?: string) => void;
 }) {
   const [error, fail] = useState("");
   const take = useSyncExternalStore(taking.subscribe, taking.get);
@@ -108,7 +112,11 @@ export function Director({
           " · “" +
           (line.text.slice(0, 40) || "Empty line") +
           "”",
-        (audio) => patch({ audio, recording: "Recorded" }),
+        (audio) =>
+          patch(
+            { audio, recording: "Recorded" },
+            line.audio ? "Take replaced" : undefined,
+          ),
         () => live.current,
       );
     } catch {
@@ -203,24 +211,69 @@ export function Director({
   );
 }
 type Props = { s: Studio; g: Game; open: (l: Line) => void };
+function Results<T>({
+  title,
+  items,
+  children,
+}: {
+  title: string;
+  items: T[];
+  children: (item: T) => ReactNode;
+}) {
+  const rows = items.map((item, i) => ({ key: String(i), item }));
+  if (!rows.length) return null;
+  return (
+    <>
+      <h3>
+        {title} · {rows.length}
+      </h3>
+      <Virtual
+        items={rows}
+        itemKey={(x) => x.key}
+        label={title}
+        estimate={40}
+        gap={8}
+      >
+        {(x) => children(x.item)}
+      </Virtual>
+    </>
+  );
+}
 export function Audit({ g, s, open }: Props) {
   const [last, set] = useState<{
     g: Game;
     data: ReturnType<typeof simulate>;
   }>();
   const report = last?.g === g ? last.data : undefined;
-  const starts = g.lines.filter((l) => l.entry);
+  const starts = g.lines.filter((l) => l.entry?.trim());
+  const others = startLines(g).filter((l) => !starts.includes(l)).length;
+  const find = (id: string) => g.lines.find((l) => l.id === id)!;
+  const missing = (certain: boolean) => (
+    <Results
+      title={certain ? "Unreachable" : "Not decided"}
+      items={report!.missing.filter((x) => x.certain === certain)}
+    >
+      {(x) => <button onClick={() => open(find(x.id))}>{x.label}</button>}
+    </Results>
+  );
+  const unsure = report?.starts.filter((x) => !x.settled) || [];
   return (
     <section className="stack">
       <NarrativeTests g={g} s={s} open={open} />
       <h2>Route explorer</h2>
       <p>
-        Start from{" "}
+        Starts from{" "}
         {starts.length
-          ? starts.map((l) => l.entry).join(", ")
+          ? starts
+              .slice(0, 12)
+              .map((l) => l.entry)
+              .join(", ")
           : "the first line"}
-        . Each distinct combination of quest progress, items, flags and
-        knowledge counts as one state.
+        {starts.length > 12 && `, ${starts.length - 12} more named starts`}
+        {others > 0 &&
+          ` and ${others} ${others === 1 ? "line" : "lines"} started by an event or a schedule`}
+        . A conversation can begin as soon as its requirements hold, with what
+        the earlier ones left behind.
       </p>
       <button
         disabled={!g.lines.length}
@@ -235,15 +288,35 @@ export function Audit({ g, s, open }: Props) {
             {report.states} states · {report.endings.length} endings ·{" "}
             {report.dead} trapped states
           </strong>
+          {report.repeated > 0 && (
+            <p>
+              {report.repeated} more trapped{" "}
+              {report.repeated === 1 ? "state" : "states"} when a conversation
+              is played again. If your game never repeats it, give its first
+              line a requirement that says so.
+            </p>
+          )}
+
           {report.truncated && (
             <p role="alert">
-              Search limit reached. Untested routes may still be possible.
+              This story has too many combinations to try them all.{" "}
+              {unsure.length > 0 &&
+                `Traps may remain in ${unsure.length === 1 ? "the conversation that starts" : `${unsure.length} conversations, such as the one that starts`} with “${(find(unsure[0].id).text || "Untitled line").slice(0, 60)}”.`}
+            </p>
+          )}
+          {report.outside.length > 0 && (
+            <p>
+              No choice changes {report.outside.slice(0, 20).join(", ")}
+              {report.outside.length > 20 && " and others"}, so the search keeps
+              the initial value. If your game code sets it, more routes are
+              open.
             </p>
           )}
           {report.locks.map((x, i) => (
             <div key={i}>
-              <button onClick={() => open(g.lines.find((l) => l.id === x.at)!)}>
+              <button onClick={() => open(find(x.at))}>
                 {x.kind}
+                {x.again && " · when played again"}
               </button>
               <p>{x.path}</p>
               <small>
@@ -253,37 +326,34 @@ export function Audit({ g, s, open }: Props) {
               </small>
             </div>
           ))}
-          <h3>{report.truncated ? "Not reached yet" : "Unreachable"}</h3>
-          {report.missing.map((x, i) => (
-            <button
-              key={i}
-              onClick={() => open(g.lines.find((l) => l.id === x.id)!)}
-            >
-              {x.label}
-            </button>
-          ))}
+          {missing(true)}
+          {missing(false)}
           {report.quests.map((q, i) => (
             <p key={i}>Quest · {q}</p>
           ))}
-          <h3>Shortest route to each ending</h3>
-          {report.endings.map((e, i) => (
-            <p key={i}>{e}</p>
-          ))}
+          <Results title="Shortest route to each ending" items={report.endings}>
+            {(x) => <p>{x}</p>}
+          </Results>
         </>
       )}
     </section>
   );
 }
-export function Atlas({
-  s,
-  g,
-  open,
-  edit,
-}: Props & { edit: (change: (g: Game) => void) => void }) {
+export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
+  const viewer = s.user.role === "viewer";
   const [focus, set] = useState(""),
     [source, link] = useState(""),
     [quest, reward] = useState("");
-  const scene = (id: string) => s.rows.find((r) => r.scene.id === id);
+  const scenes = new Map(s.rows.map((r) => [r.scene.id, r]));
+  const lines = new Map(g.lines.map((l) => [l.id, l]));
+  const quests = new Map(g.quests.map((q) => [q.id, q]));
+  const targets = new Set(lines.get(focus)?.choices.map((c) => c.target));
+  const linesIn = new Map<string, Line[]>();
+  for (const l of g.lines) {
+    const id = scenes.has(l.scene) ? l.scene : "";
+    if (!linesIn.has(id)) linesIn.set(id, []);
+    linesIn.get(id)!.push(l);
+  }
   const groups = [
     ...s.rows.map((r) => ({
       id: r.scene.id,
@@ -317,19 +387,15 @@ export function Atlas({
         <button onClick={() => set("")}>All chapters</button>
       </div>
       {groups.map((group) => {
-        const lines = g.lines.filter(
-          (l) => (scene(l.scene)?.scene.id || "") === group.id,
-        );
-        if (!group.id && !lines.length) return null;
+        const here = linesIn.get(group.id) ?? [];
+        if (!group.id && !here.length) return null;
         if (
           focus &&
-          !lines.some(
+          !here.some(
             (l) =>
               l.id === focus ||
-              l.choices.some((c) => c.target === focus) ||
-              g.lines
-                .find((n) => n.id === focus)
-                ?.choices.some((c) => c.target === l.id),
+              targets.has(l.id) ||
+              l.choices.some((c) => c.target === focus),
           )
         )
           return null;
@@ -341,6 +407,7 @@ export function Atlas({
                 {group.name}
               </button>
               {group.id &&
+                !viewer &&
                 ["Dialogue", "Event"].map((kind) => (
                   <button
                     key={kind}
@@ -353,8 +420,8 @@ export function Atlas({
                     + {kind}
                   </button>
                 ))}
-              {s.p.events
-                ?.filter((t) => group.id && t.scene === group.id)
+              {(viewer ? [] : (s.p.events ?? []))
+                .filter((t) => group.id && t.scene === group.id)
                 .map((t) => (
                   <button
                     key={t.id}
@@ -374,9 +441,16 @@ export function Atlas({
                   </button>
                 ))}
             </div>
-            <div className="stack">
-              {lines.map((l) => (
-                <div key={l.id} className="atlas-row">
+            <Virtual
+              items={here}
+              itemKey={(l) => l.id}
+              label={"Lines · " + group.name}
+              estimate={90}
+              gap={14}
+              whole={g.lines.length > 300 ? 0 : Infinity}
+            >
+              {(l) => (
+                <div className="atlas-row">
                   <div>
                     <button
                       aria-pressed={focus === l.id}
@@ -385,8 +459,10 @@ export function Atlas({
                       {l.entry && "★ "}
                       {l.speaker || l.kind} · {l.text.slice(0, 55)}
                     </button>
-                    <button onClick={() => open(l)}>Edit line</button>
-                    {!source ? (
+                    <button onClick={() => open(l)}>
+                      {viewer ? "Inspect line" : "Edit line"}
+                    </button>
+                    {viewer ? null : !source ? (
                       <button
                         onClick={() => {
                           set("");
@@ -401,7 +477,8 @@ export function Atlas({
                         className="primary"
                         onClick={() => {
                           edit((g) => {
-                            const from = g.lines.find((x) => x.id === source)!;
+                            const from = g.lines.find((x) => x.id === source);
+                            if (!from) return;
                             // A first link is a handoff. Another link beside
                             // existing choices needs a player label.
                             from.choices.push({
@@ -420,9 +497,9 @@ export function Atlas({
                   </div>
                   <div>
                     {l.choices.map((c) => {
-                      const dest = g.lines.find((n) => n.id === c.target),
-                        q = g.quests.find((q) => q.id === c.quest),
-                        r = scene(dest?.scene || "");
+                      const dest = lines.get(c.target),
+                        q = quests.get(c.quest),
+                        r = scenes.get(dest?.scene || "");
                       return (
                         <div key={c.id}>
                           <small>{c.text || "Continue"} → </small>
@@ -443,8 +520,8 @@ export function Atlas({
                     })}
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </Virtual>
           </section>
         );
       })}

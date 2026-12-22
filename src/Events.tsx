@@ -5,6 +5,10 @@ import { type Game, type Line, type Choice, id } from "../shared/model";
 import { type State, meets, reasons } from "../shared/game";
 import { book, type Studio } from "./store";
 import { ConditionList } from "./Conditions";
+import { NumberField } from "./NumberField";
+import { Picker } from "./Picker";
+import { lineWords } from "./game/labels";
+import type { Edit } from "./game/edit";
 type Rules = Choice["conditions"];
 type Q = Game["quests"][number];
 function Gate({
@@ -14,7 +18,7 @@ function Gate({
 }: {
   g: Game;
   rules: Rules;
-  set: (a: Rules) => void;
+  set: (a: Rules, undo?: string) => void;
 }) {
   return (
     <div>
@@ -39,7 +43,7 @@ export function Objectives({
 }: {
   g: Game;
   q: Q;
-  set: (x: Partial<Q>) => void;
+  set: (x: Partial<Q>, undo?: string) => void;
 }) {
   const steps = q.steps || [];
   return (
@@ -50,8 +54,11 @@ export function Objectives({
         block completion.
       </small>
       {steps.map((t) => {
-        function change(p: object) {
-          set({ steps: steps.map((x) => (t === x ? { ...x, ...p } : x)) });
+        function change(p: object, undo?: string) {
+          set(
+            { steps: steps.map((x) => (t === x ? { ...x, ...p } : x)) },
+            undo,
+          );
         }
         return (
           <section key={t.id}>
@@ -71,10 +78,15 @@ export function Objectives({
             <Gate
               g={g}
               rules={t.conditions}
-              set={(conditions) => change({ conditions })}
+              set={(conditions, undo) => change({ conditions }, undo)}
             />
             <button
-              onClick={() => set({ steps: steps.filter((x) => x !== t) })}
+              onClick={() =>
+                set(
+                  { steps: steps.filter((x) => x !== t) },
+                  "Objective removed",
+                )
+              }
             >
               Remove objective
             </button>
@@ -107,7 +119,7 @@ export function Sequence({
   s: Studio;
   g: Game;
   line: Line;
-  patch: (x: Partial<Line>) => void;
+  patch: (x: Partial<Line>, undo?: string) => void;
 }) {
   const events = line.sequence || [];
   return (
@@ -124,7 +136,7 @@ export function Sequence({
       <Gate
         g={g}
         rules={line.requirements || []}
-        set={(requirements) => patch({ requirements })}
+        set={(requirements, undo) => patch({ requirements }, undo)}
       />
       <h3>Timed cues</h3>
       <Staging s={s} line={line} patch={patch} />
@@ -140,13 +152,12 @@ export function Sequence({
         }
         return (
           <div className="flow" key={t.id}>
-            <input
+            <NumberField
               aria-label="Seconds"
-              type="number"
-              min="0"
+              min={0}
               step=".1"
               value={t.at}
-              onChange={(e) => set({ at: Math.max(0, +e.target.value) })}
+              onChange={(at) => set({ at })}
             />
             <select
               aria-label="Cue type"
@@ -163,7 +174,12 @@ export function Sequence({
               onChange={(e) => set({ value: e.target.value })}
             />
             <button
-              onClick={() => patch({ sequence: events.filter((x) => x !== t) })}
+              onClick={() =>
+                patch(
+                  { sequence: events.filter((x) => x !== t) },
+                  "Cue removed",
+                )
+              }
             >
               Remove cue
             </button>
@@ -193,9 +209,10 @@ export function Schedule({
 }: {
   g: Game;
   s: Studio;
-  edit: (f: (g: Game) => void) => void;
+  edit: Edit;
   open: (l: Line) => void;
 }) {
+  const viewer = s.user.role === "viewer";
   const [hour, time] = useState(12),
     items = g.schedule || [];
   return (
@@ -227,54 +244,51 @@ export function Schedule({
         return (
           <section key={t.id} id={"record-" + t.id}>
             <strong>{active ? "On location" : "Away"}</strong>
-            <div className="twins">
-              <label>
-                NPC
-                <input
-                  list="actors"
-                  value={t.npc}
-                  onChange={(e) => change({ npc: e.target.value })}
-                />
-              </label>
-              <label>
-                Place
-                <input
-                  list="places"
-                  value={t.place}
-                  onChange={(e) => change({ place: e.target.value })}
-                />
-              </label>
-              {(["from", "until"] as const).map((k) => (
-                <label key={k}>
-                  {k}
+            <fieldset className="detail-controls stack" disabled={viewer}>
+              <div className="twins">
+                <label>
+                  NPC
                   <input
-                    value={t[k]}
-                    type="number"
-                    min={0}
-                    max={23}
-                    onChange={(e) =>
-                      change({
-                        [k]: Math.max(0, Math.min(23, +e.target.value)),
-                      })
-                    }
+                    list="actors"
+                    value={t.npc}
+                    onChange={(e) => change({ npc: e.target.value })}
                   />
                 </label>
-              ))}
-            </div>
-            <label>
-              Interaction
-              <select
-                value={t.line}
-                onChange={(e) => change({ line: e.target.value })}
-              >
-                <option value="">None</option>
-                {g.lines.map((l) => (
-                  <option value={l.id} key={l.id}>
-                    {l.speaker} · {l.text}
-                  </option>
+                <label>
+                  Place
+                  <input
+                    list="places"
+                    value={t.place}
+                    onChange={(e) => change({ place: e.target.value })}
+                  />
+                </label>
+                {(["from", "until"] as const).map((k) => (
+                  <label key={k}>
+                    {k}
+                    <NumberField
+                      value={t[k]}
+                      min={0}
+                      max={23}
+                      onChange={(hour) => change({ [k]: hour })}
+                    />
+                  </label>
                 ))}
-              </select>
-            </label>
+              </div>
+              <label>
+                Interaction
+                <Picker
+                  label="Interaction"
+                  value={t.line}
+                  blank="None"
+                  missing="Missing line"
+                  items={g.lines}
+                  itemKey={(l) => l.id}
+                  text={(l) => l.speaker + " · " + l.text}
+                  words={lineWords}
+                  onChange={(line) => change({ line })}
+                />
+              </label>
+            </fieldset>
             <button
               disabled={!active || !g.lines.some((l) => l.id === t.line)}
               onClick={() => open(g.lines.find((l) => l.id === t.line)!)}
@@ -282,10 +296,12 @@ export function Schedule({
               Open active interaction
             </button>
             <button
+              disabled={viewer}
               onClick={() =>
                 edit(
                   (g) =>
                     (g.schedule = g.schedule!.filter((x) => x.id !== t.id)),
+                  "Shift deleted",
                 )
               }
             >
@@ -306,6 +322,7 @@ export function Schedule({
       </datalist>
       <button
         className="primary"
+        disabled={viewer}
         onClick={() =>
           edit((g) =>
             (g.schedule ??= []).push({

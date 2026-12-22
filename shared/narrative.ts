@@ -2,6 +2,7 @@ import type { Game, Project } from "./model.ts";
 import { advance, continuity, meets, reasons, start, wording } from "./game.ts";
 import { analyze } from "./graph.ts";
 import { simulate } from "./simulate.ts";
+import { namedStarts, startLines } from "./story.ts";
 import { review, take } from "./production.ts";
 
 export type Scenario = NonNullable<Game["scenarios"]>[number];
@@ -48,22 +49,23 @@ export function replay(g: Game, scenario: Scenario) {
 export function narrativeReport(g: Game, project?: Project, limit = 8000) {
   const routes = simulate(g, limit);
   const scenarios = (g.scenarios || []).map((t) => replay(g, t));
-  const graph = analyze(g).issues.filter(
-    (x) => !x.startsWith("Unreachable from start"),
-  );
+  const graph = analyze(
+    g,
+    startLines(g).map((l) => l.id),
+  ).issues.filter((x) => !x.startsWith("Unreachable from start"));
   const references: string[] = [];
   const names = new Set<string>();
   const ids = new Set(g.lines.map((l) => l.id));
-  const roots = g.lines.filter((l) => l.entry);
-  if (!roots.length && g.lines.length) roots.push(g.lines[0]);
-  for (const l of roots) {
+  for (const l of g.lines) {
     const name = l.entry?.trim();
     if (l.entry && !name) references.push("Blank start name · " + l.id);
     if (name && names.has(name)) references.push("Duplicate start · " + name);
     if (name) names.add(name);
-    if (!meets(start(g, l.id), l.requirements || []))
-      references.push("Blocked start · " + l.id);
   }
+  // A start may need an earlier conversation. It is blocked only when no way
+  // of playing ever meets its requirements.
+  for (const x of routes.starts)
+    if (!x.possible && x.certain) references.push("Blocked start · " + x.id);
   for (const l of g.lines)
     for (const c of l.choices) {
       if (c.target && !ids.has(c.target))
@@ -97,7 +99,7 @@ export function narrativeReport(g: Game, project?: Project, limit = 8000) {
     version: 1,
     passed,
     partial: routes.truncated,
-    starts: roots.map((l) => l.id),
+    starts: namedStarts(g).map((l) => l.id),
     references,
     continuity: project ? continuity(project) : undefined,
     graph,

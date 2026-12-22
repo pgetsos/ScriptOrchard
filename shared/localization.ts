@@ -19,7 +19,33 @@ const fixed = new Set([
   "direction",
   "recording",
 ]);
-const languageCode = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
+/**
+ * The code to store a language under: pt_BR, pt-br and PT-BR all give pt-BR,
+ * or the spelling that the project uses already. Empty if it is not a code.
+ */
+export function languageTag(text: string, known: Iterable<string> = []) {
+  const name = text.trim();
+  const plain = (code: string) => code.toLowerCase().replaceAll("_", "-");
+  let spelling = "";
+  for (const code of known) {
+    if (code === name) return code;
+    if (!spelling && plain(code) === plain(name)) spelling = code;
+  }
+  if (!/^[a-z]{2,3}([-_][a-z0-9]{2,8})*$/i.test(name)) return "";
+  return (
+    spelling ||
+    plain(name)
+      .split("-")
+      .map((part, i) =>
+        !i || (part.length !== 2 && part.length !== 4)
+          ? part
+          : part.length === 2
+            ? part.toUpperCase()
+            : part[0].toUpperCase() + part.slice(1),
+      )
+      .join("-")
+  );
+}
 const normalize = (text: string) => text.replace(/\r\n?/g, "\n");
 
 export type TranslationChange = {
@@ -63,7 +89,7 @@ export function planTranslations(g: Game, csv: string): TranslationPlan {
     string,
     { item: Line | Choice; auto: boolean; label: string }
   >();
-  const known = new Map<string, string>();
+  const known = new Set<string>();
   for (const l of g.lines) {
     items.set(l.id, {
       item: l,
@@ -77,17 +103,15 @@ export function planTranslations(g: Game, csv: string): TranslationPlan {
         label: "Player · " + c.text,
       });
     for (const row of [l, ...l.choices])
-      for (const code of Object.keys(row.translations))
-        known.set(code.toLowerCase(), code);
+      for (const code of Object.keys(row.translations)) known.add(code);
   }
   const columns: { at: number; code: string }[] = [];
   const ignored: string[] = [];
   names.forEach((name, at) => {
     if (!name || fixed.has(name.toLowerCase())) return;
-    if (!languageCode.test(name)) return void ignored.push(name);
-    // Reuse the project's spelling of a language code, e.g. pt-BR.
-    const code = known.get(name.toLowerCase()) ?? name;
-    if (columns.some((c) => c.code.toLowerCase() === code.toLowerCase()))
+    const code = languageTag(name, known);
+    if (!code) return void ignored.push(name);
+    if (columns.some((c) => c.code === code))
       throw Error("The language " + name + " appears in two columns.");
     columns.push({ at, code });
   });

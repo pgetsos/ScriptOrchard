@@ -15,7 +15,7 @@ import { replay, type Scenario } from "../shared/narrative";
 import { take } from "../shared/production";
 import { book, type Studio } from "./store";
 import { Debug } from "./Events";
-import { useCoverage } from "./GameTools";
+import { useCoverage } from "./game/coverage";
 import { ask, notify, sceneLabel } from "./ui";
 import {
   beginSession,
@@ -27,6 +27,9 @@ import {
   type PlaySession,
 } from "./playSession";
 import "./playtest.css";
+import { NumberField } from "./NumberField";
+import { Picker } from "./Picker";
+import { lineWords } from "./game/labels";
 export type { PlaySession } from "./playSession";
 
 type Props = {
@@ -238,14 +241,16 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
         </label>
         <label>
           Expected result
-          <select value={expected} onChange={(e) => expectLine(e.target.value)}>
-            <option value="">Any ending</option>
-            {g.lines.map((l, i) => (
-              <option key={l.id} value={l.id}>
-                {i + 1} · {l.speaker} · {l.text.slice(0, 55)}
-              </option>
-            ))}
-          </select>
+          <Picker
+            label="Expected result"
+            value={expected}
+            blank="Any ending"
+            items={g.lines}
+            itemKey={(l) => l.id}
+            text={(l, i) => [i + 1, l.speaker, l.text.slice(0, 55)].join(" · ")}
+            words={lineWords}
+            onChange={expectLine}
+          />
         </label>
         {disabled && (
           <small>
@@ -573,20 +578,15 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
             {g.variables.map((v) => (
               <label key={v.id}>
                 {v.title} · {v.kind}
-                <input
-                  type="number"
+                <NumberField
+                  step="any"
                   value={state.values[v.id] ?? v.initial}
-                  onChange={(e) => {
-                    const value = e.target.valueAsNumber;
-                    if (Number.isFinite(value))
-                      trial(
-                        {
-                          ...state,
-                          values: { ...state.values, [v.id]: value },
-                        },
-                        v.title + " → " + value,
-                      );
-                  }}
+                  onChange={(value) =>
+                    trial(
+                      { ...state, values: { ...state.values, [v.id]: value } },
+                      v.title + " → " + value,
+                    )
+                  }
                 />
               </label>
             ))}

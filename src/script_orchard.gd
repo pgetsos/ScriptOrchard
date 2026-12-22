@@ -159,22 +159,18 @@ func _compare(condition: Dictionary) -> bool:
         return false
     var a = values[condition.variable]
     var b = condition.get("value")
+    if not (a is int or a is float) or not (b is int or b is float):
+        return false
+    # Numbers that differ only by binary rounding are equal, as in Script Orchard.
+    var same: bool = a == b or absf(a - b) < maxf(1e-9, 1e-12 * maxf(absf(a), absf(b)))
     match condition.get("op"):
-        "=":
-            if a != b: return false
-        "!=":
-            if a == b: return false
-        "<":
-            if a >= b: return false
-        "<=":
-            if a > b: return false
-        ">":
-            if a <= b: return false
-        ">=":
-            if a < b: return false
-        _:
-            return false
-    return true
+        "=": return same
+        "!=": return not same
+        "<": return a < b and not same
+        "<=": return a < b or same
+        ">": return a > b and not same
+        ">=": return a > b or same
+    return false
 
 func _eligible(choice: Dictionary) -> bool:
     if not _allowed(choice): return false

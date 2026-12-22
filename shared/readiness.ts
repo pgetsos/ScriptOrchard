@@ -2,6 +2,7 @@ import { outline, type Game, type Project, type Line } from "./model.ts";
 import { review, take } from "./production.ts";
 import { impossible } from "./graph.ts";
 import { replay } from "./narrative.ts";
+import { namedStarts, startLines } from "./story.ts";
 import { changes, reviewShots } from "./exchange.ts";
 import { refresh, type Book } from "./storyboard.ts";
 import { comparisons, isAuto, meets, start } from "./game.ts";
@@ -51,10 +52,7 @@ export type BridgeStatus =
 // Dynamic eligibility and state exploration belong to Routes.
 function reachable(game: Game) {
   const index = new Map(game.lines.map((l) => [l.id, l]));
-  const roots = game.lines.filter((l) => l.entry?.trim());
-  if (!roots.length && game.lines.length) roots.push(game.lines[0]);
-  const seen = new Set(roots.map((l) => l.id));
-  for (const l of game.lines) if (l.trigger?.trim()) seen.add(l.id);
+  const seen = new Set(startLines(game).map((l) => l.id));
   for (const item of game.schedule || []) if (item.line) seen.add(item.line);
   const quests = new Map(game.quests.map((q) => [q.id, q]));
   for (const id of seen) {
@@ -68,7 +66,7 @@ function reachable(game: Game) {
         seen.add(c.target);
     }
   }
-  return { seen, roots };
+  return { seen, roots: namedStarts(game) };
 }
 
 export function readiness(
@@ -246,13 +244,25 @@ export function readiness(
         add("Recordings", "Review", subject, detail, "Production", l.id, code);
     }
   }
+  // A start may need an earlier conversation. Warn when nothing in the story
+  // changes what it asks for. Routes checks the rest.
+  const changed = new Set(
+    [
+      ...game.lines.flatMap((l) => l.choices.flatMap((c) => c.effects)),
+      ...game.quests.flatMap((q) => q.effects),
+    ].map((e) => e.variable),
+  );
+  const first = start(game);
   for (const root of roots) {
-    if (!meets(start(game, root.id), root.requirements || []))
+    const fixed = (root.requirements || []).filter(
+      (rule) => !comparisons([rule]).some((c) => changed.has(c.variable)),
+    );
+    if (!meets(first, fixed))
       add(
         "Unreachable lines",
         "Review",
         label(root),
-        "Initial state blocks this opening.",
+        "No choice in the story meets the requirements of this opening.",
         "Dialogue",
         root.id,
       );

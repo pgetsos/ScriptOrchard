@@ -61,10 +61,18 @@ test("Search distinguishes blocked terminal starts and bounded coverage", () => 
   const report = narrativeReport(g, undefined, 1);
   assert.ok(report.partial);
   assert.equal(report.passed, false);
+  // The first conversation gives the key this start needs.
   b.entry = "gated";
+  assert.deepEqual(narrativeReport(g).references, []);
+  assert.equal(narrativeReport(g).passed, true);
+  b.requirements = [{ variable: "x", op: ">", value: 4 }];
+  g.lines.push({ ...line("s"), id: "end", text: "End" });
+  g.lines[0].choices[0].target = "end";
+  g.lines[0].choices[0].effects[0].op = "set";
   const blocked = narrativeReport(g);
-  assert.equal(blocked.routes.dead, 1);
+  assert.deepEqual(blocked.references, ["Blocked start · " + b.id]);
   assert.equal(blocked.passed, false);
+  g.lines.pop();
   b.translations.fr = "Oui";
   assert.equal(narrativeReport(g).production[1].pending, 2);
 });

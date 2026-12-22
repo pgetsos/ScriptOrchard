@@ -37,6 +37,10 @@
 
     "jsx-a11y/prefer-tag-over-role": "off",
     "jsx-a11y/media-has-caption": "off",
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      { "controlComponents": ["NumberField", "Picker"] }
+    ],
     "jsx-a11y/no-static-element-interactions": "warn",
     "jsx-a11y/no-noninteractive-element-interactions": "warn",
     "jsx-a11y/no-noninteractive-tabindex": "warn",

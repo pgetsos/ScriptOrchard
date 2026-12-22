@@ -43,5 +43,8 @@ test("routes respect earned knowledge, consumables, alternate starts and dead en
   b.entry = "alternate";
   assert.equal(simulate(g).dead, 1);
   a.choices[0].target = a.id;
-  assert.equal(simulate(g, 6).truncated, true);
+  // Adding a key for ever changes nothing after the first one.
+  const loop = simulate(g, 6);
+  assert.equal(loop.truncated, false);
+  assert.ok(loop.dead > 0);
 });

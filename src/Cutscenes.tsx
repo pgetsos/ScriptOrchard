@@ -40,6 +40,9 @@ import "./cutscenes.css";
 import { draftScript } from "../shared/drafting";
 import { parseScript, materialize } from "../shared/screenplay";
 import { api, type Studio } from "./store";
+import type { Edit } from "./game/edit";
+import { Picker } from "./Picker";
+import { lineWords } from "./game/labels";
 
 export const sceneName = (r: Position) => sceneLabel(r);
 
@@ -157,7 +160,7 @@ export function Cutscenes({
   g: Game;
   source: CutSource;
   set: (v: CutSource) => void;
-  edit: (fn: (g: Game) => void) => void;
+  edit: Edit;
   open: (l: Line) => void;
   write: () => void;
 }) {
@@ -384,16 +387,14 @@ export function Cutscenes({
   const scenePicker = (
     <label>
       {updating ? "Import into scene" : "Manuscript scene"}
-      <select
+      <Picker
+        label={updating ? "Import into scene" : "Manuscript scene"}
         value={scene.id}
-        onChange={(e) => set({ ...source, scene: e.target.value })}
-      >
-        {s.rows.map((r) => (
-          <option key={r.scene.id} value={r.scene.id}>
-            {sceneName(r)}
-          </option>
-        ))}
-      </select>
+        items={s.rows}
+        itemKey={(r) => r.scene.id}
+        text={sceneName}
+        onChange={(id) => set({ ...source, scene: id })}
+      />
     </label>
   );
   return (
@@ -464,17 +465,19 @@ export function Cutscenes({
               {g.lines.length ? (
                 <label>
                   Start with
-                  <select
+                  <Picker
+                    label="Start with"
                     value={first}
-                    onChange={(e) => set({ ...source, first: e.target.value })}
-                  >
-                    {g.lines.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.speaker || "Narration"} ·{" "}
-                        {l.text.slice(0, 60) || "Empty line"}
-                      </option>
-                    ))}
-                  </select>
+                    items={g.lines}
+                    itemKey={(l) => l.id}
+                    text={(l) =>
+                      (l.speaker || "Narration") +
+                      " · " +
+                      (l.text.slice(0, 60) || "Empty line")
+                    }
+                    words={lineWords}
+                    onChange={(id) => set({ ...source, first: id })}
+                  />
                 </label>
               ) : (
                 <button disabled={s.user.role === "viewer"} onClick={write}>
@@ -907,7 +910,11 @@ export function Cutscenes({
                         {Number(shotTime(shot).toFixed(1))}s ·{" "}
                         {stagingStatus(shot)}
                       </small>
-                      {l && <button onClick={() => open(l)}>Edit line</button>}
+                      {l && (
+                        <button onClick={() => open(l)}>
+                          {viewer ? "Inspect line" : "Edit line"}
+                        </button>
+                      )}
                       {shot.orchardScene &&
                         s.rows.some(
                           (r) => r.scene.id === shot.orchardScene,

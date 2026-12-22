@@ -225,6 +225,7 @@
 !shared/graph.ts
 !shared/imports.ts
 !shared/languages.ts
+!shared/letters.ts
 !shared/localization.ts
 !shared/mentions.ts
 !shared/merge.ts
@@ -236,6 +237,7 @@
 !shared/presets.ts
 !shared/production.ts
 !shared/prompts.ts
+!shared/reach.ts
 !shared/reader.ts
 !shared/readiness.ts
 !shared/scenes.ts
@@ -245,6 +247,7 @@
 !shared/scriptLayout.ts
 !shared/simulate.ts
 !shared/staging.ts
+!shared/story.ts
 !shared/storyboard.ts
 !shared/text.ts
 !shared/toMarkdown.ts
@@ -284,7 +287,6 @@
 !src/FindReplace.tsx
 !src/Game.tsx
 !src/GameLayout.tsx
-!src/GameTools.tsx
 !src/Goals.tsx
 !src/History.tsx
 !src/Import.tsx
@@ -294,8 +296,10 @@
 !src/Mentions.tsx
 !src/Mobile.tsx
 !src/NarrativeTests.tsx
+!src/NumberField.tsx
 !src/Palette.tsx
 !src/Password.tsx
+!src/Picker.tsx
 !src/Planning.tsx
 !src/Playtest.tsx
 !src/PlotCheck.tsx
@@ -335,6 +339,7 @@
 !src/Transfer.tsx
 !src/Trash.tsx
 !src/Versions.tsx
+!src/Virtual.tsx
 !src/Workshop.tsx
 !src/WorkshopQueue.tsx
 !src/WorkshopTeam.tsx
@@ -371,6 +376,21 @@
 !src/focusBack.ts
 !src/frame.ts
 !src/game.css
+!src/game/Canvas.tsx
+!src/game/CodeKey.tsx
+!src/game/Export.tsx
+!src/game/LineDetails.tsx
+!src/game/LineIndex.tsx
+!src/game/Localization.tsx
+!src/game/Logic.tsx
+!src/game/Quests.tsx
+!src/game/Speaker.tsx
+!src/game/State.tsx
+!src/game/Voice.tsx
+!src/game/coverage.tsx
+!src/game/edit.ts
+!src/game/labels.ts
+!src/game/shape.ts
 !src/generation.tsx
 !src/importing.ts
 !src/insights.css
@@ -388,6 +408,7 @@
 !src/offline.ts
 !src/ownWords.ts
 !src/pages.css
+!src/picker.css
 !src/places.ts
 !src/playSession.ts
 !src/player.gd
@@ -480,7 +501,10 @@
 !tests/find-places.test.ts
 !tests/find-replace.test.ts
 !tests/find.spec.ts
+!tests/flowchart.test.ts
 !tests/fountain.test.ts
+!tests/game-undo.spec.ts
+!tests/gameApp.ts
 !tests/gameplay.test.ts
 !tests/godot-sync.test.ts
 !tests/headers.test.ts
@@ -493,8 +517,11 @@
 !tests/interface.spec.ts
 !tests/keys.test.ts
 !tests/labels.test.ts
+!tests/letters.test.ts
 !tests/limits.test.ts
 !tests/live.test.ts
+!tests/localization.spec.ts
+!tests/long-games.spec.ts
 !tests/manuscripts.ts
 !tests/mediaLibrary.test.ts
 !tests/memory.test.ts
@@ -503,6 +530,8 @@
 !tests/mobile.spec.ts
 !tests/narrative.test.ts
 !tests/newer.test.ts
+!tests/numbers.spec.ts
+!tests/numbers.test.ts
 !tests/offline.test.ts
 !tests/old-screenplays.test.ts
 !tests/onboarding.ts
@@ -529,6 +558,7 @@
 !tests/readerProject.ts
 !tests/readiness.spec.ts
 !tests/readiness.test.ts
+!tests/recording.spec.ts
 !tests/relay.test.ts
 !tests/release.spec.ts
 !tests/release.test.ts
@@ -537,6 +567,8 @@
 !tests/revisions.test.ts
 !tests/room.test.ts
 !tests/route.test.ts
+!tests/routes.spec.ts
+!tests/routes.test.ts
 !tests/runtime.gd
 !tests/sample.test.ts
 !tests/saving-server.test.ts
@@ -563,10 +595,14 @@
 !tests/sync.test.ts
 !tests/text.test.ts
 !tests/tracked.test.ts
+!tests/translation-files.test.ts
 !tests/update.spec.ts
 !tests/v1.spec.ts
 !tests/v1.test.ts
+!tests/viewer.spec.ts
 !tests/viewer.test.ts
+!tests/virtual.page.tsx
+!tests/virtual.spec.ts
 !tests/voice.gd
 !tests/word-import.test.ts
 !tests/words.test.ts

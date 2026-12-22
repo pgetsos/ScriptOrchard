@@ -1,21 +1,50 @@
 // Spreadsheet exchange. Exports start with a UTF-8 byte order mark so Excel
-// on Windows detects the encoding, and neutralize cells a spreadsheet would
-// evaluate as formulas by prefixing an apostrophe.
-const formula = /^\s*[=+@-]/;
+// on Windows detects the encoding. An apostrophe goes before anything that a
+// spreadsheet would evaluate as a formula, also where a program that splits
+// at semicolons, tabs or line breaks starts a new cell.
+const formula = "=+-@＝＋－＠\t\r";
+const breaks = ";\t\r\n";
 export const BOM = "\uFEFF";
+/**
+ * The places where a cell can start and hold a formula, from first to last.
+ * Apostrophes and spaces in between change nothing, so the places are the
+ * same with and without the guard.
+ */
+function risks(cell: string) {
+  const found: number[] = [];
+  let risky = false;
+  for (let i = cell.length - 1; i >= 0; i--) {
+    // Here "risky" is about the text after this character.
+    if (risky && breaks.includes(cell[i])) found.push(i + 1);
+    risky =
+      formula.includes(cell[i]) ||
+      (risky && (cell[i] === "'" || !cell[i].trim()));
+  }
+  if (risky) found.push(0);
+  return found.reverse();
+}
 export function csvCell(cell: string) {
-  return (
-    '"' + (formula.test(cell) ? "'" : "") + cell.replaceAll('"', '""') + '"'
-  );
+  let out = "",
+    from = 0;
+  for (const at of risks(cell)) {
+    out += cell.slice(from, at) + "'";
+    from = at;
+  }
+  return '"' + (out + cell.slice(from)).replaceAll('"', '""') + '"';
 }
 export function toCsv(rows: string[][]) {
   return BOM + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 /** Undo the formula guard added by csvCell. */
 export function plainCell(cell: string) {
-  return cell.startsWith("'") && formula.test(cell.slice(1))
-    ? cell.slice(1)
-    : cell;
+  let out = "",
+    from = 0;
+  for (const at of risks(cell))
+    if (cell[at] === "'") {
+      out += cell.slice(from, at);
+      from = at + 1;
+    }
+  return out + cell.slice(from);
 }
 // Spreadsheets save with the regional list separator. Pick the separator
 // that occurs most often outside quotes on the first record.

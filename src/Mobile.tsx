@@ -368,24 +368,33 @@ export function useTextSizes(s: Studio) {
   useEffect(() => {
     const root = document.querySelector(".shell");
     if (!root) return;
-    const key = (e: HTMLTextAreaElement) => {
-      const field =
-        e.dataset.sizeKey ||
-        e.name ||
-        e.placeholder ||
-        e.getAttribute("aria-label") ||
-        "field";
-      const ordinal = e.dataset.sizeKey
-        ? 0
-        : Array.from(root!.querySelectorAll("textarea"))
-            .filter(
-              (t) =>
-                (t.name ||
-                  t.placeholder ||
-                  t.getAttribute("aria-label") ||
-                  "field") === field,
-            )
-            .indexOf(e);
+    const nameOf = (e: HTMLTextAreaElement) =>
+      e.name || e.placeholder || e.getAttribute("aria-label") || "field";
+    /**
+     * Fields without a key of their own are told apart by their position
+     * among fields of the same name. Counts them once for a batch of changes.
+     */
+    const positions = () => {
+      let found: Map<Element, number> | undefined;
+      return (e: HTMLTextAreaElement) => {
+        if (!found) {
+          found = new Map();
+          const counts = new Map<string, number>();
+          for (const t of root!.querySelectorAll("textarea")) {
+            const n = counts.get(nameOf(t)) ?? 0;
+            counts.set(nameOf(t), n + 1);
+            found.set(t, n);
+          }
+        }
+        return found.get(e) ?? -1;
+      };
+    };
+    const key = (
+      e: HTMLTextAreaElement,
+      position: ReturnType<typeof positions>,
+    ) => {
+      const field = e.dataset.sizeKey || nameOf(e);
+      const ordinal = e.dataset.sizeKey ? 0 : position(e);
       return [
         "text-height",
         book,
@@ -395,22 +404,25 @@ export function useTextSizes(s: Studio) {
         ordinal,
       ].join(":");
     };
-    const restore = (e: HTMLTextAreaElement) => {
-      const k = key(e);
-      if (!k) return;
+    type Position = ReturnType<typeof positions>;
+    const restore = (e: HTMLTextAreaElement, position: Position) => {
+      const k = key(e, position);
       const size = Number(localStorage.getItem(k));
       if (size >= 36 && size <= 5000) e.style.height = size + "px";
     };
-    const remember = (e: HTMLElement) => {
-      if (e instanceof HTMLTextAreaElement) restore(e);
+    const remember = (e: HTMLElement, position: Position) => {
+      if (e instanceof HTMLTextAreaElement) restore(e, position);
       if (e instanceof HTMLDetailsElement && e.dataset.remember)
         e.open =
           localStorage.getItem(book + ":" + e.dataset.remember) === "true";
     };
-    root
-      .querySelectorAll<HTMLElement>("textarea,details[data-remember]")
-      .forEach(remember);
+    const all = (from: Element, position: Position) =>
+      from
+        .querySelectorAll<HTMLElement>("textarea,details[data-remember]")
+        .forEach((e) => remember(e, position));
+    all(root, positions());
     const observer = new MutationObserver((records) => {
+      const position = positions();
       for (const m of records) {
         if (
           m.attributeName === "open" &&
@@ -425,17 +437,17 @@ export function useTextSizes(s: Studio) {
           m.type === "attributes" &&
           m.target instanceof HTMLTextAreaElement
         ) {
-          const e = m.target,
-            k = key(e);
-          if (k && e.style.height.endsWith("px"))
-            localStorage.setItem(k, String(parseFloat(e.style.height)));
+          const e = m.target;
+          if (e.isConnected && e.style.height.endsWith("px"))
+            localStorage.setItem(
+              key(e, position),
+              String(parseFloat(e.style.height)),
+            );
         } else
           m.addedNodes.forEach((n) => {
-            if (n instanceof HTMLElement) {
-              remember(n);
-              n.querySelectorAll<HTMLElement>(
-                "textarea,details[data-remember]",
-              ).forEach(remember);
+            if (n instanceof HTMLElement && n.isConnected) {
+              remember(n, position);
+              all(n, position);
             }
           });
       }

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { mediaSrc } from "./media";
 import {
   ArrowRight,
@@ -14,7 +21,9 @@ import { choice, isAuto } from "../shared/game";
 import { id, type Game, type Line } from "../shared/model";
 import { reply } from "../shared/conversations";
 import type { Studio } from "./store";
-import { Speaker } from "./GameTools";
+import { Speaker } from "./game/Speaker";
+import { lineIn, useShape } from "./game/shape";
+import { Virtual, type VirtualList } from "./Virtual";
 import {
   authorOutline,
   isHandoff,
@@ -23,6 +32,7 @@ import {
   recentVoices,
   speakerTint,
 } from "./author";
+import type { Edit } from "./game/edit";
 import "./conversation.css";
 
 const commands = [
@@ -44,17 +54,15 @@ type Menu = {
   value: string;
   command?: Command;
 };
+/** Remembered per line, as a line on screen is never changed in place. */
+const times = new WeakMap<Line, number>();
+function timeOf(l: Line) {
+  let time = times.get(l);
+  if (time === undefined) times.set(l, (time = readingTime(l)));
+  return time;
+}
 const turnField = (key: string) =>
   document.getElementById("turn-" + key) as HTMLTextAreaElement | null;
-const focusTurn = (key: string, speaker = false) => {
-  requestAnimationFrame(() => {
-    const field = speaker
-      ? document.getElementById("who-" + key)
-      : turnField(key);
-    field?.focus();
-    field?.scrollIntoView({ block: "nearest" });
-  });
-};
 
 export function Conversation({
   g,
@@ -66,24 +74,33 @@ export function Conversation({
   mode,
   active,
   select,
+  list,
 }: {
   g: Game;
   root: string;
   s: Studio;
-  edit: (fn: (g: Game) => void) => void;
+  edit: Edit;
   inspect: (l: Line, section?: string) => void;
   title: (id: string) => string;
   mode: "Conversation" | "Script";
   active: string;
   select: (l: Line) => void;
+  /** Brings a turn on screen, also one that is not drawn yet. */
+  list: RefObject<VirtualList | null>;
 }) {
   const [folded, fold] = useState(new Set<string>());
   const [menu, setMenu] = useState<Menu>();
   const menuRef = useRef<HTMLDivElement>(null);
   const viewer = s.user.role === "viewer";
   const script = mode === "Script";
-  const { rows, numbers, incoming, visible } = authorOutline(g, root, folded);
-  const seconds = rows.reduce((sum, l) => sum + readingTime(l), 0);
+  const shape = useShape(g);
+  const outline = useMemo(
+    () => authorOutline(shape.game, root, folded),
+    [shape, root, folded],
+  );
+  const { numbers, incoming, visible } = outline;
+  const rows = outline.rows.map((l) => lineIn(g, shape, l.id)!);
+  const seconds = rows.reduce((sum, l) => sum + timeOf(l), 0);
   const activeHidden = numbers.has(active) && !visible.has(active);
   useEffect(() => {
     if (activeHidden) fold(new Set());
@@ -104,6 +121,17 @@ export function Conversation({
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [menu?.line]);
 
+  const focusTurn = (key: string, speaker = false) =>
+    list.current?.reveal(key, {
+      block: "nearest",
+      found: () => {
+        const field = speaker
+          ? document.getElementById("who-" + key)
+          : turnField(key);
+        field?.focus();
+        field?.scrollIntoView({ block: "nearest" });
+      },
+    });
   function append(l: Line, branch?: string) {
     if (viewer) return;
     edit((game) => {
@@ -136,453 +164,463 @@ export function Conversation({
           </details>
         )}
       </div>
-      {rows.map((l, i) => {
-        if (!visible.has(l.id)) return null;
-        const n = i + 1;
-        const current = active === l.id;
-        const portrait =
-          l.character &&
-          s.p.entries.find((e) => e.id === l.character)?.portrait;
-        const parents = incoming.get(l.id) ?? [];
-        const panel = menu?.line === l.id ? menu : undefined;
-        const options = commands.filter(([name]) =>
-          name.startsWith(panel?.query.toLowerCase() || ""),
-        );
-        const cueKind = commands.find(([name]) => name === panel?.command)?.[1];
-        const cue = panel && cueKind && nextCue(l, cueKind, panel.value);
-        const emotion = panel?.command === "emotion";
-        const selected = () => {
-          if (!current) select(l);
-        };
-        function change(fn: (x: Line) => void) {
-          if (viewer) return;
-          edit((game) => {
-            const live = game.lines.find((x) => x.id === l.id);
-            if (live) fn(live);
-          });
-        }
-        function addAnswer() {
-          const c = choice();
-          change((x) => x.choices.push(c));
-          requestAnimationFrame(() =>
-            document.getElementById("answer-" + c.id)?.focus(),
+      <Virtual
+        ref={list}
+        items={rows.filter((l) => visible.has(l.id))}
+        itemKey={(l) => l.id}
+        label="Turns"
+        estimate={150}
+      >
+        {(l) => {
+          const n = numbers.get(l.id)!,
+            i = n - 1;
+          const current = active === l.id;
+          const portrait =
+            l.character &&
+            s.p.entries.find((e) => e.id === l.character)?.portrait;
+          const parents = incoming.get(l.id) ?? [];
+          const panel = menu?.line === l.id ? menu : undefined;
+          const options = commands.filter(([name]) =>
+            name.startsWith(panel?.query.toLowerCase() || ""),
           );
-        }
-        function launch(command?: Command) {
-          selected();
-          const field = turnField(l.id);
-          setMenu({
-            line: l.id,
-            query: "",
-            from: field?.selectionStart ?? l.text.length,
-            to: field?.selectionEnd ?? l.text.length,
-            command,
-            value: command === "emotion" ? l.emotion || "" : "",
-          });
-        }
-        function finish() {
-          setMenu(undefined);
-          requestAnimationFrame(() => {
-            const field = turnField(l.id);
-            field?.focus();
-            if (panel) field?.setSelectionRange(panel.from, panel.to);
-          });
-        }
-        function choose(cmd: Command) {
-          if (!panel) return;
-          if (cmd === "choice") {
-            setMenu(undefined);
-            addAnswer();
-          } else if (cmd === "condition") {
-            setMenu(undefined);
-            inspect(l, "condition");
-          } else {
-            setMenu({
-              ...panel,
-              command: cmd,
-              value: cmd === "emotion" ? l.emotion || "" : "",
+          const cueKind = commands.find(
+            ([name]) => name === panel?.command,
+          )?.[1];
+          const cue = panel && cueKind && nextCue(l, cueKind, panel.value);
+          const emotion = panel?.command === "emotion";
+          const selected = () => {
+            if (!current) select(l);
+          };
+          function change(fn: (x: Line) => void) {
+            if (viewer) return;
+            edit((game) => {
+              const live = game.lines.find((x) => x.id === l.id);
+              if (live) fn(live);
             });
           }
-        }
-        function insert() {
-          if (!panel) return;
-          if (emotion) {
-            change((x) => {
-              x.emotion = panel.value.trim();
+          function addAnswer() {
+            const c = choice();
+            change((x) => x.choices.push(c));
+            requestAnimationFrame(() =>
+              document.getElementById("answer-" + c.id)?.focus(),
+            );
+          }
+          function launch(command?: Command) {
+            selected();
+            const field = turnField(l.id);
+            setMenu({
+              line: l.id,
+              query: "",
+              from: field?.selectionStart ?? l.text.length,
+              to: field?.selectionEnd ?? l.text.length,
+              command,
+              value: command === "emotion" ? l.emotion || "" : "",
             });
-          } else if (cue) {
-            change((x) => (x.sequence ??= []).push({ ...cue, id: id() }));
-          } else return;
-          finish();
-        }
-        function follow(target: string) {
-          if (folded.size && !visible.has(target)) fold(new Set());
-          focusTurn(target);
-        }
-        return (
-          <article
-            className="author-turn"
-            key={l.id}
-            aria-label={"Turn " + n + " · " + title(l.scene)}
-            aria-current={current ? "true" : undefined}
-            style={{ "--voice": speakerTint(l) } as CSSProperties}
-            onFocusCapture={(event) => {
-              // Selecting a turn reveals its actions. Wait for buttons to
-              // activate so the layout cannot move between down and up.
-              if (!event.target.closest("button")) selected();
-            }}
-          >
-            {(!i || rows[i - 1].scene !== l.scene) && (
-              <div className="author-scene">{title(l.scene)}</div>
-            )}
-            {parents.length > 1 && (
-              <div className="author-join">
-                <GitBranch aria-hidden="true" /> Joins
-                {parents.map((from) => (
-                  <button key={from.id} onClick={() => follow(from.id)}>
-                    Turn {numbers.get(from.id)}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="author-speaker">
-              <small className="author-count">{n}</small>
-              {portrait && (
-                <img alt="" src={mediaSrc(portrait)} width={30} height={30} />
-              )}
-              {viewer ? (
-                <b>{l.speaker || "Narration"}</b>
-              ) : (
-                <Speaker
-                  s={s}
-                  line={l}
-                  id={"who-" + l.id}
-                  label={"Speaker " + n}
-                  hideLabel
-                  next={"turn-" + l.id}
-                  tabToNext
-                  patch={(fields) =>
-                    change((x) => {
-                      Object.assign(x, fields);
-                      if (!x.character) delete x.character;
-                    })
-                  }
-                />
-              )}
-              {(l.emotion || (current && !viewer)) && (
-                <button
-                  className="author-mood"
-                  onClick={() => launch("emotion")}
-                  disabled={viewer}
-                  aria-label={"Edit emotion for turn " + n}
-                >
-                  {l.emotion ? "(" + l.emotion + ")" : "+ Emotion"}
-                </button>
-              )}
-              <small className="author-time">~{readingTime(l)}s</small>
-              <button
-                aria-label={"Inspect turn " + n}
-                title="Edit the speaker, choices, triggers and timing"
-                onClick={() => inspect(l)}
-              >
-                <SlidersHorizontal aria-hidden="true" /> Inspect
-              </button>
-            </div>
-            {!viewer && current && !l.speaker && i > 0 && (
-              <div className="author-voices">
-                {recentVoices(rows, i).map((prior) => (
-                  <button
-                    key={prior.id}
-                    onClick={() => {
-                      change((x) => {
-                        x.speaker = prior.speaker;
-                        x.character = prior.character;
-                      });
-                      focusTurn(l.id);
-                    }}
-                  >
-                    {prior.speaker}
-                  </button>
-                ))}
-              </div>
-            )}
-            {l.direction && <div className="author-note">{l.direction}</div>}
-            {l.sequence?.map((item) => (
-              <div className="author-note" key={item.id}>
-                <span>
-                  {item.at}s · {item.kind}
-                </span>{" "}
-                {item.value}
-                {item.kind === "Pause" && "s"}
-              </div>
-            ))}
-            <textarea
-              readOnly={viewer}
-              rows={Math.min(
-                10,
-                Math.max(
-                  1,
-                  l.text.split("\n").length,
-                  Math.ceil(l.text.length / 64),
-                ),
-              )}
-              id={"turn-" + l.id}
-              aria-label={"Turn " + n}
-              placeholder={
-                viewer
-                  ? "No dialogue"
-                  : "Write dialogue or type / for directions…"
-              }
-              value={l.text}
-              onKeyDown={(e) => {
-                if (viewer || e.nativeEvent.isComposing || e.altKey) return;
-                const field = e.currentTarget;
-                const ctrl = e.ctrlKey || e.metaKey;
-                if (
-                  e.key === "/" &&
-                  (ctrl ||
-                    (field.selectionStart === field.selectionEnd &&
-                      (!field.selectionStart ||
-                        /\s/.test(l.text[field.selectionStart - 1]))))
-                ) {
-                  e.preventDefault();
-                  launch();
-                } else if (ctrl && e.key === "Enter") {
-                  e.preventDefault();
-                  if (e.shiftKey) addAnswer();
-                  else if (!l.choices.length) append(l);
-                  else if (
-                    l.choices.length === 1 &&
-                    numbers.has(l.choices[0].target)
-                  )
-                    follow(l.choices[0].target);
-                  else
-                    document
-                      .getElementById("answer-" + l.choices[0].id)
-                      ?.focus();
-                }
+          }
+          function finish() {
+            setMenu(undefined);
+            requestAnimationFrame(() => {
+              const field = turnField(l.id);
+              field?.focus();
+              if (panel) field?.setSelectionRange(panel.from, panel.to);
+            });
+          }
+          function choose(cmd: Command) {
+            if (!panel) return;
+            if (cmd === "choice") {
+              setMenu(undefined);
+              addAnswer();
+            } else if (cmd === "condition") {
+              setMenu(undefined);
+              inspect(l, "condition");
+            } else {
+              setMenu({
+                ...panel,
+                command: cmd,
+                value: cmd === "emotion" ? l.emotion || "" : "",
+              });
+            }
+          }
+          function insert() {
+            if (!panel) return;
+            if (emotion) {
+              change((x) => {
+                x.emotion = panel.value.trim();
+              });
+            } else if (cue) {
+              change((x) => (x.sequence ??= []).push({ ...cue, id: id() }));
+            } else return;
+            finish();
+          }
+          function follow(target: string) {
+            if (folded.size && !visible.has(target)) fold(new Set());
+            focusTurn(target);
+          }
+          return (
+            <article
+              className="author-turn"
+              aria-label={"Turn " + n + " · " + title(l.scene)}
+              aria-current={current ? "true" : undefined}
+              style={{ "--voice": speakerTint(l) } as CSSProperties}
+              onFocusCapture={(event) => {
+                // Selecting a turn reveals its actions. Wait for buttons to
+                // activate so the layout cannot move between down and up.
+                if (!event.target.closest("button")) selected();
               }}
-              onChange={(e) =>
-                change((x) => {
-                  x.text = e.target.value;
-                })
-              }
-            />
-            {panel && !viewer && (
-              <div
-                className="author-menu"
-                ref={menuRef}
-                role="group"
-                aria-label="Turn commands"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    finish();
-                  }
-                }}
-              >
-                <div className="author-command">
-                  <label>
-                    {panel.command
-                      ? panel.command === "wait"
-                        ? "Wait in seconds"
-                        : cueKind
-                      : "Insert"}
-                    <input
-                      key={panel.command || "query"}
-                      autoFocus
-                      value={panel.command ? panel.value : panel.query}
-                      placeholder={
-                        panel.command
-                          ? "Enter a value"
-                          : "/choice, /camera, /wait, /condition…"
-                      }
-                      onChange={(e) =>
-                        setMenu(
-                          panel.command
-                            ? { ...panel, value: e.target.value }
-                            : {
-                                ...panel,
-                                query: e.target.value.replace(/^\//, ""),
-                              },
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing || e.key !== "Enter")
-                          return;
-                        e.preventDefault();
-                        if (panel.command) insert();
-                        else if (options.length) choose(options[0][0]);
-                      }}
-                    />
-                  </label>
-                  {panel.command && (
-                    <button
-                      className="game-outline"
-                      onClick={insert}
-                      disabled={!emotion && !cue}
-                    >
-                      {emotion ? "Save emotion" : "Add cue"}
+            >
+              {(!i || rows[i - 1].scene !== l.scene) && (
+                <div className="author-scene">{title(l.scene)}</div>
+              )}
+              {parents.length > 1 && (
+                <div className="author-join">
+                  <GitBranch aria-hidden="true" /> Joins
+                  {parents.map((from) => (
+                    <button key={from.id} onClick={() => follow(from.id)}>
+                      Turn {numbers.get(from.id)}
                     </button>
-                  )}
-                  <button aria-label="Cancel command" onClick={finish}>
-                    <X />
-                  </button>
+                  ))}
                 </div>
-                {panel.command && !emotion && panel.value.trim() && !cue && (
-                  <small role="alert">
-                    Use a positive pause and keep the cue within 599 seconds.
-                  </small>
+              )}
+              <div className="author-speaker">
+                <small className="author-count">{n}</small>
+                {portrait && (
+                  <img alt="" src={mediaSrc(portrait)} width={30} height={30} />
                 )}
-                {!panel.command && (
-                  <div className="author-actions">
-                    {options.map(([cmd, label]) => (
-                      <button
-                        key={cmd}
-                        title={label}
-                        onClick={() => choose(cmd)}
-                      >
-                        /{cmd}
-                      </button>
-                    ))}
+                {viewer ? (
+                  <b>{l.speaker || "Narration"}</b>
+                ) : (
+                  <Speaker
+                    s={s}
+                    line={l}
+                    id={"who-" + l.id}
+                    label={"Speaker " + n}
+                    hideLabel
+                    next={"turn-" + l.id}
+                    tabToNext
+                    patch={(fields) =>
+                      change((x) => {
+                        Object.assign(x, fields);
+                        if (!x.character) delete x.character;
+                      })
+                    }
+                  />
+                )}
+                {(l.emotion || (current && !viewer)) && (
+                  <button
+                    className="author-mood"
+                    onClick={() => launch("emotion")}
+                    disabled={viewer}
+                    aria-label={"Edit emotion for turn " + n}
+                  >
+                    {l.emotion ? "(" + l.emotion + ")" : "+ Emotion"}
+                  </button>
+                )}
+                <small className="author-time">~{readingTime(l)}s</small>
+                <button
+                  aria-label={"Inspect turn " + n}
+                  title="Edit the speaker, choices, triggers and timing"
+                  onClick={() => inspect(l)}
+                >
+                  <SlidersHorizontal aria-hidden="true" /> Inspect
+                </button>
+              </div>
+              {!viewer && current && !l.speaker && i > 0 && (
+                <div className="author-voices">
+                  {recentVoices(rows, i).map((prior) => (
                     <button
+                      key={prior.id}
                       onClick={() => {
                         change((x) => {
-                          x.text =
-                            x.text.slice(0, panel.from) +
-                            "/" +
-                            panel.query +
-                            x.text.slice(panel.from);
+                          x.speaker = prior.speaker;
+                          x.character = prior.character;
                         });
-                        setMenu(undefined);
-                        requestAnimationFrame(() => {
-                          const field = turnField(l.id);
-                          const point = panel.from + 1 + panel.query.length;
-                          field?.focus();
-                          field?.setSelectionRange(point, point);
-                        });
+                        focusTurn(l.id);
                       }}
                     >
-                      Insert literal /{panel.query}
+                      {prior.speaker}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {l.direction && <div className="author-note">{l.direction}</div>}
+              {l.sequence?.map((item) => (
+                <div className="author-note" key={item.id}>
+                  <span>
+                    {item.at}s · {item.kind}
+                  </span>{" "}
+                  {item.value}
+                  {item.kind === "Pause" && "s"}
+                </div>
+              ))}
+              <textarea
+                readOnly={viewer}
+                rows={Math.min(
+                  10,
+                  Math.max(
+                    1,
+                    l.text.split("\n").length,
+                    Math.ceil(l.text.length / 64),
+                  ),
+                )}
+                id={"turn-" + l.id}
+                data-size-key={"turn:" + l.id}
+                aria-label={"Turn " + n}
+                placeholder={
+                  viewer
+                    ? "No dialogue"
+                    : "Write dialogue or type / for directions…"
+                }
+                value={l.text}
+                onKeyDown={(e) => {
+                  if (viewer || e.nativeEvent.isComposing || e.altKey) return;
+                  const field = e.currentTarget;
+                  const ctrl = e.ctrlKey || e.metaKey;
+                  if (
+                    e.key === "/" &&
+                    (ctrl ||
+                      (field.selectionStart === field.selectionEnd &&
+                        (!field.selectionStart ||
+                          /\s/.test(l.text[field.selectionStart - 1]))))
+                  ) {
+                    e.preventDefault();
+                    launch();
+                  } else if (ctrl && e.key === "Enter") {
+                    e.preventDefault();
+                    if (e.shiftKey) addAnswer();
+                    else if (!l.choices.length) append(l);
+                    else if (
+                      l.choices.length === 1 &&
+                      numbers.has(l.choices[0].target)
+                    )
+                      follow(l.choices[0].target);
+                    else
+                      document
+                        .getElementById("answer-" + l.choices[0].id)
+                        ?.focus();
+                  }
+                }}
+                onChange={(e) =>
+                  change((x) => {
+                    x.text = e.target.value;
+                  })
+                }
+              />
+              {panel && !viewer && (
+                <div
+                  className="author-menu"
+                  ref={menuRef}
+                  role="group"
+                  aria-label="Turn commands"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      finish();
+                    }
+                  }}
+                >
+                  <div className="author-command">
+                    <label>
+                      {panel.command
+                        ? panel.command === "wait"
+                          ? "Wait in seconds"
+                          : cueKind
+                        : "Insert"}
+                      <input
+                        key={panel.command || "query"}
+                        autoFocus
+                        value={panel.command ? panel.value : panel.query}
+                        placeholder={
+                          panel.command
+                            ? "Enter a value"
+                            : "/choice, /camera, /wait, /condition…"
+                        }
+                        onChange={(e) =>
+                          setMenu(
+                            panel.command
+                              ? { ...panel, value: e.target.value }
+                              : {
+                                  ...panel,
+                                  query: e.target.value.replace(/^\//, ""),
+                                },
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.key !== "Enter")
+                            return;
+                          e.preventDefault();
+                          if (panel.command) insert();
+                          else if (options.length) choose(options[0][0]);
+                        }}
+                      />
+                    </label>
+                    {panel.command && (
+                      <button
+                        className="game-outline"
+                        onClick={insert}
+                        disabled={!emotion && !cue}
+                      >
+                        {emotion ? "Save emotion" : "Add cue"}
+                      </button>
+                    )}
+                    <button aria-label="Cancel command" onClick={finish}>
+                      <X />
                     </button>
                   </div>
-                )}
-              </div>
-            )}
-            {l.choices.map((c, j) => {
-              const to = numbers.get(c.target);
-              const compact = isHandoff(l, c) && to;
-              const closed = folded.has(c.id);
-              return (
-                <div
-                  key={c.id}
-                  className={compact ? "author-link" : "author-answer"}
-                >
-                  {compact ? (
-                    <CornerDownRight aria-hidden="true" />
-                  ) : (
-                    <input
-                      id={"answer-" + c.id}
-                      aria-label={"Turn " + n + " answer " + (j + 1)}
-                      readOnly={viewer}
-                      value={c.text}
-                      placeholder={
-                        isAuto(c, l)
-                          ? "Continues automatically"
-                          : "Player response"
-                      }
-                      onChange={(e) =>
-                        change((x) => {
-                          const edge = x.choices.find((y) => y.id === c.id);
-                          if (!edge) return;
-                          // A label turns a handoff into a player choice.
-                          if (isAuto(edge, x)) edge.auto = false;
-                          edge.text = e.target.value;
-                        })
-                      }
-                    />
+                  {panel.command && !emotion && panel.value.trim() && !cue && (
+                    <small role="alert">
+                      Use a positive pause and keep the cue within 599 seconds.
+                    </small>
                   )}
-                  {c.target ? (
-                    to ? (
-                      <>
+                  {!panel.command && (
+                    <div className="author-actions">
+                      {options.map(([cmd, label]) => (
                         <button
-                          title={
-                            rows[to - 1].speaker + " · " + rows[to - 1].text
-                          }
-                          onClick={() => follow(c.target)}
+                          key={cmd}
+                          title={label}
+                          onClick={() => choose(cmd)}
                         >
-                          <ArrowRight aria-hidden="true" />{" "}
-                          {to <= n ? "Return to turn " : "Turn "}
-                          {to}
+                          /{cmd}
                         </button>
-                        {!compact && to > n && (
-                          <button
-                            aria-expanded={!closed}
-                            aria-label={
-                              (closed ? "Expand" : "Collapse") +
-                              " branch to turn " +
-                              to
-                            }
-                            onClick={() => {
-                              selected();
-                              fold((prev) => {
-                                const next = new Set(prev);
-                                if (closed) next.delete(c.id);
-                                else next.add(c.id);
-                                return next;
-                              });
-                            }}
-                          >
-                            {closed ? <ChevronRight /> : <ChevronDown />}
-                          </button>
-                        )}
-                      </>
-                    ) : (
+                      ))}
                       <button
-                        className="author-error"
-                        onClick={() => inspect(l)}
+                        onClick={() => {
+                          change((x) => {
+                            x.text =
+                              x.text.slice(0, panel.from) +
+                              "/" +
+                              panel.query +
+                              x.text.slice(panel.from);
+                          });
+                          setMenu(undefined);
+                          requestAnimationFrame(() => {
+                            const field = turnField(l.id);
+                            const point = panel.from + 1 + panel.query.length;
+                            field?.focus();
+                            field?.setSelectionRange(point, point);
+                          });
+                        }}
                       >
-                        Missing turn
+                        Insert literal /{panel.query}
                       </button>
-                    )
-                  ) : !viewer ? (
-                    <button
-                      aria-label={"Reply to " + n + "." + (j + 1)}
-                      onClick={() => append(l, c.id)}
-                    >
-                      <Plus /> Reply
-                    </button>
-                  ) : (
-                    <small>End</small>
+                    </div>
                   )}
                 </div>
-              );
-            })}
-            {!viewer && (current || !l.choices.length) && (
-              <div className="author-actions">
-                {!l.choices.length && (
-                  <button className="game-outline" onClick={() => append(l)}>
-                    <Plus /> Next turn
+              )}
+              {l.choices.map((c, j) => {
+                const to = numbers.get(c.target);
+                const compact = isHandoff(l, c) && to;
+                const closed = folded.has(c.id);
+                return (
+                  <div
+                    key={c.id}
+                    className={compact ? "author-link" : "author-answer"}
+                  >
+                    {compact ? (
+                      <CornerDownRight aria-hidden="true" />
+                    ) : (
+                      <input
+                        id={"answer-" + c.id}
+                        aria-label={"Turn " + n + " answer " + (j + 1)}
+                        readOnly={viewer}
+                        value={c.text}
+                        placeholder={
+                          isAuto(c, l)
+                            ? "Continues automatically"
+                            : "Player response"
+                        }
+                        onChange={(e) =>
+                          change((x) => {
+                            const edge = x.choices.find((y) => y.id === c.id);
+                            if (!edge) return;
+                            // A label turns a handoff into a player choice.
+                            if (isAuto(edge, x)) edge.auto = false;
+                            edge.text = e.target.value;
+                          })
+                        }
+                      />
+                    )}
+                    {c.target ? (
+                      to ? (
+                        <>
+                          <button
+                            title={
+                              rows[to - 1].speaker + " · " + rows[to - 1].text
+                            }
+                            onClick={() => follow(c.target)}
+                          >
+                            <ArrowRight aria-hidden="true" />{" "}
+                            {to <= n ? "Return to turn " : "Turn "}
+                            {to}
+                          </button>
+                          {!compact && to > n && (
+                            <button
+                              aria-expanded={!closed}
+                              aria-label={
+                                (closed ? "Expand" : "Collapse") +
+                                " branch to turn " +
+                                to
+                              }
+                              onClick={() => {
+                                selected();
+                                fold((prev) => {
+                                  const next = new Set(prev);
+                                  if (closed) next.delete(c.id);
+                                  else next.add(c.id);
+                                  return next;
+                                });
+                              }}
+                            >
+                              {closed ? <ChevronRight /> : <ChevronDown />}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          className="author-error"
+                          onClick={() => inspect(l)}
+                        >
+                          Missing turn
+                        </button>
+                      )
+                    ) : !viewer ? (
+                      <button
+                        aria-label={"Reply to " + n + "." + (j + 1)}
+                        onClick={() => append(l, c.id)}
+                      >
+                        <Plus /> Reply
+                      </button>
+                    ) : (
+                      <small>End</small>
+                    )}
+                  </div>
+                );
+              })}
+              {!viewer && (current || !l.choices.length) && (
+                <div className="author-actions">
+                  {!l.choices.length && (
+                    <button className="game-outline" onClick={() => append(l)}>
+                      <Plus /> Next turn
+                    </button>
+                  )}
+                  <button
+                    onClick={addAnswer}
+                    aria-label={"Add answer to turn " + n}
+                  >
+                    <GitBranch /> Add answer
                   </button>
-                )}
-                <button
-                  onClick={addAnswer}
-                  aria-label={"Add answer to turn " + n}
-                >
-                  <GitBranch /> Add answer
-                </button>
-                <button
-                  onClick={() => launch()}
-                  aria-label={"Commands for turn " + n}
-                >
-                  / Commands
-                </button>
-              </div>
-            )}
-          </article>
-        );
-      })}
+                  <button
+                    onClick={() => launch()}
+                    aria-label={"Commands for turn " + n}
+                  >
+                    / Commands
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        }}
+      </Virtual>
     </div>
   );
 }

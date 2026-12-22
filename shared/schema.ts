@@ -61,8 +61,9 @@ const effect = z.object({
   value: z.number(),
 });
 const coords = z.object({
-  x: z.number().min(0).max(100000),
-  y: z.number().min(0).max(100000),
+  // A chain of 5,000 cards in the Flowchart is 2,000,000 wide.
+  x: z.number().min(0).max(10_000_000),
+  y: z.number().min(0).max(10_000_000),
 });
 // Recordings and portraits are stored as media and referenced as "media:<id>".
 // Inline data URIs are still accepted from older clients and backups; the

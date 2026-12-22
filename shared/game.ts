@@ -9,6 +9,7 @@ import {
   outline,
 } from "./model.ts";
 import { toCsv } from "./csv.ts";
+import { toLatin } from "./letters.ts";
 export const freshGame = (): Game => ({ lines: [], variables: [], quests: [] });
 export const line = (scene: string): Line => ({
   id: id(),
@@ -56,19 +57,37 @@ export const start = (g: Game, at = g.lines[0]?.id || ""): State => ({
     )
     .map((q) => q.id),
 });
-function compare(s: Pick<State, "values">, c: Comparison) {
-  if (!Object.hasOwn(s.values, c.variable)) return false;
-  const a = s.values[c.variable],
-    b = c.value;
-  return {
-    "=": a === b,
-    "!=": a !== b,
-    ">": a > b,
-    "<": a < b,
-    ">=": a >= b,
-    "<=": a <= b,
-  }[c.op];
+/** Numbers that differ only by binary rounding count as equal. */
+const same = (a: number, b: number) =>
+  a === b ||
+  Math.abs(a - b) < Math.max(1e-9, 1e-12 * Math.max(Math.abs(a), Math.abs(b)));
+/** The value after an effect. 0.1 + 0.2 gives 0.3, as a writer expects. */
+export const applied = (
+  now: number,
+  effect: { op: "set" | "add"; value: number },
+) =>
+  effect.op === "add"
+    ? Number((now + effect.value).toPrecision(15))
+    : effect.value;
+export function holds(a: number, op: Comparison["op"], b: number) {
+  switch (op) {
+    case "=":
+      return same(a, b);
+    case "!=":
+      return !same(a, b);
+    case ">":
+      return a > b && !same(a, b);
+    case "<":
+      return a < b && !same(a, b);
+    case ">=":
+      return a >= b || same(a, b);
+    case "<=":
+      return a <= b || same(a, b);
+  }
 }
+const compare = (s: Pick<State, "values">, c: Comparison) =>
+  Object.hasOwn(s.values, c.variable) &&
+  holds(s.values[c.variable], c.op, c.value);
 /** Every item must hold. An { any } group holds when one comparison does. */
 export function meets(s: Pick<State, "values">, conditions: Condition[]) {
   return conditions.every((c) =>
@@ -147,8 +166,7 @@ export function reasons(g: Game, s: State, c: Choice) {
   for (const e of [...c.effects, ...(quest?.effects || [])]) {
     if (!Object.hasOwn(values, e.variable))
       out.push("Effect uses missing variable");
-    else
-      values[e.variable] = (e.op === "add" ? values[e.variable] : 0) + e.value;
+    else values[e.variable] = applied(values[e.variable], e);
   }
   if (target?.requirements && !meets({ ...s, values }, target.requirements))
     out.push("Destination requirements unmet after effects");
@@ -166,8 +184,7 @@ export function advance(g: Game, s: State, c: Choice): State {
   for (const effect of [...c.effects, ...(q?.effects || [])]) {
     if (!Object.hasOwn(values, effect.variable))
       throw Error("Missing state variable");
-    values[effect.variable] =
-      effect.value + (effect.op === "add" ? values[effect.variable] : 0);
+    values[effect.variable] = applied(values[effect.variable], effect);
   }
   return {
     values,
@@ -437,10 +454,7 @@ export function suggestKey(
   id: string,
   prefix: string,
 ) {
-  let base = title
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  let base = toLatin(title)
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 56)

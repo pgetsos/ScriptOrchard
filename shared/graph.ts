@@ -30,7 +30,11 @@ function contradicts(rules: Comparison[]) {
   }
   return false;
 }
-export function analyze(g: Game, first = g.lines[0]?.id) {
+/** Looks at the links only. Depth counts the steps from the given starts. */
+export function analyze(
+  g: Game,
+  starts: string[] = g.lines.slice(0, 1).map((l) => l.id),
+) {
   const nodes = new Map(g.lines.map((l) => [l.id, l])),
     quests = new Map(g.quests.map((q) => [q.id, q]));
   const edges = new Map<string, string[]>(),
@@ -61,10 +65,11 @@ export function analyze(g: Game, first = g.lines[0]?.id) {
   }
   const depth = new Map<string, number>(),
     queue: string[] = [];
-  if (first && nodes.has(first)) {
-    depth.set(first, 0);
-    queue.push(first);
-  }
+  for (const id of new Set(starts))
+    if (nodes.has(id)) {
+      depth.set(id, 0);
+      queue.push(id);
+    }
   for (let i = 0; i < queue.length; i++)
     for (const target of edges.get(queue[i])!) {
       if (depth.has(target)) continue;

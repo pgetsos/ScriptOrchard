@@ -31,7 +31,8 @@ func import_story(path: String):
     get_editor_interface().get_resource_filesystem().scan()
     print("Updated ", output, " (", runtime.lines.size(), " lines, ", recordings, " recordings)")
     if not missing.is_empty():
-        push_error("%d recordings are not beside the JSON file or cannot be copied, so earlier copies stay: %s. Extract the whole ZIP and import its game.json." % [missing.size(), ", ".join(missing)])
+        var count := "1 recording is" if missing.size() == 1 else "%d recordings are" % missing.size()
+        push_error("%s not beside the JSON file or cannot be copied, so earlier copies stay: %s. Extract the whole ZIP and import its game.json." % [count, ", ".join(missing)])
 
 # Copy beside the target first. A full disk then never leaves half a file.
 func replace_file(source: String, target: String) -> bool:
@@ -60,7 +61,7 @@ func copy_recordings(runtime, dest: String, missing: PackedStringArray) -> int:
             if ProjectSettings.globalize_path(source) == ProjectSettings.globalize_path(target):
                 continue
             DirAccess.make_dir_recursive_absolute(target.get_base_dir())
-            if not replace_file(source, target):
+            if not FileAccess.file_exists(source) or not replace_file(source, target):
                 missing.append(clip)
                 done.erase(clip)
     return done.size()

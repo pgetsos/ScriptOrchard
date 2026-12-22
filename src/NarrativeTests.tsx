@@ -3,6 +3,8 @@ import { ask } from "./ui";
 import { id, type Game, type Line } from "../shared/model";
 import { narrativeReport, type Scenario } from "../shared/narrative";
 import type { Studio } from "./store";
+import { Picker } from "./Picker";
+import { lineWords } from "./game/labels";
 
 export function NarrativeTests({
   s,
@@ -36,12 +38,15 @@ export function NarrativeTests({
     );
   }
   const lines = new Map(g.lines.map((l) => [l.id, l]));
-  const options = g.lines.map((l, i) => (
-    <option key={l.id} value={l.id}>
-      {i + 1} ·{" "}
-      {[l.entry, l.speaker, l.text.slice(0, 55)].filter(Boolean).join(" · ")}
-    </option>
-  ));
+  const options = {
+    items: g.lines,
+    itemKey: (l: Line) => l.id,
+    text: (l: Line, i: number) =>
+      [i + 1, l.entry, l.speaker, l.text.slice(0, 55)]
+        .filter(Boolean)
+        .join(" · "),
+    words: lineWords,
+  };
   let next = lines.get(current?.start);
   const steps = (current?.path || []).map((key, i) => {
     const line = next,
@@ -119,11 +124,13 @@ export function NarrativeTests({
             </label>
             <label>
               Starting line
-              <select
+              <Picker
+                {...options}
+                label="Starting line"
                 value={current.start}
+                missing="Missing start"
                 disabled={locked}
-                onChange={async (e) => {
-                  const start = e.target.value;
+                onChange={async (start) => {
                   if (
                     !steps.length ||
                     (await ask({
@@ -134,26 +141,19 @@ export function NarrativeTests({
                   )
                     patch({ start, path: [] });
                 }}
-              >
-                {!lines.has(current.start) && (
-                  <option value={current.start}>Missing start</option>
-                )}
-                {options}
-              </select>
+              />
             </label>
             <label>
               Expected result
-              <select
+              <Picker
+                {...options}
+                label="Expected result"
                 value={current.expected}
+                blank="Any ending"
+                missing="Missing destination"
                 disabled={locked}
-                onChange={(e) => patch({ expected: e.target.value })}
-              >
-                <option value="">Any ending</option>
-                {current.expected && !lines.has(current.expected) && (
-                  <option value={current.expected}>Missing destination</option>
-                )}
-                {options}
-              </select>
+                onChange={(expected) => patch({ expected })}
+              />
             </label>
           </div>
           {steps.length > 0 && <ol>{steps}</ol>}
@@ -214,6 +214,8 @@ export function NarrativeTests({
                   : "Check failures"}{" "}
               · {report.scenarios.filter((t) => t.passed).length} /{" "}
               {tests.length} tests · {report.routes.dead} trapped states
+              {report.routes.repeated > 0 &&
+                ` · ${report.routes.repeated} more when a conversation is played again`}
             </strong>
             <button
               onClick={() => {
@@ -248,9 +250,22 @@ export function NarrativeTests({
               <pre>{JSON.stringify(t.state, null, 2)}</pre>
             </details>
           ))}
-          {report.references.map((x, i) => (
-            <small key={i}>{x}</small>
-          ))}
+          {report.references.map((x, i) => {
+            const [problem, key] = x.split(" · ");
+            const target =
+              lines.get(key) ||
+              g.lines.find((l) => l.choices.some((c) => c.id === key));
+            return target ? (
+              <button key={i} onClick={() => open(target)}>
+                {problem} ·{" "}
+                {target.entry?.trim() ||
+                  target.text.slice(0, 60) ||
+                  "Untitled line"}
+              </button>
+            ) : (
+              <small key={i}>{x}</small>
+            );
+          })}
           <details>
             <summary>
               Review graph and continuity ·{" "}

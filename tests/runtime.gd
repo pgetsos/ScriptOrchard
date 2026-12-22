@@ -86,6 +86,13 @@ func _init():
     assert(not runtime.restore({"values": {"v1": "x"}, "done": [], "failed": [], "at": ""}))
     assert(not runtime.restore({"values": {}, "done": [], "failed": [], "at": "", "format": 99}))
     assert(not runtime.restore({"values": [], "done": [], "failed": []}))
+    # 0.1 + 0.2 is 0.3 for a writer, whatever binary numbers make of it.
+    for step in [["=", true], ["!=", false], ["<", false], ["<=", true], [">", false], [">=", true]]:
+        runtime.values = {"n": 0.1 + 0.2}
+        assert(runtime._meets([{"variable": "n", "op": step[0], "value": 0.3}]) == step[1])
+    runtime.values = {"n": 1000000.0}
+    assert(not runtime._meets([{"variable": "n", "op": "=", "value": 1000001}]))
+    assert(runtime._meets([{"variable": "n", "op": "<", "value": 1000001}]))
     # Duplicate start names explain why the file was rejected.
     game.lines[1]["entry"] = " tavern door "
     assert(not runtime.load_game(write(game)) and runtime.last_error.contains("tavern door"))

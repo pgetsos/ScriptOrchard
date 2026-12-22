@@ -1,5 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import type { Comparison, Condition, Game } from "../shared/model";
+import { NumberField } from "./NumberField";
+import { Picker } from "./Picker";
 
 const operators = ["=", "!=", ">=", "<=", ">", "<"] as const;
 
@@ -21,23 +23,16 @@ export function VariableSelect({
   const missing = !g.variables.some((v) => v.id === value);
   return (
     <>
-      <select
-        aria-label={label}
-        aria-invalid={missing || undefined}
+      <Picker
+        label={label}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {missing && (
-          <option value={value} disabled>
-            Missing variable
-          </option>
-        )}
-        {g.variables.map((v) => (
-          <option key={v.id} value={v.id}>
-            {v.title || v.key || "Untitled variable"}
-          </option>
-        ))}
-      </select>
+        missing="Missing variable"
+        items={g.variables}
+        itemKey={(v) => v.id}
+        text={(v) => v.title || v.key || "Untitled variable"}
+        words={(v) => v.key ?? ""}
+        onChange={onChange}
+      />
       {missing && <small className="rule-missing">Missing variable</small>}
     </>
   );
@@ -81,11 +76,11 @@ function Row({
           <option key={o}>{o}</option>
         ))}
       </select>
-      <input
+      <NumberField
         aria-label={labels.value}
-        type="number"
+        step="any"
         value={rule.value}
-        onChange={(e) => change({ value: +e.target.value })}
+        onChange={(value) => change({ value })}
       />
       {labels.icon ? (
         <button title="Remove rule" aria-label="Remove rule" onClick={remove}>
@@ -110,7 +105,7 @@ export function ConditionList({
 }: {
   g: Game;
   rules: Condition[];
-  set: (rules: Condition[]) => void;
+  set: (rules: Condition[], undo?: string) => void;
   labels: Labels;
 }) {
   const fresh = (): Comparison => ({
@@ -121,11 +116,15 @@ export function ConditionList({
   return (
     <>
       {rules.map((r, i) => {
-        const replace = (next?: Condition) =>
+        const replace = (next: Condition, undo?: string) =>
           set(
-            next
-              ? rules.map((x, j) => (j === i ? next : x))
-              : rules.filter((_, j) => j !== i),
+            rules.map((x, j) => (j === i ? next : x)),
+            undo,
+          );
+        const remove = (undo: string) =>
+          set(
+            rules.filter((_, j) => j !== i),
+            undo,
           );
         if (!("any" in r))
           return (
@@ -135,7 +134,7 @@ export function ConditionList({
               rule={r}
               labels={labels}
               change={(fields) => replace({ ...r, ...fields })}
-              remove={() => replace()}
+              remove={() => remove("Rule removed")}
             />
           );
         return (
@@ -155,11 +154,12 @@ export function ConditionList({
                   })
                 }
                 remove={() =>
-                  replace(
-                    r.any.length > 1
-                      ? { any: r.any.filter((_, m) => m !== k) }
-                      : undefined,
-                  )
+                  r.any.length > 1
+                    ? replace(
+                        { any: r.any.filter((_, m) => m !== k) },
+                        "Rule removed",
+                      )
+                    : remove("Rule removed")
                 }
               />
             ))}
@@ -170,7 +170,9 @@ export function ConditionList({
               >
                 Add alternative
               </button>
-              <button onClick={() => replace()}>Remove OR group</button>
+              <button onClick={() => remove("OR group removed")}>
+                Remove OR group
+              </button>
             </div>
           </fieldset>
         );

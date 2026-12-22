@@ -258,7 +258,11 @@ test("code keys are optional, unique per kind and suggested from titles", () => 
     suggestKey("2nd visit", g.variables, "b", "var"),
     "var_2nd_visit",
   );
-  assert.equal(suggestKey("Εμπιστοσύνη", g.variables, "b", "var"), "");
+  assert.equal(
+    suggestKey("Εμπιστοσύνη", g.variables, "b", "var"),
+    "empistosyni",
+  );
+  assert.equal(suggestKey("信頼", g.variables, "b", "var"), "");
   assert.match(keyProblem(g.variables, "b", "trust"), /already uses/);
   assert.match(keyProblem(g.variables, "b", "Trust"), /lowercase/);
   assert.match(keyProblem(g.variables, "b", "a"), /already uses/);
@@ -317,7 +321,8 @@ test("translated CSV imports by ID with a preview and keeps review state accurat
     { ...choice(), text: "Never mind", target: "" },
   );
   const exported = dialogueCsv(g);
-  const rows = parseCsv(exported);
+  // toCsv guards formulas again when it writes the edited file.
+  const rows = parseCsv(exported).map((row) => row.map(plainCell));
   const header = rows[0];
   assert.deepEqual(header.slice(-1), ["fr"]);
   const fr = header.length - 1;

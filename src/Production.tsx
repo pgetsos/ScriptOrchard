@@ -5,6 +5,9 @@ import type { Studio } from "./store";
 import type { Game, Line } from "../shared/model";
 import { saveTake, sheet, statuses, take } from "../shared/production";
 import { Download } from "lucide-react";
+import { Virtual } from "./Virtual";
+import { NumberField } from "./NumberField";
+import type { Edit } from "./game/edit";
 
 export function Production({
   g,
@@ -15,7 +18,7 @@ export function Production({
   g: Game;
   s: Studio;
   open: (l: Line) => void;
-  edit: (fn: (game: Game) => void) => void;
+  edit: Edit;
 }) {
   const [code, language] = useState(() => s.view("Production:language", "")),
     [search, find] = useState(() => s.view("Production:focus", "")),
@@ -54,7 +57,11 @@ export function Production({
     );
   });
   const locked = s.user.role === "viewer";
-  function change(l: Line, patch: Parameters<typeof saveTake>[2]) {
+  function change(
+    l: Line,
+    patch: Parameters<typeof saveTake>[2],
+    undo?: string,
+  ) {
     const project = s.latest.current,
       live = project.game?.lines.find((n) => n.id === l.id);
     if (
@@ -74,12 +81,14 @@ export function Production({
         "Remove other takes or use a shorter recording to leave room for edits in this 32 MiB project.",
       );
     fail("");
-    edit((game) =>
-      saveTake(
-        game.lines.find((n) => n.id === l.id)!,
-        code,
-        patch,
-      ),
+    edit(
+      (game) =>
+        saveTake(
+          game.lines.find((n) => n.id === l.id)!,
+          code,
+          patch,
+        ),
+      undo,
     );
   }
   async function attach(l: Line, file: File) {
@@ -178,98 +187,108 @@ export function Production({
             : "Write a line in Dialogue to start recording."}
         </p>
       )}
-      {lines.map((l) => {
-        const t = take(l, code);
-        return (
-          <section key={JSON.stringify([l.id, code])}>
-            <div className="flow">
-              <strong>{l.speaker || "Narration"}</strong>
-              <small className="grow">
-                {[l.entry, l.emotion, t.approval].filter(Boolean).join(" · ")}
-              </small>
-              <button onClick={() => open(l)}>Edit source</button>
-            </div>
-            {code && <small>{l.text}</small>}
-            <p>{t.script || "No script yet"}</p>
-            {l.direction && <small>{l.direction}</small>}
-            {t.stale && (
-              <p role="status">
-                Script changed or unverified · Check the take before delivery.
-              </p>
-            )}
-            <div className="take-fields">
-              <label>
-                Take status
-                <select
-                  value={t.status}
-                  disabled={locked || !t.script.trim()}
-                  onChange={(e) => change(l, { status: e.target.value })}
-                >
-                  {statuses.map((k) => (
-                    <option
-                      disabled={k === "Approved" && t.stale && !!t.audio}
-                      key={k}
-                    >
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Seconds
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="600"
-                  disabled={locked}
-                  value={t.seconds ?? ""}
-                  onChange={(e) => {
-                    const n = e.target.valueAsNumber;
-                    if (!e.target.value || (n >= 0 && n <= 600))
-                      change(l, { seconds: e.target.value ? n : undefined });
-                  }}
-                />
-              </label>
-              <label>
-                Attach take
-                <input
-                  type="file"
-                  disabled={locked || !t.script.trim()}
-                  accept="audio/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) attach(l, file);
-                  }}
-                />
-              </label>
-            </div>
-            {t.audio && (
+      <Virtual
+        items={lines}
+        itemKey={(l) => JSON.stringify([l.id, code])}
+        label="Recordings"
+        estimate={260}
+        gap={14}
+      >
+        {(l) => {
+          const t = take(l, code);
+          return (
+            <section>
               <div className="flow">
-                <audio controls preload="metadata" src={mediaSrc(t.audio)} />
-                <button
-                  disabled={locked}
-                  className="danger"
-                  onClick={async () => {
-                    if (
-                      await ask({
-                        title: "Remove this recording?",
-                        body: "The audio for this take is deleted from the project.",
-                        confirm: "Remove take",
-                        danger: true,
-                      })
-                    )
-                      change(l, { audio: undefined, status: "Unrecorded" });
-                  }}
-                >
-                  Remove take
+                <strong>{l.speaker || "Narration"}</strong>
+                <small className="grow">
+                  {[l.entry, l.emotion, t.approval].filter(Boolean).join(" · ")}
+                </small>
+                <button onClick={() => open(l)}>
+                  {locked ? "Open source" : "Edit source"}
                 </button>
               </div>
-            )}
-          </section>
-        );
-      })}
+              {code && <small>{l.text}</small>}
+              <p>{t.script || "No script yet"}</p>
+              {l.direction && <small>{l.direction}</small>}
+              {t.stale && (
+                <p role="status">
+                  Script changed or unverified · Check the take before delivery.
+                </p>
+              )}
+              <div className="take-fields">
+                <label>
+                  Take status
+                  <select
+                    value={t.status}
+                    disabled={locked || !t.script.trim()}
+                    onChange={(e) => change(l, { status: e.target.value })}
+                  >
+                    {statuses.map((k) => (
+                      <option
+                        disabled={k === "Approved" && t.stale && !!t.audio}
+                        key={k}
+                      >
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Seconds
+                  <NumberField
+                    optional
+                    step="0.1"
+                    min={0}
+                    max={600}
+                    disabled={locked}
+                    value={t.seconds}
+                    onChange={(seconds) => change(l, { seconds })}
+                  />
+                </label>
+                <label>
+                  Attach take
+                  <input
+                    type="file"
+                    disabled={locked || !t.script.trim()}
+                    accept="audio/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) attach(l, file);
+                    }}
+                  />
+                </label>
+              </div>
+              {t.audio && (
+                <div className="flow">
+                  <audio controls preload="metadata" src={mediaSrc(t.audio)} />
+                  <button
+                    disabled={locked}
+                    className="danger"
+                    onClick={async () => {
+                      if (
+                        await ask({
+                          title: "Remove this recording?",
+                          body: "The audio for this take is deleted from the project.",
+                          confirm: "Remove take",
+                          danger: true,
+                        })
+                      )
+                        change(
+                          l,
+                          { audio: undefined, status: "Unrecorded" },
+                          "Take removed",
+                        );
+                    }}
+                  >
+                    Remove take
+                  </button>
+                </div>
+              )}
+            </section>
+          );
+        }}
+      </Virtual>
     </div>
   );
 }
