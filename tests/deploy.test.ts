@@ -10,7 +10,7 @@ import {
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { blank } from "../server/model.ts";
+import { blank } from "../shared/model.ts";
 import { migrate, upgrades, version } from "../server/migrate.ts";
 
 // Stands in for Docker: containers are entries in a JSON file, and one-off

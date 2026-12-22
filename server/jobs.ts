@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
 import { context, request } from "./ai.ts";
-import type { Project } from "./model.ts";
+import type { Project } from "../shared/model.ts";
 import { z } from "zod";
 import { log as record } from "./log.ts";
 const task = z.object({

@@ -1,3 +1,4 @@
+import { stripTags } from "../shared/text.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   createCipheriv,
@@ -56,7 +57,7 @@ async function reason(r: Response) {
         ? error
         : String(error?.message ?? data?.message ?? data?.detail ?? "");
   } catch {
-    detail = text.replace(/<[^>]*>/g, " ");
+    detail = stripTags(text, " ");
   }
   return detail.replace(/\s+/g, " ").trim().slice(0, 240);
 }

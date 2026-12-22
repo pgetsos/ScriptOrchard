@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -5,13 +6,15 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const [port, bridgePort] = await freePorts(2);
 test("permissions, offline sync, world timeline, memory and voice tools", async ({
   page,
   browser,
 }) => {
   const password = crypto.randomUUID(),
     dir = mkdtempSync(join(tmpdir(), "nw-studio-")),
-    url = "http://127.0.0.1:31894/";
+    url = `http://127.0.0.1:${bridgePort}/`;
   writeFileSync(join(dir, "project.godot"), "config_version=5");
   const bridgeToken = crypto.randomUUID();
   const env = {
@@ -20,10 +23,10 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     WRITER_APP_ID: "testserver",
     ...process.env,
     SCRIPT_ORCHARD_GODOT_DIR: dir,
-    PORT: "31893",
+    PORT: String(port),
     HOST: "127.0.0.1",
-    WRITER_PORT: "31893",
-    BRIDGE_PORT: "31894",
+    WRITER_PORT: String(port),
+    BRIDGE_PORT: String(bridgePort),
     SEED_PATH: "",
     WRITER_PASSWORD: password,
     DATA_DIR: dir,
@@ -41,7 +44,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
   const headers = { "X-Writer": "1" };
   try {
     await Promise.all(processes.map((p) => once(p.stdout, "data")));
-    const direct = "http://127.0.0.1:31893/api/";
+    const direct = `http://127.0.0.1:${port}/api/`;
     expect((await page.request.get(direct + "bridge-check")).status()).toBe(
       401,
     );

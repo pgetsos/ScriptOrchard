@@ -1,10 +1,10 @@
 import { Production } from "./Production";
 import { Menu, notify } from "./ui";
-import { approve, review, saveTake } from "../server/production";
+import { approve, review, saveTake } from "../shared/production";
 import storyboard from "./storyboard.gd?raw";
 import { Mic } from "lucide-react";
 import { Conversation } from "./Conversation";
-import { reply } from "../server/conversations";
+import { reply } from "../shared/conversations";
 import "./game.css";
 import "./workbench.css";
 import {
@@ -14,7 +14,7 @@ import {
   useGameViewport,
 } from "./GameLayout";
 import { PanelRightClose } from "lucide-react";
-import { turns } from "../server/conversations";
+import { turns } from "../shared/conversations";
 import { Simulation, type PlaySession } from "./Playtest";
 import { SceneOverview } from "./SceneOverview";
 import { Readiness } from "./Readiness";
@@ -46,9 +46,9 @@ import { Objectives, Schedule, Sequence } from "./Events";
 import { Director, Atlas, Audit, SyncGame } from "./Director";
 import { Canvas, Speaker, Voice } from "./GameTools";
 import { ConditionList, VariableSelect } from "./Conditions";
-import { analyze, gameContext } from "../server/graph";
+import { analyze, gameContext } from "../shared/graph";
 import { zipSync, strToU8 } from "fflate";
-import { withVoiceFiles, readInline } from "../server/voice";
+import { withVoiceFiles, readInline } from "../shared/voice";
 import { mediaBytes } from "./media";
 import godotLicense from "../LICENSE?raw";
 import player from "./player.gd?raw";
@@ -58,7 +58,7 @@ import adapter from "./adapter.gd?raw";
 import runtime from "./script_orchard.gd?raw";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 
-import { id, type Choice, type Game, type Line } from "../server/model";
+import { id, type Choice, type Game, type Line } from "../shared/model";
 import {
   freshGame,
   line,
@@ -72,13 +72,13 @@ import {
   revisionOf,
   suggestKey,
   variableUsages,
-} from "../server/game";
+} from "../shared/game";
 import type { Studio } from "./store";
 import {
   applyTranslations,
   planTranslations,
   type TranslationPlan,
-} from "../server/localization";
+} from "../shared/localization";
 const tools = {
   Dialogue: MessagesSquare,
   Cutscenes: Clapperboard,

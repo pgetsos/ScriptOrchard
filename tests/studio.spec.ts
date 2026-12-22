@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -5,20 +6,22 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const [port, bridgePort] = await freePorts(2);
 test("bridge, live editing, comments, planning, game tools and projects", async ({
   page,
   browser,
 }) => {
   const password = crypto.randomUUID(),
     dir = mkdtempSync(join(tmpdir(), "nw-studio-")),
-    url = "http://127.0.0.1:31896/";
+    url = `http://127.0.0.1:${bridgePort}/`;
   const env = {
     ...process.env,
     SCRIPT_ORCHARD_GODOT_DIR: "",
-    PORT: "31895",
+    PORT: String(port),
     HOST: "127.0.0.1",
-    WRITER_PORT: "31895",
-    BRIDGE_PORT: "31896",
+    WRITER_PORT: String(port),
+    BRIDGE_PORT: String(bridgePort),
     SEED_PATH: "",
     WRITER_PASSWORD: password,
     DATA_DIR: dir,

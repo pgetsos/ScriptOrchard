@@ -16,12 +16,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import * as Y from "yjs";
-import { outline } from "./model.ts";
+import { outline } from "../shared/model.ts";
 import { readRevision, type openStore } from "./storage.ts";
 import { audit, auditLog } from "./migrate.ts";
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { review, suggest } from "./proof.ts";
-import { readLanguages } from "./languages.ts";
+import { readLanguages } from "../shared/languages.ts";
 import { rateLimit } from "express-rate-limit";
 import { log } from "./log.ts";
 const hash = (x: Uint8Array) => createHash("sha256").update(x).digest("hex");

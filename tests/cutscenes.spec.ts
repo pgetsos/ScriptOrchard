@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { unzipSync } from "fflate";
 import { writeFileSync } from "node:fs";
@@ -7,7 +8,9 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { parseBook } from "../server/storyboard.ts";
+import { parseBook } from "../shared/storyboard.ts";
+
+const [port] = await freePorts(1);
 
 test("scene, dialogue and staged cutscene round trip", async ({
   page,
@@ -18,7 +21,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31971",
+      PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dir,
       SEED_PATH: "",
@@ -56,7 +59,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
       m
         .text()
         .replace(/#\/main\/game\/cutscenes\/[a-f0-9-]{36}(?=" line: 0)/, "") ===
-        '[JavaScript Warning: "The execution of microtasks on this page was reordered to avoid unsafe execution." {file: "http://127.0.0.1:31971/" line: 0}]'
+        '[JavaScript Warning: "The execution of microtasks on this page was reordered to avoid unsafe execution." {file: `http://127.0.0.1:${port}/` line: 0}]'
     ) {
       testInfo.annotations.push({
         type: "Firefox scheduling",
@@ -68,7 +71,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
   });
   try {
     await once(server.stdout, "data");
-    const url = "http://127.0.0.1:31971/";
+    const url = `http://127.0.0.1:${port}/`;
     await page.addInitScript(() =>
       document.addEventListener("securitypolicyviolation", (e) =>
         console.error(e.violatedDirective),

@@ -15,8 +15,8 @@ import {
   readiness,
   type BridgeStatus,
   type Severity,
-} from "../server/readiness";
-import type { Game } from "../server/model";
+} from "../shared/readiness";
+import type { Game } from "../shared/model";
 import type { CutSource } from "./Cutscenes";
 import { api, type Studio } from "./store";
 import "./readiness.css";

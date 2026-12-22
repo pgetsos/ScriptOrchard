@@ -10,9 +10,9 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { choice, isAuto } from "../server/game";
-import { id, type Game, type Line } from "../server/model";
-import { reply } from "../server/conversations";
+import { choice, isAuto } from "../shared/game";
+import { id, type Game, type Line } from "../shared/model";
+import { reply } from "../shared/conversations";
 import type { Studio } from "./store";
 import { Speaker } from "./GameTools";
 import {

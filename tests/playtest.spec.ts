@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -5,10 +6,12 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choice, freshGame, line } from "../server/game.ts";
-import type { Project } from "../server/model.ts";
+import { choice, freshGame, line } from "../shared/game.ts";
+import type { Project } from "../shared/model.ts";
 
-const url = "http://127.0.0.1:31962/";
+const [port] = await freePorts(1);
+
+const url = `http://127.0.0.1:${port}/`;
 
 async function snapshot(
   page: Page,
@@ -34,7 +37,7 @@ test("edit a graph, play both modes, resume after editing and save a replayable 
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31962",
+      PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dir,
       WRITER_PASSWORD: password,

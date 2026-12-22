@@ -3,8 +3,8 @@ import {
   type Entry,
   type Project,
   type Scene,
-} from "../server/model.ts";
-import { characterTest } from "../server/categories.ts";
+} from "../shared/model.ts";
+import { characterTest } from "../shared/categories.ts";
 
 // Estimates the size of an AI request before it is sent. The parts mirror
 // context() in server/ai.ts. Tokens are approximated as characters / 4.

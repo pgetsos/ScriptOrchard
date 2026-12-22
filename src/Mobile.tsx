@@ -12,8 +12,8 @@ import {
   CloudOff,
 } from "lucide-react";
 import { book, today, useSaveStatus, type Studio } from "./store";
-import { id } from "../server/model";
-import { characterCategory } from "../server/categories";
+import { id } from "../shared/model";
+import { characterCategory } from "../shared/categories";
 import { isUnlocked } from "./offline";
 import { useBackClose } from "./router";
 

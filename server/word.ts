@@ -2,7 +2,13 @@ import mammoth from "mammoth";
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { zipSync } from "fflate";
 import { unzip } from "./unzip.ts";
-import { blank, newAct, newChapter, newScene, type Project } from "./model.ts";
+import {
+  blank,
+  newAct,
+  newChapter,
+  newScene,
+  type Project,
+} from "../shared/model.ts";
 import { prose } from "./ai.ts";
 import TurndownService from "turndown";
 export async function word(p: Project) {

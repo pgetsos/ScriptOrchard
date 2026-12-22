@@ -14,12 +14,12 @@ import { DatabaseSync } from "node:sqlite";
 import { openStore, readRevision } from "../server/storage.ts";
 import { migrate, version } from "../server/migrate.ts";
 import { restore, status } from "../server/database.ts";
-import { apply, diff } from "../server/patch.ts";
+import { apply, diff } from "../shared/patch.ts";
 import { externalize, internalize, referenced } from "../server/media.ts";
-import { withVoiceFiles, readInline } from "../server/voice.ts";
+import { withVoiceFiles, readInline } from "../shared/voice.ts";
 import { sniff } from "../server/services.ts";
-import { blank, id, newChapter, outline } from "../server/model.ts";
-import { line } from "../server/game.ts";
+import { blank, id, newChapter, outline } from "../shared/model.ts";
+import { line } from "../shared/game.ts";
 
 const temp = () => mkdtempSync(join(tmpdir(), "so-storage-"));
 const wav = (n = 64) => {

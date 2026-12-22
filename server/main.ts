@@ -1,6 +1,10 @@
-import { projectPresetKey, isPreset, writerPresetPrefix } from "./presets.ts";
-import { readPromptLists, readPrompts } from "./prompts.ts";
-import { changeWords } from "./dictionary.ts";
+import {
+  projectPresetKey,
+  isPreset,
+  writerPresetPrefix,
+} from "../shared/presets.ts";
+import { readPromptLists, readPrompts } from "../shared/prompts.ts";
+import { changeWords } from "../shared/dictionary.ts";
 import { createServer } from "node:http";
 import pkg from "../package.json" with { type: "json" };
 import { factors } from "./factors.ts";
@@ -33,16 +37,16 @@ import {
 import { log, logEvery, safeUrl } from "./log.ts";
 import { graceful } from "./shutdown.ts";
 import { openai, prefix } from "./openai.ts";
-import { outline } from "./model.ts";
+import { outline } from "../shared/model.ts";
 import { mkdirSync } from "node:fs";
 import { openStore } from "./storage.ts";
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { importArchive } from "./import.ts";
 import { answer, context, models, request, manuscript } from "./ai.ts";
 
 import { word } from "./word.ts";
 import { importWord } from "./word-import.ts";
-import { apply } from "./patch.ts";
+import { apply } from "../shared/patch.ts";
 import { hasInlineMedia, internalize } from "./media.ts";
 // Desktop is started through private IPC. Never allow a network client to select this mode.
 const windowKey = process.connected && process.env.ORCHARD_WINDOW_TOKEN;

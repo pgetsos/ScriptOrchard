@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blank, type Entry } from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { reconcile } from "../server/merge.ts";
+import { blank, type Entry } from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { reconcile } from "../shared/merge.ts";
 import { context } from "../server/ai.ts";
 import {
   addCategory,
@@ -15,14 +15,14 @@ import {
   moveCategory,
   removeCategory,
   renameCategory,
-} from "../server/categories.ts";
+} from "../shared/categories.ts";
 import {
   defaultPrompts,
   promptBody,
   promptList,
   readPromptLists,
   readPrompts,
-} from "../server/prompts.ts";
+} from "../shared/prompts.ts";
 
 const entry = (title: string, category: string): Entry => ({
   id: title,

@@ -1,14 +1,14 @@
-import type { Preset } from "../server/presets";
+import type { Preset } from "../shared/presets";
 import {
   promptBody,
   promptList,
   type Prompt,
   type PromptLists,
-} from "../server/prompts";
-import { changeWords, readWords } from "../server/dictionary";
+} from "../shared/prompts";
+import { changeWords, readWords } from "../shared/dictionary";
 import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
-import { updateCast } from "../server/conversations";
+import { updateCast } from "../shared/conversations";
 import type { Editor } from "@tiptap/core";
 import { cacheDraft, isUnlocked, openCopy } from "./offline";
 import {
@@ -21,9 +21,9 @@ import {
   useEffectEvent,
   useCallback,
 } from "react";
-import { id, outline, type Project } from "../server/model.ts";
-import { reconcile } from "../server/merge.ts";
-import { diff } from "../server/patch.ts";
+import { id, outline, type Project } from "../shared/model.ts";
+import { reconcile } from "../shared/merge.ts";
+import { diff } from "../shared/patch.ts";
 import { inlineMedia } from "./media";
 import { sameFrame } from "./frame";
 import { channel, leaveDraft, notify } from "./ui";
@@ -93,7 +93,7 @@ export async function download(project: Project) {
     // The preview and subsequent import must both fit, including the save envelope.
     if (
       copy.size > policy.importLimit - 1024 ||
-      !(await import("../server/schema.ts")).schema.safeParse(project).success
+      !(await import("../shared/schema.ts")).schema.safeParse(project).success
     )
       throw Error(
         "This project or its media exceeds the portable JSON limits. Save your changes and use Workspace → Back up and restore → Create backup.",

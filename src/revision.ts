@@ -1,5 +1,5 @@
 import { diffArrays } from "diff";
-import { htmlText } from "./text.ts";
+import { htmlText } from "../shared/text.ts";
 import { wrapPhrases } from "./find.ts";
 
 // Applies an AI revision of a whole scene paragraph by paragraph. Unchanged

@@ -26,8 +26,8 @@ import {
   Files,
   X,
 } from "lucide-react";
-import { type Chat, type Project } from "../server/model";
-import { categoryOrder } from "../server/categories";
+import { type Chat, type Project } from "../shared/model";
+import { categoryOrder } from "../shared/categories";
 import { book, type Studio } from "./store";
 
 export function move(p: Project, from: string, to: string) {

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blank, id, newScene, outline, type Entry } from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { reconcile } from "../server/merge.ts";
+import { blank, id, newScene, outline, type Entry } from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { reconcile } from "../shared/merge.ts";
 import { context } from "../server/ai.ts";
 import { openStore } from "../server/storage.ts";
 import { word, fromWord } from "../server/word.ts";
@@ -18,7 +18,7 @@ import {
   freshGame,
   parseBranches,
   dialogueCsv,
-} from "../server/game.ts";
+} from "../shared/game.ts";
 const character = (): Entry => ({
   id: id(),
   title: "Mira",

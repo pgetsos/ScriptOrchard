@@ -2,7 +2,7 @@ import { locked, seal, unlock, saveFile } from "./portable";
 import policy from "../packaging/standalone/policy.json";
 import { projectAddress } from "./route";
 import { fileTokens, desktopFile, takeImport } from "./Desktop";
-import { fromFountain, fountain } from "../server/fountain";
+import { fromFountain, fountain } from "../shared/fountain";
 import { ProviderInfo, RecheckProviders } from "./Providers";
 import { ApiEndpoint } from "./ApiEndpoint";
 import { lazy, Suspense, useEffectEvent } from "react";
@@ -33,12 +33,12 @@ import {
   newScene,
   outline,
   type Project,
-} from "../server/model";
+} from "../shared/model";
 import { api, today, download, type Studio, type Snapshot } from "./store";
 import { move } from "./Library";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { manuscriptWords } from "./text";
+import { manuscriptWords } from "../shared/text";
 
 export function Connections() {
   return (
@@ -446,7 +446,7 @@ function Transfer({ s }: { s: Studio }) {
     );
     if (input.format !== "ScriptOrchard/1" || !Array.isArray(input.media))
       throw Error("Unsupported portable file.");
-    const { schema } = await import("../server/schema");
+    const { schema } = await import("../shared/schema");
     if (!schema.safeParse(input.project).success)
       throw Error("Invalid project data.");
     linkFile(fileTokens.get(file));

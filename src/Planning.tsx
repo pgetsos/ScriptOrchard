@@ -17,8 +17,8 @@ import {
   type Scene,
   type Project,
   type Position,
-} from "../server/model";
-import { continuity } from "../server/game";
+} from "../shared/model";
+import { continuity } from "../shared/game";
 import { diffWords } from "diff";
 import {
   ArrowRight,
@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { openDesktopFile } from "./Desktop";
 import { nameMatcher } from "./names";
-import { lowerText, sceneText, wordCount } from "./text";
+import { lowerText, sceneText, wordCount } from "../shared/text";
 import { FindReplace } from "./FindReplace";
 import { modelList, preference } from "./generation";
 import { assess, requestParts, scopeText } from "./tokens";

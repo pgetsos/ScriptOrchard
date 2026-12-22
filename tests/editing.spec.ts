@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -6,10 +7,12 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choice, freshGame, line } from "../server/game.ts";
-import type { Project } from "../server/model.ts";
+import { choice, freshGame, line } from "../shared/game.ts";
+import type { Project } from "../shared/model.ts";
 
-const url = "http://127.0.0.1:31927/";
+const [port] = await freePorts(1);
+
+const url = `http://127.0.0.1:${port}/`;
 const test = base.extend<{ workspace: Page }>({
   workspace: async ({ page }, use) => {
     const dir = mkdtempSync(join(tmpdir(), "orchard-editing-"));
@@ -17,7 +20,7 @@ const test = base.extend<{ workspace: Page }>({
     const server = spawn(process.execPath, ["server/main.ts"], {
       env: {
         ...process.env,
-        PORT: "31927",
+        PORT: String(port),
         HOST: "127.0.0.1",
         DATA_DIR: dir,
         WRITER_PASSWORD: password,

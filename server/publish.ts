@@ -1,7 +1,7 @@
-import { paragraphs, cue, type Cue } from "./scriptLayout.ts";
+import { paragraphs, cue, type Cue } from "../shared/scriptLayout.ts";
 import PDFDocument from "pdfkit";
 import { zipSync, strToU8, type Zippable } from "fflate";
-import { type Project } from "./model.ts";
+import { type Project } from "../shared/model.ts";
 import { prose } from "./ai.ts";
 const clean = (s: string) =>
   s

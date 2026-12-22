@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Project } from "./model.ts";
+import type { Project } from "../shared/model.ts";
 import { referenced } from "./media.ts";
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 const format = "ScriptOrchard/1";

@@ -1,13 +1,13 @@
-import { changes, acceptIncoming } from "../server/exchange.ts";
-import { parseScript, materialize } from "../server/screenplay.ts";
-import { reply, turns, updateCast } from "../server/conversations.ts";
-import { blank } from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { continuity } from "../server/game.ts";
+import { changes, acceptIncoming } from "../shared/exchange.ts";
+import { parseScript, materialize } from "../shared/screenplay.ts";
+import { reply, turns, updateCast } from "../shared/conversations.ts";
+import { blank } from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { continuity } from "../shared/game.ts";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { line, choice, freshGame } from "../server/game.ts";
+import { line, choice, freshGame } from "../shared/game.ts";
 import {
   conversation,
   screenplay,
@@ -15,7 +15,7 @@ import {
   refresh,
   missingLines,
   parseBook,
-} from "../server/storyboard.ts";
+} from "../shared/storyboard.ts";
 
 test("Storyboard export keeps branches, cycles, endings, cues and locales", () => {
   const a = line("one"),
@@ -299,8 +299,8 @@ import {
   take,
   saveTake,
   sheet,
-} from "../server/production.ts";
-import { gameSchema } from "../server/schema.ts";
+} from "../shared/production.ts";
+import { gameSchema } from "../shared/schema.ts";
 test("Locale approvals and takes are bound to exact scripts and voices", () => {
   const l = line("scene");
   l.speaker = "=Actor";

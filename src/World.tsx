@@ -6,7 +6,7 @@ import { worldTabs } from "./Palette";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { api, type Studio } from "./store";
 import { GoalFields, paceText, useActivity } from "./Goals";
-import { sceneText } from "./text";
+import { sceneText } from "../shared/text";
 import { signed } from "./wordGoals";
 import { recall, streamText } from "./generation";
 import { Search } from "lucide-react";

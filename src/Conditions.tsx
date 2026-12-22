@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
-import type { Comparison, Condition, Game } from "../server/model";
+import type { Comparison, Condition, Game } from "../shared/model";
 
 const operators = ["=", "!=", ">=", "<=", ">", "<"] as const;
 

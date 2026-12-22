@@ -26,9 +26,9 @@ import {
   type Game,
   type Line,
   type Project,
-} from "../server/model";
-import { characterCategory, characterTest } from "../server/categories";
-import { analyze } from "../server/graph";
+} from "../shared/model";
+import { characterCategory, characterTest } from "../shared/categories";
+import { analyze } from "../shared/graph";
 import { book, type Studio } from "./store";
 import { notify } from "./ui";
 import {

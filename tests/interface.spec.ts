@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { readFileSync } from "node:fs";
 import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
@@ -9,7 +10,9 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const url = "http://127.0.0.1:31951/";
+const [port] = await freePorts(1);
+
+const url = `http://127.0.0.1:${port}/`;
 const test = base.extend<{
   data: string;
   workspace: Page;
@@ -27,7 +30,7 @@ const test = base.extend<{
     const server = spawn(process.execPath, ["server/main.ts"], {
       env: {
         ...process.env,
-        PORT: "31951",
+        PORT: String(port),
         HOST: "127.0.0.1",
         DATA_DIR: dir,
         WRITER_PASSWORD: password,

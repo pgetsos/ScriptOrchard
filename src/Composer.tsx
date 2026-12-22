@@ -14,8 +14,8 @@ import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { Sparkles, X, RefreshCw, Plus, Pencil } from "lucide-react";
 import { ask, onEscape } from "./ui";
 import { today, type Studio } from "./store";
-import { id } from "../server/model";
-import { promptLimits, type Prompt } from "../server/prompts";
+import { id } from "../shared/model";
+import { promptLimits, type Prompt } from "../shared/prompts";
 import { PromptHelp, revise } from "./Prompts";
 const custom = "Custom instruction";
 export type Task = {

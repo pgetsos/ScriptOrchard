@@ -1,6 +1,6 @@
-import { knownWords, wordKey } from "./dictionary.ts";
+import { knownWords, wordKey } from "../shared/dictionary.ts";
 import { clipped } from "./english.ts";
-import { languageOf, languagesOf, type Language } from "./languages.ts";
+import { languageOf, languagesOf, type Language } from "../shared/languages.ts";
 import { greekSlip, spellerFor, unmixed } from "./spelling.ts";
 
 export type Finding = {

@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -5,6 +6,8 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const [port] = await freePorts(1);
 test.use({ hasTouch: true });
 test("selection stays fixed and mobile writing works", async ({
   page,
@@ -15,7 +18,7 @@ test("selection stays fixed and mobile writing works", async ({
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31943",
+      PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dir,
       WRITER_PASSWORD: password,
@@ -29,7 +32,7 @@ test("selection stays fixed and mobile writing works", async ({
   const b = (name: string) => page.getByRole("button", { name, exact: true });
   try {
     await once(server.stdout, "data");
-    const url = "http://127.0.0.1:31943/";
+    const url = `http://127.0.0.1:${port}/`;
     await page.goto(url);
     await expect(page).toHaveURL(url);
     await expect(page).toHaveTitle("Script Orchard");

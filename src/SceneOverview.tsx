@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
-import { outline, type Scene } from "../server/model";
+import { outline, type Scene } from "../shared/model";
 import type { Studio } from "./store";
 import {
   addDependency,

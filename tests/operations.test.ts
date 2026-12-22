@@ -1,3 +1,4 @@
+import { freePort } from "./ports.ts";
 import { openStore } from "../server/storage.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +25,7 @@ import { accounts, schedule } from "../server/accounts.ts";
 import { createQueue } from "../server/jobs.ts";
 import { migrate, auditSave, auditLog } from "../server/migrate.ts";
 import { factors, totp } from "../server/factors.ts";
-import { blank, outline } from "../server/model.ts";
+import { blank, outline } from "../shared/model.ts";
 import { readRevision } from "../server/storage.ts";
 function exitCode() {
   let resolve!: (code: number) => void;
@@ -382,7 +383,7 @@ async function stop(child: ChildProcess, root: string) {
 }
 
 test("server caching, compression, request ids and error responses", async () => {
-  const s = await launch(31961);
+  const s = await launch(await freePort());
   try {
     const owner = await s.login("owner", s.password);
     assert.ok(owner);
@@ -483,7 +484,7 @@ test("server caching, compression, request ids and error responses", async () =>
 });
 
 test("password change, reset, session revocation and failed sign-in audit", async () => {
-  const s = await launch(31962);
+  const s = await launch(await freePort());
   try {
     const owner = await s.login("owner", s.password);
     const first = randomBytes(12).toString("hex"),
@@ -592,7 +593,7 @@ test("password change, reset, session revocation and failed sign-in audit", asyn
 });
 
 test("daily backups run by default and copies can be pruned and deleted", async () => {
-  const s = await launch(31963);
+  const s = await launch(await freePort());
   try {
     const owner = await s.login("owner", s.password);
     const folder = join(s.data, "backups");
@@ -639,7 +640,7 @@ test(
     skip: process.platform === "win32" && "Windows cannot deliver SIGTERM",
   },
   async () => {
-    const s = await launch(31964, { BACKUP_SCHEDULE: "off" });
+    const s = await launch(await freePort(), { BACKUP_SCHEDULE: "off" });
     try {
       const owner = await s.login("owner", s.password);
       const { rev, project } = (await (

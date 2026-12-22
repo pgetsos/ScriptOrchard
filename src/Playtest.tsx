@@ -9,10 +9,10 @@ import {
   RotateCw,
   Square,
 } from "lucide-react";
-import { reasons, type State } from "../server/game";
-import { id, type Choice, type Game, type Line } from "../server/model";
-import { replay, type Scenario } from "../server/narrative";
-import { take } from "../server/production";
+import { reasons, type State } from "../shared/game";
+import { id, type Choice, type Game, type Line } from "../shared/model";
+import { replay, type Scenario } from "../shared/narrative";
+import { take } from "../shared/production";
 import { book, type Studio } from "./store";
 import { Debug } from "./Events";
 import { useCoverage } from "./GameTools";

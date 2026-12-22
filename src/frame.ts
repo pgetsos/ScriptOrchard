@@ -1,4 +1,4 @@
-import type { Project } from "../server/model.ts";
+import type { Project } from "../shared/model.ts";
 
 /** Whether two versions differ at most in the text of scenes. */
 export function sameFrame(a: Project, b: Project) {

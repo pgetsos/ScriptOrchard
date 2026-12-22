@@ -17,7 +17,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { Position, Scene } from "../server/model";
+import type { Position, Scene } from "../shared/model";
 
 /** The one place that decides how a scene is named in lists and pickers. */
 export const sceneTitle = (scene: Pick<Scene, "title">) =>

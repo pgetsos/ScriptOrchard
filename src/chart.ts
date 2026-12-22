@@ -1,4 +1,4 @@
-import { id as newId, type Game, type Line } from "../server/model.ts";
+import { id as newId, type Game, type Line } from "../shared/model.ts";
 
 export type Point = { x: number; y: number };
 export type Item = {

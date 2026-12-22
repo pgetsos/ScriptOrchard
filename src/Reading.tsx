@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { sceneLabel } from "./ui";
-import { characterTest } from "../server/categories";
+import { characterTest } from "../shared/categories";
 import type { Studio } from "./store";
 import { nameMatcher } from "./names";
-import { sceneText, wordCount } from "./text";
+import { sceneText, wordCount } from "../shared/text";
 
 /** Readability, repeated phrases, dialogue balance and the appearance heatmap. */
 function useAnalysis(s: Studio) {

@@ -1,7 +1,13 @@
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { unzip } from "./unzip.ts";
 import { parse } from "yaml";
-import { blank, id, newScene, type Project, type Message } from "./model.ts";
+import {
+  blank,
+  id,
+  newScene,
+  type Project,
+  type Message,
+} from "../shared/model.ts";
 
 function frontmatter(source: string) {
   const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(source);

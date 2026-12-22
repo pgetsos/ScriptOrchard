@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { proof, review, suggest } from "../server/proof.ts";
-import { languagesOf, readLanguages } from "../server/languages.ts";
-import { changeWords, readWords } from "../server/dictionary.ts";
-import { blank } from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { reconcile } from "../server/merge.ts";
+import { languagesOf, readLanguages } from "../shared/languages.ts";
+import { changeWords, readWords } from "../shared/dictionary.ts";
+import { blank } from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { reconcile } from "../shared/merge.ts";
 
 const words = (text: string, names: string[] = []) =>
   proof(text, names).map((x) => x.word);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blank, outline, type Game } from "../server/model.ts";
-import { gameSchema, schema } from "../server/schema.ts";
+import { blank, outline, type Game } from "../shared/model.ts";
+import { gameSchema, schema } from "../shared/schema.ts";
 import {
   advance,
   available,
@@ -21,15 +21,15 @@ import {
   suggestKey,
   variableUsages,
   wording,
-} from "../server/game.ts";
-import { reply } from "../server/conversations.ts";
-import { materialize } from "../server/screenplay.ts";
-import { impossible } from "../server/graph.ts";
-import { readiness } from "../server/readiness.ts";
-import { narrativeReport } from "../server/narrative.ts";
-import { review, sheet } from "../server/production.ts";
-import { BOM, parseCsv, plainCell, toCsv } from "../server/csv.ts";
-import { applyTranslations, planTranslations } from "../server/localization.ts";
+} from "../shared/game.ts";
+import { reply } from "../shared/conversations.ts";
+import { materialize } from "../shared/screenplay.ts";
+import { impossible } from "../shared/graph.ts";
+import { readiness } from "../shared/readiness.ts";
+import { narrativeReport } from "../shared/narrative.ts";
+import { review, sheet } from "../shared/production.ts";
+import { BOM, parseCsv, plainCell, toCsv } from "../shared/csv.ts";
+import { applyTranslations, planTranslations } from "../shared/localization.ts";
 import { isHandoff } from "../src/author.ts";
 
 // The bridge's sync script is plain JavaScript without type declarations.

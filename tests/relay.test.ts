@@ -1,4 +1,5 @@
-import { outline } from "../server/model.ts";
+import { freePorts } from "./ports.ts";
+import { outline } from "../shared/model.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -7,6 +8,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
+
+const [port] = await freePorts(1);
 test("paired desktop accepts only its compute key and returns streamed local results", async () => {
   const root = mkdtempSync(join(tmpdir(), "nw-relay-")),
     app = express();
@@ -59,7 +62,7 @@ test("only an owner can discover and use paired subscription models", async () =
   const child = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31943",
+      PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dir,
       WRITER_PASSWORD: password,
@@ -73,7 +76,7 @@ test("only an owner can discover and use paired subscription models", async () =
     await once(child.stdout, "data");
     const key = readFileSync(join(dir, "compute.key"), "utf8");
     const request = (path: string, cookie = "", data?: object) =>
-      fetch("http://127.0.0.1:31943/api/" + path, {
+      fetch(`http://127.0.0.1:${port}/api/` + path, {
         method: data ? "POST" : "GET",
         headers: {
           cookie,

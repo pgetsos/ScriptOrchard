@@ -1,4 +1,4 @@
-import type { Entry } from "../server/model.ts";
+import type { Entry } from "../shared/model.ts";
 
 // Finds Codex names and aliases in text without compiling a pattern per entry
 // and scene. Matching follows mentions() in server/model.ts: case-insensitive

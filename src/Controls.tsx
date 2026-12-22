@@ -1,5 +1,6 @@
+import { sceneText } from "../shared/text";
 import { Compare } from "./Planning";
-import { outline, type Project } from "../server/model";
+import { outline, type Project } from "../shared/model";
 import { useState } from "react";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
@@ -310,9 +311,7 @@ export function Controls({
                           ? "changed"
                           : "deleted · recover in first chapter"}
                       </summary>
-                      <p className="preserve">
-                        {scene.body.replace(/<[^>]+>/g, " ")}
-                      </p>
+                      <p className="preserve">{sceneText(scene)}</p>
                       <button
                         disabled={busy || (!desktop && !backupPassword)}
                         onClick={() => copy(preview.name, scene.id)}

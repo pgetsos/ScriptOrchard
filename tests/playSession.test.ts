@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freshGame, line, choice } from "../server/game.ts";
-import { replay } from "../server/narrative.ts";
+import { freshGame, line, choice } from "../shared/game.ts";
+import { replay } from "../shared/narrative.ts";
 import {
   beginSession,
   changesSince,

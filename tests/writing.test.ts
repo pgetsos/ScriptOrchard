@@ -8,9 +8,9 @@ import {
   type Entry,
   type Project,
   type Scene,
-} from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { choice, freshGame, line } from "../server/game.ts";
+} from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { choice, freshGame, line } from "../shared/game.ts";
 import {
   countWords,
   decodeEntities,
@@ -19,7 +19,7 @@ import {
   lowerText,
   sceneText,
   wordCount,
-} from "../src/text.ts";
+} from "../shared/text.ts";
 import { sameFrame } from "../src/frame.ts";
 import { measures } from "../src/scenes.ts";
 import { NameMatcher, nameMatcher, wikiLinked } from "../src/names.ts";

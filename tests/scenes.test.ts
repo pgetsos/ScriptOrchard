@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blank, newScene, outline, type Entry } from "../server/model.ts";
-import { schema } from "../server/schema.ts";
-import { freshGame, line, choice } from "../server/game.ts";
+import { blank, newScene, outline, type Entry } from "../shared/model.ts";
+import { schema } from "../shared/schema.ts";
+import { freshGame, line, choice } from "../shared/game.ts";
 import {
   addDependency,
   blockedDependencies,

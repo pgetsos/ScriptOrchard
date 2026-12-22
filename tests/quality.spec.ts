@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
@@ -7,6 +8,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { unzipSync, strFromU8 } from "fflate";
 
+const [port] = await freePorts(1);
+
 // Intercept presence polls directly. The offline workflow exercises the service worker separately.
 test.use({ serviceWorkers: "block" });
 test("source, keyboard access, responsive navigation and live update recovery", async ({
@@ -15,18 +18,18 @@ test("source, keyboard access, responsive navigation and live update recovery", 
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "nw-quality-")),
     password = crypto.randomUUID();
-  const root = "http://127.0.0.1:31905/";
+  const root = `http://127.0.0.1:${port}/`;
   const child = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31905",
+      PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dir,
       WRITER_PASSWORD: password,
       SECURE_COOKIE: "false",
       SEED_PATH: "",
       BACKUP_DIR: join(dir, "copies"),
-      OLLAMA_URL: "http://127.0.0.1:31989",
+      OLLAMA_URL: "http://127.0.0.1:1",
       DESKTOP_COMPUTE: "0",
     },
     stdio: ["ignore", "pipe", "inherit"],

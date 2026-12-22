@@ -1,5 +1,5 @@
-import { outline, type Project } from "../server/model.ts";
-import { blockTags, decodeEntities, encodeText } from "./text.ts";
+import { outline, type Project } from "../shared/model.ts";
+import { blockTags, decodeEntities, encodeText } from "../shared/text.ts";
 
 // The one find and replace engine for Review, Codex renames and the scene
 // editor. Rich scene bodies are searched as text: tags and attributes never

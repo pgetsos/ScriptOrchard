@@ -1,4 +1,4 @@
-import { cue, pageEstimate, type Cue } from "../server/scriptLayout";
+import { cue, pageEstimate, type Cue } from "../shared/scriptLayout";
 import { TableKit } from "@tiptap/extension-table";
 import { Menu, sceneLabel, sceneTitle } from "./ui";
 import { openOverview, previewScene } from "./SceneOverview";
@@ -28,7 +28,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { nameMatcher, wikiLinked } from "./names";
 import { insertMarkdown } from "./markdown";
-import { countWords } from "./text";
+import { countWords } from "../shared/text";
 import { GoalMeter } from "./Goals";
 import { SceneFind } from "./EditorFind";
 import {
@@ -60,8 +60,8 @@ import {
   ChevronDown,
   BookOpen,
 } from "lucide-react";
-import { outline, type Entry } from "../server/model";
-import { id, type Scene } from "../server/model";
+import { outline, type Entry } from "../shared/model";
+import { id, type Scene } from "../shared/model";
 import { book, api, useCursors, writer, type Studio } from "./store";
 
 export const manuscriptLinks = {

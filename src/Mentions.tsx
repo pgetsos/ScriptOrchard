@@ -2,7 +2,7 @@ import { Mark, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Entry } from "../server/model";
+import type { Entry } from "../shared/model";
 
 // A normal text mark keeps the name editable and the exported prose clean.
 export const CodexLink = Mark.create({

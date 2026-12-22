@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
-import { id } from "../server/model";
-import { presets } from "../server/presets";
-import { promptLimits, type Prompt } from "../server/prompts";
+import { id } from "../shared/model";
+import { presets } from "../shared/presets";
+import { promptLimits, type Prompt } from "../shared/prompts";
 import type { Studio } from "./store";
 import { ask, Group, notify, Reorder } from "./ui";
 

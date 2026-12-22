@@ -22,7 +22,7 @@ import {
   templateProject,
   wordCount,
 } from "../server/projects.ts";
-import { newScene, outline } from "../server/model.ts";
+import { newScene, outline } from "../shared/model.ts";
 const { locations, report } = createRequire(import.meta.url)(
   "../packaging/standalone/workspace.cjs",
 );

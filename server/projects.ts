@@ -1,10 +1,17 @@
+import { manuscriptWords } from "../shared/text.ts";
 import { pack, unpack } from "./portable.ts";
 import policy from "../packaging/standalone/policy.json" with { type: "json" };
 import express from "express";
 import { manualBackup } from "./verification.ts";
 import type { openStore } from "./storage.ts";
-import { freshGame, line, choice } from "./game.ts";
-import { blank, newAct, outline, untouched, type Project } from "./model.ts";
+import { freshGame, line, choice } from "../shared/game.ts";
+import {
+  blank,
+  newAct,
+  outline,
+  untouched,
+  type Project,
+} from "../shared/model.ts";
 import { sampleProject } from "./sample.ts";
 
 export function templateProject(kind: unknown) {
@@ -72,17 +79,7 @@ type Summary = {
 };
 
 export const wordCount = (p: Project) =>
-  outline(p).reduce(
-    (n, { scene }) =>
-      n +
-      (scene.html
-        ? scene.body.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/g, " ")
-        : scene.body
-      )
-        .split(/\s+/)
-        .filter(Boolean).length,
-    0,
-  );
+  manuscriptWords(outline(p).map(({ scene }) => scene));
 
 // Parsing every project on each request is slow for large manuscripts, so
 // summaries are kept until the project gets a new revision.

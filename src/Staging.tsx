@@ -5,8 +5,8 @@ import {
   performanceCues,
   proposal,
   stagingInput,
-} from "../server/staging";
-import type { Line } from "../server/model";
+} from "../shared/staging";
+import type { Line } from "../shared/model";
 import type { Studio } from "./store";
 
 export function Staging({

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus, Trash2, UserRound } from "lucide-react";
-import type { Project } from "../server/model";
+import type { Project } from "../shared/model";
 import {
   addCategory,
   categoriesOf,
@@ -9,7 +9,7 @@ import {
   moveCategory,
   removeCategory,
   renameCategory,
-} from "../server/categories";
+} from "../shared/categories";
 import type { Studio } from "./store";
 import { ask, Reorder } from "./ui";
 

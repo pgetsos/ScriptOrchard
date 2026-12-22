@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freshGame, line, choice } from "../server/game.ts";
-import { gameSchema } from "../server/schema.ts";
+import { freshGame, line, choice } from "../shared/game.ts";
+import { gameSchema } from "../shared/schema.ts";
 import {
   CARD,
   connectTo,

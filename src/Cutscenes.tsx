@@ -1,5 +1,5 @@
-import { outline } from "../server/model";
-import { characterTest } from "../server/categories";
+import { outline } from "../shared/model";
+import { characterTest } from "../shared/categories";
 import { sceneLabel, ask } from "./ui";
 import { useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import DOMPurify from "dompurify";
@@ -13,7 +13,7 @@ import {
   FolderOpen,
   Plus,
 } from "lucide-react";
-import type { Game, Line, Position, Scene } from "../server/model";
+import type { Game, Line, Position, Scene } from "../shared/model";
 import {
   conversation,
   narration,
@@ -24,7 +24,7 @@ import {
   missingShots,
   duration,
   type Book,
-} from "../server/storyboard";
+} from "../shared/storyboard";
 import {
   changes,
   acceptIncoming,
@@ -33,11 +33,11 @@ import {
   canAccept,
   reviewShots,
   type Incoming,
-} from "../server/exchange";
+} from "../shared/exchange";
 import { diffWords } from "diff";
 import { ScreenplayDesk } from "./ScreenplayDesk";
 import "./cutscenes.css";
-import { parseScript, materialize } from "../server/screenplay";
+import { parseScript, materialize } from "../shared/screenplay";
 import { api, type Studio } from "./store";
 
 export const sceneName = (r: Position) => sceneLabel(r);

@@ -32,7 +32,7 @@ import {
   ClipboardCopy,
   Pencil,
 } from "lucide-react";
-import { id, type Message } from "../server/model";
+import { id, type Message } from "../shared/model";
 import { api, today, type Studio } from "./store";
 import { chatTitle } from "./Library";
 

@@ -13,6 +13,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/release ./release
 COPY server ./server
+COPY shared ./shared
 COPY packaging/standalone/policy.json ./packaging/standalone/policy.json
 COPY package.json ./
 USER node

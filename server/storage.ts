@@ -1,14 +1,15 @@
+import { manuscriptWords } from "../shared/text.ts";
 import {
   projectPresetKey,
   bookPresetSuffix,
   presetPrefix,
   type Preset,
-} from "./presets.ts";
+} from "../shared/presets.ts";
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { blank, type Project } from "./model.ts";
+import { blank, type Project } from "../shared/model.ts";
 import { importArchive } from "./import.ts";
 import { encodeRevision, readRevision } from "./revisions.ts";
 import { externalize, copyMedia, referenced } from "./media.ts";
@@ -206,17 +207,9 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       }
       if (sharing) {
         const count = (project: Project) =>
-          project.acts
-            .flatMap((a) => a.chapters.flatMap((c) => c.scenes))
-            .reduce(
-              (n, s) =>
-                n +
-                s.body
-                  .replace(/<[^>]*>/g, " ")
-                  .split(/\s+/)
-                  .filter(Boolean).length,
-              0,
-            );
+          manuscriptWords(
+            project.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)),
+          );
         const change = count(p) - count(before);
         if (change)
           db.prepare(

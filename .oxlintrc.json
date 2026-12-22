@@ -47,7 +47,7 @@
   },
   "overrides": [
     {
-      "files": ["server/**", "tests/**", "packaging/**", "*.mjs"],
+      "files": ["server/**", "shared/**", "tests/**", "packaging/**", "*.mjs"],
       "rules": { "react/rules-of-hooks": "off" }
     }
   ],

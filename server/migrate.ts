@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync, unlinkSync } from "node:fs";
-import { outline, type Project } from "./model.ts";
+import { outline, type Project } from "../shared/model.ts";
 import { log } from "./log.ts";
 import { compressRevisions } from "./revisions.ts";
 

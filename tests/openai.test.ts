@@ -1,3 +1,4 @@
+import { freePort } from "./ports.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage } from "node:http";
@@ -10,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { openai, normalizeBase, prefix } from "../server/openai.ts";
-import { outline } from "../server/model.ts";
+import { outline } from "../shared/model.ts";
 import { migrate } from "../server/migrate.ts";
 
 type Seen = { path: string; auth?: string; body?: any; closed?: boolean };
@@ -240,7 +241,7 @@ test("the server offers API models by role, streams chat and runs queued jobs", 
   const fake = await fakeEndpoint("test-key");
   const dir = mkdtempSync(join(tmpdir(), "nw-openai-")),
     password = randomBytes(18).toString("hex"),
-    port = 31965;
+    port = await freePort();
   const child = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,

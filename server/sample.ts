@@ -1,8 +1,8 @@
 // "The Lantern Tide", a short original sample: one act, two chapters, five
 // scenes, a linked Codex and a branching conversation with a choice, a
 // variable and a quest. Every call returns fresh identifiers.
-import { id, type Entry, type Project, type Scene } from "./model.ts";
-import { choice, line } from "./game.ts";
+import { id, type Entry, type Project, type Scene } from "../shared/model.ts";
+import { choice, line } from "../shared/game.ts";
 
 type Cast = Record<
   "mara" | "esther" | "ivo" | "quay" | "glass" | "street" | "thread" | "key",

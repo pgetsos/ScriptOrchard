@@ -12,7 +12,7 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import * as Y from "yjs";
 import { safeBody, manuscriptLinks } from "./Writing";
-import { outline } from "../server/model";
+import { outline } from "../shared/model";
 type Stamp = { revision: number; version: string; previous?: number };
 const encode = (a: Uint8Array) => {
   let b = "";

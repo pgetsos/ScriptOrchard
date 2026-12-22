@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownToLine, Clapperboard, UserRound } from "lucide-react";
-import { estimateShot } from "../server/storyboard";
-import type { parseScript } from "../server/screenplay";
+import { estimateShot } from "../shared/storyboard";
+import type { parseScript } from "../shared/screenplay";
 
 type Parsed = ReturnType<typeof parseScript>;
 const commands = [

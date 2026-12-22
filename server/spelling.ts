@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as english from "./english.ts";
 import { createChecker, type Checker } from "./hunspell.ts";
-import type { Language } from "./languages.ts";
+import type { Language } from "../shared/languages.ts";
 
 export type Speller = {
   known(word: string): boolean;

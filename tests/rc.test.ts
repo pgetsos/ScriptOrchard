@@ -16,9 +16,9 @@ import {
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { openStore } from "../server/storage.ts";
-import { blank, newScene } from "../server/model.ts";
+import { blank, newScene } from "../shared/model.ts";
 import { wordCount } from "../server/projects.ts";
-import { paragraphs, cue, pageEstimate } from "../server/scriptLayout.ts";
+import { paragraphs, cue, pageEstimate } from "../shared/scriptLayout.ts";
 import { pdf } from "../server/publish.ts";
 const load = createRequire(import.meta.url);
 const { projectFiles, hostedOrigin, runArchive } = load(

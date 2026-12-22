@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { schema } from "../../server/schema.ts";
+import { schema } from "../../shared/schema.ts";
 import { queueTables } from "../../server/jobs.ts";
 import {
   godotDirectory,

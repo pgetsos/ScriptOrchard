@@ -3,7 +3,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
 import DOMPurify from "dompurify";
 import { marked, Renderer, type Token } from "marked";
-import { decodeEntities } from "./text";
+import { decodeEntities } from "../shared/text";
 
 // Generated Markdown becomes sanitised rich text before it reaches the
 // manuscript, so paragraphs, emphasis and lists survive an insertion.

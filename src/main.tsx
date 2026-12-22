@@ -1,5 +1,6 @@
-import { presets, type Preset } from "../server/presets";
-import { untouched } from "../server/model";
+import { sceneText } from "../shared/text";
+import { presets, type Preset } from "../shared/presets";
+import { untouched } from "../shared/model";
 import { Clapperboard } from "lucide-react";
 import { Recovery, useDesktopMenu, type Draft } from "./Desktop";
 import { book } from "./store";
@@ -723,7 +724,7 @@ function SampleOffer({ s }: { s: Studio }) {
     p.title === "Untitled project" &&
     !p.entries.length &&
     rows.length === 1 &&
-    !rows[0].scene.body.replace(/<[^>]*>/g, "").trim();
+    !sceneText(rows[0].scene).trim();
   const look = useEffectEvent(() => {
     if (!pristine || localStorage.getItem("sample-offer")) return;
     api<unknown[]>("projects")

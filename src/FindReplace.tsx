@@ -1,6 +1,6 @@
 import "./writing-tools.css";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import type { Entry, Project } from "../server/model";
+import type { Entry, Project } from "../shared/model";
 import type { Studio } from "./store";
 import {
   corpus,

@@ -2,7 +2,7 @@ import "./writing-tools.css";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { Studio } from "./store";
 import { nameMatcher } from "./names";
-import { sceneText } from "./text";
+import { sceneText } from "../shared/text";
 import {
   assess,
   localModel,

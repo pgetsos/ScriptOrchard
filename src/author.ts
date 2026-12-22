@@ -1,6 +1,6 @@
-import type { Choice, Game, Line } from "../server/model.ts";
-import { turns } from "../server/conversations.ts";
-import { isAuto } from "../server/game.ts";
+import type { Choice, Game, Line } from "../shared/model.ts";
+import { turns } from "../shared/conversations.ts";
+import { isAuto } from "../shared/game.ts";
 
 // Keep stable turn numbers when one path is folded. A shared descendant stays
 // visible while any unfolded route still reaches it.

@@ -1,3 +1,4 @@
+import { sceneText } from "../shared/text.ts";
 import { DatabaseSync } from "node:sqlite";
 let index: DatabaseSync | undefined;
 export function useIndex(path: string) {
@@ -26,7 +27,7 @@ function get(text: string) {
   }
 }
 import { createHash } from "node:crypto";
-import { outline, type Project } from "./model.ts";
+import { outline, type Project } from "../shared/model.ts";
 import type { Response } from "express";
 const endpoint = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(
   /\/$/,
@@ -43,12 +44,7 @@ export function passages(p: Project, before = "") {
       )
     : rows.length;
   return rows.slice(0, end).flatMap(({ scene, n, si }) => {
-    const text = [
-      scene.summary,
-      scene.threads,
-      scene.beats,
-      scene.html ? scene.body.replace(/<[^>]*>/g, " ") : scene.body,
-    ]
+    const text = [scene.summary, scene.threads, scene.beats, sceneText(scene)]
       .filter(Boolean)
       .join(" ")
       .replace(/\s+/g, " ")

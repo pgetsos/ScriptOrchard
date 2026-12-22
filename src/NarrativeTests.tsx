@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ask } from "./ui";
-import { id, type Game, type Line } from "../server/model";
-import { narrativeReport, type Scenario } from "../server/narrative";
+import { id, type Game, type Line } from "../shared/model";
+import { narrativeReport, type Scenario } from "../shared/narrative";
 import type { Studio } from "./store";
 
 export function NarrativeTests({

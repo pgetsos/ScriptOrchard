@@ -7,15 +7,15 @@ import {
   reviewShots,
   decisionKey,
   acceptIncoming,
-} from "../server/exchange.ts";
-import { freshGame, line } from "../server/game.ts";
-import { parseScript, materialize } from "../server/screenplay.ts";
+} from "../shared/exchange.ts";
+import { freshGame, line } from "../shared/game.ts";
+import { parseScript, materialize } from "../shared/screenplay.ts";
 import {
   conversation,
   estimateShot,
   refresh,
   parseBook,
-} from "../server/storyboard.ts";
+} from "../shared/storyboard.ts";
 
 test("screenplay editor maps each cue to its beat without publishing editor offsets", () => {
   const draft = parseScript(

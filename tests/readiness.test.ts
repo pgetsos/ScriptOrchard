@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blank, outline } from "../server/model.ts";
-import { line, freshGame, choice } from "../server/game.ts";
-import { saveTake, approve } from "../server/production.ts";
-import { conversation } from "../server/storyboard.ts";
-import { readiness } from "../server/readiness.ts";
+import { blank, outline } from "../shared/model.ts";
+import { line, freshGame, choice } from "../shared/game.ts";
+import { saveTake, approve } from "../shared/production.ts";
+import { conversation } from "../shared/storyboard.ts";
+import { readiness } from "../shared/readiness.ts";
 
 function readyProject() {
   const p = blank(),

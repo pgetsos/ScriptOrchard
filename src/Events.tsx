@@ -1,8 +1,8 @@
 import { Staging } from "./Staging";
-import { directions } from "../server/screenplay";
+import { directions } from "../shared/screenplay";
 import { useState, useEffect, useEffectEvent } from "react";
-import { type Game, type Line, type Choice, id } from "../server/model";
-import { type State, meets, reasons } from "../server/game";
+import { type Game, type Line, type Choice, id } from "../shared/model";
+import { type State, meets, reasons } from "../shared/game";
 import { book, type Studio } from "./store";
 import { ConditionList } from "./Conditions";
 type Rules = Choice["conditions"];

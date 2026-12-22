@@ -19,20 +19,20 @@ import {
   SpellCheck,
   X,
 } from "lucide-react";
-import type { Entry } from "../server/model";
+import type { Entry } from "../shared/model";
 import type { Finding } from "../server/proof";
 import {
   changeWords,
   knownWords,
   readWords,
   wordKey,
-} from "../server/dictionary";
+} from "../shared/dictionary";
 import {
   languageName,
   languages,
   readLanguages,
   type Language,
-} from "../server/languages";
+} from "../shared/languages";
 import { api, book, type Studio } from "./store";
 import { Group, MenuPanel, notify } from "./ui";
 

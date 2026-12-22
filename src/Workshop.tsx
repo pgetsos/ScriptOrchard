@@ -7,15 +7,15 @@ import {
 import { ContextMeter } from "./ContextMeter";
 import { ask } from "./ui";
 import { book } from "./store";
-import { gameContext } from "../server/graph";
+import { gameContext } from "../shared/graph";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { Editor } from "@tiptap/react";
 import { api, type Studio } from "./store";
-import { id, outline, type Project, type Scene } from "../server/model";
+import { id, outline, type Project, type Scene } from "../shared/model";
 import { streamText } from "./generation";
 import { cloud } from "./Composer";
 import { editorHTML, inlineContent } from "./markdown";
-import { htmlText } from "./text";
+import { htmlText } from "../shared/text";
 export async function localModel() {
   const names = (await api<string[]>("models")).filter((x) => !cloud(x));
   const m = names.find((x) => x === localStorage.getItem("model")) || names[0];

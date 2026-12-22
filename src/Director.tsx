@@ -1,11 +1,11 @@
 import { NarrativeTests } from "./NarrativeTests";
 import { storeAudio } from "./media";
 import { sceneLabel, ask } from "./ui";
-import { line, choice } from "../server/game";
+import { line, choice } from "../shared/game";
 import { useState, useRef, useEffect } from "react";
-import type { Line, Game } from "../server/model";
+import type { Line, Game } from "../shared/model";
 import { api, type Studio } from "./store";
-import { simulate } from "../server/simulate";
+import { simulate } from "../shared/simulate";
 import { Square, Mic, Volume2 } from "lucide-react";
 /**
  * The name game code uses to start a conversation, e.g. "Tavern door".

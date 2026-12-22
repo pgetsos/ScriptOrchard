@@ -12,7 +12,7 @@ import {
   renameSync,
   unlinkSync,
 } from "node:fs";
-import { schema } from "./schema.ts";
+import { schema } from "../shared/schema.ts";
 import { readRevision } from "./revisions.ts";
 import { version, upgrades } from "./migrate.ts";
 export function verifyDatabase(db: DatabaseSync) {

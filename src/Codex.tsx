@@ -13,16 +13,16 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { id, type Entry, type Position, type Project } from "../server/model";
+import { id, type Entry, type Position, type Project } from "../shared/model";
 import { api, book, type Studio } from "./store";
 import { FilePicker, Menu, sceneLabel, notify } from "./ui";
 import { EntryRelations } from "./Relations";
 import { speakerMatches } from "./scenes";
 import { discard } from "./Workspace";
-import { categoriesOf, categoryOrder } from "../server/categories";
+import { categoriesOf, categoryOrder } from "../shared/categories";
 import { Categories, CategoryField } from "./Categories";
 import { nameMatcher, namesKey } from "./names";
-import { sceneText } from "./text";
+import { sceneText } from "../shared/text";
 import { RenameEverywhere } from "./FindReplace";
 
 const split = (v: string) =>

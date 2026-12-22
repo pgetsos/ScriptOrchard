@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { schema } from "../server/schema.ts";
+import { schema } from "../shared/schema.ts";
 import { sampleProject } from "../server/sample.ts";
-import { continuity, start, advance, available } from "../server/game.ts";
-import { outline, mentions } from "../server/model.ts";
+import { continuity, start, advance, available } from "../shared/game.ts";
+import { outline, mentions } from "../shared/model.ts";
 import { openStore } from "../server/storage.ts";
 import { projectSummary } from "../server/projects.ts";
 

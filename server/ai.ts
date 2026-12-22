@@ -1,7 +1,12 @@
 import TurndownService from "turndown";
 import { z } from "zod";
-import { characterTest } from "./categories.ts";
-import { mentions, outline, type Project, type Scene } from "./model.ts";
+import { characterTest } from "../shared/categories.ts";
+import {
+  mentions,
+  outline,
+  type Project,
+  type Scene,
+} from "../shared/model.ts";
 
 const markdown = new TurndownService({ headingStyle: "atx" });
 export const prose = (s: Scene) =>

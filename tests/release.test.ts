@@ -8,10 +8,10 @@ import { unzipSync, strFromU8 } from "fflate";
 import { accounts, scheduledBackup } from "../server/accounts.ts";
 import { openStore } from "../server/storage.ts";
 import { epub, pdf } from "../server/publish.ts";
-import { blank, newScene } from "../server/model.ts";
+import { blank, newScene } from "../shared/model.ts";
 import { passages } from "../server/memory.ts";
-import { line, choice, freshGame, dialogueCsv } from "../server/game.ts";
-import { analyze, gameContext, impossible } from "../server/graph.ts";
+import { line, choice, freshGame, dialogueCsv } from "../shared/game.ts";
+import { analyze, gameContext, impossible } from "../shared/graph.ts";
 test("branch checks distinguish loops, disconnected scenes and empty ranges", () => {
   const g = freshGame(),
     a = line(""),

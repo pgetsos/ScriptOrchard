@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -7,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
+const [port, chatPort] = await freePorts(2);
+
 test("private workspace with autosave, backup, restore, library and optional local AI", async ({
   page,
 }) => {
@@ -15,7 +18,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31892",
+      PORT: String(port),
       SEED_PATH: "",
       HOST: "127.0.0.1",
       WRITER_PASSWORD: password,
@@ -52,7 +55,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
           path: join(process.env.QA_SHOTS, name + ".png"),
         });
     };
-    const url = "http://127.0.0.1:31892/";
+    const url = `http://127.0.0.1:${port}/`;
     await page.goto(url);
     expect((await page.request.get(url + "api/backup")).status()).toBe(401);
     expect((await page.request.get(url + "private/project.zip")).status()).toBe(
@@ -236,7 +239,7 @@ test("Assistant shows pending questions and formatted replies across layouts", a
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31946",
+      PORT: String(chatPort),
       SEED_PATH: "",
       HOST: "127.0.0.1",
       DATA_DIR: dir,
@@ -331,7 +334,7 @@ test("Assistant shows pending questions and formatted replies across layouts", a
       },
       { model, answer },
     );
-    await page.goto("http://127.0.0.1:31946/");
+    await page.goto(`http://127.0.0.1:${chatPort}/`);
     await page.getByLabel("Workspace password").fill(password);
     await b("Sign in").click();
     await chooseWritingAndGames(page);

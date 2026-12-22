@@ -2,8 +2,8 @@ import { useState, useEffect, useEffectEvent } from "react";
 import { mediaSrc, storeAudio } from "./media";
 import { ask } from "./ui";
 import type { Studio } from "./store";
-import type { Game, Line } from "../server/model";
-import { saveTake, sheet, statuses, take } from "../server/production";
+import type { Game, Line } from "../shared/model";
+import { saveTake, sheet, statuses, take } from "../shared/production";
 import { Download } from "lucide-react";
 
 export function Production({

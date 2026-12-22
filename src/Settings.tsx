@@ -1,4 +1,4 @@
-import { presets, type Preset } from "../server/presets";
+import { presets, type Preset } from "../shared/presets";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DesktopPreferences } from "./Desktop";
 import { desktopVersion } from "../packaging/standalone/policy.json";

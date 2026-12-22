@@ -1,5 +1,5 @@
-import { advance, start, type State } from "../server/game.ts";
-import type { Choice, Game } from "../server/model.ts";
+import { advance, start, type State } from "../shared/game.ts";
+import type { Choice, Game } from "../shared/model.ts";
 
 type Frame = {
   prior: Omit<State, "log">;

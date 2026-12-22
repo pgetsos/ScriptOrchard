@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
-import { fromFountain, fountain } from "../server/fountain.ts";
-import { blank, newScene, outline } from "../server/model.ts";
+import { fromFountain, fountain } from "../shared/fountain.ts";
+import { blank, newScene, outline } from "../shared/model.ts";
 import { openStore } from "../server/storage.ts";
 import { createQueue, queueTables } from "../server/jobs.ts";
 import {
@@ -13,7 +13,7 @@ import {
   start,
   line,
   choice,
-} from "../server/game.ts";
+} from "../shared/game.ts";
 import { proof } from "../server/proof.ts";
 import { migrate } from "../server/migrate.ts";
 import { factors, totp } from "../server/factors.ts";

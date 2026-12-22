@@ -1,13 +1,17 @@
-import { decodeEntities } from "./entities.ts";
+import { decodeEntities, scanHtml } from "./text.ts";
 type Body = { html?: boolean; body: string };
 export function paragraphs(scene: Body) {
   if (!scene.html) return scene.body.split(/\r?\n/);
-  const text = scene.body
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<\/(p|div|h[1-6]|li)>|<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\n$/, "");
-  return decodeEntities(text).split(/\r?\n/);
+  let text = "";
+  scanHtml(
+    scene.body,
+    (run) => (text += run),
+    (name, closing) => {
+      if (name === "br" || (closing && /^(p|div|h[1-6]|li)$/.test(name)))
+        text += "\n";
+    },
+  );
+  return decodeEntities(text.replace(/\n$/, "")).split(/\r?\n/);
 }
 export type Cue =
   "character" | "dialogue" | "aside" | "heading" | "action" | "transition";

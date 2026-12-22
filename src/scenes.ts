@@ -4,9 +4,9 @@ import {
   type Line,
   type Project,
   type Scene,
-} from "../server/model.ts";
+} from "../shared/model.ts";
 import { readingTime } from "./author.ts";
-import { wordCount } from "./text.ts";
+import { wordCount } from "../shared/text.ts";
 
 export const threadNames = (value?: string) =>
   (value || "")

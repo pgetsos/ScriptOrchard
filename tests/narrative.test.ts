@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { line, choice, freshGame } from "../server/game.ts";
-import { gameSchema } from "../server/schema.ts";
-import { replay, narrativeReport } from "../server/narrative.ts";
-import { applyPlan, proposal } from "../server/staging.ts";
+import { line, choice, freshGame } from "../shared/game.ts";
+import { gameSchema } from "../shared/schema.ts";
+import { replay, narrativeReport } from "../shared/narrative.ts";
+import { applyPlan, proposal } from "../shared/staging.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

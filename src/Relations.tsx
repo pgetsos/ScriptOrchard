@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
-import { id, type Entry, type Project } from "../server/model";
-import { categoryOrder, characterTest } from "../server/categories";
+import { id, type Entry, type Project } from "../shared/model";
+import { categoryOrder, characterTest } from "../shared/categories";
 import type { Studio } from "./store";
 import { ask, sceneLabel } from "./ui";
 import "./scenes.css";

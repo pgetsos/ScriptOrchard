@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { simulate } from "../server/simulate.ts";
-import { line, choice, freshGame } from "../server/game.ts";
+import { simulate } from "../shared/simulate.ts";
+import { line, choice, freshGame } from "../shared/game.ts";
 test("routes respect earned knowledge, consumables, alternate starts and dead ends", () => {
   const g = freshGame(),
     a = line(""),

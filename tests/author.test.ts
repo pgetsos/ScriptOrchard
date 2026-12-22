@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { freshGame, line, choice } from "../server/game.ts";
-import { reply } from "../server/conversations.ts";
-import { gameSchema } from "../server/schema.ts";
+import { freshGame, line, choice } from "../shared/game.ts";
+import { reply } from "../shared/conversations.ts";
+import { gameSchema } from "../shared/schema.ts";
 import {
   authorOutline,
   isHandoff,

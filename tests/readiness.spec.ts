@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -5,20 +6,22 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choice, line, freshGame } from "../server/game.ts";
-import { conversation, parseBook } from "../server/storyboard.ts";
-import type { Project } from "../server/model.ts";
+import { choice, line, freshGame } from "../shared/game.ts";
+import { conversation, parseBook } from "../shared/storyboard.ts";
+import type { Project } from "../shared/model.ts";
+
+const [port] = await freePorts(1);
 
 test("delivery findings, screenplay cues and storyboard review preserve source and staging", async ({
   page,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "orchard-readiness-"));
   const password = crypto.randomUUID();
-  const url = "http://127.0.0.1:31964/";
+  const url = `http://127.0.0.1:${port}/`;
   const server = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31964",
+      PORT: String(port),
       HOST: "127.0.0.1",
       SEED_PATH: "",
       DATA_DIR: dir,

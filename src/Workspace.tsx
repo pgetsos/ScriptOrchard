@@ -9,7 +9,7 @@ import {
   outline,
   type Scene,
   type Project,
-} from "../server/model";
+} from "../shared/model";
 import { diffWords } from "diff";
 import { X, Plus, Menu, PanelLeft } from "lucide-react";
 import DOMPurify from "dompurify";

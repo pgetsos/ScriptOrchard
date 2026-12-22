@@ -1,3 +1,4 @@
+import { freePorts } from "./ports";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -5,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { totp } from "../server/factors";
+
+const [port] = await freePorts(1);
 // The race below depends on intercepting the publish POST. WebKit can
 // bypass page.route once a service worker takes control of the page.
 test.use({ serviceWorkers: "block" });
@@ -13,12 +16,12 @@ test("two live editors merge, publish and restore, MFA, audit and maps", async (
   browser,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "script-orchard-one-")),
-    url = "http://127.0.0.1:31907/",
+    url = `http://127.0.0.1:${port}/`,
     password = crypto.randomUUID();
   const proc = spawn(process.execPath, ["server/main.ts"], {
     env: {
       ...process.env,
-      PORT: "31907",
+      PORT: String(port),
       DATA_DIR: dir,
       BACKUP_DIR: join(dir, "copies"),
       WRITER_PASSWORD: password,

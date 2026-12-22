@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { openStore } from "../server/storage.ts";
-import { blank, newScene } from "../server/model.ts";
+import { blank, newScene } from "../shared/model.ts";
 import { wordCount } from "../server/projects.ts";
 import { scheduledBackup } from "../server/accounts.ts";
 const seconds = Number(process.argv[2] || 600);

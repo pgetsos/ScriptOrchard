@@ -1,9 +1,9 @@
 import "./writing-tools.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Target, X } from "lucide-react";
-import { outline, type Scene } from "../server/model";
+import { outline, type Scene } from "../shared/model";
 import { api, book, useSaveStatus, type Studio } from "./store";
-import { manuscriptWords } from "./text";
+import { manuscriptWords } from "../shared/text";
 import {
   pace,
   sessionWords,

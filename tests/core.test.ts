@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { strFromU8, strToU8, zipSync, unzipSync } from "fflate";
 import { importArchive } from "../server/import.ts";
 import { openStore } from "../server/storage.ts";
-import { schema } from "../server/schema.ts";
-import { outline, blank, mentions, id, newChapter } from "../server/model.ts";
+import { schema } from "../shared/schema.ts";
+import { outline, blank, mentions, id, newChapter } from "../shared/model.ts";
 import { context, manuscript } from "../server/ai.ts";
 
 test("revision history, optimistic concurrency and restart persistence", () => {

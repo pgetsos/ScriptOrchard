@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { unlink } from "node:fs/promises";
-import { parseBook } from "./server/storyboard.ts";
-import { withVoiceFiles, readInline } from "./server/voice.ts";
-import { entryIssues } from "./server/game.ts";
+import { parseBook } from "./shared/storyboard.ts";
+import { withVoiceFiles, readInline } from "./shared/voice.ts";
+import { entryIssues } from "./shared/game.ts";
 import {
   mkdir,
   readFile,

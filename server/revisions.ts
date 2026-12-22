@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { gzipSync, gunzipSync } from "node:zlib";
-import type { Project } from "./model.ts";
+import type { Project } from "../shared/model.ts";
 import { externalize } from "./media.ts";
 
 /** Revisions are stored gzip-compressed. Older rows hold plain JSON text. */

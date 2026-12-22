@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, book, type Studio } from "./store";
-import { id, outline, type Entry, type Project } from "../server/model";
+import { id, outline, type Entry, type Project } from "../shared/model";
 import { ask, FilePicker, sceneLabel, sceneNumber, sceneTitle } from "./ui";
 import {
   linesByScene,

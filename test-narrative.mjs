@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { gameSchema, schema } from "./server/schema.ts";
-import { narrativeReport } from "./server/narrative.ts";
+import { gameSchema, schema } from "./shared/schema.ts";
+import { narrativeReport } from "./shared/narrative.ts";
 try {
   if (!process.argv[2]) throw Error("Supply a path to Game JSON or a project.");
   const data = JSON.parse(readFileSync(process.argv[2], "utf8"));

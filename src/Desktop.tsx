@@ -1,5 +1,5 @@
-import { outline } from "../server/model";
-import { sceneText } from "./text";
+import { outline } from "../shared/model";
+import { sceneText } from "../shared/text";
 import { seal, unlock } from "./portable";
 import policy from "../packaging/standalone/policy.json";
 import { useEffect, useState, useEffectEvent } from "react";
