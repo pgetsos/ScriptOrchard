@@ -5,7 +5,7 @@ import { z } from "zod";
 import { allow, can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
-import { mediaIds, sniff } from "../media.ts";
+import { mediaIds, scenePictures, sniff } from "../media.ts";
 import { audit } from "../migrate.ts";
 
 export function mediaRoutes(
@@ -15,8 +15,10 @@ export function mediaRoutes(
   /** Whether someone may see a file: readers only those of their copy. */
   function visible({ book, user }: Response["locals"]) {
     if (can(user.role, "desk")) return () => true;
-    const ids = mediaIds(view(user.role, store.head(book)!.project));
-    return (id: string) => ids.has(id);
+    const seen = view(user.role, store.head(book)!.project);
+    const ids = mediaIds(seen),
+      pictures = scenePictures(seen);
+    return (id: string) => ids.has(id) || pictures.has(id);
   }
   app.post(
     "/api/media",

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Project } from "../shared/model.ts";
-import { mediaIds } from "./media.ts";
+import { mediaIds, scenePictures } from "./media.ts";
 import { schema } from "../shared/schema.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -10,7 +10,7 @@ const media = z.object({
   title: z.string().max(512),
   mime: z
     .string()
-    .regex(/^(image\/(png|jpeg|webp)|audio\/(wav|mpeg|ogg|webm|mp4))$/),
+    .regex(/^(image\/(png|jpeg|gif|webp)|audio\/(wav|mpeg|ogg|webm|mp4))$/),
   data: z.base64(),
   checksum: z.string().length(64),
 });
@@ -32,8 +32,10 @@ export function pack(
   );
   const files = [];
   let total = Buffer.byteLength(JSON.stringify(project));
-  for (const id of mediaIds(project)) {
+  const needed = mediaIds(project);
+  for (const id of new Set([...needed, ...scenePictures(project)])) {
     const row = rows.get(book, id);
+    if (!row && !needed.has(id)) continue;
     if (!row) throw Error("A linked media file is missing.");
     const bytes = row.body as Uint8Array;
     total += Math.ceil(bytes.byteLength / 3) * 4;
@@ -54,11 +56,13 @@ export function pack(
 }
 export function unpack(input: unknown) {
   const { project, media } = envelope.parse(input);
-  const needed = new Set(mediaIds(project));
+  const needed = new Set(mediaIds(project)),
+    pictures = scenePictures(project);
   const files = media.map(({ id, title, mime, data, checksum }) => {
     const body = Buffer.from(data, "base64");
-    if (!needed.delete(id) || digest(body) !== checksum)
-      throw Error("Invalid media.");
+    // Each file once, and only what the project uses.
+    const used = [needed.delete(id), pictures.delete(id)].some(Boolean);
+    if (!used || digest(body) !== checksum) throw Error("Invalid media.");
     return { id, title, mime, body };
   });
   if (needed.size) throw Error("Missing media.");

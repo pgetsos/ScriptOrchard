@@ -3,6 +3,7 @@ import {
   append,
   inlineLines,
   inlineText,
+  isNote,
   isRun,
   nested,
   toHtml,
@@ -301,9 +302,12 @@ const escapeWords = (text: string) =>
 /** One line of runs with Fountain emphasis. */
 export function emphasize(inline: Inline[]) {
   // Marks can't stand next to a space, so spaces move outside them.
-  const runs: Run[] = [];
+  const runs: Inline[] = [];
   for (const part of inline) {
-    if (!isRun(part)) continue;
+    if (!isRun(part)) {
+      if (isNote(part)) runs.push(part);
+      continue;
+    }
     const { text, bold, italic, underline } = part;
     const words = text.trim();
     if (!words) {
@@ -326,6 +330,10 @@ export function emphasize(inline: Inline[]) {
     off: sign,
     text: (run) => escapeWords(run.text),
     br: "",
+    note: ({ note }) => {
+      const words = inlineText(note, " ").trim().replaceAll("]]", "] ]");
+      return words && "[[" + words + "]]";
+    },
   }).replaceAll("/*", "\\/*");
 }
 
@@ -404,7 +412,10 @@ function part(inline: Inline[], from: number, to: number) {
   const out: Inline[] = [];
   let at = 0;
   for (const run of inline) {
-    if (!isRun(run)) continue;
+    if (!isRun(run)) {
+      if (isNote(run) && at >= from && at <= to) out.push(run);
+      continue;
+    }
     const { text, ...style } = run;
     addText(
       out,

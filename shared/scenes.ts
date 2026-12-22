@@ -1,5 +1,5 @@
 import type { Act, Chapter, Project, Scene } from "./model.ts";
-import { cleanText, fromHtml, type Block } from "./doc.ts";
+import { append, cleanText, fromHtml, type Block } from "./doc.ts";
 import { fromMarkdown } from "./fromMarkdown.ts";
 import {
   blockElements,
@@ -21,10 +21,26 @@ export function sceneBlocks(scene: Body): Block[] {
       : fromMarkdown(scene.body);
   const blocks = fromHtml(scene.body);
   if (!marked.test(scene.body)) return blocks;
-  const elements = blockElements(blocks);
-  return elements.some((e) => e.kind === "character" || e.kind === "heading")
-    ? scriptBlocks(elements, false)
-    : blocks;
+  if (
+    !blockElements(blocks).some(
+      (e) => e.kind === "character" || e.kind === "heading",
+    )
+  )
+    return blocks;
+  // A script has no pictures of its own, so they stay between its parts.
+  const out: Block[] = [];
+  let part: Block[] = [];
+  const flush = () => {
+    append(out, scriptBlocks(blockElements(part), false));
+    part = [];
+  };
+  for (const block of blocks)
+    if (block.type === "image") {
+      flush();
+      out.push(block);
+    } else part.push(block);
+  flush();
+  return out;
 }
 /** A scene as screenplay elements. */
 export function sceneElements(scene: Body): Element[] {

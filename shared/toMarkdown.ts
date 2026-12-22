@@ -1,9 +1,13 @@
 import {
   addText,
   inlineLines,
+  isNote,
   isRun,
   nested,
+  pictureId,
+  safeLink,
   type Block,
+  type Image,
   type Inline,
   type Mark,
   type Run,
@@ -30,7 +34,7 @@ function escapeText(text: string) {
         : "\\_",
     )
     .replaceAll("~~", "\\~~")
-    .replace(/\[(?=[^\][]{0,999}\][([:])/g, "\\[")
+    .replace(/\[(?=\^|[^\][]{0,999}\][([:])/g, "\\[")
     .replace(/<(?=[a-z/!?])/gi, "\\<")
     .replace(/&(?=#?\w{1,31};)/g, "&amp;");
 }
@@ -53,13 +57,25 @@ type Options = {
   rich?: boolean;
   /** Added to heading levels, so scene headings stay below chapters. */
   deeper?: number;
+  /**
+   * Where the text of footnotes goes, ready to be written below a chapter.
+   * Without it the notes follow the blocks. Numbers go on from its length.
+   */
+  notes?: string[];
+  /** The address of a picture, or "" for one the file can't show. */
+  picture?: (image: Image) => string;
 };
+type Writing = Options & { notes: string[] };
 
-function lineMarkdown(line: Inline[], { rich }: Options) {
+function lineMarkdown(line: Inline[], options: Writing): string {
+  const { rich } = options;
   // Spaces at the edge of a mark move outside it: "**word **" is not bold.
-  const runs: Run[] = [];
+  const runs: Inline[] = [];
   for (const part of line) {
-    if (!isRun(part)) continue;
+    if (!isRun(part)) {
+      if (isNote(part) && part.note.length) runs.push(part);
+      continue;
+    }
     const {
       text,
       highlight: _h,
@@ -89,21 +105,26 @@ function lineMarkdown(line: Inline[], { rich }: Options) {
   // A group is a stretch that one pair of signs encloses.
   const signs = new Map<Run, { bold?: string; italic?: string }>();
   const outer = { bold: ["link"], italic: ["link", "bold"] } as const;
+  const places = new Map(runs.map((run, i) => [run, i]));
+  /** The number of a note, "[^1]", is punctuation to what stands beside it. */
+  const edge = (part: Inline | undefined, at: 0 | -1) =>
+    !part ? "" : isRun(part) ? part.text.at(at)! : "[";
   function sign(run: Run, kind: "bold" | "italic") {
-    const at = runs.indexOf(run);
+    const at = places.get(run)!;
     let end = at;
-    while (
-      runs[end + 1]?.[kind] &&
-      outer[kind].every((key) => runs[end + 1][key] === run[key])
-    )
+    for (;;) {
+      const next = runs[end + 1];
+      if (!next || !isRun(next) || !next[kind]) break;
+      if (outer[kind].some((key) => next[key] !== run[key])) break;
       end++;
-    const before = runs[at - 1]?.text.at(-1) ?? "",
-      after = runs[end + 1]?.text[0] ?? "";
+    }
+    const before = edge(runs[at - 1], -1),
+      after = edge(runs[end + 1], 0);
     const joined = word.test(before) || word.test(after);
     // Signs beside punctuation inside a word are not read as formatting.
     if (
       (mark.test(run.text[0]) && word.test(before)) ||
-      (mark.test(runs[end].text.at(-1)!) && word.test(after))
+      (mark.test(edge(runs[end], -1)) && word.test(after))
     )
       return "<" + (kind === "bold" ? "strong" : "em") + ">";
     return kind === "bold" ? "**" : joined ? "*" : "_";
@@ -136,10 +157,16 @@ function lineMarkdown(line: Inline[], { rich }: Options) {
     text: (run) =>
       run.code ? run.text.replaceAll("`", "'") : escapeText(run.text),
     br: "",
+    note({ note }) {
+      const n = options.notes.push("");
+      const text = indent(inlineMarkdown(note, options), "    ");
+      options.notes[n - 1] = `[^${n}]: ${text}`;
+      return `[^${n}]`;
+    },
   });
   return escapeStart(out.trim());
 }
-const inlineMarkdown = (inline: Inline[], options: Options) =>
+const inlineMarkdown = (inline: Inline[], options: Writing) =>
   inlineLines(inline)
     .map((line) => lineMarkdown(line, options))
     .join("  \n");
@@ -147,7 +174,34 @@ const inlineMarkdown = (inline: Inline[], options: Options) =>
 const indent = (text: string, by: string) =>
   text.replace(/\n(?=[^\n])/g, "\n" + by);
 
+/** An address the reader of a file may be able to open. */
+const known = ({ src }: Image) =>
+  pictureId(src) || safeLink(src) ? src : undefined;
+function pictureMarkdown(image: Image, options: Writing) {
+  const { alt = "", caption = [] } = image;
+  const address = (options.picture ?? known)(image)?.replace(
+    /[\s()<>\\]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"),
+  );
+  // Where the picture can't be shown, its description stands for it.
+  const words = escapeText(alt.replace(/\s+/g, " ").trim()).replace(
+    /(?<!\\)[[\]]/g,
+    "\\$&",
+  );
+  return [
+    address ? `![${words}](${address})` : words && `[${words}]`,
+    inlineMarkdown(caption, options),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function toMarkdown(blocks: Block[], options: Options = {}): string {
+  const notes = options.notes ?? [];
+  const text = blocksMarkdown(blocks, { ...options, notes });
+  return options.notes ? text : [text, ...notes].filter(Boolean).join("\n\n");
+}
+function blocksMarkdown(blocks: Block[], options: Writing): string {
   const write = (block: Block): string => {
     switch (block.type) {
       case "paragraph":
@@ -175,7 +229,7 @@ export function toMarkdown(blocks: Block[], options: Options = {}): string {
           })
           .join("\n");
       case "quote":
-        return toMarkdown(block.blocks, options)
+        return blocksMarkdown(block.blocks, options)
           .split("\n")
           .map((line) => (line ? "> " + line : ">"))
           .join("\n");
@@ -187,7 +241,7 @@ export function toMarkdown(blocks: Block[], options: Options = {}): string {
           " |";
         const [head, ...body] = block.rows.map((cells) =>
           cells.map((cell) =>
-            toMarkdown(cell.blocks, options)
+            blocksMarkdown(cell.blocks, options)
               .replace(/\s*\n+/g, "<br>")
               .replaceAll("|", "\\|"),
           ),
@@ -208,8 +262,8 @@ export function toMarkdown(blocks: Block[], options: Options = {}): string {
         );
         return fence + "\n" + block.text + "\n" + fence;
       }
-      default:
-        return "";
+      case "image":
+        return pictureMarkdown(block, options);
     }
   };
   return blocks.map(write).filter(Boolean).join("\n\n");

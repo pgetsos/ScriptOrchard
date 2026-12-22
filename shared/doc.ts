@@ -1,4 +1,10 @@
-import { blockTags, decodeEntities, scanHtml } from "./text.ts";
+import {
+  blockTags,
+  decodeEntities,
+  noteScan,
+  scanHtml,
+  tagAttributes,
+} from "./text.ts";
 
 // The one document model every export is written from. Scenes are stored as
 // editor HTML or Markdown; both become the blocks below, and each format
@@ -18,8 +24,10 @@ export type Style = {
   lang?: string;
 };
 export type Run = Style & { text: string };
-/** Text, a line break inside a paragraph, or a reference to a note. */
-export type Inline = Run | { br: true } | { note: Block[] };
+/** A footnote, at the place its number appears. It never holds another one. */
+export type Note = { note: Inline[]; id: string };
+/** Text, a line break inside a paragraph, or a footnote. */
+export type Inline = Run | { br: true } | Note;
 export type Paragraph = {
   type: "paragraph";
   inline: Inline[];
@@ -49,12 +57,29 @@ export type Cell = {
 export type Table = { type: "table"; rows: Cell[][] };
 /** A rule or a scene break inside a scene. */
 export type Break = { type: "break" };
-export type Image = { type: "image"; src: string; alt: string };
+export type Image = {
+  type: "image";
+  src: string;
+  /** Empty for decoration. Absent while nobody has described the picture. */
+  alt?: string;
+  /** The picture's own size in pixels. */
+  width?: number;
+  height?: number;
+  /** Width on the page as a percentage of the text. Absent means 100. */
+  percent?: number;
+  /** Absent means centred. Text never flows around a picture. */
+  align?: "left" | "center" | "right";
+  caption?: Inline[];
+};
 export type Code = { type: "code"; text: string };
 export type Block =
   Paragraph | Heading | List | Quote | Table | Break | Image | Code;
 
 export const isRun = (part: Inline): part is Run => "text" in part;
+export const isNote = (part: Inline): part is Note => "note" in part;
+/** The media id of a picture, or undefined for one from anywhere else. */
+export const pictureId = (src: string) =>
+  /^\/api\/media\/([A-Za-z0-9-]{8,64})$/.exec(src)?.[1];
 
 /**
  * Text that any XML format accepts: no control characters, no half of a
@@ -76,22 +101,8 @@ export const escapeXml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-type Attributes = Map<string, string>;
+type Attributes = ReturnType<typeof tagAttributes>;
 const none: Attributes = new Map();
-/** The attributes of a tag as written. The first of a repeated name counts. */
-function attributes(source: string): Attributes {
-  if (!/\s/.test(source)) return none;
-  const found: Attributes = new Map();
-  const inner = source.slice(source.search(/\s/), -1).slice(0, 20000);
-  for (const m of inner.matchAll(
-    /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
-  )) {
-    const name = m[1].toLowerCase();
-    if (!found.has(name))
-      found.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
-  }
-  return found;
-}
 export const safeLink = (url = "") => {
   const clean = url.trim();
   return /^(?:https?:\/\/|mailto:)[^\s<>"]+$/i.test(clean) ? clean : undefined;
@@ -182,6 +193,24 @@ const alignment = (attrs: Attributes) =>
     /^(left|center|right|justify)$/i.exec(attrs.get("align") ?? "")?.[1]
   )?.toLowerCase() as Align | undefined;
 
+/** What a figure says about its picture. */
+function figureStyle(attrs: Attributes): Pick<Image, "percent" | "align"> {
+  const width = attrs.get("data-width") ?? "",
+    align = attrs.get("data-align");
+  return {
+    ...(/^[1-9]\d$/.test(width) ? { percent: Number(width) } : {}),
+    ...(align === "left" || align === "right" ? { align } : {}),
+  };
+}
+/** The size of a picture in pixels, if the tag has a sensible one. */
+function pixels(attrs: Attributes): Pick<Image, "width" | "height"> {
+  const [width, height] = ["width", "height"].map((key) => {
+    const value = attrs.get(key) ?? "";
+    return /^[1-9]\d{0,5}$/.test(value) ? Number(value) : 0;
+  });
+  return width && height ? { width, height } : {};
+}
+
 const styleKeys = [
   "link",
   "lang",
@@ -227,6 +256,8 @@ type Frame = {
   blocks: Block[];
   list?: List;
   table?: Table;
+  /** A caption, which goes to this picture. */
+  picture?: Image;
 };
 
 /** Editor HTML as blocks. Input can be hostile; unknown markup is ignored. */
@@ -239,6 +270,12 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
   let code: { text: string } | undefined;
   let skip = "",
     depth = 0;
+  // The figure that is open, and its picture once that came.
+  let figure:
+    { style: ReturnType<typeof figureStyle>; image?: Image } | undefined;
+  // The note that is open. Marks around it don't change its text.
+  let note: { inline: Inline[]; outside: typeof marks } | undefined;
+  const scan = noteScan();
 
   const top = () => frames.at(-1)!;
   const restyle = () => {
@@ -255,10 +292,38 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
           out[out.length - 1] = { ...last, text: last.text.slice(0, -1) };
         break;
       }
-      if ("note" in last) break;
+      if (isNote(last)) break;
       out.pop();
     }
     return out;
+  }
+  function startNote(id: string) {
+    const frame = top();
+    // Between the items of a list there is no line to stand in.
+    if (!open && !frame.list && !frame.table)
+      open = { type: "paragraph", inline: [] };
+    note = { inline: [], outside: marks.splice(0) };
+    open?.inline.push({ note: note.inline, id });
+    restyle();
+  }
+  function endNote() {
+    const { inline, outside } = note!;
+    note = undefined;
+    const text = trimmed(inline);
+    inline.length = 0;
+    append(inline, text);
+    marks.length = 0;
+    append(marks, outside);
+    restyle();
+  }
+  /** Gives a picture its caption. Anything longer stays below the picture. */
+  function endCaption({ blocks, picture }: Frame) {
+    const [first] = blocks;
+    if (picture && !picture.caption && first && "inline" in first) {
+      picture.caption = first.inline;
+      blocks.shift();
+    }
+    append(top().blocks, blocks);
   }
   function close(explicit = false) {
     const block = open;
@@ -281,8 +346,7 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       } else if (!("br" in item) || part.length) part.push(item);
     });
     for (const inline of parts.map(trimmed)) {
-      if (!inlineText(inline).trim() && !inline.some((v) => "note" in v))
-        continue;
+      if (!inlineText(inline).trim() && !inline.some(isNote)) continue;
       if (block.type === "paragraph" && isDivider(inlineText(inline)))
         top().blocks.push({ type: "break" });
       else top().blocks.push({ ...block, inline });
@@ -297,7 +361,10 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
     }
     if (at < 1) return;
     close();
-    frames.length = at;
+    while (frames.length > at) {
+      const frame = frames.pop()!;
+      if (frame.tag === "figcaption") endCaption(frame);
+    }
   }
   function enter(tag: string, blocks: Block[], extra: Partial<Frame> = {}) {
     if (frames.length <= deepest) frames.push({ tag, blocks, ...extra });
@@ -311,19 +378,20 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
     }
     let run = value.replace(/[ \t\n\r\f]+/g, " ");
     // Spaces between blocks are only formatting of the file.
-    if (!open) {
+    if (!open && !note) {
       if (run === " " || !run) return;
       const frame = top();
       if (frame.list || frame.table) return;
       open = { type: "paragraph", inline: [] };
     }
-    const last = open.inline.at(-1);
+    const { inline } = note ?? open!;
+    const last = inline.at(-1);
     if (
       run[0] === " " &&
       (!last || "br" in last || (isRun(last) && last.text.endsWith(" ")))
     )
       run = run.slice(1);
-    addText(open.inline, run, current);
+    addText(inline, run, current);
   }
   function tag(name: string, closing: boolean, source: string) {
     if (skip) {
@@ -335,7 +403,7 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       if (name === "br") code.text += "\n";
       return;
     }
-    const attrs = closing ? none : attributes(source);
+    const attrs = closing ? none : tagAttributes(source);
     if (!closing && !voids.has(name) && hidden(name, attrs)) {
       if (blockTags.has(name)) close();
       if (!source.endsWith("/>")) {
@@ -344,13 +412,23 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       }
       return;
     }
+    scan.see(name, closing, source);
+    if (scan.id && !note) return startNote(scan.id);
+    if (note && !scan.id) {
+      endNote();
+      if (name === "span") return;
+    }
     if (Object.hasOwn(marksOf, name)) {
       if (closing) {
-        for (let i = marks.length - 1; i >= 0; i--)
-          if (marks[i].tag === name) {
-            marks.splice(i, 1);
-            break;
-          }
+        const last = (list: typeof marks) =>
+          list.findLastIndex((mark) => mark.tag === name);
+        const at = last(marks);
+        if (at >= 0) marks.splice(at, 1);
+        else if (note) {
+          // A mark from around the note ends inside it.
+          const outer = last(note.outside);
+          if (outer >= 0) note.outside.splice(outer, 1);
+        }
       } else if (marks.length < 60) {
         const style = { ...marksOf[name] };
         if (name === "span" || name === "font" || name === "ins")
@@ -364,6 +442,10 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       restyle();
       return;
     }
+    if (note) {
+      if (name === "br" && note.inline.length) note.inline.push({ br: true });
+      return;
+    }
     if (name === "br") {
       if (!open) {
         if (!exact || top().list || top().table) return;
@@ -373,11 +455,19 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       return;
     }
     if (name === "img") {
-      const src = attrs.get("src") ?? "",
-        alt = cleanText(attrs.get("alt") ?? "");
+      if (closing) return;
+      const alt = attrs.get("alt");
       close();
-      if (!top().list && !top().table)
-        top().blocks.push({ type: "image", src, alt });
+      if (top().list || top().table) return;
+      const image: Image = {
+        type: "image",
+        src: attrs.get("src") ?? "",
+        ...(alt === undefined ? {} : { alt: cleanText(alt) }),
+        ...pixels(attrs),
+        ...figure?.style,
+      };
+      top().blocks.push(image);
+      if (figure) figure.image = image;
       return;
     }
     const heading = /^h([1-6])$/.exec(name);
@@ -401,6 +491,19 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
       return;
     }
     if (!blockTags.has(name)) return;
+    if (name === "figure") {
+      if (closing) leave("figcaption", /^t[dh]$/);
+      close();
+      figure = closing ? undefined : { style: figureStyle(attrs) };
+      return;
+    }
+    if (name === "figcaption") {
+      if (closing) leave(name);
+      close();
+      const picture = closing ? undefined : figure?.image;
+      if (picture) enter(name, [], { picture });
+      return;
+    }
     if (name === "pre") {
       close();
       if (closing) {
@@ -491,6 +594,8 @@ export function fromHtml(html: string, { exact }: Options = {}): Block[] {
     close();
   }
   scanHtml(html, text, tag);
+  if (note) endNote();
+  leave("figcaption");
   close();
   return exact ? root : tidy(root);
 }
@@ -527,7 +632,7 @@ function tidy(blocks: Block[]): Block[] {
   return out;
 }
 
-/** The words of a line. Breaks become the given text. */
+/** The words of a line, without its notes. Breaks become the given text. */
 export function inlineText(inline: Inline[], gap = "\n") {
   let text = "";
   for (const part of inline) {
@@ -554,6 +659,8 @@ export function blocksText(blocks: Block[]): string {
             .join("\n");
         case "code":
           return block.text;
+        case "image":
+          return inlineText(block.caption ?? []);
         default:
           return "";
       }
@@ -582,7 +689,7 @@ export function nested(
     off: (mark: Mark, run: Run) => string;
     text: (run: Run) => string;
     br: string;
-    note?: (blocks: Block[]) => string;
+    note?: (note: Note) => string;
   },
 ) {
   let out = "";
@@ -595,8 +702,12 @@ export function nested(
   };
   for (const part of inline) {
     if (!isRun(part)) {
-      if ("br" in part) out += write.br;
-      else out += write.note?.(part.note) ?? "";
+      if (!isNote(part)) out += write.br;
+      else if (write.note) {
+        // Its number is no part of a link or a word in italics.
+        shut(0);
+        out += write.note(part);
+      }
       continue;
     }
     const wanted = styleKeys.filter((key) => part[key]);
@@ -632,8 +743,8 @@ const htmlTags: Partial<Record<Mark, string>> = {
 /** Inline content as XHTML, which is also valid editor HTML. */
 export const inlineHtml = (
   inline: Inline[],
-  note?: (blocks: Block[]) => string,
-) =>
+  note?: (note: Note) => string,
+): string =>
   nested(inline, {
     on: (mark, style) =>
       mark === "link"
@@ -701,11 +812,35 @@ export function toHtml(blocks: Block[]): string {
           return "<pre><code>" + escapeXml(b.text) + "</code></pre>";
         case "break":
           return "<hr>";
-        default:
-          return "";
+        case "image":
+          return figure(b);
       }
     })
     .join("");
 }
-const editorInline = (inline: Inline[]) =>
-  inlineHtml(inline).replaceAll("<br/>", "<br>");
+/** A picture as the editor stores it. One from anywhere else can't be kept. */
+function figure({ src, alt, percent, align, caption, ...size }: Image) {
+  const words = caption?.length ? editorInline(caption) : "";
+  if (!pictureId(src)) return words && `<p>${words}</p>`;
+  return (
+    "<figure" +
+    (percent && percent < 100 ? ` data-width="${percent}"` : "") +
+    (align && align !== "center" ? ` data-align="${align}"` : "") +
+    `><img src="${src}"` +
+    (alt === undefined ? "" : ` alt="${escapeXml(alt)}"`) +
+    (size.width && size.height
+      ? ` width="${size.width}" height="${size.height}"`
+      : "") +
+    ">" +
+    (words && `<figcaption>${words}</figcaption>`) +
+    "</figure>"
+  );
+}
+const editorInline = (inline: Inline[]): string =>
+  inlineHtml(
+    inline,
+    ({ note, id }) =>
+      `<span data-footnote="${escapeXml(id)}">${editorInline(note)}</span>`,
+  )
+    .replaceAll("<br/>", "<br>")
+    .replace(/ xml:lang="[^"]*"/g, "");

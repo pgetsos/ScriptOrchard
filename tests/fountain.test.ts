@@ -503,10 +503,11 @@ test("hostile Fountain files are read and written in reasonable time", () => {
     "one line": long("Ä b, "),
   };
   for (const [name, source] of Object.entries(files)) {
-    const start = performance.now();
+    // Processor time, so that a busy computer doesn't fail the test.
+    const start = process.cpuUsage();
     const text = fountain(fromFountain(source));
     fromFountain(text);
-    const took = performance.now() - start;
+    const took = process.cpuUsage(start).user / 1000;
     assert.ok(took < 8000, name + " took " + Math.round(took) + " ms");
     if (process.env.SHOW) console.log(Math.round(took) + " ms", name);
   }

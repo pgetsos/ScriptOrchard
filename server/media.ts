@@ -5,7 +5,7 @@
 // however many revisions or projects mention it.
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Project } from "../shared/model.ts";
+import type { Project, Scene } from "../shared/model.ts";
 
 export const MEDIA_KEYS = new Set(["portrait", "audio", "cover"]);
 const reference = /^media:([A-Za-z0-9-]{8,64})$/;
@@ -84,6 +84,41 @@ export function mediaIds(p: Project): ReadonlySet<string> {
   for (const map of p.maps ?? []) if (map.image) found.add(map.image);
   // Stored versions are frozen, so what they refer to can't change.
   if (Object.isFrozen(p)) known.set(p, found);
+  return found;
+}
+
+const shown = new WeakMap<Scene, readonly string[]>();
+/** Media ids of the pictures in the text of a scene and in its drafts. */
+export function picturesIn(scene: Scene): readonly string[] {
+  const hit = shown.get(scene);
+  if (hit) return hit;
+  const found = new Set<string>();
+  for (const part of [scene, scene.tracking, ...(scene.drafts ?? [])])
+    if (part?.html && part.body.includes("/api/media/"))
+      for (const [, id] of part.body.matchAll(
+        /\ssrc="\/api\/media\/([A-Za-z0-9-]{8,64})"/g,
+      ))
+        found.add(id);
+  const ids = [...found];
+  if (Object.isFrozen(scene)) shown.set(scene, ids);
+  return ids;
+}
+/**
+ * Media ids of the pictures in all scenes, those in the trash included. A
+ * scene can name a picture that isn't there, for example after it was copied
+ * from another project, so nothing may depend on finding every one.
+ */
+export function scenePictures(p: Project) {
+  const found = new Set<string>();
+  const add = (scenes: Scene[]) => {
+    for (const scene of scenes)
+      for (const id of picturesIn(scene)) found.add(id);
+  };
+  for (const act of p.acts) for (const c of act.chapters) add(c.scenes);
+  for (const { item } of p.trash ?? [])
+    if ("chapters" in item) for (const c of item.chapters) add(c.scenes);
+    else if ("scenes" in item) add(item.scenes);
+    else if ("html" in item) add([item]);
   return found;
 }
 

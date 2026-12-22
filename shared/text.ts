@@ -120,20 +120,103 @@ export function scanHtml(
   }
   flush(html.length);
 }
+type Attributes = Map<string, string>;
+const none: Attributes = new Map();
+/** The attributes of a tag as written. The first of a repeated name counts. */
+export function tagAttributes(source: string): Attributes {
+  if (!/\s/.test(source)) return none;
+  const found: Attributes = new Map();
+  const inner = source.slice(source.search(/\s/), -1).slice(0, 20000);
+  for (const m of inner.matchAll(
+    /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
+  )) {
+    const name = m[1].toLowerCase();
+    if (!found.has(name))
+      found.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return found;
+}
+
+/** The id of a footnote. It is unique in a project. */
+export const noteId = /^[A-Za-z0-9-]{8,64}$/;
+/**
+ * Follows the footnotes of a scene through its tags. A note stands where its
+ * number appears: <span data-footnote="ID">Its text.</span>. It ends with its
+ * span, or before the next block, so that a note nobody closed can't take the
+ * rest of a scene with it. A note inside a note is part of the outer one.
+ */
+export function noteScan() {
+  return {
+    /** The note that is open, or "". */
+    id: "",
+    /** Spans that are open, the one of the note included. */
+    depth: 0,
+    /** Reads a tag. Returns how many open spans a block has cut off. */
+    see(name: string, closing: boolean, source: string) {
+      if (!this.id) {
+        if (name === "span" && !closing && source.includes("data-footnote")) {
+          const id = tagAttributes(source).get("data-footnote") ?? "";
+          if (noteId.test(id)) Object.assign(this, { id, depth: 1 });
+        }
+        return 0;
+      }
+      if (name === "span") this.depth += closing ? -1 : 1;
+      else if (name !== "br" && blockTags.has(name)) {
+        const cut = this.depth;
+        Object.assign(this, { id: "", depth: 0 });
+        return cut;
+      }
+      if (!this.depth) this.id = "";
+      return 0;
+    },
+  };
+}
+const plain = (text: string) => decodeEntities(text).replaceAll("\u00a0", " ");
 /**
  * Plain text of editor HTML. Block elements and line breaks become newlines;
- * inline formatting never splits a word.
+ * inline formatting never splits a word. Footnotes are left out, so that the
+ * sentence around one stays whole. `htmlNotes` has their text.
  */
 export function htmlText(html: string) {
   let text = "";
+  const note = noteScan();
   scanHtml(
     html,
-    (run) => (text += run),
-    (name) => {
-      if (blockTags.has(name)) text += "\n";
+    (run) => {
+      if (!note.id) text += run;
+    },
+    (name, closing, source) => {
+      note.see(name, closing, source);
+      if (!note.id && blockTags.has(name)) text += "\n";
     },
   );
-  return decodeEntities(text).replaceAll("\u00a0", " ");
+  return plain(text);
+}
+export type SceneNote = { id: string; text: string };
+/** The footnotes of editor HTML in reading order, as plain text. */
+export function htmlNotes(html: string): SceneNote[] {
+  const found: SceneNote[] = [];
+  if (!html.includes("data-footnote")) return found;
+  const note = noteScan();
+  let text = "";
+  const done = (id: string) => {
+    found.push({ id, text: plain(text).trim() });
+    text = "";
+  };
+  scanHtml(
+    html,
+    (run) => {
+      if (note.id) text += run;
+    },
+    (name, closing, source) => {
+      const { id } = note;
+      note.see(name, closing, source);
+      if (id && !note.id) done(id);
+      else if (id && name === "br") text += "\n";
+    },
+  );
+  if (note.id) done(note.id);
+  return found;
 }
 /** Remove tags without adding line breaks. */
 export function stripTags(html: string, gap = "") {
@@ -158,6 +241,7 @@ function bounded<K, V>(limit: number) {
   };
 }
 const texts = bounded<string, string>(3000);
+const notes = bounded<string, SceneNote[]>(1000);
 const counts = bounded<string, number>(6000);
 const lowered = bounded<string, string>(3000);
 
@@ -165,6 +249,14 @@ const lowered = bounded<string, string>(3000);
 export function sceneText(scene: Pick<Scene, "body" | "html">) {
   if (!scene.html) return scene.body;
   return texts.get(scene.body) ?? texts.set(scene.body, htmlText(scene.body));
+}
+/**
+ * The footnotes of a scene, for whatever has to know every word a writer
+ * wrote: search, names and proofreading. Counts and excerpts leave them out.
+ */
+export function sceneNotes(scene: Pick<Scene, "body" | "html">) {
+  if (!scene.html || !scene.body.includes("data-footnote")) return [];
+  return notes.get(scene.body) ?? notes.set(scene.body, htmlNotes(scene.body));
 }
 // These scripts are written without spaces between words.
 const unspaced =

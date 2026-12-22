@@ -1,5 +1,11 @@
 import type { Project, Scene } from "./model.ts";
-import { blockTags, decodeEntities, scanHtml } from "./text.ts";
+import {
+  blockTags,
+  decodeEntities,
+  noteId,
+  noteScan,
+  scanHtml,
+} from "./text.ts";
 
 // Scene HTML comes from people's browsers, from imports and from other tools.
 // Only what the editor can make of it is stored. Whatever the editor writes
@@ -65,6 +71,11 @@ const attributes: Record<string, Record<string, RegExp>> = {
   code: { class: /^language-[^\s<>]{1,100}$/ },
   colgroup: { span: whole },
   del: tracked,
+  // A picture with its caption. The width is a percentage of the text's.
+  figure: {
+    "data-width": /^(?:[1-9]\d|100)$/,
+    "data-align": /^(?:left|center|right)$/,
+  },
   img: {
     src: /^\/api\/media\/[A-Za-z0-9-]{8,64}$/,
     alt: /^[^<>]{0,2000}$/,
@@ -75,7 +86,12 @@ const attributes: Record<string, Record<string, RegExp>> = {
   li: { value: whole },
   ol: { start: /^-?\d{1,9}$/, type: /^[1aAiI]$/ },
   p: { align: position },
-  span: { "data-codex": name, "data-entry": name, class: /^reference$/ },
+  span: {
+    "data-codex": name,
+    "data-entry": name,
+    "data-footnote": noteId,
+    class: /^reference$/,
+  },
   td: cell,
   th: cell,
 };
@@ -117,8 +133,11 @@ const escape = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
-/** An opening tag with the attributes that are allowed, or "" without it. */
-function cleanTag(tag: string, source: string) {
+/**
+ * An opening tag with the attributes that are allowed, or "" without it. Inside
+ * a footnote no other one starts.
+ */
+function cleanTag(tag: string, source: string, note: boolean) {
   const plain = "<" + tag;
   if (source === plain + ">") return tag === "img" ? "" : source;
   const known = Object.hasOwn(attributes, tag) ? attributes[tag] : undefined;
@@ -148,7 +167,7 @@ function cleanTag(tag: string, source: string) {
     const key = m[1].toLowerCase(),
       value = decodeEntities(m[2] ?? m[3] ?? m[4] ?? "");
     const rule =
-      known && Object.hasOwn(known, key)
+      known && Object.hasOwn(known, key) && !(note && key === "data-footnote")
         ? known[key]
         : Object.hasOwn(everywhere, key)
           ? everywhere[key]
@@ -177,7 +196,10 @@ export function cleanHtml(html: string) {
   const out: string[] = [];
   // Where an element that goes with its content started. One that is never
   // closed loses only its tag, or a stray "<svg>" would delete a chapter.
-  let open: { tag: string; depth: number; at: number } | undefined;
+  let open:
+    { tag: string; depth: number; at: number; note: object } | undefined;
+  // A footnote holds a line of text: no blocks, no pictures, no other note.
+  const note = noteScan();
   scanHtml(
     html,
     (text) => out.push(text.replaceAll("<", "&lt;")),
@@ -185,20 +207,27 @@ export function cleanHtml(html: string) {
       if (dropped.has(tag)) {
         if (!open) {
           if (!closing && !source.endsWith("/>"))
-            open = { tag, depth: 1, at: out.length };
+            open = { tag, depth: 1, at: out.length, note: { ...note } };
         } else if (open.tag === tag) {
           open.depth += closing ? -1 : source.endsWith("/>") ? 0 : 1;
           if (!open.depth) {
             out.length = open.at;
+            Object.assign(note, open.note);
             open = undefined;
           }
         }
         return;
       }
-      if (!tags.has(tag)) return;
-      out.push(closing ? "</" + tag + ">" : cleanTag(tag, source));
+      if (!tags.has(tag) || (note.id && tag === "img")) return;
+      const clean = closing
+        ? "</" + tag + ">"
+        : cleanTag(tag, source, !!note.id);
+      const cut = note.see(tag, closing, clean);
+      if (cut) out.push("</span>".repeat(cut));
+      out.push(clean);
     },
   );
+  if (note.id) out.push("</span>".repeat(note.depth));
   const result = out.join("");
   return result === html ? html : result;
 }
