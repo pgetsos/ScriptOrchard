@@ -46,7 +46,8 @@ export function mediaRoutes(app: Express, { db }: Services) {
     if (!db.prepare("SELECT 1 FROM media WHERE book=? AND id=?").get(book, id))
       return res.sendStatus(404);
     // A media id (random, or a hash of the bytes) always names the same content.
-    res.set("Cache-Control", "private, max-age=31536000, immutable");
+    // Asking again after an hour costs little and notices lost access.
+    res.set("Cache-Control", "private, max-age=3600, must-revalidate");
     if (/^[\w-]{1,100}$/.test(id)) res.set("ETag", '"' + id + '"');
     if (req.fresh) return res.status(304).end();
     const item = db

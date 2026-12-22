@@ -49,7 +49,7 @@ export function jobQueue({
 }
 
 export function aiRoutes(app: Express, tools: Services) {
-  const { db, endpoint, jobs, local, preferences, relay, store } = tools;
+  const { ai, db, endpoint, jobs, local, preferences, relay, store } = tools;
   const json = express.json({ limit: "32mb" });
   const ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
   app.all("/api/jobs", allow("manage"), json, (req, res) => {
@@ -92,6 +92,7 @@ export function aiRoutes(app: Express, tools: Services) {
     );
     const { role } = res.locals.user,
       owner = can(role, "manage");
+    if (!ai.allowed(role)) return res.json([]);
     const localProviders = local ? await local.providers(false) : undefined;
     const [ollamaModels, remote] = await Promise.all([
       models().catch((error) => {
@@ -112,6 +113,32 @@ export function aiRoutes(app: Express, tools: Services) {
         ...remote,
       ]),
     ]);
+  });
+  // Who may use the models. Everyone sees their own count, the owner all.
+  app.get("/api/ai-access", (_req, res) => {
+    const { user } = res.locals;
+    const { roles, daily } = ai.rules();
+    res.json(
+      can(user.role, "manage")
+        ? { roles, daily, usage: ai.usage() }
+        : { allowed: ai.allowed(user.role), daily, used: ai.used(user.name) },
+    );
+  });
+  app.put("/api/ai-access", allow("manage"), json, (req, res) => {
+    try {
+      const { roles, daily } = ai.save(req.body ?? {});
+      audit(
+        db,
+        "*",
+        res.locals.user.name,
+        "AI access",
+        (roles.editor ? "Editors allowed" : "Owner only") +
+          (daily ? " · " + daily + " requests a day" : ""),
+      );
+      res.json({ roles, daily, usage: ai.usage() });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
   });
   // Owner settings for an OpenAI-compatible endpoint. The key is write-only.
   app.get("/api/ai-endpoint", allow("manage"), (_req, res) =>
@@ -185,6 +212,11 @@ export function aiRoutes(app: Express, tools: Services) {
       return res.status(403).json({
         error: "The workspace owner has not shared the API models with you.",
       });
+    if (req.path === "/api/chat") {
+      const refused = ai.take(user);
+      if (refused)
+        return res.status(refused.status).json({ error: refused.error });
+    }
     const ctl = tools.controller(res);
     const prepare = () => context(project, validated.data, includeGames);
     try {

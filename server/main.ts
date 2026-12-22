@@ -5,6 +5,7 @@ import { schedule } from "./accounts.ts";
 import { claimWorkspace, createApp, type DesktopService } from "./app.ts";
 import { log, safeUrl } from "./log.ts";
 import { closeIndex, useIndex } from "./memory.ts";
+import { allowedHosts } from "./network.ts";
 import { projectSummary } from "./projects.ts";
 import { graceful } from "./shutdown.ts";
 import { openStore } from "./storage.ts";
@@ -34,6 +35,9 @@ if (
 const bridgeToken = process.env.WRITER_BRIDGE_TOKEN;
 if (bridgeToken && !/^[A-Za-z0-9._~-]{32,256}$/.test(bridgeToken))
   throw Error("Expected a 32–256 character WRITER_BRIDGE_TOKEN.");
+const sessionIdleDays = Number(process.env.SESSION_IDLE_DAYS || 14);
+if (!Number.isInteger(sessionIdleDays) || sessionIdleDays < 0)
+  throw Error("Set SESSION_IDLE_DAYS to a whole number of days, or 0");
 const port = Number(process.env.PORT || 3000),
   host = process.env.HOST || "127.0.0.1";
 
@@ -49,6 +53,8 @@ const { app, services, stop } = createApp({
   bridgeToken,
   desktopCompute: process.env.DESKTOP_COMPUTE === "1",
   trustProxy: process.env.TRUST_PROXY,
+  hosts: allowedHosts(process.env.ALLOWED_HOSTS, process.env.PUBLIC_URL),
+  sessionIdleDays,
   window: windowKey ? { key: windowKey, host: windowHost } : undefined,
   local,
 });
@@ -81,6 +87,7 @@ server.once("listening", () => {
     host,
     port,
     dataDir: dir,
+    workspaceKey: services.workspaceKey,
     backups:
       backupSchedule === "off"
         ? { schedule: "off", dir: backupDir }

@@ -1,125 +1,23 @@
 import { useState } from "react";
-import { ask } from "./ui";
+import { PasswordForm } from "./Password";
+import { Sessions } from "./Sessions";
 import { api, type Studio } from "./store";
 // Password change and session controls for the signed-in account.
 export function Account({ s }: { s: Studio }) {
-  const owner = s.user.role === "owner";
-  const [current, setCurrent] = useState(""),
-    [next, setNext] = useState(""),
-    [again, setAgain] = useState(""),
-    [status, say] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  async function run(task: () => Promise<string>) {
-    wait(true);
-    fail("");
-    say("");
-    try {
-      say(await task());
-    } catch (e: any) {
-      fail(e.message);
-    } finally {
-      wait(false);
-    }
-  }
-  const revoked = (n: number) =>
-    n === 1 ? "1 other session" : n + " other sessions";
+  const [open, toggle] = useState(false),
+    [changes, count] = useState(0);
   return (
-    <details>
+    <details onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>Password and devices</summary>
-      {owner ? (
-        <p>
-          The owner password is <code>WRITER_PASSWORD</code> in the server’s{" "}
-          <code>.env</code> file or container environment. To change it, edit
-          that value and restart the server. Every device then signs in again.
-        </p>
-      ) : (
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (next !== again) return fail("The new passwords do not match.");
-            void run(async () => {
-              const result = await api<{ revoked: number }>(
-                "password",
-                "POST",
-                { current, password: next },
-              );
-              setCurrent("");
-              setNext("");
-              setAgain("");
-              return (
-                "Password changed. Signed out " + revoked(result.revoked) + "."
-              );
-            });
-          }}
-        >
-          <label>
-            Current password
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
-          </label>
-          <label>
-            New password · 16+ characters
-            <input
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={16}
-              maxLength={256}
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
-            />
-          </label>
-          <label>
-            Repeat new password
-            <input
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={16}
-              maxLength={256}
-              value={again}
-              onChange={(e) => setAgain(e.target.value)}
-            />
-          </label>
-          <button disabled={busy || !current || !next || !again}>
-            Change password
-          </button>
-        </form>
+      {open && (
+        <>
+          <PasswordForm
+            owner={s.user.role === "owner"}
+            done={() => count((n) => n + 1)}
+          />
+          <Sessions key={changes} />
+        </>
       )}
-      <p>
-        Signed in elsewhere, such as a shared or lost device? End every other
-        session for this account. This browser stays signed in.
-      </p>
-      <button
-        disabled={busy}
-        onClick={async () => {
-          if (
-            await ask({
-              title: "Sign out other devices?",
-              body: "Other browsers and the Desktop Bridge must sign in again. Unsynced edits there stay in their offline copies.",
-              confirm: "Sign out others",
-            })
-          )
-            void run(async () => {
-              const result = await api<{ revoked: number }>(
-                "sessions/revoke-others",
-                "POST",
-              );
-              return "Signed out " + revoked(result.revoked) + ".";
-            });
-        }}
-      >
-        Sign out other devices
-      </button>
-      {status && <small role="status">{status}</small>}
-      {error && <p role="alert">{error}</p>}
     </details>
   );
 }

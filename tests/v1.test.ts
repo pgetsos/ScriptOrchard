@@ -39,7 +39,7 @@ test("authenticator matches RFC vector and rejects replay", () => {
     -1,
     "[]",
   );
-  const auth = factors(db),
+  const auth = factors(db, "test-key"),
     code = totp(secret, Math.floor(Date.now() / 30000));
   assert.ok(auth.verify("test", code));
   assert.ok(!auth.verify("test", code));

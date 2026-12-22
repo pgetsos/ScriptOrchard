@@ -1,3 +1,4 @@
+import "./prosemirror.css";
 import { cue, pageEstimate, type Cue } from "../shared/scriptLayout";
 import { TableKit } from "@tiptap/extension-table";
 import { Menu, sceneLabel, sceneTitle } from "./ui";
@@ -451,6 +452,8 @@ function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
     ...options,
     // Create the view after React commits the lazy-loaded screen.
     immediatelyRender: false,
+    // The content security policy only takes styles from the build.
+    injectCSS: false,
     editable: s.user.role !== "viewer",
     onSelectionUpdate: trackSelection,
     onFocus: trackSelection,

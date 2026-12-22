@@ -193,10 +193,12 @@ export async function recall(
   query: string,
   signal: AbortSignal,
   names: Iterable<string> = [],
+  semantic = true,
 ) {
   if (!query.trim() || !corpus.length) return { hits: [], mode: "empty" };
   const words = wordScores(corpus, query, names);
   try {
+    if (!semantic) throw Error("Embeddings are turned off");
     const db = index ?? useIndex(":memory:");
     const [question] = await embed([query.slice(0, 800)], signal);
     const keys = corpus.map((x) => hash(x.text));

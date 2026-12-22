@@ -39,6 +39,8 @@ export function Shared({ s }: { s: Studio }) {
   const [options] = useState(() => ({
     // Create the view after React commits the lazy-loaded screen.
     immediatelyRender: false,
+    // The content security policy only takes styles from the build.
+    injectCSS: false,
     extensions: [
       StarterKit.configure({
         undoRedo: false,

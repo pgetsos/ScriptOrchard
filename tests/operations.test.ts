@@ -211,7 +211,7 @@ test("wrong two-step codes lock the account, whatever address they come from", (
     -1,
     JSON.stringify([createHash("sha256").update(recovery).digest("hex")]),
   );
-  const auth = factors(db);
+  const auth = factors(db, "test-key");
   const fresh = () => totp(secret, Math.floor(Date.now() / 30000));
   const wrong = () =>
     String((Number(fresh()) + 500000) % 1000000).padStart(6, "0");
@@ -224,7 +224,7 @@ test("wrong two-step codes lock the account, whatever address they come from", (
   assert.match(auth.refusal("mara").error, /15 minutes/);
   assert.ok(!auth.verify("mara", fresh()), "even the right code waits");
   // The lock is stored, so a restart does not clear it.
-  assert.equal(factors(db).refusal("mara").status, 429);
+  assert.equal(factors(db, "test-key").refusal("mara").status, 429);
   // Guessing on after the wait doubles the next one.
   db.exec("UPDATE lockouts SET until=0");
   for (let i = 0; i < 5; i++) auth.verify("mara", wrong());
@@ -442,7 +442,7 @@ test("server caching, compression, request ids and error responses", async () =>
     assert.equal(missing.status, 404);
     assert.ok(outline(project).length);
 
-    // Media ids never change content, so browsers may keep them.
+    // Media ids never change content. Browsers ask again after an hour.
     const png = Buffer.concat([
       Buffer.from("89504e470d0a1a0a", "hex"),
       randomBytes(32),
@@ -460,7 +460,7 @@ test("server caching, compression, request ids and error responses", async () =>
     const media = await s.call("/api/media/" + id + "?book=main", owner);
     assert.equal(
       media.headers.get("cache-control"),
-      "private, max-age=31536000, immutable",
+      "private, max-age=3600, must-revalidate",
     );
     const tag = media.headers.get("etag")!;
     assert.ok(tag);
@@ -530,7 +530,7 @@ test("password change, reset, session revocation and failed sign-in audit", asyn
     );
     assert.equal(await (await s.call("/api/workspace", c)).json(), null);
 
-    // The owner password lives in the environment.
+    // The owner can replace WRITER_PASSWORD with a password of their own.
     assert.equal(
       (
         await s.call("/api/password", owner, {
@@ -538,7 +538,7 @@ test("password change, reset, session revocation and failed sign-in audit", asyn
           password: third,
         })
       ).status,
-      400,
+      200,
     );
     // Only the owner resets other accounts. Access rules survive the reset.
     assert.equal(

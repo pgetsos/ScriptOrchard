@@ -162,7 +162,7 @@ export function finishUpgrade(db: DatabaseSync) {
 export const version = (db: DatabaseSync) =>
   Number(db.prepare("PRAGMA user_version").get()?.user_version);
 
-function transaction<T>(db: DatabaseSync, run: () => T) {
+export function transaction<T>(db: DatabaseSync, run: () => T) {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = run();

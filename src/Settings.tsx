@@ -9,6 +9,8 @@ import { Install } from "./Mobile";
 import { Preferences, Trash } from "./Workspace";
 import { Controls } from "./Controls";
 import { Account as PasswordAndDevices } from "./Account";
+import { AiAccess } from "./AiAccess";
+import { ServerNotes } from "./ServerNotes";
 import { LocalCopy, Team } from "./Team";
 import { Connections } from "./Connections";
 import {
@@ -122,6 +124,7 @@ export function SettingsPage({ s }: { s: Studio }) {
               </p>
             )}
           </section>
+          {!desktop && s.user.role !== "viewer" && <AiAccess owner={owner} />}
           {s.user.role !== "viewer" && <PromptSettings s={s} />}
         </Panel>
       ) : (
@@ -134,6 +137,7 @@ export function SettingsPage({ s }: { s: Studio }) {
                 Accounts, backups and the audit log cover every project on this
                 server.
               </p>
+              <ServerNotes />
               <Team />
             </>
           )}

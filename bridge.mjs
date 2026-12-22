@@ -287,7 +287,15 @@ app.use(
                 address: base,
                 pairing: relayBusy?.info(),
                 version: pkg.version,
-                serverVersion: process.env.WRITER_SERVER_VERSION || "",
+                // A server on another computer tells only its owner.
+                serverVersion:
+                  process.env.WRITER_SERVER_VERSION ||
+                  (
+                    await upstream("/providers")
+                      .then((r) => r.json())
+                      .catch(() => undefined)
+                  )?.serverVersion ||
+                  "",
               },
         );
       }

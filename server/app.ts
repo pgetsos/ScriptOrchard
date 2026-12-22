@@ -1,15 +1,19 @@
 // Builds the HTTP application. main.ts reads the environment, opens storage and
 // listens; nothing here runs until createApp is called, so tests can build an
 // application of their own.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import express, { type Response } from "express";
 import pkg from "../package.json" with { type: "json" };
 import { permissions } from "./access.ts";
-import { accounts } from "./accounts.ts";
+import { accounts, ownerPassword, same } from "./accounts.ts";
 import { factors } from "./factors.ts";
+import { guesses } from "./guesses.ts";
 import { compress, headers, onError, trace } from "./http.ts";
+import { readSession } from "./cookies.ts";
+import { desktopKey, workspaceKey } from "./keys.ts";
 import { liveHub } from "./live.ts";
+import { checkHost, fromHere, watchProxy } from "./network.ts";
 import { openai } from "./openai.ts";
 import { preferences } from "./preferences.ts";
 import { proofreader } from "./proof-worker.ts";
@@ -27,7 +31,9 @@ import { projectListRoutes } from "./routes/projects.ts";
 import { proofRoutes } from "./routes/proof.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { authenticate, loginRoute, sessionRoutes } from "./routes/session.ts";
+import { reportRoutes } from "./routes/reports.ts";
 import { sessions } from "./sessions.ts";
+import { aiAccess } from "./usage.ts";
 import type { openStore } from "./storage.ts";
 
 /** What packaging/standalone/service.mjs offers inside the Desktop window. */
@@ -59,18 +65,18 @@ export type Options = {
   bridgeToken?: string;
   desktopCompute?: boolean;
   trustProxy?: string;
+  /** Host names this server answers to, from `allowedHosts`. */
+  hosts?: string[];
+  /** Days without use after which a device signs in again, or 0 for never. */
+  sessionIdleDays?: number;
   /** The Desktop window: its secret, and the address it connects to. */
   window?: { key: string; host: () => string };
   local?: DesktopService;
 };
 
-const digest = (s: string) => createHash("sha256").update(s).digest();
-export const same = (a: string, b: string) =>
-  timingSafeEqual(digest(a), digest(b));
-
 /** A Desktop workspace belongs to the key it was created with. */
 export function claimWorkspace(db: DatabaseSync, password: string) {
-  const marker = digest(password).toString("hex");
+  const marker = createHash("sha256").update(password).digest("hex");
   db.prepare("INSERT OR IGNORE INTO settings VALUES('desktop-owner',?)").run(
     marker,
   );
@@ -83,32 +89,45 @@ export function claimWorkspace(db: DatabaseSync, password: string) {
 
 /** Everything routes work with. */
 export type Services = ReturnType<typeof createServices>;
-function createServices(app: express.Express, options: Options) {
-  const { store, password, local } = options;
+function createServices(
+  app: express.Express,
+  options: Options,
+  unnamedProxy: () => string,
+) {
+  const { store, password, local, sessionIdleDays = 14 } = options;
   const { db } = store;
-  const endpoint = openai(db, password);
+  const { key, origin } = local
+    ? desktopKey(db, password)
+    : workspaceKey(db, options.dir, password);
+  const endpoint = openai(db, key);
   const relay = desktop(app, options.dir, options.desktopCompute === true);
   // Open AI requests, aborted when the client leaves or the server stops.
   const inflight = new Set<AbortController>();
-  const isOwner = (value: string) => same(value, password);
+  const owner = ownerPassword(db, password);
   return {
     store,
     db,
     local,
     backupDir: options.backupDir,
     users: accounts(db),
-    factors: factors(db),
-    sessions: sessions(db, password),
+    factors: factors(db, key),
+    guesses: guesses(key),
+    sessions: sessions(db, key, password, sessionIdleDays),
+    sessionIdleDays,
+    /** Where the key behind sessions and sealed values came from. */
+    workspaceKey: origin,
+    unnamedProxy,
     access: permissions(db),
     preferences: preferences(db),
+    ai: aiAccess(db),
     live: liveHub(store.universe),
     proofs: proofreader(),
     endpoint,
     relay,
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
-    isOwner,
+    owner,
     /** Asks for the owner password again. The Desktop window has none. */
-    confirm: (value: string) => !!local || isOwner(value),
+    confirm: async (value: string) => !!local || owner.verify(value),
     inflight,
     /** Aborts when the client goes away or the server stops. */
     controller(res: Response) {
@@ -151,18 +170,27 @@ export function createApp(options: Options) {
         : options.trustProxy,
     );
   app.use(trace, compress, headers);
+  const proxy = watchProxy();
+  if (!window) app.use(checkHost(options.hosts), proxy.handler);
   // Requests arriving during shutdown are refused before touching storage.
   app.use((_req, res, next) => {
     if (!stopping) return next();
     res.set("Connection", "close");
     res.status(503).json({ error: "The server is restarting. Retry shortly." });
   });
-  app.get("/health", (_req, res) => {
+  // Desktop Bridges check for this exact text and the revision before they
+  // connect, also from another computer. The version is for the owner.
+  app.get("/health", (req, res) => {
+    if (
+      fromHere(req, res) ||
+      readSession(req, res, services.sessions.find)?.user.role === "owner"
+    )
+      res.set("X-Writer-Version", pkg.version);
     res
-      .set("X-Writer-Version", pkg.version)
       .set("X-Writer-Revision", process.env.WRITER_REVISION || "development")
       .send("OK");
   });
+  if (!window) reportRoutes(app);
   app.use(
     "/assets",
     express.static("dist/assets", {
@@ -187,7 +215,7 @@ export function createApp(options: Options) {
   });
   app.get("/api/bridge-check", (_req, res) => res.send("OK"));
   // The paired computer's routes have a key of their own, not a session.
-  const services = createServices(app, options);
+  const services = createServices(app, options, proxy.address);
   loginRoute(app, services);
   app.use("/api", authenticate(services));
   sessionRoutes(app, services);

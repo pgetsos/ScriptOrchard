@@ -10,6 +10,29 @@ import qr from "qrcode";
 import { rateLimit } from "express-rate-limit";
 import { audit } from "./migrate.ts";
 import { log } from "./log.ts";
+import { sealer } from "./seal.ts";
+const purpose = "authenticator";
+/**
+ * Seals authenticator secrets with a workspace key. Earlier releases stored
+ * them as plain bytes. What another key sealed stays as it is, unless `from`
+ * opens it.
+ */
+export function resealFactors(db: DatabaseSync, from: string, to: string) {
+  const old = sealer(from, purpose),
+    next = sealer(to, purpose);
+  const update = db.prepare("UPDATE factors SET secret=? WHERE name=?");
+  for (const { name, secret } of db
+    .prepare("SELECT name,secret FROM factors")
+    .all()) {
+    const bind = String(name);
+    if (typeof secret === "string" && next.open(secret, bind)) continue;
+    const plain =
+      typeof secret === "string"
+        ? old.open(secret, bind)
+        : (secret as Uint8Array | null);
+    if (plain) update.run(next.seal(plain, bind), name);
+  }
+}
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 export function totp(secret: Uint8Array, n: number) {
   const step = Buffer.alloc(8);
@@ -37,7 +60,13 @@ function base32(secret: Buffer) {
     .map((x) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[parseInt(x, 2)])
     .join("");
 }
-export function factors(db: DatabaseSync) {
+export function factors(db: DatabaseSync, workspaceKey: string) {
+  const box = sealer(workspaceKey, purpose);
+  /** Undefined after a restore with another WRITER_PASSWORD. See keys.ts. */
+  const secretOf = (f: Record<string, unknown>) =>
+    typeof f.secret === "string"
+      ? box.open(f.secret, String(f.name))
+      : (f.secret as Uint8Array);
   // A desktop user who entered the last recovery code can still replace a
   // lost authenticator during this session. Never carry this across restarts.
   let recoveredSession: string | undefined;
@@ -74,8 +103,9 @@ export function factors(db: DatabaseSync) {
       onRecovery?.();
       return true;
     }
-    if (locked(name)) return false;
-    const next = counter(f.secret as Uint8Array, code, Number(f.counter));
+    const secret = secretOf(f);
+    if (!secret || locked(name)) return false;
+    const next = counter(secret, code, Number(f.counter));
     if (next >= 0) {
       db.prepare("UPDATE factors SET counter=? WHERE name=?").run(next, name);
       unlock(name);
@@ -103,6 +133,13 @@ export function factors(db: DatabaseSync) {
   }
   /** What to tell someone whose code was refused. */
   const refusal = (name: string) => {
+    const f = row(name);
+    if (f && !secretOf(f))
+      return {
+        status: 403,
+        error:
+          "The server can no longer check this authenticator. Use a recovery code, then set up two-step sign-in again.",
+      };
     const minutes = locked(name);
     return minutes
       ? {
@@ -120,6 +157,7 @@ export function factors(db: DatabaseSync) {
   function routes(
     app: express.Express,
     check: (user: string, password: string) => Promise<boolean>,
+    ended: () => void,
   ) {
     app.get("/api/factor", (_, r) =>
       r.json({
@@ -134,13 +172,14 @@ export function factors(db: DatabaseSync) {
       async (req, res) => {
         const name = res.locals.user.name,
           token = res.locals.session,
-          code = String(req.body.code || "").trim();
+          input = req.body ?? {},
+          code = String(input.code || "").trim();
         if (
-          !(await check(name, String(req.body.password || ""))) ||
+          !(await check(name, String(input.password || ""))) ||
           !db.prepare("SELECT 1 FROM sessions WHERE token=?").get(token)
         )
           return res.status(403).json({ error: "Check your password." });
-        if (!row(name) && req.body.action === "setup") {
+        if (!row(name) && input.action === "setup") {
           const secret = randomBytes(20);
           pending.set(name, { secret, expiry: Date.now() + 600000 });
           const key = base32(secret);
@@ -156,7 +195,7 @@ export function factors(db: DatabaseSync) {
           });
         }
         let codes: string[] = [];
-        if (row(name) && req.body.action === "disable") {
+        if (row(name) && input.action === "disable") {
           if (!recovered(token) && !verify(name, code)) {
             const { status, error } = refusal(name);
             return res.status(status).json({ error });
@@ -167,7 +206,7 @@ export function factors(db: DatabaseSync) {
           const item = pending.get(name);
           if (
             row(name) ||
-            req.body.action !== "confirm" ||
+            input.action !== "confirm" ||
             !item ||
             item.expiry < Date.now()
           )
@@ -184,7 +223,7 @@ export function factors(db: DatabaseSync) {
           );
           db.prepare("INSERT INTO factors VALUES(?,?,?,?)").run(
             name,
-            item.secret,
+            box.seal(item.secret, name),
             n,
             JSON.stringify(codes.map(hash)),
           );
@@ -194,6 +233,7 @@ export function factors(db: DatabaseSync) {
           name,
           token,
         );
+        ended();
         audit(
           db,
           "*",

@@ -173,6 +173,14 @@ export function projectRoutes(app: Express, tools: Services) {
       e.title,
       ...e.aliases,
     ]);
-    res.json(await recall(corpus, query, ctl.signal, names));
+    res.json(
+      await recall(
+        corpus,
+        query,
+        ctl.signal,
+        names,
+        tools.ai.allowed(user.role),
+      ),
+    );
   });
 }

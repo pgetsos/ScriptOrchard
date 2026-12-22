@@ -1,5 +1,5 @@
 import { rehearse } from "./verification.ts";
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
 import { join } from "node:path";
 import {
@@ -12,6 +12,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { log } from "./log.ts";
+import { settings } from "./settings.ts";
 export type Identity = { name: string; role: "owner" | "editor" | "viewer" };
 async function hash(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
@@ -66,15 +67,57 @@ export function accounts(db: DatabaseSync) {
     remove: (name: string) =>
       db.prepare("DELETE FROM writers WHERE name=?").run(name),
     async verify(name: string, password: string): Promise<Identity | null> {
-      const row = db.prepare("SELECT * FROM writers WHERE name=?").get(name);
+      const find = () =>
+        db.prepare("SELECT * FROM writers WHERE name=?").get(name);
+      const row = find();
       const result = await hash(
         password,
         String(row?.salt || "not-an-account"),
       );
-      return row && timingSafeEqual(row.digest as Uint8Array, result)
-        ? { name, role: row.role as Identity["role"] }
+      if (!row || !timingSafeEqual(row.digest as Uint8Array, result))
+        return null;
+      // The password may have been replaced, or the account removed, meanwhile.
+      const now = find();
+      return now?.salt === row.salt
+        ? { name, role: now.role as Identity["role"] }
         : null;
     },
+  };
+}
+
+const digest = (s: string) => createHash("sha256").update(s).digest();
+export const same = (a: string, b: string) =>
+  timingSafeEqual(digest(a), digest(b));
+
+/**
+ * The owner signs in with WRITER_PASSWORD until they choose a password in the
+ * app, which then replaces it. A new WRITER_PASSWORD undoes that when the
+ * server starts, see keys.ts.
+ */
+export function ownerPassword(db: DatabaseSync, first: string) {
+  const { read, write, drop } = settings(db);
+  type Chosen = { salt: string; digest: string };
+  const chosen = () => read<Chosen>("owner-password");
+  return {
+    chosen: () => !!chosen(),
+    async verify(password: string) {
+      const saved = chosen();
+      if (!saved) return same(password, first);
+      const result = await hash(password, saved.salt);
+      return (
+        timingSafeEqual(Buffer.from(saved.digest, "hex"), result) &&
+        chosen()?.salt === saved.salt
+      );
+    },
+    async set(password: string) {
+      if (!strongPassword(password)) throw Error("Invalid password");
+      const salt = randomBytes(16).toString("hex");
+      write("owner-password", {
+        salt,
+        digest: (await hash(password, salt)).toString("hex"),
+      });
+    },
+    forget: () => drop("owner-password"),
   };
 }
 // Returns the file name when a new scheduled copy was written.

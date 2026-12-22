@@ -28,6 +28,10 @@ import {
 
 export function adminRoutes(app: Express, tools: Services) {
   const { backupDir, confirm, db, live, store } = tools;
+  // What the owner should know about how the server is set up.
+  app.get("/api/notices", allow("manage"), (_req, res) =>
+    res.json({ proxy: tools.unnamedProxy() || null }),
+  );
   app.get("/api/audit", allow("manage"), (req, res) =>
     res.json(
       auditLog(
@@ -112,8 +116,8 @@ export function adminRoutes(app: Express, tools: Services) {
     allow("manage"),
     rateLimit({ limit: 30, windowMs: 60000 }),
     express.json({ limit: "4kb" }),
-    (req, res) => {
-      if (!confirm(String(req.body?.password)))
+    async (req, res) => {
+      if (!(await confirm(String(req.body?.password))))
         return res.status(403).json({ error: "Check the owner password." });
       if (!copies().includes(req.body.name)) return res.sendStatus(404);
       const old = new DatabaseSync(join(backupDir, req.body.name), {
@@ -136,9 +140,9 @@ export function adminRoutes(app: Express, tools: Services) {
     allow("manage"),
     rateLimit({ limit: 20, windowMs: 60000 }),
     express.json({ limit: "4kb" }),
-    (req, res) => {
+    async (req, res) => {
       const { book, user } = res.locals;
-      if (!confirm(String(req.body?.password)))
+      if (!(await confirm(String(req.body?.password))))
         return res.status(403).json({ error: "Check the owner password." });
       // Only names from the listing can be removed, never arbitrary paths.
       const name = String(req.params.name);
@@ -160,7 +164,7 @@ export function adminRoutes(app: Express, tools: Services) {
     express.json({ limit: "4kb" }),
     async (req, res) => {
       const { book, user } = res.locals;
-      if (!confirm(String(req.body.password)))
+      if (!(await confirm(String(req.body?.password))))
         return res.status(403).json({ error: "Check the owner password." });
       const { name } = req.body;
       if (name && !copies().includes(name)) return res.sendStatus(400);

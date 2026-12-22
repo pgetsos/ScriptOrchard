@@ -4,6 +4,8 @@ import type { ErrorRequestHandler, Request, RequestHandler } from "express";
 import compression from "compression";
 import type { User } from "./access.ts";
 import { log } from "./log.ts";
+import { isHttps } from "./network.ts";
+import { reportPath } from "./routes/reports.ts";
 
 declare global {
   namespace Express {
@@ -11,6 +13,8 @@ declare global {
       requestId: string;
       /** The error handler has written the log line for this request. */
       logged?: boolean;
+      /** Carried headers a proxy adds. */
+      relayed?: boolean;
       /**
        * Set once signed in. The role is that of the account at first, then the
        * role in the project of this request.
@@ -75,13 +79,38 @@ const fresh = (path: string) =>
   /^\/api(\/|$)/.test(path) ||
   path === "/sw.js" ||
   path === "/health" ||
+  path === reportPath ||
   /\.html?$/i.test(path) ||
   !/\.\w+$/.test(path);
 
+const policy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  // Style sheets come from the build. Elements may still carry a style, which
+  // scenes use for alignment. Older browsers only know the first line.
+  "style-src 'self' 'unsafe-inline'",
+  "style-src-elem 'self'",
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' data:",
+  "media-src 'self' data: blob:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  // Not report-to: browsers that know it ignore this line, and then send
+  // nothing at all to a server without a public certificate.
+  "report-uri " + reportPath,
+].join("; ");
+/** How long browsers insist on HTTPS after one visit over HTTPS. */
+const insist = Number(process.env.HSTS_MAX_AGE || 180 * 86400);
+if (!Number.isInteger(insist) || insist < 0)
+  throw Error("Set HSTS_MAX_AGE to a number of seconds, or 0 to turn it off");
+
 export const headers: RequestHandler = (req, res, next) => {
+  if (isHttps(req)) res.set("Strict-Transport-Security", "max-age=" + insist);
   res.set({
-    "Content-Security-Policy":
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "Content-Security-Policy": policy,
+    "Cross-Origin-Opener-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(),geolocation=(),payment=(),usb=()",

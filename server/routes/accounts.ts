@@ -8,7 +8,8 @@ import { audit } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
 
 export function accountRoutes(app: Express, tools: Services) {
-  const { access, db, factors, preferences, sessions, store, users } = tools;
+  const { access, db, factors, live, preferences, sessions, store, users } =
+    tools;
   const list = () =>
     users.list().map((u) => ({
       name: u.name,
@@ -40,6 +41,7 @@ export function accountRoutes(app: Express, tools: Services) {
       // Whoever was guessing codes knew the password that just changed.
       factors.unlock(name);
       const revoked = sessions.endAll(name);
+      live.recheck();
       audit(
         db,
         "*",
@@ -60,31 +62,33 @@ export function accountRoutes(app: Express, tools: Services) {
     allow("manage"),
     express.json({ limit: "4kb" }),
     async (req, res) => {
-      const name = String(req.body.name || "")
+      const body = req.body ?? {};
+      const name = String(body.name || "")
         .trim()
         .toLowerCase();
-      const target = String(req.body.project || req.get("X-Project") || "main");
+      const target = String(body.project || req.get("X-Project") || "main");
       if (!store.universe(target))
         return res.status(400).json({ error: "Unknown project." });
-      if (req.body.permission) {
+      if (body.permission) {
         try {
-          access.assign(name, target, req.body.permission);
+          access.assign(name, target, body.permission);
         } catch {
           return res
             .status(400)
             .json({ error: "Choose a writer and access level." });
         }
-      } else if (req.body.remove) {
+      } else if (body.remove) {
         if (name === "owner") return res.sendStatus(400);
         access.forget(name);
         users.remove(name);
         factors.remove(name);
         preferences.forget(name);
+        tools.ai.forget(name);
         sessions.endAll(name);
       } else
         try {
-          await users.add(name, String(req.body.password || ""), req.body.role);
-          access.assign(name, target, req.body.role);
+          await users.add(name, String(body.password || ""), body.role);
+          access.assign(name, target, body.role);
         } catch {
           res.status(400).json({
             error:
@@ -92,14 +96,13 @@ export function accountRoutes(app: Express, tools: Services) {
           });
           return;
         }
+      live.recheck();
       audit(
         db,
         target,
         "owner",
         "Account",
-        name +
-          " · " +
-          (req.body.remove ? "removed" : req.body.permission || req.body.role),
+        name + " · " + (body.remove ? "removed" : body.permission || body.role),
       );
       res.json(list());
     },

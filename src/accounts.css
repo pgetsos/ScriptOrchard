@@ -1,0 +1,45 @@
+.settings-page .password-form {
+  padding-top: 12px;
+}
+.settings-page .devices {
+  margin-top: 16px;
+}
+.settings-page .devices h4 {
+  padding-bottom: 10px;
+}
+.settings-page .devices .settings-item {
+  flex-wrap: nowrap;
+  padding: 10px 0;
+}
+.settings-page .devices .settings-item > div:first-child {
+  flex: 1 1 0;
+}
+.ai-usage {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-ui);
+}
+.ai-usage caption {
+  padding-bottom: 6px;
+  text-align: start;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.ai-usage :is(th, td) {
+  padding: 7px 0 7px 12px;
+  border-top: 1px solid var(--edge-soft);
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ai-usage thead th {
+  border-top: 0;
+  font-weight: 550;
+  color: var(--dim);
+}
+.ai-usage th:first-child {
+  padding-inline-start: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

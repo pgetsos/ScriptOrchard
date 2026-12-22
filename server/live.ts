@@ -40,6 +40,10 @@ export function liveHub(universe: (book: string) => string | undefined) {
       const group = universe(book);
       send((at) => universe(at) === group, "data: changed\n\n");
     },
+    /** Ends streams whose session or access is gone. */
+    recheck() {
+      for (const [client, sub] of subscriptions) if (!sub.check()) client.end();
+    },
     close() {
       for (const client of subscriptions.keys()) client.end();
       subscriptions.clear();

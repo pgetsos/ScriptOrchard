@@ -264,6 +264,11 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
             it in <code>.env</code>. Invited writers should use the credentials
             from their workspace owner.
           </p>
+          <p>
+            If you own the workspace and forgot a password you chose later in
+            Settings, set a new <code>WRITER_PASSWORD</code> on the server and
+            restart it.
+          </p>
         </details>
         {children}
       </form>

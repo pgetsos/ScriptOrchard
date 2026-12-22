@@ -37,6 +37,7 @@ export const settingItems: {
   { key: "trash", label: "Trash", section: "Project" },
   { key: "offline", label: "Offline writing", section: "Project" },
   { key: "connect", label: "Connect AI", section: "AI" },
+  { key: "ai-access", label: "Who can use AI", section: "AI", owner: true },
   { key: "prompts", label: "Assistant prompts", section: "AI" },
   {
     key: "accounts",
@@ -64,6 +65,7 @@ export function settingsNavigation(owner: boolean, desktop: boolean) {
     "install",
     "offline",
     "accounts",
+    "ai-access",
   ]);
   const items = settingItems
     .filter(

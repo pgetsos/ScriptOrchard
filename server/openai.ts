@@ -1,12 +1,8 @@
 import { stripTags } from "../shared/text.ts";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  createCipheriv,
-  createDecipheriv,
-  hkdfSync,
-  randomBytes,
-} from "node:crypto";
 import { log, logEvery } from "./log.ts";
+import { sealer } from "./seal.ts";
+import { settings } from "./settings.ts";
 // Model names from the endpoint get this prefix, which no Ollama name can use.
 export const prefix = "API · ";
 type Message = { role: string; content: string };
@@ -67,6 +63,15 @@ const upstream = (status: number, detail: string) =>
   (detail ? ": " + detail.replace(/\.$/, "") : "") +
   "." +
   (status === 401 || status === 403 ? " Check the API key." : "");
+const purpose = "openai-api-key";
+/** Moves a saved API key from one workspace key to another. */
+export function resealEndpoint(db: DatabaseSync, from: string, to: string) {
+  const { read, write } = settings(db);
+  const saved = read<Stored>("openai");
+  if (!saved?.key || sealer(to, purpose).open(saved.key)) return;
+  const key = sealer(from, purpose).open(saved.key);
+  if (key) write("openai", { ...saved, key: sealer(to, purpose).seal(key) });
+}
 // An OpenAI-compatible chat endpoint, such as LM Studio, llama.cpp, vLLM,
 // OpenRouter or a hosted API. Environment settings take precedence over the
 // owner's saved settings. The API key never leaves the server.
@@ -78,44 +83,11 @@ export function openai(
   const fromEnv = env.OPENAI_BASE_URL ? normalizeBase(env.OPENAI_BASE_URL) : "";
   const maxTokens = Number(env.OPENAI_MAX_TOKENS) || 0;
   const timeout = Number(env.OPENAI_TIMEOUT_MS) || 600000;
-  // Saved keys are encrypted with a key derived from WRITER_PASSWORD, so a
-  // copied database or backup does not expose them.
-  const cipherKey = Buffer.from(
-    hkdfSync("sha256", secret, "script-orchard", "openai-api-key", 32),
-  );
-  function seal(text: string) {
-    const iv = randomBytes(12),
-      cipher = createCipheriv("aes-256-gcm", cipherKey, iv);
-    const body = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
-    return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
-  }
-  function unseal(value: string) {
-    try {
-      const data = Buffer.from(value, "base64"),
-        decipher = createDecipheriv(
-          "aes-256-gcm",
-          cipherKey,
-          data.subarray(0, 12),
-        );
-      decipher.setAuthTag(data.subarray(12, 28));
-      return Buffer.concat([
-        decipher.update(data.subarray(28)),
-        decipher.final(),
-      ]).toString("utf8");
-    } catch {
-      return "";
-    }
-  }
-  function stored(): Stored {
-    const row = db
-      .prepare("SELECT value FROM settings WHERE key='openai'")
-      .get();
-    try {
-      return row ? JSON.parse(String(row.value)) : {};
-    } catch {
-      return {};
-    }
-  }
+  // Saved keys are encrypted, so a copied database or backup does not expose
+  // them. See keys.ts.
+  const box = sealer(secret, purpose);
+  const { read, write } = settings(db);
+  const stored = () => read<Stored>("openai") ?? {};
   function config() {
     const s = stored();
     if (fromEnv)
@@ -127,7 +99,7 @@ export function openai(
         models: modelList(env.OPENAI_MODELS),
         editors: !!s.editors,
       };
-    const key = s.key ? unseal(s.key) : "";
+    const key = (s.key && box.open(s.key)?.toString("utf8")) || "";
     return {
       source: s.baseUrl ? ("settings" as const) : ("none" as const),
       baseUrl: s.baseUrl || "",
@@ -386,13 +358,11 @@ export function openai(
         !!before.baseUrl &&
         !!next.baseUrl &&
         new URL(before.baseUrl).origin !== new URL(next.baseUrl).origin;
-      if (key) next.key = seal(key);
+      if (key) next.key = box.seal(key);
       else if (input.clearKey === true || !next.baseUrl || moved)
         delete next.key;
     }
-    db.prepare(
-      "INSERT INTO settings VALUES('openai',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-    ).run(JSON.stringify(next));
+    write("openai", next);
     cache = undefined;
     return describe();
   }
