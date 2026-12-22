@@ -393,7 +393,7 @@ export function Dialogs({ s }: { s: Studio }) {
 
 function Transfer({ s }: { s: Studio }) {
   const [history, list] = useState<
-      { id: number; created: string; label: string }[]
+      { id: number; created: string; label: string; unreadable?: true }[]
     >([]),
     [error, fail] = useState("");
   const [preview, set] = useState<Project>();
@@ -785,15 +785,26 @@ function Transfer({ s }: { s: Studio }) {
           {history.map((h) => (
             <button
               key={h.id}
-              disabled={busy}
+              disabled={busy || h.unreadable}
               onClick={() =>
-                run(async () =>
-                  set((await api<Snapshot>("history/" + h.id)).project),
-                )
+                run(async () => {
+                  try {
+                    set((await api<Snapshot>("history/" + h.id)).project);
+                  } catch (e: any) {
+                    if (e.status !== 404) throw e;
+                    list(await api("history"));
+                    throw Error(
+                      "This version is damaged and can't be opened. Choose another one.",
+                    );
+                  }
+                })
               }
             >
               #{h.id} · {h.label}{" "}
-              <small>{new Date(h.created).toLocaleString()}</small>
+              <small>
+                {new Date(h.created).toLocaleString()}
+                {h.unreadable && " · Damaged, can't be opened"}
+              </small>
             </button>
           ))}
         </>

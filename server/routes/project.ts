@@ -166,6 +166,10 @@ export function projectRoutes(app: Express, tools: Services) {
       );
       if (result?.hits) return res.json(result);
     }
-    res.json(await recall(corpus, query, ctl.signal));
+    const names = source.project.entries.flatMap((e) => [
+      e.title,
+      ...e.aliases,
+    ]);
+    res.json(await recall(corpus, query, ctl.signal, names));
   });
 }

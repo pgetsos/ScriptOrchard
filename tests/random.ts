@@ -33,7 +33,8 @@ export const marker = () => "w" + (++count).toString(36) + "q";
 const words = "tide harbour lantern winter road letter bell quiet".split(" ");
 export const sentence = (r: Random) =>
   Array.from({ length: 3 + r.below(6) }, () => r.pick(words)).join(" ") + ".";
-export function sampleBook(r: Random): Project {
+/** A small novel with a game. `scale` makes its scenes that many times longer. */
+export function sampleBook(r: Random, scale = 1): Project {
   const p = blank();
   p.acts = Array.from({ length: 2 }, () => ({
     ...newAct(),
@@ -45,7 +46,7 @@ export function sampleBook(r: Random): Project {
         title: sentence(r),
         html: true,
         body: Array.from(
-          { length: 1 + r.below(4) },
+          { length: (1 + r.below(4)) * scale },
           () => "<p>" + sentence(r) + " " + sentence(r) + "</p>",
         ).join(""),
       })),

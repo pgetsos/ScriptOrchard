@@ -23,6 +23,7 @@ import {
   readRevision,
   readRow,
   readStored,
+  reading,
   Unreadable,
 } from "./revisions.ts";
 import { externalize, copyMedia, hasInlineMedia, referenced } from "./media.ts";
@@ -47,10 +48,21 @@ type Version = {
   /** Upper bound of the project's size as JSON. */
   size: number;
   /** The full copy that new revisions are compared with. */
-  full?: { id: number; project: Project; size: number; uses: number };
+  full?: {
+    id: number;
+    project: Project;
+    size: number;
+    /** Compressed bytes of the copy, and of the differences built on it. */
+    stored: number;
+    spent: number;
+    uses: number;
+  };
   recent: Map<number, Project>;
   used: number;
 };
+/** A checked and frozen project from the JSON of a revision. */
+const checked = (content: unknown): Project =>
+  reading(() => freeze(stored.parse(content)));
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 const automatic = (label: string) =>
   label === "Autosave" || label === "Universe";
@@ -128,30 +140,41 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     }
     return version;
   }
+  const weight = db.prepare(
+    "SELECT length(body) AS n FROM revisions WHERE id=?",
+  );
+  const built = db.prepare(
+    "SELECT count(*) AS uses, coalesce(sum(length(body)),0) AS spent FROM revisions WHERE book=? AND base=?",
+  );
   function open(book: string, rev: number): Version | undefined {
     const row = readRow(db, book, rev);
     if (!row) return;
     const id = row.base ?? row.id;
     const content =
       row.base === null ? row.content : readFullCopy(db, book, row.base);
-    const base = freeze(stored.parse(content));
+    const base = checked(content);
     // A copy from an earlier release can lack fields that have a default now.
     // New differences must fit the stored copy exactly.
     const exact = same(base, content);
     const project =
       row.base === null
         ? base
-        : freeze(stored.parse(follow(exact ? base : content, row.content)));
-    const uses = Number(
-      db
-        .prepare("SELECT count(*) AS n FROM revisions WHERE book=? AND base=?")
-        .get(book, id)!.n,
-    );
+        : checked(follow(exact ? base : content, row.content));
+    const { uses, spent } = built.get(book, id)!;
     return {
       rev,
       project,
       size: bytes(project),
-      full: exact ? { id, project: base, size: bytes(base), uses } : undefined,
+      full: exact
+        ? {
+            id,
+            project: base,
+            size: bytes(base),
+            stored: Number(weight.get(id)!.n),
+            spent: Number(spent),
+            uses: Number(uses),
+          }
+        : undefined,
       recent: new Map(),
       used: Date.now(),
     };
@@ -193,12 +216,12 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     try {
       const row = readRow(db, book, rev);
       if (!row) return;
-      if (row.base === null) return freeze(stored.parse(row.content));
+      if (row.base === null) return checked(row.content);
       const base =
         now.full?.id === row.base
           ? now.full.project
           : readFullCopy(db, book, row.base);
-      return freeze(stored.parse(follow(base, row.content)));
+      return checked(follow(base, row.content));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
       markDamaged(db, book, rev, error);
@@ -223,7 +246,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       for (const [book, version] of written) remember(book, version);
       return result;
     } catch (error) {
-      db.exec("ROLLBACK");
+      // SQLite has already undone it by itself after some errors, such as a full disk.
+      if (db.isTransaction) db.exec("ROLLBACK");
       throw error;
     } finally {
       written.clear();
@@ -233,18 +257,22 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     const project = freeze(stored.parse(value));
     const known = versions.get(book);
     const before = known && known.rev === latest(book) ? known : undefined;
+    // Differences that take more room than the copy they save are no use.
     const full =
-      before?.full && before.full.uses < fullCopyEvery
+      before?.full &&
+      before.full.uses < fullCopyEvery &&
+      before.full.spent <= before.full.stored
         ? before.full
         : undefined;
     const difference =
       full && encodeDifference(full.project, project, full.size);
     const text = difference ? "" : JSON.stringify(project);
+    const body = difference?.body ?? gzipSync(text, { level: 6 });
     const rev = Number(
       write.run(
         new Date().toISOString(),
         label,
-        difference?.body ?? gzipSync(text, { level: 6 }),
+        body,
         book,
         difference ? full!.id : null,
       ).lastInsertRowid,
@@ -257,8 +285,12 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       project,
       size,
       full: difference
-        ? { ...full!, uses: full!.uses + 1 }
-        : { id: rev, project, size, uses: 0 },
+        ? {
+            ...full!,
+            uses: full!.uses + 1,
+            spent: full!.spent + body.length,
+          }
+        : { id: rev, project, size, stored: body.length, spent: 0, uses: 0 },
       recent: new Map(
         before
           ? [...before.recent, [before.rev, before.project] as const].slice(
@@ -300,15 +332,19 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       }
       size = before.size + bytes(input.patch);
     } else if (next && typeof next === "object") size = bytes(next);
-    // The sum above is never too small. Measure only when it could matter.
-    if (size > limit && bytes(next) > Math.max(limit, bytes(before.project)))
+    // The sum above is never too small. Measure only when it could matter. A
+    // project from before the limit stays editable, and can grow a little with
+    // every save.
+    if (
+      size > limit &&
+      bytes(next) > Math.max(limit, bytes(before.project) + megabyte)
+    )
       return {
         status: 413,
         error:
           "This project is larger than the server accepts. Move part of it to a new project.",
       };
     let parsed = schema.safeParse(next);
-    // A project from before the limits stays editable.
     if (!parsed.success && outsize(before.project, () => false))
       parsed = stored.safeParse(next);
     return parsed.success
@@ -322,7 +358,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
    * hour for a week and the latest one per day for 90 days. Snapshots,
    * imports, restores and the revision before each import or restore stay.
    * Only when there are more than 50 of them in one day, the oldest of that
-   * day go after a week.
+   * day go after a week. The newest readable revision always stays.
    */
   function prune(book: string, now = Date.now()) {
     const rows = db
@@ -331,10 +367,14 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       )
       .all(book) as { id: number; created: string; label: string }[];
     const damaged = new Set(unreadable(book));
-    const protect = new Set<number>();
-    rows.forEach((row, i) => {
-      if ((row.label === "Import" || row.label === "Restore") && rows[i + 1])
-        protect.add(rows[i + 1].id);
+    const readable = rows.filter((row) => !damaged.has(row.id));
+    const protect = new Set(readable.slice(0, 1).map((row) => row.id));
+    readable.forEach((row, i) => {
+      if (
+        (row.label === "Import" || row.label === "Restore") &&
+        readable[i + 1]
+      )
+        protect.add(readable[i + 1].id);
     });
     const hours = new Set<string>(),
       days = new Set<string>(),
@@ -345,27 +385,21 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       const age = now - Date.parse(row.created),
         hour = row.created.slice(0, 13),
         day = row.created.slice(0, 10);
-      if (protect.has(row.id)) {
-        if (automatic(row.label)) {
-          recent++;
-          hours.add(hour);
-          days.add(day);
-        }
+      // What can't be read must not take the place of what can.
+      if (damaged.has(row.id)) {
+        if (age > 90 * DAY && automatic(row.label)) drop.push(row.id);
         continue;
       }
       if (!automatic(row.label)) {
         const count = (named.get(day) ?? 0) + 1;
         named.set(day, count);
-        if (count > keptPerDay && age > 7 * DAY) drop.push(row.id);
-        continue;
-      }
-      // A damaged revision must not take the place of a readable one.
-      if (damaged.has(row.id)) {
-        if (age > 90 * DAY) drop.push(row.id);
+        if (count > keptPerDay && age > 7 * DAY && !protect.has(row.id))
+          drop.push(row.id);
         continue;
       }
       if (
         recent++ < 50 ||
+        protect.has(row.id) ||
         (age <= 7 * DAY && !hours.has(hour)) ||
         (age <= 90 * DAY && !days.has(day))
       ) {
@@ -399,6 +433,27 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       .prepare("SELECT id FROM revisions WHERE book=? AND damaged=1")
       .all(book)
       .map((r) => Number(r.id));
+
+  // A revision stays marked although the reason can go away: a repaired disk,
+  // or a release that reads what an earlier one couldn't. Newest first, for a
+  // moment only, so a long list doesn't delay the start.
+  const recheck = Date.now() + 2000;
+  for (const row of db
+    .prepare("SELECT id,book FROM revisions WHERE damaged=1 ORDER BY id DESC")
+    .all()) {
+    if (Date.now() > recheck) break;
+    const [book, id] = [String(row.book), Number(row.id)];
+    try {
+      open(book, id);
+      db.prepare("UPDATE revisions SET damaged=0 WHERE id=?").run(id);
+      log("info", "A damaged revision can be read again", {
+        book,
+        revision: id,
+      });
+    } catch (error) {
+      if (!(error instanceof Unreadable)) throw error;
+    }
+  }
 
   // A new database starts with one project. "main" may later be deleted
   // while other projects remain, so it is not recreated.
@@ -540,8 +595,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
                 ? entries[at].imageId
                 : undefined,
           };
-        else throw Error("Conflicting private entry");
+        // A private entry with this id stays private, for example after an old
+        // version was restored there. It must not block writing here.
       }
+      if (same(entries, sibling.entries)) continue;
       const { rev } = insert({ ...sibling, entries }, "Universe", other.id);
       auditSave(db, other.id, actor, "Universe", rev, ["Shared Codex update"]);
     }

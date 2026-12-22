@@ -39,12 +39,23 @@ export function same(a: unknown, b: unknown): boolean {
   }
   return false;
 }
+/** Sets a key. Assigning __proto__ would change what the object is instead. */
+function put(target: Record<string, unknown>, key: string, value: unknown) {
+  if (key === "__proto__")
+    Object.defineProperty(target, key, {
+      value,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  else target[key] = value;
+}
 /** A deep copy that can be changed freely. Text is shared, so it is quick. */
 export function copy<T>(value: T): T {
   if (Array.isArray(value)) return value.map(copy) as T;
   if (!plain(value)) return value;
   const next: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) next[key] = copy(value[key]);
+  for (const key of Object.keys(value)) put(next, key, copy(value[key]));
   return next as T;
 }
 /**
@@ -76,10 +87,10 @@ export function share<T>(old: unknown, next: T): T {
     let equal = keys.length === Object.keys(old).length;
     const result: Record<string, unknown> = {};
     for (const key of keys) {
-      result[key] = Object.hasOwn(old, key)
-        ? share(old[key], next[key])
-        : next[key];
-      if (!Object.hasOwn(old, key) || result[key] !== old[key]) equal = false;
+      const known = Object.hasOwn(old, key);
+      const part = known ? share(old[key], next[key]) : next[key];
+      put(result, key, part);
+      if (!known || part !== old[key]) equal = false;
     }
     return (equal ? old : result) as T;
   }
@@ -92,7 +103,8 @@ export function diff(a: unknown, b: unknown, path: Path = [], ops: Op[] = []) {
   if (plain(a) && plain(b)) {
     for (const key of Object.keys(b)) {
       if (b[key] === undefined) {
-        if (a[key] !== undefined) ops.push({ p: [...path, key], d: true });
+        if (Object.hasOwn(a, key) && a[key] !== undefined)
+          ops.push({ p: [...path, key], d: true });
       } else if (!Object.hasOwn(a, key) || a[key] === undefined)
         ops.push({ p: [...path, key], v: b[key] });
       else diff(a[key], b[key], [...path, key], ops);
@@ -113,7 +125,7 @@ export function diff(a: unknown, b: unknown, path: Path = [], ops: Op[] = []) {
       const old = new Map(ia.map((id, i) => [id, a[i]]));
       const items: Record<string, unknown> = {};
       ib.forEach((id, i) => {
-        if (!old.has(id)) items[id] = b[i];
+        if (!old.has(id)) put(items, id, b[i]);
       });
       ops.push({ p: path, ids: ib, items });
       // The list now has its new order. Items that stayed can differ inside.

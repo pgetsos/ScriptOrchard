@@ -1,0 +1,57 @@
+// What changed in a project since a revision, for people who have it open.
+import type { Express } from "express";
+import type { Project } from "../../shared/model.ts";
+import { diff, digest, type Op } from "../../shared/patch.ts";
+import { can, type User } from "../access.ts";
+import type { Services } from "../app.ts";
+
+/** What a person sees of a project. Someone who only reads gets less of it. */
+export type View = (project: Project, user: User) => Project;
+export type Changes =
+  /** Apply `patch` to revision `from`. The result has the digest `sum`. */
+  | { rev: number; from: number; patch: Op[]; sum: number }
+  /** Replace what you have. */
+  | { rev: number; project: Project };
+
+/**
+ * The newest version of a project for someone who has revision `from`: the
+ * difference when that is worth it, otherwise all of it. Both sides go through
+ * `view` first, so a patch never holds more than its reader may see.
+ */
+export function changesSince(
+  store: Services["store"],
+  book: string,
+  from: number,
+  view: (project: Project) => Project = (project) => project,
+): Changes | undefined {
+  const head = store.head(book);
+  if (!head) return;
+  const { rev } = head,
+    project = view(head.project);
+  const whole = { rev, project };
+  // A number above the newest means an earlier database was put back.
+  if (!Number.isSafeInteger(from) || from < 1 || from > rev) return whole;
+  const before = from === rev ? head.project : store.version(book, from);
+  if (!before) return whole;
+  const patch = from === rev ? [] : diff(view(before), project);
+  if (JSON.stringify(patch).length > head.size / 2) return whole;
+  return { rev, from, patch, sum: digest(project) };
+}
+
+export function changeRoutes(app: Express, { store }: Services, view?: View) {
+  // /api/changes is the event stream that says when to ask here.
+  app.get("/api/project/changes", (req, res) => {
+    const { book, user } = res.locals;
+    // Without a view for them, readers have to fetch what /api/project gives.
+    if (!view && !can(user.role, "write"))
+      return res.status(403).json({ error: "Reload the whole project." });
+    const changes = changesSince(
+      store,
+      book,
+      Number(req.query.from),
+      view && ((project) => view(project, user)),
+    );
+    if (changes) res.json(changes);
+    else res.status(404).json({ error: "Project unavailable" });
+  });
+}

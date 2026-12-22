@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { apply, diff, same } from "../shared/patch.ts";
+import { apply, diff, digest, same } from "../shared/patch.ts";
 import { externalize } from "./media.ts";
 import { log } from "./log.ts";
 
@@ -14,7 +14,7 @@ export const fullCopyEvery = 40;
 /** Small projects are always stored whole. */
 const smallProject = 20_000;
 
-/** The JSON stored in a row: a project, or the operations of a difference. */
+/** The JSON stored in a row: a project, or a difference. */
 export function readRevision(body: unknown) {
   return JSON.parse(
     body instanceof Uint8Array
@@ -35,21 +35,41 @@ export function encodeDifference(
   fullSize: number,
 ) {
   if (fullSize < smallProject) return;
-  const text = JSON.stringify(diff(base, project));
+  const text = JSON.stringify({
+    sum: digest(project),
+    ops: diff(base, project),
+  });
   if (text.length > fullSize / 5) return;
-  if (!same(apply(base, JSON.parse(text)), project)) return;
+  try {
+    if (!same(follow(base, JSON.parse(text)), project)) return;
+  } catch (error) {
+    // Some names can't be part of a patch.
+    if (error instanceof Unreadable) return;
+    throw error;
+  }
   return { body: gzipSync(text, { level: 6 }), size: Buffer.byteLength(text) };
 }
 
-/** A stored revision that can't be read. A failing disk throws other errors. */
+/** A stored revision that can't be read. */
 export class Unreadable extends Error {}
-const decode = (body: unknown) => {
+/**
+ * Runs `read` and reports damaged data as Unreadable. A revision is skipped
+ * for good then, so a failing disk or too little memory must stay what it is.
+ */
+export function reading<T>(read: () => T): T {
   try {
-    return readRevision(body);
-  } catch (cause) {
+    return read();
+  } catch (cause: any) {
+    if (
+      cause instanceof Unreadable ||
+      cause instanceof RangeError ||
+      cause?.code === "Z_MEM_ERROR"
+    )
+      throw cause;
     throw new Unreadable("Damaged revision", { cause });
   }
-};
+}
+const decode = (body: unknown) => reading(() => readRevision(body));
 
 /** Whether a database can hold differences. Backups can be from any release. */
 const hasBases = (db: DatabaseSync) =>
@@ -85,17 +105,22 @@ export function readFullCopy(db: DatabaseSync, book: string, id: number) {
   if (!row) throw new Unreadable("The full copy of this revision is missing");
   return decode(row.body);
 }
-/** The project after a stored difference. */
-export function follow<T>(base: T, operations: unknown): T {
-  try {
-    return apply(base, operations);
-  } catch (cause) {
-    throw new Unreadable("Damaged revision", { cause });
-  }
+/**
+ * The project after a stored difference. The checksum notices a full copy that
+ * isn't the one the difference was made from.
+ */
+export function follow<T>(base: T, difference: unknown): T {
+  return reading(() => {
+    const { sum, ops } = difference as { sum: number; ops: unknown };
+    const project = apply(base, ops);
+    if (digest(project) !== sum) throw Error("Wrong checksum");
+    return project;
+  });
 }
 /**
- * The project in a revision, or in the newest readable one. Works on backups
- * from any release. Check the result with the schema before using it.
+ * The project in a revision, or in the newest one that isn't marked as
+ * damaged. Works on backups from any release. Check the result with the schema
+ * before using it.
  */
 export function readStored(
   db: DatabaseSync,
@@ -119,43 +144,59 @@ export function readStored(
  * transaction.
  */
 export function dropRevisions(db: DatabaseSync, book: string, drop: number[]) {
-  const ids = JSON.stringify(drop);
-  const left = db
-    .prepare(
-      `SELECT id,base FROM revisions WHERE book=? AND base IN (SELECT value FROM json_each(?))
-       AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY id`,
-    )
-    .all(book, ids, ids) as { id: number; base: number }[];
+  const doomed = new Set(drop);
+  const children = db.prepare(
+    "SELECT id,damaged FROM revisions WHERE book=? AND base=? ORDER BY id",
+  );
+  const damaged = db.prepare(
+    "SELECT 1 FROM revisions WHERE book=? AND id=? AND damaged=1",
+  );
   const update = db.prepare(
     "UPDATE revisions SET body=?,base=? WHERE id=? AND book=?",
   );
-  const heirs = new Map<
-    number,
-    { id: number; project: unknown; size: number }
-  >();
-  for (const { id, base } of left) {
-    let project;
+  for (const id of drop) {
+    const left = children
+      .all(book, id)
+      .filter((r) => !doomed.has(Number(r.id)));
+    if (!left.length) continue;
+    let base: unknown;
     try {
-      project = readStored(db, book, id)!.project;
+      base = readFullCopy(db, book, id);
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
+      for (const row of left)
+        if (!row.damaged) markDamaged(db, book, Number(row.id), error);
+      // What is left of the text stays as long as other damaged revisions do.
+      if (damaged.get(book, id)) continue;
       markDamaged(db, book, id, error);
+      doomed.delete(id);
       continue;
     }
-    const heir = heirs.get(base);
-    const difference =
-      heir && encodeDifference(heir.project, project, heir.size);
-    if (difference) {
-      update.run(difference.body, heir.id, id, book);
-      continue;
+    let heir: { id: number; project: unknown; size: number } | undefined;
+    for (const row of left) {
+      const child = Number(row.id);
+      let project;
+      try {
+        project = follow(base, readRow(db, book, child)!.content);
+      } catch (error) {
+        if (!(error instanceof Unreadable)) throw error;
+        if (!row.damaged) markDamaged(db, book, child, error);
+        continue;
+      }
+      const difference =
+        heir && encodeDifference(heir.project, project, heir.size);
+      if (difference) {
+        update.run(difference.body, heir!.id, child, book);
+        continue;
+      }
+      const text = JSON.stringify(project);
+      update.run(gzipSync(text, { level: 6 }), null, child, book);
+      heir = { id: child, project, size: Buffer.byteLength(text) };
     }
-    const text = JSON.stringify(project);
-    update.run(gzipSync(text, { level: 6 }), null, id, book);
-    if (!heir) heirs.set(base, { id, project, size: Buffer.byteLength(text) });
   }
   db.prepare(
     "DELETE FROM revisions WHERE book=? AND id IN (SELECT value FROM json_each(?))",
-  ).run(book, ids);
+  ).run(book, JSON.stringify([...doomed]));
 }
 
 /** Keeps the row, so nothing is lost, and leaves it out of everything else. */

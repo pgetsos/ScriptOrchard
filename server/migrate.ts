@@ -169,7 +169,7 @@ function transaction<T>(db: DatabaseSync, run: () => T) {
     db.exec("COMMIT");
     return result;
   } catch (e) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw e;
   }
 }

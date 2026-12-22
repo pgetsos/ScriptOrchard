@@ -17,6 +17,7 @@ import { desktop } from "./relay.ts";
 import { accountRoutes } from "./routes/accounts.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes, jobQueue } from "./routes/ai.ts";
+import { changeRoutes } from "./routes/changes.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { liveRoutes } from "./routes/live.ts";
 import { mediaRoutes } from "./routes/media.ts";
@@ -203,6 +204,7 @@ export function createApp(options: Options) {
   roomRoutes(app, services);
   projectListRoutes(app, services);
   liveRoutes(app, services);
+  changeRoutes(app, services);
   exportRoutes(app, services);
   projectRoutes(app, services);
   if (local) {

@@ -83,10 +83,20 @@ const caches = new WeakMap<Store, Map<string, Summary>>();
 export function projectSummary(store: Store, book: string) {
   let cache = caches.get(store);
   if (!cache) caches.set(store, (cache = new Map()));
-  const rev = store.latest(book);
   const hit = cache.get(book);
-  if (hit?.rev === rev) return hit;
-  const { project } = store.head(book)!;
+  if (hit?.rev === store.latest(book)) return hit;
+  // Opening it can turn out that the newest revision is damaged. A project
+  // without a readable one must not hide the others.
+  const head = store.head(book);
+  if (!head)
+    return {
+      rev: 0,
+      title: "Unreadable project",
+      words: 0,
+      edited: "",
+      untouched: false,
+    };
+  const { rev, project } = head;
   const row = store.db
     .prepare("SELECT created FROM revisions WHERE id=?")
     .get(rev);
