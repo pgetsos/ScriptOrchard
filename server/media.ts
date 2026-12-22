@@ -9,6 +9,7 @@ import type { Project, Scene } from "../shared/model.ts";
 
 export const MEDIA_KEYS = new Set(["portrait", "audio", "cover"]);
 const reference = /^media:([A-Za-z0-9-]{8,64})$/;
+const quoted = /"media:([A-Za-z0-9-]{8,64})"/g;
 const inline = /^data:((?:audio|image)\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/;
 
 export const mediaRef = (id: string) => "media:" + id;
@@ -82,6 +83,9 @@ export function mediaIds(p: Project): ReadonlySet<string> {
   const found = referenced(p);
   for (const entry of p.entries) if (entry.imageId) found.add(entry.imageId);
   for (const map of p.maps ?? []) if (map.image) found.add(map.image);
+  // A picture or recording that a writer may still choose, held as JSON.
+  for (const { mine, theirs } of p.conflicts ?? [])
+    for (const [, id] of (mine + " " + theirs).matchAll(quoted)) found.add(id);
   // Stored versions are frozen, so what they refer to can't change.
   if (Object.isFrozen(p)) known.set(p, found);
   return found;

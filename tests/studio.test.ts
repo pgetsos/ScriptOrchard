@@ -93,17 +93,17 @@ test("progression, cast, previous summary and future-scene exclusion", () => {
 test("concurrent edits merge disjoint changes and flag overlapping text", () => {
   const p = blank();
   const s = outline(p)[0].scene;
-  s.body = "<p>Alpha and Zulu</p>";
+  s.body = "<p>Alpha left. Zulu stayed.</p>";
   s.html = true;
   const a = structuredClone(p),
     b = structuredClone(p);
-  outline(a)[0].scene.body = "<p>Beta and Zulu</p>";
-  outline(b)[0].scene.body = "<p>Alpha and Tango</p>";
+  outline(a)[0].scene.body = "<p>Beta left. Zulu stayed.</p>";
+  outline(b)[0].scene.body = "<p>Alpha left. Tango stayed.</p>";
   b.author = "Writer";
   const next = reconcile(p, a, b);
-  assert.equal(outline(next)[0].scene.body, "<p>Beta and Tango</p>");
+  assert.equal(outline(next)[0].scene.body, "<p>Beta left. Tango stayed.</p>");
   assert.equal(next.author, "Writer");
-  outline(b)[0].scene.body = "<p>Gamma and Zulu</p>";
+  outline(b)[0].scene.body = "<p>Gamma left. Zulu stayed.</p>";
   assert.throws(() => reconcile(p, a, b), /Overlapping/);
 });
 test("Codex edit times merge independently without hiding conflicting edits", () => {

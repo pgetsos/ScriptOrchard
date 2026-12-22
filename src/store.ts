@@ -8,11 +8,12 @@ import {
 import { changeWords, readWords } from "../shared/dictionary";
 import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
-import { updateCast } from "../shared/conversations";
+import { change } from "../shared/change.ts";
 import type { Editor } from "@tiptap/core";
-import { cacheDraft, isUnlocked, openCopy } from "./offline";
+import { cacheDraft, cacheLastWords, isUnlocked, openCopy } from "./offline";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useMemo,
@@ -23,47 +24,50 @@ import {
 } from "react";
 import { id, outline, type Project } from "../shared/model.ts";
 import { reconcile } from "../shared/merge.ts";
-import { diff } from "../shared/patch.ts";
+import { copy as clone, same as isEqual } from "../shared/patch.ts";
+import { htmlText } from "../shared/text.ts";
+import { keep, recallList, recallText } from "./local";
 import { leaving } from "./leaving";
 import { inlineMedia } from "./media";
 import { pressed } from "./desk";
 import { sameFrame } from "./frame";
+import { createLive, type Cursor } from "./live";
+import { createSync, signedOut, type Clock, type LocalCopy } from "./sync";
 import { channel, leaveDraft, notify } from "./ui";
+import { resend, unsentRooms, type Unsent } from "./unsent";
+import { localDay } from "./wordGoals";
+import { createWords, type WordChange } from "./words";
 import { startBook, type Route } from "./route";
+import { useSelected, type Source } from "./select";
 export const book = startBook();
 export const autosaveChoices = [
   300, 750, 1500, 3000, 5000, 10000, 30000, 60000,
 ];
 /** How long after a change the project is saved, in milliseconds. */
 export const autosaveInterval = () =>
-  Math.min(
-    60000,
-    Math.max(300, Number(localStorage.getItem("autosave-ms")) || 750),
-  );
-export function recentBooks(name: string): string[] {
-  try {
-    const ids = JSON.parse(localStorage.getItem("visited:" + name) || "[]");
-    return Array.isArray(ids)
-      ? ids.filter((id) => typeof id === "string").slice(0, 8)
-      : [];
-  } catch {
-    return [];
-  }
-}
-export const writer = () => localStorage.getItem("writer") || "Writer";
-export async function api<T = any>(
+  Math.min(60000, Math.max(300, Number(recallText("autosave-ms")) || 750));
+export const recentBooks = (name: string) =>
+  recallList("visited:" + name).slice(0, 8);
+export const writer = () => recallText("writer") || "Writer";
+type Options = { signal?: AbortSignal; keepalive?: boolean };
+/** The most the browser lets a closing page finish sending, with a margin. */
+const keepaliveLimit = 60_000;
+export async function request<T>(
   path: string,
   method = "GET",
   data?: unknown,
-  signal?: AbortSignal,
+  { signal, keepalive = false }: Options = {},
 ): Promise<T> {
-  const binary = data instanceof File,
-    body = binary ? data : JSON.stringify(data);
+  const binary = data instanceof File;
+  const body = binary ? data : JSON.stringify(data);
   const r = await fetch("/api/" + path, {
     method,
     signal,
-    // The last save of a closing page. Browsers allow 64 KB for these.
-    keepalive: leaving && typeof body === "string" && body.length < 20_000,
+    keepalive:
+      (keepalive || leaving) &&
+      typeof body === "string" &&
+      body.length < keepaliveLimit &&
+      new TextEncoder().encode(body).length < keepaliveLimit,
     headers: {
       "X-Writer": "1",
       "X-Project": book,
@@ -72,23 +76,42 @@ export async function api<T = any>(
     },
     body,
   });
-  if (r.status === 401) throw Error("Sign in to continue");
-  if (r.status === 429) {
-    const reason = await r.json().catch(() => null);
-    throw Error(reason?.error || "Too many attempts. Try again in a minute.");
-  }
+  const { status } = r;
+  if (status === 401) throw Object.assign(Error(signedOut), { status });
   const result = await r.json().catch(() => {
-    if (r.ok) throw Error("The server response was incomplete. Please retry.");
-    return { error: "Request failed" };
+    if (r.ok)
+      throw Object.assign(
+        Error("The server response was incomplete. Please retry."),
+        { unanswered: true },
+      );
+    return {
+      error:
+        status === 429
+          ? "Too many attempts. Try again in a minute."
+          : "Request failed",
+    };
   });
-  if (!r.ok)
-    throw Object.assign(Error(result.error || "Request failed"), {
-      status: r.status,
+  if (!r.ok) {
+    const after = r.headers.get("Retry-After");
+    throw Object.assign(Error(result?.error || "Request failed"), {
+      status,
+      // In seconds, or as a date.
+      retryAfter:
+        Number(after) ||
+        Math.max(0, (Date.parse(after || "") - Date.now()) / 1000) ||
+        undefined,
       // Parts of a backup that this version would drop.
-      ...(Array.isArray(result.lost) ? { lost: result.lost } : {}),
+      ...(Array.isArray(result?.lost) ? { lost: result.lost } : {}),
     });
+  }
   return result;
 }
+export const api = <T = any>(
+  path: string,
+  method = "GET",
+  data?: unknown,
+  signal?: AbortSignal,
+) => request<T>(path, method, data, { signal });
 export async function download(project: Project) {
   // Backups embed recordings and portraits so they restore anywhere. If the
   // server is unreachable the references are kept.
@@ -111,18 +134,11 @@ export async function download(project: Project) {
 export function saveJSON(copy: Blob) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(copy);
-  link.download =
-    "ScriptOrchard-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.download = "ScriptOrchard-" + today() + ".json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
-export type Cursor = {
-  name: string;
-  id: string;
-  scene: string;
-  from: number;
-  to: number;
-};
+export type { Cursor };
 export type Snapshot = {
   gameTools?: boolean | null;
   preset?: Preset | null;
@@ -137,39 +153,122 @@ export type Snapshot = {
   user?: { name: string; role: string };
   /** The server went back to this revision from a later one. */
   restored?: boolean;
+  /** Text of shared drafts that wasn't sent yet, in an offline copy. */
+  unsent?: Unsent[];
 };
-// The server validates projects and can return object keys in schema order.
-// Compare the JSON payload, preserving array order and ignoring key order.
-function projectJSON(project: Project) {
-  return JSON.stringify(project, (_, value) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((k) => [k, value[k]]),
-        )
-      : value,
+export const clock: Clock = {
+  now: Date.now,
+  random: Math.random,
+  after(ms, run) {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
+/** Keeps the text of a shared draft that was closed before it was sent. */
+export function rescueText(sceneId: string, html: string) {
+  const s = studioNow(),
+    title = "Co-writing, not published";
+  s.update((p) => {
+    const scene = outline(p).find((r) => r.scene.id === sceneId)?.scene;
+    if (scene)
+      (scene.drafts ??= []).push({ id: id(), title, body: html, html: true });
+    else
+      p.snippets.push({
+        id: id(),
+        title,
+        body: htmlText(html),
+        pinned: false,
+        date: today(),
+      });
+  });
+  notify(
+    "The shared draft was closed before all of your text arrived. Your version is in Drafts of the scene, or in Snippets if the scene is gone.",
+    { seconds: 20 },
   );
+}
+/** Sends text of shared drafts that an offline copy brought along. */
+function sendRest({ unsent = [] }: Snapshot) {
+  for (const text of unsent)
+    void resend(text, { api: request, clock }, rescueText);
+}
+/** The recovery journal of the Desktop app, which survives a crash. */
+function desktopJournal(desktop: NonNullable<typeof window.orchard>) {
+  let last = "";
+  return async (copy?: LocalCopy) => {
+    if (copy) {
+      const { project, rev } = copy;
+      last = id();
+      await desktop.journal(book, { id: last, project, rev }).catch(() => {
+        throw Error("Could not save your recovery draft. Check disk space.");
+      });
+    } else if (last) {
+      const old = last;
+      last = "";
+      await desktop.journal(book, { id: old, clear: true }).catch(() => {
+        throw Error("Could not clear the recovery draft.");
+      });
+    }
+  };
 }
 // Typing changes the document and the save status several times a minute. Both
 // live outside React state, so only the components that show them re-render:
 // the open page through <Live>, the status through useSaveStatus.
 function createDocument(initial: Snapshot) {
-  const project = channel(initial.project);
+  const user = initial.user || { name: "owner", role: "owner" };
+  // What an offline start needs besides the project. Kept current below.
+  let extras: Partial<Snapshot> = {};
+  const sync = createSync(initial, {
+    api: request,
+    clock,
+    user,
+    online: () => navigator.onLine,
+    interval: autosaveInterval,
+    day: today,
+    copy: {
+      on: isUnlocked,
+      write: (copy) =>
+        cacheDraft({ ...extras, ...copy, user, unsent: unsentRooms() }),
+      hurry: (copy) => cacheLastWords({ ...copy, unsent: unsentRooms() }),
+    },
+    journal: window.orchard && desktopJournal(window.orchard),
+  });
   let frame = initial.project;
   return {
-    project,
+    sync,
+    user,
+    project: sync.project,
+    /** The newest project. Unlike the one in props it is never out of date. */
+    latest: {
+      get current() {
+        return sync.project.get();
+      },
+    },
     // The project for navigation, header and tabs. It stays the same object
     // while only scene text changes.
     frame() {
-      if (!sameFrame(frame, project.get())) frame = project.get();
+      const now = sync.project.get();
+      if (!sameFrame(frame, now)) frame = now;
       return frame;
     },
-    status: channel(initial.base ? "Saved offline" : "Saved"),
+    status: sync.status,
     cursors: channel<Cursor[]>([]),
     // Counts requests to save, for which the result is read out.
     requests: channel(0),
+    keep: (next: Partial<Snapshot>) => void (extras = next),
   };
+}
+type Document = ReturnType<typeof createDocument>;
+/** One name per tab, so that a reload doesn't count as another writer. */
+function tabName() {
+  // New tabs can inherit sessionStorage from their opener, so reuse the name
+  // only on a reload.
+  const key = "presence:" + book;
+  const navigation = performance.getEntriesByType("navigation")[0] as
+    PerformanceNavigationTiming | undefined;
+  const name =
+    (navigation?.type === "reload" && sessionStorage.getItem(key)) || id();
+  sessionStorage.setItem(key, name);
+  return name;
 }
 export function useDocument(
   initial: Snapshot,
@@ -180,349 +279,105 @@ export function useDocument(
   dictionary: string[] = [],
 ) {
   const [store] = useState(() => createDocument(initial));
-  const setP = store.project.set,
-    setStatus = store.status.set;
-  const p = useSyncExternalStore(store.project.subscribe, store.frame);
-  const [error, setError] = useState("");
-  const [peers, setPeers] = useState<string[]>([]),
-    [conflict, setConflict] = useState<Snapshot>();
-  const user = initial.user || { name: "owner", role: "owner" },
-    cursor = useRef({ scene: "", from: 0, to: 0 });
-  const current = useRef(initial.project),
-    saved = useRef(initial.base || initial.project),
-    rev = useRef(initial.rev);
-  const running = useRef<Promise<number> | null>(null);
-  // A restored database can reuse revision IDs. Block writes synchronously,
-  // including queued timers and visibility changes, until the writer decides.
-  // When opened offline, wait for the first live poll to fetch the comparison.
-  const restored = useRef<Snapshot | "offline" | undefined>(
-    initial.restored ? "offline" : undefined,
-  );
-  function showRestore(snapshot: Snapshot) {
-    const first = !restored.current;
-    restored.current = { ...snapshot, restored: true };
-    setConflict(restored.current);
-    setStatus("Unsaved");
-    setError("Compare the restored version before saving.");
-    if (first) local(true);
-  }
-  const timer = useRef<number>(0),
-    unsavedSince = useRef(0);
-  // Editors commit their text after a short pause instead of on every
-  // keystroke, so typing doesn't re-render the whole studio. Anything that
-  // reads or replaces the project first flushes these pending commits.
-  const pending = useRef(new Map<string, () => void>());
-  function flushEdits() {
-    if (!pending.current.size) return;
-    const commits = [...pending.current.values()];
-    pending.current.clear();
-    for (const commit of commits) commit();
-  }
-  function defer(key: string, commit: () => void) {
-    pending.current.set(key, commit);
-    setStatus("Editing…");
-  }
-  const journalId = useRef("");
-  const draftTimer = useRef(0);
-  function recordDraft() {
-    if (!window.orchard) return;
-    clearTimeout(draftTimer.current);
-    draftTimer.current = 0;
-    const desktop = window.orchard;
-    if (current.current === saved.current) {
-      const id = journalId.current;
-      journalId.current = "";
-      if (id)
-        void desktop
-          .journal(book, { id, clear: true })
-          .catch(() => setError("Could not clear the recovery draft."));
-      return;
-    }
-    const id = (journalId.current = crypto.randomUUID());
-    void desktop
-      .journal(book, { id, project: current.current, rev: rev.current })
-      .catch(() =>
-        setError("Could not save your recovery draft. Check disk space."),
-      );
-  }
-  const localTimer = useRef(0);
-  function cache() {
-    return cacheDraft({
+  const { sync, user, latest } = store;
+  useLayoutEffect(() =>
+    store.keep({
       gameTools: preset === "all",
       preset,
       defaultPreset,
       projectPreset,
       prompts,
       dictionary,
-      project: current.current,
-      rev: rev.current,
-      user,
-      base: current.current === saved.current ? undefined : saved.current,
-      restored: !!restored.current,
+    }),
+  );
+  const p = useSyncExternalStore(store.project.subscribe, store.frame);
+  const error = useSyncExternalStore(sync.error.subscribe, sync.error.get),
+    conflict = useSyncExternalStore(sync.conflict.subscribe, sync.conflict.get);
+  const [peers, setPeers] = useState<string[]>([]);
+  const cursor = useRef({ scene: "", from: 0, to: 0 });
+  const [live] = useState(() => {
+    const client = tabName();
+    return createLive({
+      api,
+      clock,
+      sync,
+      visible: () => document.visibilityState !== "hidden",
+      place: () => ({
+        client,
+        name: writer(),
+        scene: cursor.current.scene,
+        from: String(cursor.current.from),
+        to: String(cursor.current.to),
+      }),
+      seen(names, cursors) {
+        setPeers((old) => (isEqual(old, names) ? old : names));
+        if (!isEqual(store.cursors.get(), cursors)) store.cursors.set(cursors);
+      },
+      stream(on) {
+        const events = new EventSource(
+          "/api/changes?book=" + encodeURIComponent(book),
+        );
+        events.onopen = on.opened;
+        events.onmessage = (e) => on.event("", e.data);
+        events.addEventListener("room", (e) => on.event("room", e.data));
+        events.onerror = () =>
+          on.failed(events.readyState === EventSource.CLOSED);
+        return () => events.close();
+      },
     });
-  }
+  });
   /** Opens the encrypted copy in this browser and keeps it current again. */
   async function reopenOffline(phrase: string) {
-    const { snapshot, resume } = await openCopy(phrase, user.name);
+    const { copies, resume } = await openCopy(phrase, user.name);
     // Everything typed here goes to the server before the copy is opened, so
     // the text on both sides survives if they overlap. Until then the copy on
     // this device stays as it is.
     try {
-      do await save();
-      while (running.current || pending.current.size);
+      await sync.save();
     } catch (e) {
       if (!(e instanceof TypeError)) throw e;
       throw Error("Connect to the server first to save this tab’s changes.");
     }
-    resume();
-    const { base, project, rev: from } = snapshot;
-    if (!base) return cache();
-    if (snapshot.restored) {
-      const server = { project: saved.current, rev: rev.current };
-      current.current = project;
-      saved.current = base;
-      rev.current = from;
-      setP(project);
-      showRestore(server);
-      return;
+    // One that waits for a decision about a restored server comes last, since
+    // it is compared as a whole.
+    copies.sort((a, b) => Number(!!a.restored) - Number(!!b.restored));
+    for (const copy of copies) {
+      sync.adopt({ ...copy, restored: !!copy.restored });
+      sendRest(copy);
     }
-    try {
-      current.current = reconcile(base, project, current.current);
-    } catch {
-      // The server refuses a draft of an older revision, so the writer gets to
-      // compare it with the saved text.
-      current.current = project;
-      saved.current = base;
-      rev.current = from;
-    }
-    setP(current.current);
-    void save().catch(() => {});
+    await resume();
+    if (sync.dirty()) void sync.save().catch(() => {});
+    else await sync.writeCopy();
   }
   function saveNow() {
     store.requests.set(store.requests.get() + 1);
-    flushLocal();
-    void save().catch(() => {});
+    sync.flushCopy();
+    void sync.save().catch(() => {});
   }
-  // Encrypting the offline copy is costly on large projects: write only the
-  // latest state once edits pause.
-  function local(now = false) {
-    if (window.orchard) {
-      if (now || current.current === saved.current) recordDraft();
-      else if (!draftTimer.current)
-        draftTimer.current = window.setTimeout(recordDraft, 140);
-    }
-    if (!isUnlocked()) return;
-    clearTimeout(localTimer.current);
-    const write = () => {
-      localTimer.current = 0;
-      void cache().catch(() =>
-        setError("Could not save your local copy. Check device storage."),
-      );
-    };
-    if (now) write();
-    else localTimer.current = window.setTimeout(write, 1500);
-  }
-  /** Writes a pending offline copy straight away, as the page goes away. */
-  function flushLocal() {
-    if (draftTimer.current) recordDraft();
-    if (localTimer.current) local(true);
-  }
-  function acceptRemote(snapshot: Snapshot, discard = false) {
-    if (!discard && restored.current) {
-      showRestore(snapshot);
-      return;
-    }
-    if (!discard && snapshot.rev <= rev.current) return;
-    flushEdits();
-    try {
-      const project =
-        discard || saved.current === current.current
-          ? snapshot.project
-          : reconcile(saved.current, current.current, snapshot.project);
-      rev.current = snapshot.rev;
-      saved.current = snapshot.project;
-      current.current = project;
-      setP(project);
-      local();
-      setError("");
-      setConflict(undefined);
-      setStatus(project === saved.current ? "Saved" : "Editing…");
-    } catch (e: any) {
-      setConflict(snapshot);
-      setStatus("Unsaved");
-      setError(e.message);
-      throw e;
-    }
-  }
-  async function save(label = "Autosave"): Promise<number> {
-    flushEdits();
-    clearTimeout(timer.current);
-    unsavedSince.current = 0;
-    if (running.current) await running.current;
-    if (running.current) return save(label);
-    if (restored.current) {
-      setStatus("Unsaved");
-      throw Error("Compare the restored version before saving.");
-    }
-    if (saved.current === current.current && label === "Autosave")
-      return rev.current;
-    const project = current.current;
-    setStatus("Saving…");
-    // Send only the changes since the last saved revision. Imports and
-    // restores replace the project, so they send it whole.
-    const ops =
-      label === "Import" || label === "Restore"
-        ? null
-        : diff(saved.current, project);
-    const data = {
-      rev: rev.current,
-      ...(ops ? { patch: ops } : { project }),
-      label,
-      account: user.name,
-    };
-    const write = () =>
-      api<{ rev: number; project?: Project }>("project", "PUT", data).catch(
-        (e) => {
-          // A patch the server can't apply falls back to the whole project.
-          if (e.status !== 400 || !ops) throw e;
-          return api<{ rev: number; project?: Project }>("project", "PUT", {
-            rev: data.rev,
-            project,
-            label,
-            account: user.name,
-          });
-        },
-      );
-    const job = write()
-      .catch(async (error) => {
-        // A dropped connection can lose either the request or the reply.
-        // Check for a committed write before retrying the original revision.
-        // A different pending edit still goes through the normal save queue.
-        if (
-          label !== "Autosave" ||
-          !(error instanceof TypeError) ||
-          !navigator.onLine
-        )
-          throw error;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        const latest = await api<Snapshot>("project");
-        if (
-          latest.rev === data.rev + 1 &&
-          projectJSON(latest.project) === projectJSON(project)
-        )
-          return latest;
-        return write();
-      })
-      .then((result) => {
-        rev.current = result.rev;
-        saved.current = result.project || project;
-        // Text still waiting to be committed must not be replaced below.
-        if (result.project) flushEdits();
-        if (result.project && current.current === project) {
-          current.current = result.project;
-          setP(result.project);
-        }
-        setConflict(undefined);
-        setStatus(current.current === saved.current ? "Saved" : "Editing…");
-        setError("");
-        local();
-        return result.rev;
-      })
-      .catch(async (e) => {
-        if (e.status === 409) {
-          const latest = await api<Snapshot>("project");
-          if (latest.rev <= data.rev) {
-            // An earlier database was put back. What this tab shows is no
-            // longer on the server, so neither side can be merged safely.
-            showRestore(latest);
-            throw e;
-          }
-          if (label !== "Autosave") {
-            setError(e.message);
-            setStatus("Unsaved");
-            throw e;
-          }
-          acceptRemote(latest);
-          return latest.rev;
-        }
-        if (
-          isUnlocked() &&
-          (e instanceof TypeError || e.status === 502 || e.status === 503)
-        ) {
-          try {
-            await cache();
-          } catch (storageError) {
-            setStatus("Unsaved");
-            setError("Local storage failed. Download a copy before closing.");
-            throw storageError;
-          }
-          setStatus("Saved offline");
-          setError("Waiting to sync");
-          throw e;
-        }
-        setError(e.message);
-        setStatus("Unsaved");
-        throw e;
-      })
-      .finally(() => {
-        running.current = null;
-      });
-    running.current = job;
-    await job;
-    return current.current !== saved.current ? save() : rev.current;
-  }
-  function update(change: (copy: Project) => void, sceneKey?: string) {
+  /** Changes a draft of the project. Everything else stays the same object. */
+  function update(recipe: (copy: Project) => void) {
     if (user.role === "viewer") {
-      setError("Your account is read-only.");
+      sync.error.set("Your account is read-only.");
       return;
     }
-    flushEdits();
-    const original = current.current;
-    const copy = sceneKey
-      ? {
-          ...original,
-          acts: original.acts.map((a) => ({
-            ...a,
-            chapters: a.chapters.map((c) => ({
-              ...c,
-              scenes: c.scenes.map((x) => (x.id === sceneKey ? { ...x } : x)),
-            })),
-          })),
-        }
-      : structuredClone(original);
-    change(copy);
-    if (!sceneKey) updateCast(copy);
-    current.current = copy;
-    setP(copy);
-    local();
-    setStatus("Editing…");
-    clearTimeout(timer.current);
-    // Short intervals wait for a pause in typing. Long ones count from the
-    // first unsaved change, or steady typing would never be saved.
-    const interval = autosaveInterval(),
-      now = Date.now();
-    unsavedSince.current ||= now;
-    timer.current = window.setTimeout(
-      () => void save().catch(() => {}),
-      interval > 10000
-        ? Math.max(0, unsavedSince.current + interval - now)
-        : interval,
-    );
+    sync.flushEdits();
+    sync.change(change(latest.current, recipe));
   }
   /**
    * Apply a removal and offer Undo. Undo restores the exact earlier project
    * when nothing else changed, otherwise it re-applies only the removed parts.
    */
-  function undoable(message: string, change: (copy: Project) => void) {
-    if (user.role === "viewer") return update(change);
-    flushEdits();
-    const before = current.current;
-    update(change);
-    const after = current.current;
+  function undoable(message: string, recipe: (copy: Project) => void) {
+    if (user.role === "viewer") return update(recipe);
+    sync.flushEdits();
+    const before = latest.current;
+    update(recipe);
+    const after = latest.current;
     if (after === before) return;
     notify(message, {
       undo: () => {
-        const now = current.current;
+        sync.flushEdits();
+        const now = latest.current;
         let next: Project;
         try {
           next = now === after ? before : reconcile(after, before, now);
@@ -532,187 +387,87 @@ export function useDocument(
           });
           return;
         }
-        update((copy) => {
-          for (const key of Object.keys(copy)) delete (copy as any)[key];
-          Object.assign(copy, structuredClone(next));
-        });
+        update((copy) => overwrite(copy, clone(next)));
       },
     });
   }
-  const write = useEffectEvent(() => void save().catch(() => {}));
-  const receive = useEffectEvent(acceptRemote);
-  // Readers get a smaller copy. Merging it into a tab opened for writing, or
-  // the other way round, would look like deletions.
-  const sameAccess = useEffectEvent((role?: string) => {
-    if (!role || role === user.role) return true;
-    setError("Your access to this project changed. Reload the page.");
-    return false;
-  });
-  const commit = useEffectEvent(() => {
-    flushEdits();
-    flushLocal();
-  });
-  const request = useEffectEvent(saveNow);
+  const saveByKey = useEffectEvent(saveNow);
+  const sendLeft = useEffectEvent(() => sendRest(initial));
+  useEffect(() => sendLeft(), []);
   useEffect(() => {
-    let disposed = false,
-      busy = false;
-    // A refresh should replace this tab's heartbeat, not count it as a new writer.
-    // New tabs can inherit sessionStorage from their opener, so reuse only on reload.
-    const keyName = "presence:" + book;
-    const navigation = performance.getEntriesByType("navigation")[0] as
-      PerformanceNavigationTiming | undefined;
-    const client =
-      (navigation?.type === "reload" && sessionStorage.getItem(keyName)) ||
-      id();
-    sessionStorage.setItem(keyName, client);
-    let retry = 0;
-    const sync = async () => {
-      if (busy || running.current) return;
-      busy = true;
-      try {
-        const comparing = restored.current;
-        const data = await api<
-          Snapshot & { names: string[]; cursors: Cursor[]; role?: string }
-        >(
-          "live?" +
-            new URLSearchParams({
-              client,
-              name: writer(),
-              scene: cursor.current.scene,
-              from: String(cursor.current.from),
-              to: String(cursor.current.to),
-              rev: String(
-                comparing === "offline" ? 0 : (comparing?.rev ?? rev.current),
-              ),
-            }),
-        );
-        if (disposed || running.current || comparing !== restored.current)
-          return;
-        // A cancelled or partial poll must never erase the last valid presence.
-        if (
-          !Array.isArray(data?.names) ||
-          !Array.isArray(data.cursors) ||
-          !Number.isInteger(data.rev)
-        )
-          return;
-        setPeers((old) =>
-          JSON.stringify(old) === JSON.stringify(data.names) ? old : data.names,
-        );
-        if (
-          JSON.stringify(store.cursors.get()) !== JSON.stringify(data.cursors)
-        )
-          store.cursors.set(data.cursors);
-        if (!sameAccess(data.role)) return;
-        if (data.project) receive(data);
-        if (
-          !restored.current &&
-          isUnlocked() &&
-          saved.current !== current.current &&
-          Date.now() > retry
-        ) {
-          retry = Date.now() + 5000;
-          write();
-        }
-      } catch {
-      } finally {
-        busy = false;
-      }
+    sync.start();
+    live.start();
+    const online = () => live.resume();
+    const seen = () => {
+      if (document.visibilityState === "hidden") sync.leave();
+      else live.resume();
     };
-    const events = new EventSource(
-      "/api/changes?book=" + encodeURIComponent(book),
-    );
-    events.onmessage = () => void sync();
-    const watch = setInterval(sync, 1000);
-    window.addEventListener("online", sync);
-    const flush = () => {
-      commit();
-      write();
-    };
+    const leave = () => sync.leave();
     function before(e: BeforeUnloadEvent) {
-      commit();
-      if (current.current !== saved.current) {
-        e.preventDefault();
-        e.returnValue = true;
-      }
+      sync.leave();
+      if (!sync.dirty() && !unsentRooms().length) return;
+      e.preventDefault();
+      e.returnValue = true;
     }
     function key(e: KeyboardEvent) {
       if (pressed(e, "save")) {
         e.preventDefault();
-        request();
+        saveByKey();
       }
     }
+    window.addEventListener("online", online);
+    window.addEventListener("pageshow", online);
+    window.addEventListener("pagehide", leave);
     window.addEventListener("beforeunload", before);
     window.addEventListener("keydown", key);
-    document.addEventListener("visibilitychange", flush);
+    document.addEventListener("visibilitychange", seen);
     return () => {
-      disposed = true;
-      clearInterval(watch);
-      events.close();
-      window.removeEventListener("online", sync);
-      clearTimeout(timer.current);
+      sync.stop();
+      live.stop();
+      window.removeEventListener("online", online);
+      window.removeEventListener("pageshow", online);
+      window.removeEventListener("pagehide", leave);
       window.removeEventListener("beforeunload", before);
       window.removeEventListener("keydown", key);
-      document.removeEventListener("visibilitychange", flush);
+      document.removeEventListener("visibilitychange", seen);
     };
-  }, [store]);
+  }, [sync, live]);
   return {
     p,
     store,
-    latest: current,
-    acceptRemote,
+    live,
+    latest,
+    acceptRemote: sync.receive,
     error,
-    save,
+    save: sync.save,
     saveNow,
     update,
     undoable,
-    defer,
-    flushEdits,
+    defer: sync.defer,
+    flushEdits: sync.flushEdits,
     peers,
     cursor,
     user,
     reopenOffline,
-    cache,
+    cache: sync.writeCopy,
     conflict,
-    resolve: async (keep: boolean) => {
-      if (!conflict) return;
-      let target = conflict;
-      if (conflict.restored) {
-        try {
-          target = await api<Snapshot>("project");
-        } catch {
-          notify(
-            "Could not check the restored version. Try again when connected.",
-            { tone: "error" },
-          );
-          return;
-        }
-        if (!restored.current) return;
-        if (
-          keep &&
-          (target.rev !== conflict.rev ||
-            projectJSON(target.project) !== projectJSON(conflict.project))
-        ) {
-          showRestore(target);
-          notify(
-            "The server changed again. Compare the updated version before replacing it.",
-            { tone: "error" },
-          );
-          return;
-        }
-        restored.current = undefined;
+    async resolve(keep: boolean) {
+      try {
+        const problem = await sync.choose(keep);
+        if (problem) notify(problem, { tone: "error" });
+      } catch {
+        // The header and the notice bar say why the save failed.
       }
-      flushEdits();
-      if (keep) {
-        const local = current.current;
-        acceptRemote(target, true);
-        current.current = local;
-        setP(local);
-        await save("Snapshot");
-      } else acceptRemote(target, true);
     },
   };
 }
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Replaces everything in a project, also what only one of the two has. */
+function overwrite(copy: Project, next: Project) {
+  for (const key of Object.keys(copy)) delete (copy as any)[key];
+  Object.assign(copy, next);
+}
+/** The writer's own date, also for words they write late in the evening. */
+export const today = () => localDay();
 import type { Task } from "./Composer";
 // Tabs a route selects. Tab labels are resolved by the router.
 function routeViews(r?: Route): Record<string, string> {
@@ -743,20 +498,14 @@ function position(p: Project, selected: string) {
 export function saveTools(preset: Preset) {
   return api("writing-tools", "PUT", { preset });
 }
-export function useStudio(initial: Snapshot, start?: Route) {
+/** Everything the workspace works with. Only <Workspace> calls this. */
+export function useWorkspace(initial: Snapshot, start?: Route) {
   const [task, compose] = useState<Task | null>(null);
-  const [split, splitWith] = useState(
-    () =>
-      localStorage.getItem(
-        "split:" + (initial.user?.name || "owner") + ":" + book,
-      ) || "",
+  const [split, splitWith] = useState(() =>
+    recallText("split:" + (initial.user?.name || "owner") + ":" + book),
   );
   useEffect(
-    () =>
-      localStorage.setItem(
-        "split:" + (initial.user?.name || "owner") + ":" + book,
-        split,
-      ),
+    () => keep("split:" + (initial.user?.name || "owner") + ":" + book, split),
     [split, initial.user?.name],
   );
   const [defaultPreset, setDefault] = useState<Preset>(
@@ -826,17 +575,17 @@ export function useStudio(initial: Snapshot, start?: Route) {
       throw error;
     }
   }
-  const [dictionary, setDictionary] = useState(initial.dictionary ?? []);
+  const [words] = useState(() =>
+    createWords(initial.dictionary ?? [], (change) =>
+      api("dictionary", "PUT", change),
+    ),
+  );
+  const dictionary = useSyncExternalStore(words.list.subscribe, words.list.get);
   /** Change the general dictionary. */
-  async function saveWords(change: { add?: string[]; remove?: string[] }) {
-    setDictionary((list) => changeWords(list, change));
+  async function saveWords(change: WordChange) {
     try {
-      const { words } = await api("dictionary", "PUT", change);
-      setDictionary(words);
+      await words.change(change);
     } catch (error) {
-      setDictionary((list) =>
-        changeWords(list, { add: change.remove, remove: change.add }),
-      );
       notify(
         "Couldn’t save your dictionary. " +
           ((error as Error).message || "Try again."),
@@ -864,7 +613,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
       (start?.page === "Manuscript" &&
         rows.some((r) => r.scene.id === start.item) &&
         start.item) ||
-      localStorage.getItem("scene" + book) ||
+      recallText("scene" + book) ||
       rows.find((r) => r.scene.body.length > 400)?.scene.id ||
       rows[0].scene.id,
   );
@@ -901,18 +650,18 @@ export function useStudio(initial: Snapshot, start?: Route) {
   // Visibility is temporary (drawer, focus mode, assistant). Density is a
   // desktop preference shared by all sections and projects in this browser.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => localStorage.getItem("sidebar-collapsed") === "true",
+    () => recallText("sidebar-collapsed") === "true",
   );
   const [outlineVisible, setOutlineVisible] = useState(
-    () => localStorage.getItem("outline-hidden") !== "true",
+    () => recallText("outline-hidden") !== "true",
   );
   function showOutline(value: boolean) {
     setOutlineVisible(value);
-    localStorage.setItem("outline-hidden", String(!value));
+    keep("outline-hidden", String(!value));
   }
   function collapseSidebar(value: boolean) {
     setSidebarCollapsed(value);
-    localStorage.setItem("sidebar-collapsed", String(value));
+    keep("sidebar-collapsed", String(value));
   }
   const [replyTarget, setReplyTarget] = useState<{
     editor: Editor;
@@ -927,12 +676,12 @@ export function useStudio(initial: Snapshot, start?: Route) {
   const [chat, setChat] = useState("");
   const [note, setNote] = useState("");
   const [epoch, remount] = useState(0);
-  const [size, resize] = useState(Number(localStorage.getItem("size")) || 20);
-  const [links, setLinks] = useState(localStorage.getItem("links") === "true");
+  const [size, resize] = useState(Number(recallText("size")) || 20);
+  const [links, setLinks] = useState(recallText("links") === "true");
   function go(key: string) {
     leaveDraft(entryDirty, () => {
       select(key);
-      localStorage.setItem("scene" + book, key);
+      keep("scene" + book, key);
       setPage("Manuscript");
       if (innerWidth <= 940) toggleSide(false);
     });
@@ -998,7 +747,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
       rows.some((x) => x.scene.id === r.item)
     ) {
       select(r.item);
-      localStorage.setItem("scene" + book, r.item);
+      keep("scene" + book, r.item);
     }
     if (r.page === "Codex") selectEntry(r.item || "");
     if (r.page === "Board")
@@ -1038,7 +787,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
   // Earlier versions kept the writer's words in this browser only.
   const moveWords = useEffectEvent(() => {
     const key = "words:" + doc.user.name,
-      words = readWords(localStorage.getItem(key) || "");
+      words = readWords(recallText(key));
     if (words.length)
       void saveWords({ add: words })
         .then(() => localStorage.removeItem(key))
@@ -1047,27 +796,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
   useEffect(() => moveWords(), []);
   function replace(project: Project, label: string) {
     setBoard({ view: "Chapters", search: "", status: "" });
-    update((copy) => {
-      delete copy.maps;
-      delete copy.promises;
-      delete copy.connections;
-      delete copy.relationshipHistory;
-      delete copy.game;
-      delete copy.templates;
-      delete copy.events;
-      delete copy.goal;
-      delete copy.totalTarget;
-      delete copy.deadline;
-      delete copy.prompts;
-      delete copy.categories;
-      delete copy.dictionary;
-      delete copy.proofLanguages;
-      delete copy.trash;
-      delete copy.structures;
-      delete copy.assistants;
-      delete copy.glossary;
-      Object.assign(copy, project);
-    });
+    update((copy) => overwrite(copy, clone(project)));
     setSource({
       mode: project.game?.lines.length ? "Conversation" : "Manuscript",
       first: project.game?.lines[0]?.id || "",
@@ -1081,7 +810,7 @@ export function useStudio(initial: Snapshot, start?: Route) {
     show("");
     void doc.save(label).catch(() => {});
   }
-  return {
+  return usePublished({
     ...doc,
     analysisProject,
     gameTools,
@@ -1151,9 +880,73 @@ export function useStudio(initial: Snapshot, start?: Route) {
     resize,
     links,
     setLinks,
-  };
+  });
 }
-export type Studio = ReturnType<typeof useStudio>;
+// The workspace as components read it through useStudio. Functions keep their
+// identity from render to render and always act on the newest workspace.
+let published: { get(): unknown } | undefined;
+const watchers = new Set<() => void>();
+const wake = () => watchers.forEach((l) => l());
+function usePublished<T extends { store: Document; p: Project }>(s: T): T {
+  const [view] = useState(() => {
+    let latest = s,
+      whole = s,
+      seen: { s: T; p: Project } | undefined;
+    const stable = new Map<string, unknown>();
+    const steady = (key: string, value: unknown) => {
+      if (typeof value !== "function") return value;
+      if (!stable.has(key))
+        stable.set(key, (...args: unknown[]) => (latest as any)[key](...args));
+      return stable.get(key);
+    };
+    return {
+      set: (next: T) => (latest = next),
+      /** With the current text, like the studio that <Live> passes on. */
+      get() {
+        const p = latest.store.project.get();
+        if (seen?.s === latest && seen.p === p) return whole;
+        seen = { s: latest, p };
+        const now =
+          p === latest.p
+            ? latest
+            : { ...latest, p, ...position(p, (latest as any).selected) };
+        return (whole = Object.fromEntries(
+          Object.entries(now).map(([k, v]) => [k, steady(k, v)]),
+        ) as T);
+      },
+    };
+  });
+  // Children that render in this pass already read this version. The others
+  // hear about it once it is on screen.
+  view.set(s);
+  published = view;
+  useLayoutEffect(wake, [s]);
+  useEffect(() => {
+    const stop = s.store.project.subscribe(wake);
+    return () => void stop();
+  }, [s.store]);
+  return s;
+}
+export type Studio = ReturnType<typeof useWorkspace>;
+const studio: Source<Studio> = {
+  get: () => published!.get() as Studio,
+  subscribe(listener) {
+    watchers.add(listener);
+    return () => watchers.delete(listener);
+  },
+};
+/**
+ * Reads part of the workspace, for example `useStudio((s) => s.p.title)`. The
+ * component renders again only when that part changes. Functions are always the
+ * same ones, so `useStudio((s) => s.open)` never causes a render. A selector
+ * that builds a list or an object needs `shallow` as the second argument.
+ */
+export const useStudio = <T>(
+  select: (s: Studio) => T,
+  equal?: (a: T, b: T) => boolean,
+): T => useSelected(studio, select, equal);
+/** The workspace as it is now, for event handlers. Doesn't subscribe. */
+export const studioNow = () => studio.get();
 /**
  * Renders part of the workspace with the current document. Outside it, the
  * text of scenes in s.p and s.rows can be out of date: the workspace itself

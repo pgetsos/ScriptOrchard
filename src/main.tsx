@@ -48,6 +48,7 @@ import "./studio.css";
 import "./next.css";
 import "./ui.css";
 import "./pages.css";
+import { DecisionBar } from "./Conflict";
 import { Toasts, AskHost, ask, notify } from "./ui";
 import { Palette } from "./Palette";
 import {
@@ -55,7 +56,7 @@ import {
   download,
   Live,
   useSaveStatus,
-  useStudio,
+  useWorkspace,
   saveTools,
   type Snapshot,
   type Studio,
@@ -276,7 +277,7 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
   );
 }
 function Workspace({ initial }: { initial: Snapshot }) {
-  const s = useStudio(initial, readRoute());
+  const s = useWorkspace(initial, readRoute());
   useDesktopMenu(s);
   useRouter(s);
   useTextSizes(s);
@@ -465,7 +466,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             {s.conflict?.restored
               ? "The server was restored to an earlier version than this tab shows. Compare them before choosing which version to keep."
               : s.conflict
-                ? "Your draft and the server changed in the same place. Compare them before choosing which version to keep."
+                ? "Your draft and the server’s version don’t fit together. Compare them before choosing which version to keep."
                 : s.error === "Waiting to sync"
                   ? "Encrypted on this device. Waiting to sync."
                   : s.error}
@@ -528,6 +529,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             )}
           </div>
         )}
+        <DecisionBar />
         <div className="workspace">
           {side && !focus && (
             <>

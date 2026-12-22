@@ -419,15 +419,19 @@ test("an offline draft never replaces text it overlaps with", async ({
   await page.keyboard.type(" Nobody minded.");
   await page.evaluate(() => (window as any).openCopy());
 
-  const warning = page.getByRole("alert");
-  await expect(warning).toContainText("changed in the same place");
-  await expect(scene(page)).toHaveText("The tide went out.");
+  // The saved text stays, and the draft waits next to it.
+  const bar = page.getByRole("region", { name: "Versions to choose from" });
+  await expect(bar).toContainText("1 change needs your decision");
+  await expect(scene(page)).toHaveText("The tide never came. Nobody minded.");
   expect(firstScene(await stored(page)).body).toContain(
     "The tide never came. Nobody minded.",
   );
-  await warning.getByRole("button", { name: "Use latest" }).click();
-  await button(page, "Discard my draft").click();
-  await expect(warning).toHaveCount(0);
+  await bar.getByRole("button", { name: "Compare versions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a version" });
+  await expect(dialog).toContainText("The tide went out.");
+  await dialog.getByRole("button", { name: "Keep this" }).click();
+  await expect(bar).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).last().click();
   await expect(scene(page)).toHaveText("The tide never came. Nobody minded.");
   await expect(button(page, "Saved")).toBeVisible();
 });

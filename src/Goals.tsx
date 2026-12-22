@@ -10,7 +10,7 @@ import {
   share,
   signed,
   todayWords,
-  utcDay,
+  localDay,
   type Activity,
 } from "./wordGoals";
 import { composing } from "./keys";
@@ -65,7 +65,7 @@ export function useActivity(s: Studio) {
       clearTimeout(timer);
     };
   }, [status, s.latest, viewer]);
-  const day = utcDay();
+  const day = localDay();
   return {
     log,
     day,
@@ -155,7 +155,7 @@ export function paceText(
   s: Studio,
   total: number,
   today: number,
-  day = utcDay(),
+  day = localDay(),
 ) {
   const target = s.p.totalTarget || 0;
   if (!target) return "";

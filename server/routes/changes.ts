@@ -51,7 +51,8 @@ export function changeRoutes(app: Express, { store }: Services, view?: View) {
       Number(req.query.from),
       view && ((project) => view(project, user)),
     );
-    if (changes) res.json(changes);
+    // Readers get less. The page must not mix that with a writer's version.
+    if (changes) res.json({ ...changes, role: user.role });
     else res.status(404).json({ error: "Project unavailable" });
   });
 }

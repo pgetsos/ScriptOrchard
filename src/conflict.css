@@ -1,0 +1,110 @@
+/* Two versions of the same place: the bar in the workspace and the dialog. */
+.decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  background: var(--active);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+.decisions {
+  display: grid;
+  gap: 16px;
+}
+.decisions p {
+  margin: 0;
+}
+.decision {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+}
+.decision h3,
+.decision h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.decision h3 {
+  font-size: var(--fs-md);
+}
+.decision h3:focus-visible,
+[data-done]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.decision h4 {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.decision small {
+  color: var(--dim);
+  font-weight: 400;
+}
+.decision-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+.decision-versions > div {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.decision-text,
+.decision-none {
+  width: 100%;
+  max-height: 14em;
+  overflow: auto;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--field);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.decision-none {
+  color: var(--dim);
+}
+.decision summary {
+  color: var(--dim);
+  font-size: var(--fs-ui);
+}
+.decision details .decision-text {
+  margin-top: 6px;
+}
+.decision-edit {
+  display: grid;
+  gap: 8px;
+}
+.decision-edit label {
+  display: grid;
+  gap: 5px;
+}
+.decision-actions,
+.decision-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.decision-all {
+  justify-content: flex-end;
+}
+@media (max-width: 700px) {
+  .decision {
+    padding: 12px;
+  }
+  .decision button,
+  .decision-all button,
+  .decision-bar button {
+    min-height: 44px;
+  }
+}

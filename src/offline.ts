@@ -1,12 +1,17 @@
+import { createDrafts, together, type Sealed } from "./drafts";
 import type { Snapshot } from "./store";
 import { startBook } from "./route";
+import { keep, recallText } from "./local";
 import { channel } from "./ui";
 declare global {
   interface Window {
     readonly orchardTemporarySession?: boolean;
   }
 }
-const key = startBook();
+const book = startBook();
+// Copies from before every page had its own are stored under the project alone.
+const own = book + "#" + crypto.randomUUID();
+const range = () => IDBKeyRange.bound(book, book + "#\uffff");
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     // Keep the original database identifier so offline drafts remain available.
@@ -15,116 +20,136 @@ const db = () =>
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-async function access(value?: unknown) {
+/** Runs one transaction. It is stored completely or not at all. */
+async function access<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => () => T,
+): Promise<T> {
   if (window.orchardTemporarySession)
     throw Error("Offline writing requires persistent storage.");
   const connection = await db();
-  return new Promise<any>((resolve, reject) => {
-    const transaction = connection.transaction(
-      "drafts",
-      value === undefined ? "readonly" : "readwrite",
-    );
-    const store = transaction.objectStore("drafts");
-    const req =
-      value === undefined
-        ? store.get(key)
-        : value === null
-          ? store.delete(key)
-          : store.put(value, key);
-    transaction.oncomplete = () => {
-      connection.close();
-      resolve(req.result);
-    };
-    transaction.onabort = () => {
-      connection.close();
-      reject(Error("Local storage failed"));
-    };
-  });
-}
-let secret: CryptoKey | undefined,
-  salt: Uint8Array<ArrayBuffer>,
-  queue = Promise.resolve();
-async function derive(phrase: string, salt: Uint8Array<ArrayBuffer>) {
-  if (phrase.length < 12) throw Error("Use at least twelve characters.");
-  const base = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(phrase),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
-export async function activate(phrase: string) {
-  if (await access())
-    throw Error("Open your saved offline copy before updating it.");
-  salt = crypto.getRandomValues(new Uint8Array(16));
-  secret = await derive(phrase, salt);
-  lockedCopy.set("");
-}
-export const isUnlocked = () => !!secret;
-export async function forget() {
-  secret = undefined;
-  lockedCopy.set("");
-  await queue.catch(() => {});
-  await access(null);
-}
-export function cacheDraft(data: Snapshot) {
-  if (!secret) return Promise.resolve();
-  const cipher = secret;
-  return (queue = queue
-    .catch(() => {})
-    .then(async () => {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const bytes = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv },
-        cipher,
-        new TextEncoder().encode(JSON.stringify(data)),
-      );
-      await access({ iv, salt, bytes, pending: !!data.base });
-    }));
-}
-/** Decrypts the saved copy. It stays as it is until `resume` is called. */
-export async function openCopy(phrase: string, expected?: string) {
-  const item = await access();
-  if (!item) throw Error("No saved draft for this project.");
-  const cipher = await derive(phrase, item.salt);
-  const plaintext = await crypto.subtle
-    .decrypt({ name: "AES-GCM", iv: item.iv }, cipher, item.bytes)
-    .catch(() => {
-      throw Error("That passphrase doesn’t open the offline copy.");
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      // The last words must be on the disk when a phone closes the page.
+      const transaction = connection.transaction("drafts", mode, {
+        durability: "strict",
+      });
+      const result = run(transaction.objectStore("drafts"));
+      transaction.oncomplete = () => resolve(result());
+      transaction.onabort = () => reject(Error("Local storage failed"));
     });
-  const snapshot: Snapshot = JSON.parse(new TextDecoder().decode(plaintext));
-  if (expected && expected !== snapshot.user?.name)
-    throw Error("The offline copy belongs to another account.");
-  return {
-    snapshot,
-    resume() {
-      secret = cipher;
-      salt = item.salt;
-      lockedCopy.set("");
+  } finally {
+    connection.close();
+  }
+}
+const lock = "offline:",
+  tail = "offline-tail:";
+const drafts = createDrafts<Snapshot>(
+  own,
+  {
+    all: () =>
+      access("readonly", (store) => {
+        const keys = store.getAllKeys(range()),
+          values = store.getAll(range());
+        return () =>
+          keys.result.map((key, i): [string, Sealed] => [
+            String(key),
+            values.result[i],
+          ]);
+      }),
+    put: (key, value, remove) =>
+      access("readwrite", (store) => {
+        store.put(value, key);
+        for (const old of remove) store.delete(old);
+        return () => {};
+      }),
+    clear: () =>
+      access("readwrite", (store) => {
+        store.delete(range());
+        return () => {};
+      }),
+    tail: {
+      get: (key) => recallText(tail + key),
+      set: (key, text) => keep(tail + key, text),
+      remove: (key) => localStorage.removeItem(tail + key),
     },
-  };
-}
-export async function unlock(phrase: string) {
-  const { snapshot, resume } = await openCopy(phrase);
-  resume();
-  return snapshot;
-}
+  },
+  {
+    // The browser lets go of the lock when the page is closed or crashes.
+    hold: (key) =>
+      void navigator.locks
+        ?.request(
+          lock + key,
+          { ifAvailable: true },
+          () => new Promise(() => {}),
+        )
+        .catch(() => {}),
+    async open() {
+      const { held = [] } = (await navigator.locks?.query()) ?? {};
+      return new Set(
+        held.flatMap(({ name }) =>
+          name?.startsWith(lock) ? [name.slice(lock.length)] : [],
+        ),
+      );
+    },
+  },
+);
 
 /**
  * Whether this browser holds an encrypted copy that the tab can't update. The
  * key is only kept in memory, so this is the case after every reload.
  */
 export const lockedCopy = channel<"" | "paused" | "unsynced">("");
+const others =
+  "BroadcastChannel" in window
+    ? new BroadcastChannel("offline:" + book)
+    : undefined;
+// Another tab removed the copies. Without this, the next edit here would
+// store one again.
+if (others)
+  others.onmessage = () => {
+    drafts.lock();
+    lockedCopy.set("");
+  };
+export const isUnlocked = drafts.unlocked;
 export async function findLockedCopy() {
-  if (window.orchardTemporarySession) return;
-  const item = secret ? undefined : await access();
-  if (item && !secret) lockedCopy.set(item.pending ? "unsynced" : "paused");
+  if (window.orchardTemporarySession || isUnlocked()) return;
+  const found = await drafts.stored();
+  if (!isUnlocked()) lockedCopy.set(found);
+}
+export async function activate(phrase: string) {
+  await drafts.activate(phrase);
+  lockedCopy.set("");
+}
+export async function forget() {
+  await drafts.forget();
+  lockedCopy.set("");
+  others?.postMessage("removed");
+}
+export const cacheDraft = drafts.write;
+/** For a page that is closing: done when it returns. */
+export const cacheLastWords = drafts.hurry;
+/**
+ * Decrypts the saved copies. They stay as they are until `resume` is called
+ * and this tab has stored its own.
+ */
+export async function openCopy(phrase: string, account?: string) {
+  const { copies, open, resume } = await drafts.open(phrase, account);
+  return {
+    copies,
+    open,
+    async resume() {
+      resume();
+      // A copy with another passphrase still waits.
+      const rest = await drafts.stored().catch(() => "" as const);
+      lockedCopy.set(rest === "unsynced" ? rest : "");
+    },
+  };
+}
+/** Opens the project without a server. */
+export async function unlock(phrase: string): Promise<Snapshot> {
+  const { copies, open, resume } = await openCopy(phrase);
+  const snapshot = together(copies, open);
+  await resume();
+  return snapshot;
 }

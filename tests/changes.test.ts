@@ -147,6 +147,7 @@ test("GET /api/project/changes answers signed-in people only", async () => {
       from,
       patch: [{ p: ["title"], v: "Tide" }],
       sum: digest(next),
+      role: "owner",
     });
   } finally {
     server.close();

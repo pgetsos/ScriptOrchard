@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { AddToOutline } from "./AddToOutline";
 import { Connections, HostedWorkspace } from "./Connections";
+import { decisions } from "./Conflict";
+import { Decisions } from "./Decisions";
 import { Drafts } from "./Drafts";
 import { EditItem } from "./EditItem";
 import { History } from "./History";
@@ -47,6 +49,7 @@ export function Dialogs({ s }: { s: Studio }) {
       }}
       className={
         modal === "Co-write" ||
+        modal === decisions ||
         modal === "Full manuscript" ||
         (modal === "Codex entry" && !!s.target)
           ? "wide"
@@ -69,6 +72,8 @@ export function Dialogs({ s }: { s: Studio }) {
         </Suspense>
       ) : modal === "Drafts" ? (
         <Drafts s={s} />
+      ) : modal === decisions ? (
+        <Decisions s={s} />
       ) : modal === "Languages and dictionaries" ? (
         <Dictionaries s={s} />
       ) : modal === "Add to outline" ? (

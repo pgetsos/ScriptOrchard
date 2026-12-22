@@ -183,7 +183,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
           html: body,
           open: safeBody,
         });
-      }, key);
+      });
       if (!fits)
         notify(
           "Someone changed the same words. Yours stayed, and the other version is in the drafts of this scene.",

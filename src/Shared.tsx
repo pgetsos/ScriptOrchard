@@ -2,8 +2,10 @@ import { TableKit } from "@tiptap/extension-table";
 import { ask, sceneTitle } from "./ui";
 import { CodexLink, CodexPicker } from "./Mentions";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
-import { api, book, type Studio } from "./store";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { createRoom, type RoomState } from "./room";
+import { api, clock, request, rescueText, type Studio } from "./store";
+import { roomPath } from "./unsent";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
@@ -13,28 +15,42 @@ import Subscript from "@tiptap/extension-subscript";
 import * as Y from "yjs";
 import { safeBody, manuscriptLinks } from "./Writing";
 import { outline } from "../shared/model";
-type Stamp = { revision: number; version: string; previous?: number };
-const encode = (a: Uint8Array) => {
-  let b = "";
-  for (let i = 0; i < a.length; i += 16000)
-    b += String.fromCharCode(...a.subarray(i, i + 16000));
-  return btoa(b);
-};
-const decode = (a: string) => Uint8Array.from(atob(a), (c) => c.charCodeAt(0));
 const deleted = "This scene was deleted. Copy your text before closing.";
 export function Shared({ s }: { s: Studio }) {
-  const [doc] = useState(() => new Y.Doc()),
-    [status, set] = useState("Joining…"),
-    [ready, allow] = useState(false),
-    [busy, wait] = useState(true),
-    [author, who] = useState("");
   // The draft belongs to one scene, even if that is deleted meanwhile.
   const [sceneId] = useState(s.row.scene.id);
-  const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene,
-    path = "room/" + encodeURIComponent(sceneId),
-    frozen = useRef(false),
-    version = useRef(""),
-    base = useRef("");
+  const [round, again] = useState(0);
+  return (
+    <SharedDraft
+      key={round}
+      s={s}
+      sceneId={sceneId}
+      restart={() => again((n) => n + 1)}
+    />
+  );
+}
+function SharedDraft({
+  s,
+  sceneId,
+  restart,
+}: {
+  s: Studio;
+  sceneId: string;
+  /** Joins the draft again with an empty document. */
+  restart: () => void;
+}) {
+  const [doc] = useState(() => new Y.Doc()),
+    [state, show] = useState<RoomState>({
+      phase: "joining",
+      text: "Joining…",
+      unsent: false,
+      author: "",
+    }),
+    [problem, setProblem] = useState(""),
+    [publishing, wait] = useState(false);
+  const canWrite = useRef(false);
+  const room = useRef<ReturnType<typeof createRoom>>(undefined);
+  const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene;
   // Kept for every render: new options would put back an earlier selection.
   const [options] = useState(() => ({
     // Create the view after React commits the lazy-loaded screen.
@@ -56,124 +72,59 @@ export function Shared({ s }: { s: Studio }) {
     ],
     editable: false,
     editorProps: {
-      attributes: { "aria-label": "Shared scene", role: "textbox" },
+      // Until the draft is open, a screen reader says that it is read-only.
+      attributes: () => ({
+        "aria-label": "Shared scene",
+        role: "textbox",
+        "aria-readonly": String(!canWrite.current),
+      }),
     },
   }));
   const editor = useEditor(options);
+  function allow(ed: Editor, writing: boolean) {
+    canWrite.current = writing;
+    ed.setEditable(writing);
+  }
   const save = useEffectEvent(() => s.save());
   const manuscript = useEffectEvent(() => scene);
+  const start = useEffectEvent(restart);
+  const { live, store } = s;
   useEffect(() => {
     if (!editor) return;
     const ed = editor;
-    let stop = false,
-      online = false,
-      chain = Promise.resolve(),
-      pending = 0,
-      revision = 0;
-    // Never advance past an unseen peer update just because our own POST returned.
-    function advance(stamp: Stamp, snapshot = false) {
-      if (stamp.revision <= revision) return true;
-      if (!snapshot && stamp.previous !== revision) return false;
-      revision = stamp.revision;
-      version.current = stamp.version;
-      return true;
-    }
-    const events = new EventSource(
-      "/api/changes?book=" + encodeURIComponent(book),
-    );
-    function freeze(message: string) {
-      frozen.current = true;
-      online = false;
-      ed.setEditable(false);
-      allow(false);
-      set(message);
-    }
-    function receive(data: any) {
-      if (!online || data.scene !== sceneId) return;
-      if (data.closed || String(data.base) !== base.current)
-        return freeze("Draft closed or replaced. Reopen to start again.");
-      Y.applyUpdate(doc, decode(data.update), "server");
-      if (!advance(data))
-        void sync().catch(() => freeze("Reconnect to sync the draft."));
-      who(data.actor);
-    }
-    events.addEventListener("room", (e) => receive(JSON.parse(e.data)));
-    async function sync() {
-      const item = await api(path);
-      if (stop) return;
-      if (!item || item.base !== base.current)
-        return freeze("Draft has closed.");
-      Y.applyUpdate(doc, decode(item.state), "server");
-      advance(item, true);
-    }
-    events.onopen = () => {
-      if (online) void sync().catch(() => set("Reconnecting…"));
-    };
-    function publish(data: Uint8Array, origin: unknown) {
-      if (origin === "server" || !online) return;
-      pending++;
-      wait(true);
-      set("Syncing…");
-      chain = chain
-        .then(async () => {
-          const reply = await api(path, "POST", {
-            base: base.current,
-            update: encode(data),
-          });
-          if (!stop && online && !advance(reply)) await sync();
-          if (--pending === 0 && !stop && online) {
-            wait(false);
-            set("In sync");
-          }
-        })
-        .catch(() => {
-          if (!stop) freeze("Sync failed. Copy your text before closing.");
-        });
-    }
-    async function join() {
-      const rev = await save();
-      const item = await api(path);
-      if (stop) return;
-      if (item) {
-        base.current = item.base;
-        Y.applyUpdate(doc, decode(item.state), "server");
-      } else {
-        const scene = manuscript();
-        if (!scene) throw Error(deleted);
-        ed.commands.setContent(safeBody(scene));
-        doc.getMap("meta").set("original", scene.body);
-        base.current = String(rev);
-        await api(path, "POST", {
-          base: rev,
-          init: true,
-          update: encode(Y.encodeStateAsUpdate(doc)),
-        });
-      }
-      if (stop) return;
-      frozen.current = false;
-      online = true;
-      doc.on("update", publish);
-      await sync();
-      if (!stop && online) {
-        ed.setEditable(true);
-        allow(true);
-        wait(false);
-        set("In sync");
-      }
-    }
-    join().catch((e) => {
-      if (!stop) freeze(e.message);
+    const current = createRoom(sceneId, doc, {
+      api: request,
+      clock,
+      listen: live.join,
+      html: () => ed.getHTML(),
+      rescue: rescueText,
+      restart: start,
+    });
+    room.current = current;
+    const stop = current.state.subscribe(() => {
+      const next = current.state.get();
+      allow(ed, next.phase === "open" || next.phase === "waiting");
+      show(next);
+      // The encrypted copy on this device holds what isn't sent yet.
+      store.sync.keepCopy();
+    });
+    void current.join(save, () => {
+      const scene = manuscript();
+      if (!scene) throw Error(deleted);
+      ed.commands.setContent(safeBody(scene));
+      doc.getMap("meta").set("original", scene.body);
     });
     return () => {
-      stop = true;
-      online = false;
-      doc.off("update", publish);
-      events.close();
+      stop();
+      current.leave();
     };
-  }, [editor, doc, path, sceneId]);
+  }, [editor, doc, sceneId, live, store]);
+  const ready = state.phase === "open" || state.phase === "waiting",
+    busy = state.phase !== "open" || state.unsent || publishing;
   async function apply() {
-    if (!ready || busy || !editor) return;
-    if (!scene) return set(deleted);
+    const current = room.current;
+    if (busy || !editor || !current) return;
+    if (!scene) return setProblem(deleted);
     if (
       scene.body !== doc.getMap("meta").get("original") &&
       !(await ask({
@@ -183,58 +134,69 @@ export function Shared({ s }: { s: Studio }) {
       }))
     )
       return;
-    const stamp = version.current,
+    const stamp = current.version,
       html = editor.getHTML();
     wait(true);
+    setProblem("");
     try {
-      editor.setEditable(false);
+      allow(editor, false);
       const rev = await s.save();
-      const current = outline(s.latest.current).find(
+      const now = outline(s.latest.current).find(
         (row) => row.scene.id === sceneId,
       )?.scene;
-      if (
-        !current ||
-        current.body !== scene.body ||
-        current.html !== scene.html
-      )
+      if (!now || now.body !== scene.body || now.html !== scene.html)
         throw Error("Manuscript changed. Review before publishing.");
-      const published = await api(path, "POST", {
-        base: base.current,
+      const published = await api(roomPath(sceneId), "POST", {
+        base: current.base,
         finish: stamp,
         rev,
         html,
       });
-      s.acceptRemote(published);
+      await s.acceptRemote(published);
       s.show("");
     } catch (e: any) {
-      if (frozen.current) return;
-      editor.setEditable(true);
-      set(e.message);
       wait(false);
+      if (current.state.get().phase === "closed") return;
+      allow(editor, true);
+      if (!(e instanceof TypeError)) return setProblem(e.message);
+      setProblem("The server didn’t answer. Try again when you’re connected.");
+      // It may have been published all the same.
+      current.resume();
     }
   }
   return (
     <div className="stack">
       <strong>
-        {scene && sceneTitle(scene)} · {status}
+        {scene && sceneTitle(scene)} ·{" "}
+        <span
+          // Every pause in typing says "In sync", which nobody wants read out.
+          aria-live={state.phase === "open" && !problem ? "off" : "polite"}
+        >
+          {problem || state.text}
+        </span>
       </strong>
       <small>
         Editors opening Co-write on this scene share a live draft. Publish to
-        change the manuscript. {author && "Last edit by " + author}
+        change the manuscript. {state.author && "Last edit by " + state.author}
       </small>
       <div className="flow">
         {(["bold", "italic", "underline"] as const).map((mark) => (
           <button
-            disabled={!ready || !editor?.isEditable}
+            disabled={!ready || publishing}
             key={mark}
             onClick={() => editor?.chain().focus().toggleMark(mark).run()}
           >
             {mark}
           </button>
         ))}
-        <button disabled={!ready || busy} className="primary" onClick={apply}>
+        <button disabled={busy} className="primary" onClick={apply}>
           Publish draft
         </button>
+        {state.phase === "closed" && scene && (
+          <button className="secondary" onClick={restart}>
+            Start again
+          </button>
+        )}
       </div>
       <EditorContent editor={editor} className="prose shared" />
       <CodexPicker editor={editor} entries={s.p.entries} />

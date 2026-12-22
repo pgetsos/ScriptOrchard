@@ -4,7 +4,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const files = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard"],
+  // During a merge, Git knows a file with a conflict in up to three versions.
+  ["ls-files", "--deduplicate", "--cached", "--others", "--exclude-standard"],
   { encoding: "utf8" },
 )
   .split("\n")

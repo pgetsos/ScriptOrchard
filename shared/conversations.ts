@@ -32,11 +32,15 @@ export function reply(g: Game, from: string, branch?: string) {
   return next;
 }
 
-export function updateCast(p: Project) {
-  if (!p.game) return;
+/** Who says a line: the name of its Codex entry, or what the line says. */
+export function speakers(p: Project) {
   const names = new Map(p.entries.map((e) => [e.id, e.title]));
-  for (const l of p.game.lines) {
+  return (l: Pick<Line, "character" | "speaker">) => {
     const name = l.character && names.get(l.character);
-    if (name?.trim()) l.speaker = name;
-  }
+    return name?.trim() ? name : l.speaker;
+  };
+}
+export function updateCast(p: Project) {
+  const speaker = speakers(p);
+  for (const l of p.game?.lines ?? []) l.speaker = speaker(l);
 }

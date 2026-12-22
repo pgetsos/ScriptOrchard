@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { id, outline, type Scene } from "../shared/model";
 import { sceneText } from "../shared/text";
 import { safeBody } from "./manuscript";
-import type { Studio } from "./store";
+import { today, type Studio } from "./store";
 import { assemble, compareVersions } from "./tracked";
 import { notify } from "./ui";
 import "./desk.css";
@@ -70,7 +70,7 @@ export function Drafts({ s }: { s: Studio }) {
               (x) =>
                 (x.tracking = {
                   author: s.user.name,
-                  date: new Date().toISOString().slice(0, 10),
+                  date: today(),
                   html: x.html,
                   body: x.body,
                 }),

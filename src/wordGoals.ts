@@ -1,9 +1,14 @@
 // Writing goal arithmetic shared by the editor footer, Board and Review.
-// Days are UTC calendar dates, matching the server's activity log.
+// Days are the writer's own calendar dates. A save tells the server which day
+// its words belong to.
 
 export type Activity = { day: string; words: number };
 
-export const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
+/** The date where the writer is, such as 2026-01-31. */
+export const localDay = (date = new Date()) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n, i) => String(n).padStart(i ? 2 : 4, "0"))
+    .join("-");
 
 /** Net words written today: the logged total plus unsaved or unlogged edits. */
 export function todayWords(
