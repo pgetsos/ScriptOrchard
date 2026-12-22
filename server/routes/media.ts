@@ -76,7 +76,7 @@ export function mediaRoutes(
     res.json(
       db
         .prepare(
-          "SELECT id,title,length(body) AS size FROM media WHERE book=? ORDER BY rowid DESC",
+          "SELECT id,title,mime,length(body) AS size FROM media WHERE book=? ORDER BY rowid DESC",
         )
         .all(res.locals.book)
         .filter((item) => seen(String(item.id))),

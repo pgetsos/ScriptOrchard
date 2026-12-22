@@ -1,0 +1,316 @@
+--- style.css
+body { margin: 0 5%; line-height: 1.5; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; text-align: center; font-weight: normal; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 1.6em; margin: 3em 0 2em; }
+h2 { font-size: 1.25em; margin: 2em 0 1em; }
+h3, h4, h5, h6 { font-size: 1.1em; margin: 1.5em 0 0.75em; }
+p { margin: 0; text-indent: 1.5em; widows: 2; orphans: 2; }
+p.first, li p, td p, th p, blockquote p, .page p { text-indent: 0; }
+hr { border: 0; border-top: 1px solid; width: 20%; margin: 1.5em auto; }
+blockquote { margin: 1em 2em; }
+blockquote p + p, li p + p { margin-top: 0.5em; }
+ul, ol { margin: 1em 0; }
+table { border-collapse: collapse; margin: 1em auto; }
+td, th { border: 1px solid; padding: 0.3em 0.6em; vertical-align: top; }
+pre { margin: 1em 0; white-space: pre-wrap; font-size: 0.9em; }
+mark { background: #fff3a3; color: #000; }
+figure { margin: 1em 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+figure img { max-width: 100%; max-height: 90vh; object-fit: contain; }
+figcaption { font-size: 0.9em; margin-top: 0.5em; }
+sup { line-height: 0; font-size: 0.75em; }
+a.ref, aside a.back { text-decoration: none; }
+.notes { margin-top: 2em; border-top: 1px solid; padding-top: 0.5em; font-size: 0.9em; }
+.notes aside { margin: 0.4em 0; }
+.page { text-align: center; margin-top: 20%; }
+.page h1 { margin: 0 0 1em; }
+.author { font-size: 1.2em; }
+.half { font-size: 1.3em; }
+.number { text-align: center; text-indent: 0; margin: 4em 0 0; }
+.number + h1 { margin-top: 0.4em; }
+p.break { text-align: center; text-indent: 0; margin: 1em 0; }
+hr.space { border: 0; margin: 1.5em 0; }
+.after p { text-indent: 0; margin-bottom: 0.75em; }
+.small { font-size: 0.85em; text-align: left; }
+.cover { margin: 0; text-align: center; }
+.cover img { max-width: 100%; max-height: 100%; }
+nav ol { list-style: none; padding: 0; margin: 0; }
+nav ol ol { padding: 0 1.5em; }
+nav li { margin: 0.4em 0; }
+nav a { text-decoration: none; color: inherit; }
+
+--- cover.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>The lantern house</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="cover">
+<div class="cover"><img src="cover-image.jpg" alt="The lantern house"/></div>
+</section>
+</body>
+</html>
+
+--- title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>The lantern house</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="titlepage" class="page" aria-labelledby="title">
+<h1 id="title">The lantern house</h1>
+<p class="author">Mara O’Neill</p>
+</section>
+</body>
+</html>
+
+--- copyright.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>The lantern house</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="copyright-page" class="page">
+<div class="small"><p>© 2026 Mara O’Neill</p><p>ISBN 978-3-16-148410-0</p></div>
+</section>
+</body>
+</html>
+
+--- dedication.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>The lantern house</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="dedication" role="doc-dedication" class="page">
+<p>For Ann,</p><p>who waited</p>
+</section>
+</body>
+</html>
+
+--- epigraph.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>The lantern house</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="epigraph" role="doc-epigraph" class="page">
+<p>The sea is only a road.</p><p>— Old saying</p>
+</section>
+</body>
+</html>
+
+--- a1.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Night</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="part" role="doc-part" class="page" aria-labelledby="title">
+<h1 id="title">Night</h1>
+</section>
+</body>
+</html>
+
+--- c1.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Light</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="chapter" role="doc-chapter" class="chapter" aria-labelledby="title">
+<h1 id="title">Light</h1>
+<p class="first">She lit the lantern<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref1" href="#note1">1</a></sup> and went out, past the gate<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref2" href="#note2">2</a></sup>.</p>
+<figure><img src="images/picture-jpeg.jpg" alt="A house &amp; a sun" style="width: 60%"/><figcaption>The <em>old</em> house<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref3" href="#note3">3</a></sup></figcaption></figure>
+<ul><li><p class="first">In a list<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref4" href="#note4">4</a></sup></p>
+<figure style="text-align: left"><img src="images/picture-png.png" alt="See-through" style="width: 40%"/></figure>
+</li></ul>
+<table><tbody><tr><th><p class="first">Head<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref5" href="#note5">5</a></sup></p>
+</th><td><figure><img src="images/picture-turned.jpg" alt="Turned" style="width: 100%"/><figcaption>In a cell</figcaption></figure>
+</td></tr></tbody></table>
+<blockquote><p class="first">Quoted<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref6" href="#note6">6</a></sup></p>
+</blockquote>
+<p>The end of the scene.</p>
+<hr/>
+<p class="first">The rain <em>stopped</em>.</p>
+<div class="notes">
+<aside epub:type="footnote" role="doc-footnote" id="note1"><p class="first"><a class="back" role="doc-backlink" href="#ref1">1.</a> An <em>oil</em> lamp, see <a href="https://example.com/lamps">lamps</a>.</p></aside>
+<aside epub:type="footnote" role="doc-footnote" id="note2"><p class="first"><a class="back" role="doc-backlink" href="#ref2">2.</a> Second note.<br/>In two lines.</p></aside>
+<aside epub:type="footnote" role="doc-footnote" id="note3"><p class="first"><a class="back" role="doc-backlink" href="#ref3">3.</a> Drawn from memory.</p></aside>
+<aside epub:type="footnote" role="doc-footnote" id="note4"><p class="first"><a class="back" role="doc-backlink" href="#ref4">4.</a> From a list.</p></aside>
+<aside epub:type="footnote" role="doc-footnote" id="note5"><p class="first"><a class="back" role="doc-backlink" href="#ref5">5.</a> From a table.</p></aside>
+<aside epub:type="footnote" role="doc-footnote" id="note6"><p class="first"><a class="back" role="doc-backlink" href="#ref6">6.</a> From a quotation.</p></aside>
+</div>
+</section>
+</body>
+</html>
+
+--- c2.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Dark</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="chapter" role="doc-chapter" class="chapter" aria-labelledby="title">
+<h1 id="title">Dark</h1>
+<p class="first">A new chapter counts from one<sup><a class="ref" epub:type="noteref" role="doc-noteref" id="ref1" href="#note1">1</a></sup>.</p>
+<figure style="text-align: right"><img src="images/picture-gif.gif" alt="" style="width: 50%"/></figure>
+<figure><img src="images/picture-webp.webp" style="width: 100%"/><figcaption>Another kind</figcaption></figure>
+<p class="first" style="text-align: center"><em>[A lost [picture]]</em></p>
+<p>Nothing in it.</p>
+<div class="notes">
+<aside epub:type="footnote" role="doc-footnote" id="note1"><p class="first"><a class="back" role="doc-backlink" href="#ref1">1.</a> First of the second chapter.</p></aside>
+</div>
+</section>
+</body>
+</html>
+
+--- a2.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Day</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="part" role="doc-part" class="page" aria-labelledby="title">
+<h1 id="title">Day</h1>
+</section>
+</body>
+</html>
+
+--- c3.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Chapter 3</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="chapter" role="doc-chapter" class="chapter" aria-labelledby="title">
+<h1 id="title">Chapter 3</h1>
+<p class="first">INT. HOUSE - DAY</p>
+<p>ANN</p>
+<p>Hello.</p>
+</section>
+</body>
+</html>
+
+--- acknowledgements.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Acknowledgements</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="acknowledgments" role="doc-acknowledgments" class="chapter" aria-labelledby="title">
+<h1 id="title">Acknowledgements</h1>
+<div class="after"><p>Thank you to the harbour office.</p><p>&#160;</p><p>Thank you, Ann.</p></div>
+</section>
+</body>
+</html>
+
+--- about.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>About the author</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="backmatter" class="chapter" aria-labelledby="title">
+<h1 id="title">About the author</h1>
+<div class="after"><p>Mara O’Neill lives by the sea.</p></div>
+</section>
+</body>
+</html>
+
+--- alsoBy.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Also by Mara O’Neill</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<section epub:type="backmatter" class="chapter" aria-labelledby="title">
+<h1 id="title">Also by Mara O’Neill</h1>
+<div class="after"><p>The first tide</p><p>Salt and glass</p></div>
+</section>
+</body>
+</html>
+
+--- nav.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">
+<head><title>Contents</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+<nav epub:type="toc" role="doc-toc" id="toc" aria-labelledby="title"><h1 id="title">Contents</h1>
+<ol>
+<li><a href="a1.xhtml">Night</a>
+<ol>
+<li><a href="c1.xhtml">Light</a></li>
+<li><a href="c2.xhtml">Dark</a></li>
+</ol></li>
+<li><a href="a2.xhtml">Day</a>
+<ol>
+<li><a href="c3.xhtml">Chapter 3</a></li>
+</ol></li>
+<li><a href="acknowledgements.xhtml">Acknowledgements</a></li>
+<li><a href="about.xhtml">About the author</a></li>
+<li><a href="alsoBy.xhtml">Also by Mara O’Neill</a></li>
+</ol></nav>
+<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="cover" href="cover.xhtml">The lantern house</a></li><li><a epub:type="toc" href="nav.xhtml">Contents</a></li><li><a epub:type="bodymatter" href="a1.xhtml">The lantern house</a></li></ol></nav>
+</body>
+</html>
+
+--- package.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="id">urn:uuid:00000000-0000-4000-8000-000000000000</dc:identifier>
+<dc:identifier>urn:isbn:9783161484100</dc:identifier>
+<dc:title>The lantern house</dc:title>
+<dc:language>en</dc:language>
+<dc:creator>Mara O’Neill</dc:creator>
+<dc:rights>© 2026 Mara O’Neill ISBN 978-3-16-148410-0</dc:rights>
+<meta property="dcterms:modified">2026-01-02T03:04:05Z</meta>
+<meta property="schema:accessMode">textual</meta>
+<meta property="schema:accessMode">visual</meta>
+<meta property="schema:accessModeSufficient">textual,visual</meta>
+<meta property="schema:accessibilityFeature">structuralNavigation</meta>
+<meta property="schema:accessibilityFeature">tableOfContents</meta>
+<meta property="schema:accessibilityHazard">none</meta>
+</metadata>
+<manifest>
+<item id="style" href="style.css" media-type="text/css"/>
+<item id="cover-image" href="cover-image.jpg" media-type="image/jpeg" properties="cover-image"/>
+<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+<item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="copyright" href="copyright.xhtml" media-type="application/xhtml+xml"/>
+<item id="dedication" href="dedication.xhtml" media-type="application/xhtml+xml"/>
+<item id="epigraph" href="epigraph.xhtml" media-type="application/xhtml+xml"/>
+<item id="a1" href="a1.xhtml" media-type="application/xhtml+xml"/>
+<item id="image-picture-jpeg" href="images/picture-jpeg.jpg" media-type="image/jpeg"/>
+<item id="image-picture-png" href="images/picture-png.png" media-type="image/png"/>
+<item id="image-picture-turned" href="images/picture-turned.jpg" media-type="image/jpeg"/>
+<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+<item id="image-picture-gif" href="images/picture-gif.gif" media-type="image/gif"/>
+<item id="image-picture-webp" href="images/picture-webp.webp" media-type="image/webp"/>
+<item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>
+<item id="a2" href="a2.xhtml" media-type="application/xhtml+xml"/>
+<item id="c3" href="c3.xhtml" media-type="application/xhtml+xml"/>
+<item id="acknowledgements" href="acknowledgements.xhtml" media-type="application/xhtml+xml"/>
+<item id="about" href="about.xhtml" media-type="application/xhtml+xml"/>
+<item id="alsoBy" href="alsoBy.xhtml" media-type="application/xhtml+xml"/>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+</manifest>
+<spine>
+<itemref idref="cover"/>
+<itemref idref="title"/>
+<itemref idref="copyright"/>
+<itemref idref="dedication"/>
+<itemref idref="epigraph"/>
+<itemref idref="nav"/>
+<itemref idref="a1"/>
+<itemref idref="c1"/>
+<itemref idref="c2"/>
+<itemref idref="a2"/>
+<itemref idref="c3"/>
+<itemref idref="acknowledgements"/>
+<itemref idref="about"/>
+<itemref idref="alsoBy"/>
+</spine>
+</package>
+

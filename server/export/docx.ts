@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Bookmark,
   CommentRangeEnd,
   CommentRangeStart,
@@ -7,16 +8,20 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   Header,
   HeadingLevel,
+  ImageRun,
   LeaderType,
   LevelFormat,
   LevelSuffix,
   LineRuleType,
+  NoteNumberRestart,
   Packer,
   PageNumber,
   Paragraph,
   SectionType,
+  StyleLevel,
   Tab,
   Table,
   TableCell,
@@ -39,18 +44,32 @@ import {
   append,
   cleanText,
   inlineText,
+  isNote,
   isRun,
   type Align,
   type Block,
+  type Image,
   type Inline,
+  type Note,
   type Run,
   type Table as Grid,
 } from "../../shared/doc.ts";
 import { pageSizes } from "../../shared/exports.ts";
 import type { Scene } from "../../shared/model.ts";
-import { wordCount } from "../../shared/text.ts";
-import { lines, printed, webLinks, type Edition } from "./edition.ts";
-import { capitals, readsRtl } from "./language.ts";
+import {
+  afterStory,
+  chapterHead,
+  contactLines,
+  lines,
+  manuscriptHeader,
+  printed,
+  roundedLength,
+  sceneMark,
+  single,
+  webLinks,
+  type Edition,
+} from "./edition.ts";
+import { readsRtl } from "./language.ts";
 
 // Word files are made to be edited, so everything a writer may want to change
 // later is a named style: chapters are headings, a scene break is "Scene
@@ -66,7 +85,6 @@ const looks = {
     line: 320,
     indent: 0.25 * inch,
     align: AlignmentType.JUSTIFIED,
-    sign: "⁂",
     title: 24,
     chapter: 18,
     inner: 12,
@@ -78,13 +96,36 @@ const looks = {
     line: 480,
     indent: 0.5 * inch,
     align: AlignmentType.LEFT,
-    sign: "#",
     title: 12,
     chapter: 12,
     inner: 12,
   },
 } as const;
-type Look = (typeof looks)[keyof typeof looks];
+type Look = {
+  [K in keyof (typeof looks)["book"]]: K extends "font"
+    ? string
+    : K extends "align"
+      ? (typeof looks)["book" | "manuscript"]["align"]
+      : number;
+};
+// Fonts that are on nearly every computer.
+const typefaces = {
+  serif: { book: "Georgia", manuscript: "Times New Roman" },
+  sans: { book: "Arial", manuscript: "Arial" },
+  mono: { book: "Courier New", manuscript: "Courier New" },
+};
+const spaced = { single: 240, wide: 360, double: 480 };
+/** How photos are turned and mirrored, by the way the camera was held. */
+const turns = [
+  {},
+  { flip: { horizontal: true } },
+  { rotation: 180 },
+  { flip: { vertical: true } },
+  { rotation: 90, flip: { vertical: true } },
+  { rotation: 90 },
+  { rotation: 270, flip: { vertical: true } },
+  { rotation: 270 },
+];
 
 /** Fonts Word has for scripts that share their characters. */
 const easternFonts: Record<string, string> = {
@@ -146,6 +187,14 @@ function join(out: Part[], more: Part[]) {
     out.push(new Paragraph({ style: "TableText" }));
   append(out, more);
 }
+const hasPicture = (grid: Grid): boolean =>
+  grid.rows.some((row) =>
+    row.some(({ blocks }) =>
+      blocks.some(
+        (b) => b.type === "image" || (b.type === "table" && hasPicture(b)),
+      ),
+    ),
+  );
 type Marked = { id: number; from: number; to: number };
 type Place = {
   /** How deep this is inside lists. */
@@ -154,6 +203,8 @@ type Place = {
   right: number;
   cell?: boolean;
   quote?: boolean;
+  /** Width of the text, where it is not that of the page. */
+  width?: number;
 };
 
 class Writer {
@@ -161,6 +212,9 @@ class Writer {
   private look: Look;
   private manuscript: boolean;
   private width: number;
+  private margin: number;
+  /** Footnotes by the number Word knows them by. */
+  private notes: { children: Paragraph[] }[] = [];
   private lists = 0;
   private numbering = new Map<
     string,
@@ -172,9 +226,16 @@ class Writer {
 
   constructor(e: Edition) {
     this.e = e;
-    this.manuscript = e.options.style === "manuscript";
-    this.look = looks[e.options.style];
-    this.width = pageSizes[e.options.page].width * point - 2 * inch;
+    const { style, font, spacing, page } = e.options;
+    this.manuscript = style === "manuscript";
+    this.look = {
+      ...looks[style],
+      ...(font === "standard" ? {} : { font: typefaces[font][style] }),
+      ...(spacing === "standard" ? {} : { line: spaced[spacing] }),
+    };
+    const { width } = pageSizes[page];
+    this.margin = Math.round(Math.min(inch, width * point * 0.13));
+    this.width = Math.round(width * point) - 2 * this.margin;
   }
 
   // Text
@@ -232,10 +293,10 @@ class Writer {
       next = 0;
     for (const part of webLinks(source)) {
       if (!isRun(part)) {
-        if ("br" in part) {
-          close();
-          out.push(new TextRun({ break: 1 }));
-        }
+        close();
+        out.push(
+          isNote(part) ? this.footnote(part) : new TextRun({ break: 1 }),
+        );
         continue;
       }
       if (part.link !== link?.url) close();
@@ -259,6 +320,15 @@ class Writer {
     if (cuts[next] === at) boundary(at);
     close();
     return out;
+  }
+  private footnote({ note }: Note) {
+    this.notes.push({
+      children: [
+        // Word puts the number right before the first word.
+        this.paragraph([{ text: " " }, ...note], { style: "FootnoteText" }),
+      ],
+    });
+    return new FootnoteReferenceRun(this.notes.length);
   }
   private paragraph(
     inline: Inline[],
@@ -412,19 +482,66 @@ class Writer {
         case "break":
           out.push(this.sceneBreak());
           break;
-        // Pictures arrive with the export builder. Their description stays.
         case "image":
-          if (b.alt)
-            out.push(
-              this.paragraph([{ text: "[" + b.alt + "]", italic: true }], {
-                style: place.cell ? "TableText" : "BodyText",
-              }),
-            );
+          append(out, this.picture(b, place, item && !i ? undefined : indent));
           break;
       }
       first = b.type === "heading" || b.type === "break";
     }
     return out;
+  }
+  private picture(
+    image: Image,
+    place: Place,
+    indent: IParagraphOptions["indent"],
+  ): Part[] {
+    const picture = this.e.picture(image)!;
+    const { percent = 100, align = "center", alt, caption } = image;
+    const room = (place.width ?? this.width) - place.left - place.right;
+    // Points. A picture leaves room for a caption on its page.
+    const tall =
+      pageSizes[this.e.options.page].height - (2 * this.margin) / point - 72;
+    let width = Math.max(12, ((room / point) * percent) / 100),
+      height = (width * picture.height) / picture.width;
+    if (height > tall) {
+      width *= tall / height;
+      height = tall;
+    }
+    // One turned by a quarter has its sides in the other order.
+    const [across, down] =
+      picture.turned > 4 ? [height, width] : [width, height];
+    const captioned = !!caption && !!inlineText(caption).trim();
+    const words = cleanText(alt ?? "").replace(/\s+/g, " ");
+    return [
+      new Paragraph({
+        style: "Picture",
+        alignment: sides[align],
+        ...(indent ? { indent } : {}),
+        ...(captioned ? { keepNext: true } : {}),
+        children: [
+          new ImageRun({
+            type: picture.kind === "jpeg" ? "jpg" : (picture.kind as "png"),
+            data: picture.data,
+            transformation: {
+              width: Math.max(1, Math.round((across * 96) / 72)),
+              height: Math.max(1, Math.round((down * 96) / 72)),
+              ...turns[picture.turned - 1],
+            },
+            ...(alt === "" ? { decorative: true } : {}),
+            ...(words ? { altText: { name: "", description: words } } : {}),
+          }),
+        ],
+      }),
+      ...(captioned
+        ? [
+            this.paragraph(caption, {
+              style: "Caption",
+              align,
+              ...(indent ? { indent } : {}),
+            }),
+          ]
+        : []),
+    ];
   }
   private table(grid: Grid, place: Place) {
     // Columns that cells from rows above still reach into.
@@ -442,14 +559,18 @@ class Writer {
       return row;
     });
     const margin = 0.07 * inch;
+    // Word makes columns as wide as their words, but not as their pictures.
+    const share = Math.floor(
+      ((place.width ?? this.width) - place.left - place.right) /
+        columns /
+        (hasPicture(grid) ? 1 : 2),
+    );
     return new Table({
       width: { size: 0, type: WidthType.AUTO },
       layout: TableLayoutType.AUTOFIT,
       alignment: AlignmentType.CENTER,
       ...(this.e.rtl ? { visuallyRightToLeft: true } : {}),
-      columnWidths: Array.from({ length: columns }, () =>
-        Math.floor((this.width - 2 * place.left) / columns / 2),
-      ),
+      columnWidths: Array.from({ length: columns }, () => share),
       margins: { top: margin, bottom: margin, left: margin, right: margin },
       rows: rows.map((row, i) => {
         const cells = row.map((cell) => {
@@ -466,7 +587,13 @@ class Writer {
                     : b,
                 )
               : cell.blocks,
-            { depth: 0, left: 0, right: 0, cell: true },
+            {
+              depth: 0,
+              left: 0,
+              right: 0,
+              cell: true,
+              width: share * cell.colspan - 2 * margin,
+            },
           );
           // Every cell has to end with a paragraph.
           if (!(blocks.at(-1) instanceof Paragraph))
@@ -489,11 +616,23 @@ class Writer {
       }),
     });
   }
-  private sceneBreak = () =>
-    new Paragraph({
+  private sceneBreak() {
+    const sign = sceneMark(this.e);
+    if (sign === "space") return new Paragraph({ style: "SceneBreak" });
+    if (sign !== "line")
+      return new Paragraph({
+        style: "SceneBreak",
+        children: [new TextRun(sign)],
+      });
+    const side = Math.round(this.width * 0.4);
+    return new Paragraph({
       style: "SceneBreak",
-      children: [new TextRun(this.look.sign)],
+      indent: { left: side, right: side, firstLine: 0 },
+      border: {
+        bottom: { style: BorderStyle.SINGLE, size: 4, color: "auto", space: 1 },
+      },
     });
+  }
 
   // Comments
 
@@ -530,6 +669,13 @@ class Writer {
             at++;
           }
         else if (b.type === "code") at += b.text.length;
+        else if (b.type === "image" && b.caption) {
+          const text = b.caption
+            .map((part) => (isRun(part) ? part.text : ""))
+            .join("");
+          texts.push({ inline: b.caption, text, start: at });
+          at += text.length;
+        }
         at++;
       }
     };
@@ -590,14 +736,18 @@ class Writer {
         ]);
       for (const chapter of act.chapters) {
         const out: Part[] = [];
-        if (!only)
+        if (!only) {
+          const { number } = chapterHead(chapter, e);
+          if (number) out.push(this.plain(number, { style: "ChapterNumber" }));
           out.push(
             this.heading(
               chapter.name,
               this.acts ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1,
               "chapter" + chapter.n,
+              number ? { spacing: { before: 0 } } : undefined,
             ),
           );
+        }
         for (const [i, { title, blocks, scene }] of printed(
           chapter,
           e,
@@ -614,6 +764,20 @@ class Writer {
         sections.push(out);
       }
     }
+    if (!this.manuscript)
+      for (const { id, name, text } of afterStory(e))
+        sections.push([
+          this.heading(name, undefined, id, { style: "FrontMatterHeading" }),
+          ...text.map((line) =>
+            this.plain(line, {
+              style: "FrontMatter",
+              spacing: { after: 6 * point },
+              ...(id === "alsoBy" && e.options.heading !== "left"
+                ? { alignment: AlignmentType.CENTER }
+                : {}),
+            }),
+          ),
+        ]);
     return sections;
   }
   private get acts() {
@@ -623,10 +787,12 @@ class Writer {
     text: string,
     heading: IParagraphOptions["heading"],
     id: string,
+    options: IParagraphOptions = {},
   ) {
     const rtl = readsRtl(text, this.e.rtl);
     return new Paragraph({
-      heading,
+      ...(heading ? { heading } : {}),
+      ...options,
       ...(rtl ? { bidirectional: true } : {}),
       children: [
         new Bookmark({
@@ -655,17 +821,9 @@ class Writer {
   }
   /** Who to write to, how long the book is, its title, and its writer. */
   private manuscriptPage() {
-    const { e } = this;
-    const count = e.acts
-      .flatMap((act) => act.chapters)
-      .flatMap(({ chapter }) => chapter.scenes)
-      .reduce((sum, scene) => sum + wordCount(scene), 0);
-    const step = count < 1000 ? 10 : count < 17_500 ? 100 : 1000;
-    const contact = lines(e.publishing.contact);
-    if (!contact.length) contact.push(e.author);
-    const length = e.words.words(
-      Math.max(step, Math.round(count / step) * step),
-    );
+    const { e } = this,
+      contact = contactLines(e),
+      length = roundedLength(e);
     return [
       ...contact.map((text, i) => {
         const rtl = readsRtl(text, e.rtl);
@@ -675,7 +833,7 @@ class Writer {
           tabStops: [{ type: TabStopType.RIGHT, position: this.width }],
           children: [
             ...this.inline([{ text }], rtl),
-            ...(i || !count
+            ...(i || !length
               ? []
               : [
                   new TextRun({ children: [new Tab()] }),
@@ -687,9 +845,11 @@ class Writer {
       ...this.title(Math.max(1, 13 - contact.length) * 14 * point),
     ];
   }
-  /** Title, copyright, dedication and contents, each on a page of its own. */
+  /** The pages before the story, each in a section of its own. */
   private frontPages() {
-    const { e } = this;
+    const { e } = this,
+      { options, pages } = e;
+    const chapters = e.acts.reduce((sum, act) => sum + act.chapters.length, 0);
     const page = (list: string[], options: IParagraphOptions, before: number) =>
       list.map((text, i) =>
         this.plain(text, {
@@ -699,17 +859,35 @@ class Writer {
         }),
       );
     const centred = { alignment: AlignmentType.CENTER };
+    // The parts of a page at which these start.
+    const high = pageSizes[options.page].height * point;
     return [
-      this.title(3 * inch),
-      page(e.copyright, {}, 5 * inch),
-      page(e.dedication, centred, 2.5 * inch),
-      e.options.contents
+      options.halfTitle
+        ? [
+            this.plain(e.title, {
+              style: "HalfTitle",
+              spacing: { before: Math.round(high * 0.27) },
+            }),
+          ]
+        : [],
+      options.titlePage ? this.title(Math.round(high * 0.27)) : [],
+      page(pages.copyright, {}, Math.round(high * 0.45)),
+      page(pages.dedication, centred, Math.round(high * 0.22)),
+      page(pages.epigraph, centred, Math.round(high * 0.22)),
+      options.contents && (chapters > 1 || this.acts)
         ? [
             this.plain(e.words.contents, { style: "TOCHeading" }),
             // Word fills in the page numbers when it updates the contents.
             new TableOfContents(e.words.contents, {
               hyperlink: true,
               headingStyleRange: this.acts ? "1-2" : "1-1",
+              ...(afterStory(e).length
+                ? {
+                    stylesWithLevels: [
+                      new StyleLevel("Front Matter Heading", 1),
+                    ],
+                  }
+                : {}),
               beginDirty: false,
               tabLeader: LeaderType.NONE,
             }),
@@ -778,6 +956,31 @@ class Writer {
         },
       },
       {
+        id: "Picture",
+        name: "Picture",
+        basedOn: "Normal",
+        paragraph: {
+          ...centred,
+          // A line of fixed height would cut the picture off.
+          spacing: { ...single, before: 8 * point, after: 8 * point },
+        },
+      },
+      {
+        id: "Caption",
+        name: "caption",
+        basedOn: "Normal",
+        quickFormat: true,
+        paragraph: { ...centred, spacing: { ...single, after: 12 * point } },
+        run: { size: small * 2 },
+      },
+      {
+        id: "FootnoteText",
+        name: "footnote text",
+        basedOn: "Normal",
+        paragraph: { indent: flat, spacing: single },
+        run: { size: Math.min(20, small * 2) },
+      },
+      {
         id: "SourceCode",
         name: "Source Code",
         basedOn: "Normal",
@@ -792,6 +995,13 @@ class Writer {
           spacing: single,
         },
         run: { size: small * 2 },
+      },
+      {
+        id: "HalfTitle",
+        name: "Half Title",
+        basedOn: "FrontMatter",
+        paragraph: centred,
+        run: { size: look.chapter * 2 },
       },
       {
         id: "Subtitle",
@@ -845,14 +1055,7 @@ class Writer {
     ];
   }
   private header() {
-    const { title, author, language, rtl } = this.e;
-    const short =
-      Array.from(title).length > 40
-        ? title.slice(0, 40).replace(/\s+\S*$/, "")
-        : title;
-    const text = [author.split(" ").at(-1), capitals(short, language)]
-      .filter(Boolean)
-      .join(" / ");
+    const { rtl } = this.e;
     return new Header({
       children: [
         new Paragraph({
@@ -860,7 +1063,7 @@ class Writer {
           ...(rtl ? { bidirectional: true } : {}),
           alignment: rtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
           children: [
-            ...this.inline([{ text: text + " / " }], rtl),
+            ...this.inline([{ text: manuscriptHeader(this.e) }], rtl),
             new TextRun({ children: [PageNumber.CURRENT] }),
           ],
         }),
@@ -877,27 +1080,23 @@ class Writer {
         height: Math.round(height * point),
       },
       margin: {
-        top: inch,
-        bottom: inch,
-        left: inch,
-        right: inch,
-        header: inch / 2,
-        footer: inch / 2,
+        top: this.margin,
+        bottom: this.margin,
+        left: this.margin,
+        right: this.margin,
+        header: Math.round(this.margin / 2),
+        footer: Math.round(this.margin / 2),
       },
     };
-    const chapters = e.acts.flatMap((act) => act.chapters);
-    // A story of one chapter without a name starts below its title.
-    const only =
-      manuscript &&
-      !this.acts &&
-      chapters.length === 1 &&
-      !chapters[0].chapter.title.trim();
+    // Each chapter counts its notes from one.
+    const footnoteProperties = { restart: NoteNumberRestart.EACH_SECTION };
+    const only = manuscript && single(e);
     const text = this.text(only);
     const sections: ISectionOptions[] = [];
     if (manuscript) {
       const first = this.manuscriptPage();
       sections.push({
-        properties: { page, titlePage: true },
+        properties: { page, titlePage: true, footnoteProperties },
         headers: { default: this.header() },
         children: only ? [...first, ...text.shift()!] : first,
       });
@@ -916,6 +1115,7 @@ class Writer {
       sections.push({
         properties: {
           type: SectionType.NEXT_PAGE,
+          footnoteProperties,
           page: i || manuscript ? page : { ...page, pageNumbers: { start: 1 } },
         },
         // The sections that follow take it over.
@@ -927,21 +1127,25 @@ class Writer {
     const font = {
       ascii: look.font,
       hAnsi: look.font,
-      cs: "Times New Roman",
+      cs: ["Arial", "Courier New"].includes(look.font)
+        ? look.font
+        : "Times New Roman",
       ...(eastAsia ? { eastAsia } : {}),
     };
+    const head = e.options.heading;
     const heading = (
       size: number,
       before: number,
       after: number,
       more: object = {},
       bold = false,
+      alignment: Look["align"] | "center" = AlignmentType.CENTER,
     ) => ({
       basedOn: "Normal",
       next: manuscript ? "BodyText" : "FirstParagraph",
       quickFormat: true,
       paragraph: {
-        alignment: AlignmentType.CENTER,
+        alignment,
         keepNext: true,
         keepLines: true,
         spacing: { before, after },
@@ -949,12 +1153,28 @@ class Writer {
       },
       run: { font, size: size * 2, color: "000000", bold, italics: false },
     });
+    const place = head === "left" ? AlignmentType.LEFT : AlignmentType.CENTER;
+    const above = Math.round(
+        height * point * (manuscript ? 2.5 : 1.2) * (72 / 842),
+      ),
+      below = manuscript ? 24 * point : 0.6 * inch;
     const chapter = heading(
       look.chapter,
-      manuscript ? 2.5 * inch : 1.2 * inch,
-      manuscript ? 24 * point : 0.6 * inch,
-      { pageBreakBefore: true },
+      above,
+      below,
+      // Below a number, a name may not start another page.
+      head === "numbered" ? {} : { pageBreakBefore: true },
+      head === "left" && !manuscript,
+      place,
     );
+    // Shown in capitals, but still written the way the writer did.
+    if (head === "capitals") Object.assign(chapter.run, { allCaps: true });
+    const beside = (id: string, name: string, more: object) => ({
+      ...chapter,
+      id,
+      name,
+      paragraph: { ...chapter.paragraph, ...more },
+    });
     const inner = heading(look.inner, 12 * point, 6 * point, {}, true);
     const document = new Document({
       title: e.title,
@@ -986,7 +1206,20 @@ class Writer {
           heading6: heading(look.inner, 12 * point, 6 * point),
           hyperlink: { run: { color: "0563C1", underline: {} } },
         },
-        paragraphStyles: this.styles(),
+        paragraphStyles: [
+          ...this.styles(),
+          {
+            ...beside("ChapterNumber", "Chapter Number", {
+              pageBreakBefore: true,
+              spacing: { before: above, after: manuscript ? 0 : 12 * point },
+            }),
+            run: { ...chapter.run, size: look.inner * 2 },
+          },
+          beside("FrontMatterHeading", "Front Matter Heading", {
+            pageBreakBefore: true,
+            outlineLevel: 0,
+          }),
+        ],
       },
       // Keeps a line that ends with a break from being stretched.
       compatibility: { doNotExpandShiftReturn: true },
@@ -996,6 +1229,13 @@ class Writer {
           levels,
         })),
       },
+      ...(this.notes.length
+        ? {
+            footnotes: Object.fromEntries(
+              this.notes.map((note, i) => [i + 1, note]),
+            ),
+          }
+        : {}),
       ...(this.comments.length
         ? { comments: { children: this.comments } }
         : {}),

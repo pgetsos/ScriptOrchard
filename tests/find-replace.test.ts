@@ -69,6 +69,7 @@ function sample(r: Random): Project {
       if (path === "deadline") return "";
       if (limited && /audio|portrait|cover$/.test(path)) return "media:x" + own;
       if (path.endsWith("isbn")) return "Anna 978";
+      if (path.includes("presets.")) return "Anna " + n;
       if (path.endsWith(".entry")) return "Anna starts " + n;
       return phrase(r);
     },

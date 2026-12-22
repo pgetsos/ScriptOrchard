@@ -34,7 +34,8 @@ export const places = {
     game: true,
   },
   "Title page": {
-    covers: "Author, credits, contact, copyright and dedication",
+    covers:
+      "Author, credits, contact, copyright, dedication and the other pages around the story",
   },
   Chats: { covers: "Conversations with the assistant", extra: true },
   Drafts: {
@@ -166,6 +167,11 @@ export const leftAlone: Record<string, string[]> = {
     "chats.messages.versions.model",
     "deadline",
     "publishing.isbn",
+  ],
+  "saved choices for exports": [
+    "publishing.presets.id",
+    "publishing.presets.name",
+    "publishing.presets.options.*",
   ],
   "media, recorded takes and approved translations": [
     "entries.imageId",
@@ -627,6 +633,10 @@ export function fields(p: Project): Field[] {
     ["contact", "Contact", 2000],
     ["copyright", "Copyright", 4000],
     ["dedication", "Dedication", 4000],
+    ["epigraph", "Epigraph", 4000],
+    ["acknowledgements", "Acknowledgements", 20000],
+    ["about", "About the author", 20000],
+    ["alsoBy", "Also by", 4000],
     ["credit", "Credit", 500],
     ["source", "Based on", 2000],
     ["draft", "Draft date", 200],

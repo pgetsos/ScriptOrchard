@@ -1,6 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { button, capture, cut, sceneText, stored, test } from "./ai-stub";
 
+// WebKit can bypass page.route once a service worker takes control of the page.
+test.use({ serviceWorkers: "block" });
+
 const jobs = (page: Page) =>
   page.evaluate(async () => (await (await fetch("/api/jobs")).json()).jobs);
 

@@ -280,6 +280,8 @@ export function createApp(options: Options) {
   };
 }
 
+/** Requests that only read, but say so much that they need a body. */
+const asks: ReadonlySet<string> = new Set(["/export", "/export/preview"]);
 /** Finds the project a request is about and the person's role in it. */
 function openProject({ access, store }: Services): express.RequestHandler {
   return (req, res, next) => {
@@ -300,7 +302,7 @@ function openProject({ access, store }: Services): express.RequestHandler {
             .json({ error: "Your account has no access to this project." })
         : res.status(404).json({ error: "Project unavailable" });
     }
-    if (role === "viewer" && req.method !== "GET")
+    if (role === "viewer" && req.method !== "GET" && !asks.has(req.path))
       return res.status(403).json({ error: "This project is read only." });
     res.locals.user = { ...user, role };
     res.locals.book = book;

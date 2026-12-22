@@ -17,9 +17,13 @@ type Task = {
   manuscript: Manuscript;
   options: ExportOptions;
   extra: Extra;
+  /** Only the first pages, to look at. */
+  preview?: boolean;
 };
 type Job = {
   key: string;
+  /** A preview. Files that people wait for come first. */
+  preview: boolean;
   task: () => Task;
   /** How many requests wait for this file. */
   wanted: number;
@@ -40,12 +44,27 @@ export class ExportError extends Error {
 const stopped = () =>
   new ExportError("The export stopped before it was ready. Try again.", true);
 
+/** Pictures that can move to the worker instead of being copied. */
+const movable = ({ cover, pictures }: Extra) => {
+  const list = new Set<ArrayBuffer>();
+  for (const data of [cover?.data, ...(pictures?.values() ?? [])])
+    // Small files can share their memory with others.
+    if (
+      data instanceof Uint8Array &&
+      data.buffer instanceof ArrayBuffer &&
+      data.byteLength === data.buffer.byteLength
+    )
+      list.add(data.buffer);
+  return [...list];
+};
+
 const role = "exports",
   mib = 1024 * 1024;
 
 export function exporter({
-  /** How long one file may take. */
+  /** How long one file may take, and one preview. */
   timeout = 60_000,
+  previewTimeout = 20_000,
   /** How long the worker and the finished files are kept. */
   idle = 5 * 60_000,
   /** How many files may wait. */
@@ -131,7 +150,8 @@ export function exporter({
   function next() {
     if (running || closed) return;
     clearTimeout(timer);
-    const job = waiting.shift();
+    const file = waiting.findIndex((x) => !x.preview);
+    const [job] = waiting.splice(Math.max(0, file), 1);
     if (!job) {
       // An idle worker does not keep the server running.
       worker?.unref();
@@ -146,18 +166,24 @@ export function exporter({
     running = job;
     worker ??= start();
     worker.ref();
-    timer = setTimeout(() => {
-      void stop();
-      finish((job) =>
-        job.reject(
-          new ExportError(
-            "This file took too long to make. Try another format, or split the longest scenes.",
+    timer = setTimeout(
+      () => {
+        void stop();
+        finish((job) =>
+          job.reject(
+            new ExportError(
+              job.preview
+                ? "The preview took too long. The file itself may still work."
+                : "This file took too long to make. Try another format, or split the longest scenes.",
+            ),
           ),
-        ),
-      );
-    }, timeout);
+        );
+      },
+      job.preview ? previewTimeout : timeout,
+    );
     try {
-      worker.postMessage(job.task());
+      const task = job.task();
+      worker.postMessage(task, movable(task.extra));
     } catch (error) {
       log("error", "Export failed", { error });
       finish((job) => job.reject(new ExportError("Could not make this file.")));
@@ -172,6 +198,7 @@ export function exporter({
       key: string,
       task: () => Task,
       signal?: AbortSignal,
+      preview = false,
     ): Promise<Made> {
       const ready = kept.get(key);
       if (ready) {
@@ -183,12 +210,17 @@ export function exporter({
       let job =
         running?.key === key ? running : waiting.find((x) => x.key === key);
       if (!job) {
-        if (waiting.length >= most)
-          throw new ExportError(
-            "Other files are still being made. Try again in a moment.",
-            true,
-          );
-        const added = { key, task, wanted: 0 } as Job;
+        if (waiting.length >= most) {
+          // A preview gives its place to a file.
+          const last = preview ? -1 : waiting.findLastIndex((x) => x.preview);
+          if (last < 0)
+            throw new ExportError(
+              "Other files are still being made. Try again in a moment.",
+              true,
+            );
+          waiting.splice(last, 1)[0].reject(stopped());
+        }
+        const added = { key, task, preview, wanted: 0 } as Job;
         added.done = new Promise((resolve, reject) => {
           Object.assign(added, { resolve, reject });
         });
@@ -235,10 +267,10 @@ export function exporter({
 }
 
 if (!isMainThread && workerData === role) {
-  const { make } = await import("../publish.ts");
+  const { make, preview } = await import("../publish.ts");
   parentPort!.on("message", async (task: Task) => {
     try {
-      const { data, notice } = await make(
+      const { data, notice } = await (task.preview ? preview : make)(
         task.manuscript,
         task.options,
         task.extra,

@@ -270,50 +270,56 @@ test("search opens directly from focus and existing shortcuts take precedence", 
   await expect(button(page, "Open review shortcut: Ctrl+Alt+M")).toBeVisible();
 });
 
-test("a failed backup status refresh cannot mask a completed restore", async ({
-  workspace: page,
-  ownerPassword,
-}) => {
-  await scene(page).fill("Original draft");
-  await page.keyboard.press("Control+s");
-  await expect
-    .poll(async () => firstScene(await stored(page)).body)
-    .toContain("Original draft");
-  await page.route("**/api/backup-health*", (r) => r.fulfill({ status: 429 }));
-  const backups = async () => {
-    await button(page, "Settings").click();
-    await button(page, "Workspace").click();
-    await page.getByText("Server backups", { exact: true }).click();
+test.describe("without a service worker", () => {
+  // WebKit can bypass page.route once one takes control of the page.
+  test.use({ serviceWorkers: "block" });
+  test("a failed backup status refresh cannot mask a completed restore", async ({
+    workspace: page,
+    ownerPassword,
+  }) => {
+    await scene(page).fill("Original draft");
+    await page.keyboard.press("Control+s");
+    await expect
+      .poll(async () => firstScene(await stored(page)).body)
+      .toContain("Original draft");
+    await page.route("**/api/backup-health*", (r) =>
+      r.fulfill({ status: 429 }),
+    );
+    const backups = async () => {
+      await button(page, "Settings").click();
+      await button(page, "Workspace").click();
+      await page.getByText("Server backups", { exact: true }).click();
+      await page
+        .getByLabel("Owner password", { exact: true })
+        .fill(ownerPassword);
+    };
+    await backups();
+    await button(page, "Create backup").click();
+    await expect(
+      page.getByLabel("Owner password", { exact: true }),
+    ).toHaveValue("");
+    const row = page
+      .locator(".flow")
+      .filter({ has: page.getByText(/^writer-manual-/) })
+      .last();
+    await expect(row).toBeVisible();
+    await button(page, "Manuscript").click();
+    await scene(page).fill("A later draft");
+    await page.keyboard.press("Control+s");
+    await expect
+      .poll(async () => firstScene(await stored(page)).body)
+      .toContain("A later draft");
+    await backups();
+    await row.getByRole("button", { name: "Restore project" }).click();
+    const reload = page.waitForEvent("load");
     await page
-      .getByLabel("Owner password", { exact: true })
-      .fill(ownerPassword);
-  };
-  await backups();
-  await button(page, "Create backup").click();
-  await expect(page.getByLabel("Owner password", { exact: true })).toHaveValue(
-    "",
-  );
-  const row = page
-    .locator(".flow")
-    .filter({ has: page.getByText(/^writer-manual-/) })
-    .last();
-  await expect(row).toBeVisible();
-  await button(page, "Manuscript").click();
-  await scene(page).fill("A later draft");
-  await page.keyboard.press("Control+s");
-  await expect
-    .poll(async () => firstScene(await stored(page)).body)
-    .toContain("A later draft");
-  await backups();
-  await row.getByRole("button", { name: "Restore project" }).click();
-  const reload = page.waitForEvent("load");
-  await page
-    .locator("dialog.ask")
-    .getByRole("button", { name: "Restore project" })
-    .click();
-  await reload;
-  await button(page, "Manuscript").click();
-  await expect(scene(page)).toHaveText("Original draft");
+      .locator("dialog.ask")
+      .getByRole("button", { name: "Restore project" })
+      .click();
+    await reload;
+    await button(page, "Manuscript").click();
+    await expect(scene(page)).toHaveText("Original draft");
+  });
 });
 
 test("temporary hosted windows never promise a durable offline save", async ({

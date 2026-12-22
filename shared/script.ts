@@ -9,7 +9,6 @@ import {
   toHtml,
   type Block,
   type Inline,
-  type Run,
   type Style,
 } from "./doc.ts";
 

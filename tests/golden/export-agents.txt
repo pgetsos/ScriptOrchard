@@ -1,0 +1,38 @@
+FrontMatter: Mara O’Neillabout 50 words
+FrontMatter: 1 Harbour Road
+Title: The lantern house
+Subtitle: by Mara O’Neill
+Heading1: Night
+Heading2: Light
+BodyText: She lit the lantern[note] and went out, past the gate[note].
+Picture: [picture]
+Caption: The old house[note]
+ListText: In a list[note]
+Picture: [picture]
+TableText: Head[note]
+Picture: [picture]
+Caption: In a cell
+Quote: Quoted[note]
+BodyText: The end of the scene.
+SceneBreak: #
+BodyText: The rain stopped.
+Heading2: Dark
+BodyText: A new chapter counts from one[note].
+Picture: [picture]
+BodyText: Another kind
+BodyText: [A lost [picture]]
+BodyText: Nothing in it.
+Heading1: Day
+Heading2: Chapter 3
+BodyText: INT. HOUSE - DAY
+BodyText: ANN
+BodyText: Hello.
+: 
+: 
+FootnoteText:  An oil lamp, see lamps.
+FootnoteText:  Second note.In two lines.
+FootnoteText:  Drawn from memory.
+FootnoteText:  From a list.
+FootnoteText:  From a table.
+FootnoteText:  From a quotation.
+FootnoteText:  First of the second chapter.

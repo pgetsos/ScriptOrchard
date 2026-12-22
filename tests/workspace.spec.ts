@@ -1,5 +1,6 @@
 import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
+import { isolationHint } from "./webkit";
 import { test, expect } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ const [port, chatPort] = await freePorts(2);
 
 test("private workspace with autosave, backup, restore, library and optional local AI", async ({
   page,
+  browserName,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "nw-test-"));
   const password = randomUUID();
@@ -32,7 +34,10 @@ test("private workspace with autosave, backup, restore, library and optional loc
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (m) => {
-      if (["warning", "error"].includes(m.type()))
+      if (
+        ["warning", "error"].includes(m.type()) &&
+        !isolationHint(browserName, m.text())
+      )
         errors.push(m.text() + " " + JSON.stringify(m.location()));
     });
     await page.addInitScript(() =>

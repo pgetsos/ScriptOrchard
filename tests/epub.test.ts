@@ -1,26 +1,11 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
-import { path as epubcheck } from "epubcheck-static";
 import { strFromU8, unzipSync } from "fflate";
 import { blank, type Project } from "../shared/model.ts";
 import { epub } from "../server/publish.ts";
+import { checkEpub, noJava } from "./check-epub.ts";
 import { everything, png, written } from "./manuscripts.ts";
-
-const java = (() => {
-  try {
-    execFileSync("java", ["-version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
-const dir = mkdtempSync(join(tmpdir(), "so-epub-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
 
 const open = (file: Uint8Array) => {
   const parts = unzipSync(file);
@@ -61,32 +46,14 @@ const books = {
 test(
   "EPUBCheck accepts every kind of book",
   {
-    skip: !java && "EPUBCheck did not run: install Java to check EPUB files.",
+    skip: noJava,
     concurrency: true,
   },
   async (t) => {
     await Promise.all(
-      Object.entries(books).map(([name, make], i) =>
+      Object.entries(books).map(([name, make]) =>
         t.test(name, async () => {
-          const file = join(dir, i + ".epub");
-          writeFileSync(file, make());
-          const report = await new Promise<string>((resolve) =>
-            execFile(
-              "java",
-              [
-                // Start quickly: each run checks one small file.
-                "-XX:TieredStopAtLevel=1",
-                "-XX:+UseSerialGC",
-                "-jar",
-                epubcheck,
-                "--failonwarnings",
-                file,
-              ],
-              (error, stdout, stderr) =>
-                resolve(error ? stdout + stderr + error.message : ""),
-            ),
-          );
-          assert.equal(report, "");
+          assert.equal(await checkEpub(make()), "");
         }),
       ),
     );

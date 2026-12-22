@@ -215,11 +215,16 @@ export const readerRules: Fields = {
         contact: drop, // the author's address and telephone
         copyright: keep,
         dedication: keep,
+        epigraph: keep,
+        acknowledgements: keep,
+        about: keep,
+        alsoBy: keep,
         credit: keep,
         source: keep,
         draft: keep,
         isbn: keep,
         cover: keep,
+        presets: drop, // the writers' choices for exports
       },
     },
     acts: each({

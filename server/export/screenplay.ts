@@ -1,4 +1,4 @@
-import { inlineText, isRun, type Inline } from "../../shared/doc.ts";
+import { inlineText, isNote, isRun, type Inline } from "../../shared/doc.ts";
 import { sceneElements } from "../../shared/scenes.ts";
 import {
   isHeading,
@@ -6,7 +6,7 @@ import {
   type Element,
   type Kind,
 } from "../../shared/script.ts";
-import { sceneText } from "../../shared/text.ts";
+import { sceneNotes, sceneText } from "../../shared/text.ts";
 import { lines as fieldLines, webLinks, type Edition } from "./edition.ts";
 import { capitals } from "./language.ts";
 import { Press, type Line, type Setting } from "./press.ts";
@@ -108,14 +108,14 @@ function typeface(e: Edition) {
 
 class Script {
   private e: Edition;
-  private press: Press;
+  readonly press: Press;
   private pages = 0;
   /** Lines used on this page. */
   private at = 0;
   private most: number;
   private scenes = 0;
 
-  constructor(e: Edition) {
+  constructor(e: Edition, preview = 0) {
     this.e = e;
     this.press = new Press({
       page: e.options.page,
@@ -124,6 +124,7 @@ class Script {
       title: e.title,
       author: e.author,
       date: e.date,
+      preview,
     });
     this.most = Math.floor((this.press.height - 2 * inch) / lead);
   }
@@ -139,7 +140,9 @@ class Script {
     place: Place,
     more: Partial<Setting> = {},
   ): Line[] {
-    return this.press.set(webLinks(inline), {
+    // A screenplay has no footnotes.
+    const words = inline.filter((part) => !isNote(part));
+    return this.press.set(webLinks(words), {
       width: place.width,
       size,
       rtl: this.e.rtl,
@@ -155,7 +158,7 @@ class Script {
     );
   }
   private turn() {
-    this.press.doc.addPage();
+    this.press.addPage();
     this.pages++;
     this.at = 0;
     if (this.pages < 2) return;
@@ -363,8 +366,8 @@ class Script {
 
   private titlePage() {
     const { e, press } = this,
-      { publishing } = e;
-    press.doc.addPage();
+      { publishing, pages } = e;
+    press.addPage();
     const wide = { x: left, width: full };
     let row = Math.floor(this.most * 0.3);
     const centred = (text: string, gap = 0) => {
@@ -383,7 +386,7 @@ class Script {
     // How to reach the writer goes to the lower corner where reading starts.
     const contact = [
       ...fieldLines(publishing.contact),
-      ...(e.copyright.length ? ["", ...e.copyright] : []),
+      ...(pages.copyright.length ? ["", ...pages.copyright] : []),
     ].flatMap((text) => this.set([{ text }], { x: left, width: full * 0.62 }));
     const from = Math.max(row + 2, this.most - contact.length);
     contact
@@ -403,9 +406,10 @@ class Script {
     }
   }
 
-  async make() {
-    const { e, press } = this;
-    const { outline } = press.doc;
+  /** Puts everything on its page. Returns what the writer should know. */
+  layOut() {
+    const { e } = this,
+      { outline } = this.press.doc;
     this.titlePage();
     this.turn();
     for (const act of e.acts)
@@ -439,9 +443,32 @@ class Script {
             else this.speech(unit.speech);
           }
         }
-    press.number(1);
-    press.doc.end();
-    return { data: await press.done, notice: press.notice };
+    this.press.number(1);
+    return [this.missing, this.press.notice].filter(Boolean).join(" ");
+  }
+  /** What a screenplay has no place for. */
+  private get missing() {
+    const scenes = this.e.acts
+      .flatMap((act) => act.chapters)
+      .flatMap(({ chapter }) => chapter.scenes);
+    return [
+      scenes.some((scene) => sceneNotes(scene).length) &&
+        "Footnotes are not part of a screenplay, so they were left out.",
+      scenes.some(({ html, body }) => html && /<img\s/i.test(body)) &&
+        "Pictures are not part of a screenplay, so they were left out.",
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 }
-export const screenplayFile = (e: Edition) => new Script(e).make();
+export async function screenplayFile(e: Edition) {
+  const script = new Script(e),
+    notice = script.layOut();
+  return { data: await script.press.end(), notice };
+}
+/** The first pages of the same file. */
+export function screenplayPreview(e: Edition, pages: number) {
+  const script = new Script(e, pages),
+    notice = script.layOut();
+  return { ...script.press.preview(), notice };
+}

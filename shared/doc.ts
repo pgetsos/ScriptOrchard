@@ -25,7 +25,12 @@ export type Style = {
 };
 export type Run = Style & { text: string };
 /** A footnote, at the place its number appears. It never holds another one. */
-export type Note = { note: Inline[]; id: string };
+export type Note = {
+  note: Inline[];
+  id: string;
+  /** Its number in the chapter. Only exports count notes. */
+  n?: number;
+};
 /** Text, a line break inside a paragraph, or a footnote. */
 export type Inline = Run | { br: true } | Note;
 export type Paragraph = {
@@ -80,6 +85,14 @@ export const isNote = (part: Inline): part is Note => "note" in part;
 /** The media id of a picture, or undefined for one from anywhere else. */
 export const pictureId = (src: string) =>
   /^\/api\/media\/([A-Za-z0-9-]{8,64})$/.exec(src)?.[1];
+/** Media ids of the pictures in clean HTML, each as often as it is shown. */
+export const pictureIds = (html: string) =>
+  html.includes("/api/media/")
+    ? Array.from(
+        html.matchAll(/\ssrc="\/api\/media\/([A-Za-z0-9-]{8,64})"/g),
+        ([, id]) => id,
+      )
+    : [];
 
 /**
  * Text that any XML format accepts: no control characters, no half of a

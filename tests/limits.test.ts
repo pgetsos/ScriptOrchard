@@ -223,7 +223,9 @@ test("every limit belongs to a route that exists", async () => {
       );
     for (const path of exportPaths)
       assert.ok(
-        routes.some((r) => "/api" + r.path === path && r.methods.get),
+        routes.some(
+          (r) => "/api" + r.path === path && (r.methods.get || r.methods.post),
+        ),
         path,
       );
   } finally {
@@ -251,7 +253,22 @@ test("one person cannot fill the queue of the export worker", async () => {
         .then((r) => refused.push(r.status))
         .catch(() => {});
     const paths = ["pdf", "epub", "word", "manuscript"].map((x) => "/api/" + x);
-    const all = [...paths, ...paths, ...paths].map((path) => ask(ann, path));
+    const chosen = (path: string) =>
+      fetch(app.base + path, {
+        method: "POST",
+        headers: {
+          cookie: ann,
+          "X-Writer": "1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ format: "pdf" }),
+        signal: left.signal,
+      })
+        .then((r) => refused.push(r.status))
+        .catch(() => {});
+    const all = [...paths, ...paths].map((path) => ask(ann, path));
+    for (const path of ["/api/export", "/api/export/preview"])
+      all.push(chosen(path), chosen(path));
     await until(() => refused.length === 6);
     assert.deepEqual(refused, Array(6).fill(429), "two run and four wait");
     assert.equal(making, 2);

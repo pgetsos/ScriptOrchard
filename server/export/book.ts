@@ -3,17 +3,37 @@ import {
   isRun,
   type Align,
   type Block,
+  type Image,
   type Inline,
+  type Note,
   type Style,
   type Table,
 } from "../../shared/doc.ts";
-import type { PageSize } from "../../shared/exports.ts";
-import { printed, webLinks, type Edition } from "./edition.ts";
-import { readsRtl } from "./language.ts";
+import {
+  pageSizes,
+  type ExportOptions,
+  type PageSize,
+} from "../../shared/exports.ts";
+import {
+  afterStory,
+  chapterHead,
+  contactLines,
+  described,
+  manuscriptHeader,
+  printed,
+  roundedLength,
+  sceneMark,
+  single,
+  webLinks,
+  type Edition,
+} from "./edition.ts";
+import { capitals, readsRtl } from "./language.ts";
+import type { Picture } from "./pictures.ts";
 import { Press, type Line } from "./press.ts";
 
-// A manuscript as a PDF book: title page, contents with page numbers, chapters
-// that open on a new page, running headers and bookmarks.
+// A manuscript as a PDF: a book with title page, contents with page numbers,
+// chapters that open on a new page, running headers and bookmarks. Or the
+// plain pages with wide lines that agents and publishers ask for.
 
 type Measures = {
   side: number;
@@ -23,12 +43,24 @@ type Measures = {
   /** From one baseline to the next. */
   lead: number;
 };
-const measures: Record<PageSize, Measures> = {
+const books: Record<PageSize, Measures> = {
   a4: { side: 85, top: 86, bottom: 80, size: 12, lead: 18 },
   letter: { side: 85, top: 80, bottom: 76, size: 12, lead: 18 },
   a5: { side: 48, top: 56, bottom: 56, size: 10.5, lead: 15 },
+  pocket: { side: 44, top: 52, bottom: 52, size: 10, lead: 14 },
+  digest: { side: 48, top: 56, bottom: 56, size: 10.5, lead: 14.75 },
   trade: { side: 52, top: 60, bottom: 60, size: 11, lead: 15.5 },
 };
+const leads = { single: 1.2, wide: 1.65, double: 2.15 };
+function measuresOf({ page, style, spacing }: ExportOptions): Measures {
+  const { width } = pageSizes[page];
+  const side = Math.min(72, width * 0.13);
+  const m =
+    style === "manuscript"
+      ? { side, top: side, bottom: side, size: 12, lead: 12 * leads.double }
+      : books[page];
+  return spacing === "standard" ? m : { ...m, lead: m.size * leads[spacing] };
+}
 
 /** The part of the page a block may use, and what stands beside it. */
 type Column = {
@@ -47,15 +79,17 @@ type Entry = {
   y: number;
   target: string;
 };
+/** A picture in a table takes the place of several lines. */
+type Row = Line & { shown?: { picture: Picture; width: number; rows: number } };
 
 const plain = (text: string, style: Style = {}): Inline[] => [
   { text, ...style },
 ];
-
 class Book {
   private e: Edition;
   readonly press: Press;
   private m: Measures;
+  private manuscript: boolean;
   private y = 0;
   /** Space the last block asks for below it. */
   private gap = 0;
@@ -66,22 +100,40 @@ class Book {
   private body = 0;
   /** Pages without a running header. */
   private bare = new Set<number>();
+  /** The chapter that is printed now, and the one on each page. */
+  private name = "";
+  private running: string[] = [];
   private fresh = true;
+  /** Lines of footnotes at the bottom of this page. */
+  private feet: Line[] = [];
+  /** Lines of footnotes that this page had no room for. */
+  private carried: Line[] = [];
+  private noteLines = new Map<Note, Line[]>();
+  /** Pages of the cover, which count for no page number and no binding. */
+  private covers = 0;
 
-  constructor(e: Edition) {
+  constructor(e: Edition, preview = 0) {
     this.e = e;
-    this.m = measures[e.options.page];
+    const { page, font, style } = e.options;
+    this.m = measuresOf(e.options);
+    this.manuscript = style === "manuscript";
     this.press = new Press({
-      page: e.options.page,
-      base: "serif",
+      page,
+      base: font === "standard" ? "serif" : font,
       language: e.language,
       title: e.title,
       author: e.author,
       date: e.date,
+      preview,
     });
   }
-  private get floor() {
+  /** Where text and notes end. */
+  private get base() {
     return this.press.height - this.m.bottom;
+  }
+  /** Where the text of this page has to end, above its notes. */
+  private get floor() {
+    return this.base - this.foot(this.feet.length);
   }
   private get column(): Column {
     return {
@@ -90,13 +142,30 @@ class Book {
       loose: false,
     };
   }
+  /** How far the text of a page moves away from the binding. */
+  private shift(page: number) {
+    if (!this.e.options.mirror || this.manuscript || page < this.covers)
+      return 0;
+    const right = (page - this.covers) % 2 === 0;
+    return this.m.side * (right === this.e.rtl ? -0.18 : 0.18);
+  }
   private turn(bare = false) {
-    this.press.doc.addPage();
+    this.settle();
+    this.press.addPage();
+    this.press.offset = this.shift(this.pages);
     if (bare) this.bare.add(this.pages);
+    if (this.name) this.running[this.pages] = this.name;
     this.pages++;
     this.y = this.m.top;
     this.gap = 0;
     this.fresh = true;
+    // Long notes go on, but leave some lines for the text they belong to.
+    this.fill(this.y + 5 * this.m.lead);
+  }
+  /** Makes the next page a right one, where a printed book has its openings. */
+  private recto() {
+    const { mirror } = this.e.options;
+    if (mirror && (this.pages - this.covers) % 2) this.turn(true);
   }
   /** Leaves space above the next block, except at the top of a page. */
   private space(above: number) {
@@ -110,29 +179,134 @@ class Book {
     this.turn();
     return true;
   }
+
+  // Footnotes
+
+  private get small() {
+    const size = this.m.size * 0.84;
+    return { size, lead: size * 1.35, gap: this.m.size };
+  }
+  /** Height of some lines of notes, with the rule above them. */
+  private foot(lines: number) {
+    const { lead, gap } = this.small;
+    return lines ? lines * lead + gap : 0;
+  }
+  private setNote(note: Note) {
+    let lines = this.noteLines.get(note);
+    if (!lines) {
+      const words = webLinks(note.note);
+      const broken = words.some((part) => "br" in part);
+      lines = this.press.set(
+        [{ text: String(note.n), sup: true }, { text: "\u00a0" }, ...words],
+        {
+          width: this.column.width,
+          size: this.small.size,
+          align: broken || this.manuscript ? undefined : "justify",
+          rtl: readsRtl(inlineText(words), this.e.rtl),
+        },
+      );
+      this.noteLines.set(note, lines);
+    }
+    return lines;
+  }
+  /** Moves waiting notes to the bottom of this page, up to a height. */
+  private fill(from: number) {
+    if (!this.carried.length) return;
+    const { lead, gap } = this.small;
+    const room = Math.floor((this.base - from - gap + 0.01) / lead);
+    const count = Math.max(0, room - this.feet.length);
+    for (const line of this.carried.splice(0, count)) this.feet.push(line);
+  }
+  /** Puts notes below the text. What doesn't fit goes on the next page. */
+  private take(notes: readonly Note[]) {
+    if (!notes.length) return;
+    for (const note of notes)
+      for (const line of this.setNote(note)) this.carried.push(line);
+    this.fill(this.y);
+  }
+  /**
+   * A note starts on the page of its number, so notes that still go on from
+   * earlier pages have to end first. True when that took a new page.
+   */
+  private wait(notes: readonly Note[]) {
+    if (!notes.length || !this.carried.length) return false;
+    if (this.fresh) this.fill(this.y);
+    this.turn();
+    return true;
+  }
+  /** Lines that notes need at least on the page with their numbers. */
+  private least(notes: readonly Note[]) {
+    let lines = 0;
+    for (const [i, note] of notes.entries()) {
+      const { length } = this.setNote(note);
+      lines += i < notes.length - 1 ? length : Math.min(2, length);
+    }
+    return lines;
+  }
+  /** Draws the notes of a page that is finished. */
+  private settle() {
+    if (!this.feet.length) return;
+    const { lead, gap } = this.small,
+      { left, width } = this.column;
+    let y = this.base - this.feet.length * lead;
+    const rule = width * 0.25;
+    this.press.rule(
+      this.e.rtl ? left + width - rule : left,
+      y - gap * 0.45,
+      rule,
+    );
+    for (const line of this.feet) {
+      this.press.draw(line, left, y + lead * 0.5 + line.size * 0.35);
+      y += lead;
+    }
+    this.feet = [];
+  }
+  /** Finishes the notes of a chapter. The next one starts on a new page. */
+  private lastNotes() {
+    while (this.carried.length) this.turn();
+  }
+
+  // Text
+
+  /** How many lines fit on this page together with their notes. */
+  private fitting(lines: Line[], at: number, lead: number) {
+    let feet = this.feet.length,
+      count = 0;
+    for (let i = at; i < lines.length; i++) {
+      const y = this.y + (count + 1) * lead - 0.01,
+        { notes } = lines[i];
+      if (y + this.foot(feet) > this.base) break;
+      if (notes.length) {
+        // Earlier notes come first, and a note starts below its number.
+        if (this.carried.length) break;
+        if (y + this.foot(feet + this.least(notes)) > this.base) break;
+        for (const note of notes) feet += this.setNote(note).length;
+      }
+      count++;
+      if (y + this.foot(feet) > this.base) break;
+    }
+    return count;
+  }
   /** Prints lines, never leaving one alone at either end of a page. */
-  private print(lines: Line[], left: number, lead: number, after?: () => void) {
+  private print(lines: Line[], left: number, lead: number) {
     let at = 0;
     while (at < lines.length) {
-      const room = Math.floor((this.floor - this.y + 0.01) / lead),
+      if (this.wait(lines[at].notes)) continue;
+      const room = this.fitting(lines, at, lead),
         rest = lines.length - at;
-      let count = Math.min(room, rest);
+      let count = room;
       if (count < rest) {
         if (rest - count < 2) count = rest - 2;
         if (count < 2 && !(this.fresh && count > 0)) count = 0;
-        if (!count && this.fresh) count = Math.max(1, Math.min(room, rest));
+        if (!count && this.fresh) count = Math.max(1, room);
       }
       for (let i = 0; i < count; i++) {
+        const line = lines[at++];
         // The baseline stands so that letters are centred in their line.
-        this.press.draw(
-          lines[at++],
-          left,
-          this.y + lead * 0.5 + lines[at - 1].size * 0.35,
-        );
+        this.press.draw(line, left, this.y + lead * 0.5 + line.size * 0.35);
         this.y += lead;
         this.fresh = false;
-        after?.();
-        after = undefined;
+        this.take(line.notes);
       }
       if (at < lines.length) this.turn();
     }
@@ -147,13 +321,18 @@ class Book {
       { rtl: book } = this.e;
     const rtl = readsRtl(inlineText(inline), book);
     const flat =
-      first || column.loose || align === "center" || align === "right";
+      (first && !this.manuscript) ||
+      column.loose ||
+      align === "center" ||
+      align === "right";
     const broken = inline.some((part) => "br" in part);
     const lines = this.press.set(webLinks(inline), {
       width: column.width,
       size,
-      align: align ?? (column.loose || broken ? undefined : "justify"),
-      indent: flat ? 0 : size * 1.5,
+      align:
+        align ??
+        (column.loose || broken || this.manuscript ? undefined : "justify"),
+      indent: flat ? 0 : size * (this.manuscript ? 3 : 1.5),
       rtl,
       ...(column.italic ? { style: { italic: true } } : {}),
     });
@@ -186,7 +365,9 @@ class Book {
     align?: Align,
   ) {
     const { size, lead } = this.m;
-    const own = size * (level === 1 ? 1.25 : level === 2 ? 1.12 : 1);
+    const own =
+      size *
+      (this.manuscript ? 1 : level === 1 ? 1.25 : level === 2 ? 1.12 : 1);
     const lines = this.press.set(webLinks(inline), {
       width: column.width,
       size: own,
@@ -204,19 +385,99 @@ class Book {
   }
   private breakLine(column: Column) {
     const { size, lead } = this.m;
-    const [line] = this.press.set(plain("⁂"), {
-      width: column.width,
-      size: size * 1.1,
-      align: "center",
-    });
+    let sign: string = sceneMark(this.e);
+    const between = this.manuscript ? 0 : lead * 0.75;
+    if (sign === "space") {
+      if (!this.fresh && this.y + lead * 4 <= this.floor) {
+        this.gap = Math.max(this.gap, lead * 1.5);
+        return;
+      }
+      // Between two pages nobody would see an empty space.
+      sign = "* * *";
+    }
     // At the end of a page the sign has to show, or nobody sees the break.
     this.need(lead * 2);
-    this.space(lead * 0.75);
-    this.print([line], column.left, lead);
+    this.space(between);
+    if (sign === "line") {
+      const width = column.width * 0.2;
+      this.press.rule(
+        column.left + (column.width - width) / 2,
+        this.y + lead * 0.5,
+        width,
+      );
+      this.y += lead;
+      this.fresh = false;
+    } else {
+      const [line] = this.press.set(plain(sign), {
+        width: column.width,
+        size: sign === "⁂" ? size * 1.1 : size,
+        align: "center",
+      });
+      this.print([line], column.left, lead);
+    }
+    this.gap = between;
+  }
+  /** The picture of an image, unless its data turns out to be broken. */
+  private shown(image: Image) {
+    const picture = this.e.picture(image);
+    if (picture && this.press.open(picture)) return picture;
+    if (picture) this.e.leftOut.set(image.src, "damaged");
+  }
+  /** Blocks with words in place of broken pictures. */
+  private showable(blocks: Block[]): Block[] {
+    return blocks.flatMap((b) =>
+      b.type === "image" && !this.shown(b) ? described(b) : [b],
+    );
+  }
+  private image(image: Image, column: Column) {
+    const { e, press } = this,
+      { size, lead } = this.m;
+    const picture = this.shown(image);
+    if (!picture) return this.flow(described(image), column);
+    const { percent = 100, align = "center", caption = [] } = image;
+    const lines = inlineText(caption).trim()
+      ? press.set(webLinks(caption), {
+          width: column.width,
+          size: size * 0.9,
+          align,
+          rtl: readsRtl(inlineText(caption), e.rtl),
+        })
+      : [];
+    const tall = size * 1.22,
+      // The first lines of the caption stay with the picture.
+      below = lines.length ? Math.min(3, lines.length) * tall + lead * 0.3 : 0;
+    let width = (column.width * percent) / 100,
+      height = (width * picture.height) / picture.width;
+    const shrink = (most: number) => {
+      if (height <= most) return;
+      width *= most / height;
+      height = most;
+    };
+    shrink(this.base - this.m.top - below);
+    this.need(Math.max(this.gap, lead * 0.5) + height + below);
+    this.space(lead * 0.5);
+    // On a new page only long notes from the one before can be in the way.
+    shrink(Math.max(lead * 3, this.floor - this.y - below));
+    this.mark(column, lead);
+    const free = column.width - width;
+    press.picture(
+      picture,
+      column.left +
+        (align === "left" ? 0 : align === "right" ? free : free / 2),
+      this.y,
+      width,
+      height,
+    );
+    this.y += height;
+    this.fresh = false;
+    if (lines.length) {
+      this.y += lead * 0.3;
+      this.print(lines, column.left, tall);
+    }
     this.gap = lead * 0.75;
   }
 
-  /** Prints blocks. `depth` is added to the level of headings. */
+  /** Prints blocks. Headings below the third level look like the third. */
   private flow(blocks: Block[], column: Column) {
     const { size, lead } = this.m;
     let first = true;
@@ -283,10 +544,8 @@ class Book {
           }
           this.gap = lead * 0.5;
           break;
-        // Pictures arrive with the export builder. Their description stays.
         case "image":
-          if (b.alt)
-            this.paragraph(plain("[" + b.alt + "]", { italic: true }), column);
+          this.image(b, column);
           break;
       }
       first = b.type === "heading" || b.type === "break";
@@ -295,13 +554,85 @@ class Book {
 
   // Tables
 
+  /** The lines of a cell. A picture takes the place of several. */
+  private cell(parts: (Inline[] | Image)[], width: number, small: number) {
+    const tall = small * 1.35,
+      rows: Row[] = [];
+    // More than half a page of picture would leave no room for its row.
+    const most = Math.floor((this.base - this.m.top) / 2 / tall);
+    for (const part of parts) {
+      if (Array.isArray(part)) {
+        for (const line of this.press.set(part, {
+          width,
+          size: small,
+          rtl: readsRtl(inlineText(part), this.e.rtl),
+        }))
+          rows.push(line);
+        continue;
+      }
+      const picture = this.shown(part)!;
+      const wide = Math.min(
+        (width * (part.percent ?? 100)) / 100,
+        (most * tall * picture.width) / picture.height,
+      );
+      const count = Math.max(
+        1,
+        Math.ceil((wide * picture.height) / picture.width / tall),
+      );
+      const free = width - wide,
+        { align = "center" } = part;
+      const blank = { atoms: [], width: 0, extra: 0, size: small, notes: [] };
+      rows.push({
+        ...blank,
+        x: align === "left" ? 0 : align === "right" ? free : free / 2,
+        shown: { picture, width: wide, rows: count },
+      });
+      for (let i = 1; i < count; i++) rows.push({ ...blank, x: 0 });
+    }
+    return rows;
+  }
+  /** Draws the lines of a cell. A picture that is cut off gets smaller. */
+  private fillCell(rows: Row[], left: number, top: number, small: number) {
+    const tall = small * 1.35;
+    for (const [i, row] of rows.entries()) {
+      const { shown } = row,
+        y = top + tall * i;
+      if (!shown) {
+        this.press.draw(row, left, y + tall * 0.5 + small * 0.35);
+        continue;
+      }
+      const { picture } = shown;
+      const height = Math.min(
+        (shown.width * picture.height) / picture.width,
+        (rows.length - i) * tall,
+      );
+      const width = (height * picture.width) / picture.height;
+      this.press.picture(
+        picture,
+        left + row.x + (shown.width - width) / 2,
+        y,
+        width,
+        height,
+      );
+    }
+  }
+  /** Height that these notes need on this page besides the ones it has. */
+  private more(notes: readonly Note[]) {
+    const { length } = this.feet;
+    return this.foot(length + this.least(notes)) - this.foot(length);
+  }
   private table(table: Table, column: Column) {
     const { size, lead } = this.m,
       pad = size * 0.4,
       small = size * 0.92,
       tall = small * 1.35;
     // Where each cell stands, with room kept for those that span rows.
-    type Box = { col: number; span: number; rows: number; text: Inline[] };
+    type Box = {
+      col: number;
+      span: number;
+      rows: number;
+      parts: (Inline[] | Image)[];
+    };
     const taken: number[] = [];
     const grid = table.rows.map((row) => {
       const boxes: Box[] = [];
@@ -312,7 +643,7 @@ class Book {
           col,
           span: cell.colspan,
           rows: cell.rowspan,
-          text: cellInline(cell.blocks, cell.header),
+          parts: cellParts(this.showable(cell.blocks), cell.header),
         };
         boxes.push(box);
         for (let i = 0; i < cell.colspan; i++)
@@ -330,14 +661,17 @@ class Book {
     // Wide text gets more room, within limits.
     const wish = Array.from({ length: columns }, () => size * 2);
     for (const row of grid)
-      for (const { col, span, text } of row)
-        if (span === 1) {
-          const [line] = this.press.set(text, { width: 1e6, size: small });
-          wish[col] = Math.max(
-            wish[col],
-            Math.min(line.width + 2 * pad + 1, column.width * 0.6),
-          );
-        }
+      for (const { col, span, parts } of row)
+        if (span === 1)
+          for (const part of parts) {
+            const wide = Array.isArray(part)
+              ? this.press.set(part, { width: 1e6, size: small })[0].width
+              : column.width * 0.3;
+            wish[col] = Math.max(
+              wish[col],
+              Math.min(wide + 2 * pad + 1, column.width * 0.6),
+            );
+          }
     const sum = wish.reduce((a, b) => a + b, 0);
     const widths =
       sum > column.width ? wish.map((w) => (w * column.width) / sum) : wish;
@@ -367,11 +701,7 @@ class Book {
                 ? total - across(0, box.col) - width
                 : across(0, box.col)),
             width,
-            lines: this.press.set(box.text, {
-              width: Math.max(size, width - 2 * pad),
-              size: small,
-              rtl: readsRtl(inlineText(box.text), this.e.rtl),
-            }),
+            lines: this.cell(box.parts, Math.max(size, width - 2 * pad), small),
           };
         }),
       );
@@ -392,8 +722,10 @@ class Book {
         );
       }
       const height = heights.reduce((a, b) => a + b, 0);
-      this.need(height);
-      if (this.y + height > this.floor) this.tallRow(cells, tall, pad);
+      const notes = cells.flatMap((c) => c.lines.flatMap((line) => line.notes));
+      while (this.wait(notes));
+      this.need(height + this.more(notes));
+      if (this.y + height > this.floor) this.tallRow(cells, small, pad);
       else {
         for (const c of cells) {
           const top =
@@ -402,16 +734,11 @@ class Book {
             .slice(c.row, c.row + c.rows)
             .reduce((a, b) => a + b, 0);
           this.frame(c.x, top, c.width, deep);
-          c.lines.forEach((line, i) =>
-            this.press.draw(
-              line,
-              c.x + pad,
-              top + pad + tall * (i + 0.5) + small * 0.35,
-            ),
-          );
+          this.fillCell(c.lines, c.x + pad, top + pad, small);
         }
         this.y += height;
         this.fresh = false;
+        this.take(notes);
       }
       r = end;
     }
@@ -419,28 +746,52 @@ class Book {
   }
   /** A row that is higher than a page goes on over several. */
   private tallRow(
-    cells: { x: number; width: number; lines: Line[] }[],
-    tall: number,
+    cells: { x: number; width: number; lines: Row[] }[],
+    small: number,
     pad: number,
   ) {
+    const tall = small * 1.35;
     const most = cells.reduce((n, c) => Math.max(n, c.lines.length), 0);
     for (let at = 0; at < most;) {
-      const room = Math.max(
-        1,
-        Math.floor((this.floor - this.y - 2 * pad) / tall),
-      );
-      const count = Math.min(room, most - at);
-      for (const c of cells) {
-        this.frame(c.x, this.y, c.width, count * tall + 2 * pad);
-        c.lines
-          .slice(at, at + count)
-          .forEach((line, i) =>
-            this.press.draw(line, c.x + pad, this.y + pad + tall * (i + 0.75)),
-          );
+      const part = (count: number) =>
+        cells.map(({ lines }) => lines.slice(at, at + count));
+      const notesIn = (count: number) =>
+        part(count).flatMap((lines) => lines.flatMap((line) => line.notes));
+      const room = Math.floor((this.floor - this.y - 2 * pad) / tall);
+      let count = Math.max(1, Math.min(room, most - at));
+      while (
+        count > 1 &&
+        count * tall + 2 * pad + this.more(notesIn(count)) >
+          this.floor - this.y + 0.01
+      )
+        count--;
+      // A picture stays whole if there is another way.
+      let whole = count;
+      for (let i = whole; i-- > 1;)
+        if (
+          part(whole).some((lines) => {
+            const shown = lines[i]?.shown;
+            return shown && i + shown.rows > whole;
+          })
+        )
+          whole = i;
+      if (part(whole).some(([line]) => (line?.shown?.rows ?? 0) > whole)) {
+        if (!this.fresh) {
+          this.turn();
+          continue;
+        }
+      } else count = whole;
+      const notes = notesIn(count);
+      if (this.wait(notes)) continue;
+      for (const [i, lines] of part(count).entries()) {
+        const { x, width } = cells[i];
+        this.frame(x, this.y, width, count * tall + 2 * pad);
+        this.fillCell(lines, x + pad, this.y + pad, small);
       }
       at += count;
       this.y += count * tall + 2 * pad;
       this.fresh = false;
+      this.take(notes);
       if (at < most) this.turn();
     }
   }
@@ -453,55 +804,76 @@ class Book {
 
   // Pages with little on them
 
-  /** Centred lines from a height, which is a part of the page. */
-  private display(text: Inline[], size: number, style: Style = {}) {
+  /** Lines in the middle of the page, or where reading starts. */
+  private display(
+    text: string,
+    size: number,
+    { align = "center", ...style }: Style & { align?: Align } = {},
+  ) {
     const { left, width } = this.column;
-    const lines = this.press.set(text, {
+    const rtl = readsRtl(text, this.e.rtl);
+    const lines = this.press.set(plain(text, style), {
       width,
       size,
-      align: "center",
-      rtl: readsRtl(inlineText(text), this.e.rtl),
-      style,
+      align: align === "left" && rtl ? "right" : align,
+      rtl,
     });
     this.print(lines, left, size * 1.3);
   }
   private frontMatter() {
     const { e, press } = this,
-      { size, lead } = this.m;
-    if (e.cover) {
-      let image: unknown;
-      try {
-        image = (press.doc as any).openImage(Buffer.from(e.cover.data));
-      } catch {
-        this.notes.push("The cover is damaged, so it was left out.");
-      }
-      if (image) {
+      { size, lead } = this.m,
+      { cover, pages } = e;
+    if (cover && press.open(cover)) {
+      this.turn(true);
+      this.covers = 1;
+      const scale = Math.min(
+        press.width / cover.width,
+        press.height / cover.height,
+      );
+      const width = cover.width * scale,
+        height = cover.height * scale;
+      press.offset = 0;
+      press.picture(
+        cover,
+        (press.width - width) / 2,
+        (press.height - height) / 2,
+        width,
+        height,
+      );
+      if (e.options.mirror) {
+        this.covers = 2;
         this.turn(true);
-        press.doc.image(image as Buffer, 0, 0, {
-          fit: [press.width, press.height],
-          align: "center",
-          valign: "center",
-        });
       }
+    } else if (cover)
+      this.notes.push("The cover is damaged, so it was left out.");
+    if (e.options.halfTitle) {
+      this.recto();
+      this.turn(true);
+      this.y = press.height * 0.3;
+      this.display(e.title, size * 1.5);
     }
-    this.turn(true);
-    this.y = press.height * 0.3;
-    this.display(plain(e.title), size * 2.1);
-    if (e.author) {
-      this.y += lead;
-      this.display(plain(e.author), size * 1.25);
+    if (e.options.titlePage) {
+      this.recto();
+      this.turn(true);
+      this.y = press.height * 0.3;
+      this.display(e.title, size * 2.1);
+      if (e.author) {
+        this.y += lead;
+        this.display(e.author, size * 1.25);
+      }
     }
     const page = (
       lines: string[],
       from: number,
       align: Align,
-      style: Style = {},
+      style: (line: string) => Style = () => ({}),
     ) => {
       this.turn(true);
       this.y = press.height * from;
       for (const line of lines)
         this.print(
-          press.set(plain(line, style), {
+          press.set(plain(line, style(line)), {
             width: this.column.width,
             size: align === "center" ? size : size * 0.85,
             align,
@@ -511,9 +883,70 @@ class Book {
           align === "center" ? lead : lead * 0.85,
         );
     };
-    if (e.copyright.length) page(e.copyright, 0.55, e.rtl ? "right" : "left");
-    if (e.dedication.length)
-      page(e.dedication, 0.3, "center", { italic: true });
+    if (pages.copyright.length)
+      page(pages.copyright, 0.55, e.rtl ? "right" : "left");
+    if (pages.dedication.length) {
+      this.recto();
+      page(pages.dedication, 0.3, "center", () => ({ italic: true }));
+    }
+    if (pages.epigraph.length)
+      page(pages.epigraph, 0.3, "center", (line) =>
+        // Who said it stands upright below the words.
+        /^[-–—―]/.test(line) ? {} : { italic: true },
+      );
+  }
+  /** Who to write to, how long the book is, its title, and its writer. */
+  private manuscriptPage() {
+    const { e, press } = this,
+      { size } = this.m,
+      { left, width } = this.column;
+    this.turn(true);
+    const top = this.y,
+      tall = size * 1.25;
+    for (const text of contactLines(e))
+      this.print(
+        press.set(plain(text), {
+          width: width * 0.62,
+          size,
+          rtl: readsRtl(text, e.rtl),
+          align: e.rtl ? "right" : "left",
+        }),
+        e.rtl ? left + width * 0.38 : left,
+        tall,
+      );
+    const [length] = press.set(plain(roundedLength(e)), {
+      width: width * 0.36,
+      size,
+      rtl: e.rtl,
+      align: e.rtl ? "left" : "right",
+    });
+    press.draw(
+      length,
+      e.rtl ? left : left + width * 0.64,
+      top + tall * 0.5 + size * 0.35,
+    );
+    this.y = Math.max(this.y + tall * 2, press.height * 0.4);
+    this.display(e.title, size);
+    this.y += tall * 0.5;
+    if (e.author)
+      this.display((e.words.by ? e.words.by + " " : "") + e.author, size);
+  }
+  /** The name at the top of a chapter. */
+  private opening(name: string, number?: string) {
+    const { press, manuscript } = this,
+      { size, lead } = this.m,
+      { heading } = this.e.options;
+    this.y = press.height * (manuscript ? 0.3 : 0.17);
+    const align = heading === "left" ? "left" : "center";
+    if (number) {
+      this.display(number, manuscript ? size : size * 1.05, { align });
+      this.y += lead * (manuscript ? 0 : 0.4);
+    }
+    if (manuscript) this.display(name, size, { align });
+    else if (heading === "left")
+      this.display(name, size * 1.5, { align, bold: true });
+    else this.display(name, size * (heading === "capitals" ? 1.35 : 1.6));
+    this.y += lead * (manuscript ? 1 : 2);
   }
 
   // Contents
@@ -524,11 +957,17 @@ class Book {
       { size, lead } = this.m,
       { left, width } = this.column;
     const entries: Entry[] = [];
+    this.recto();
     this.turn(true);
     this.y = press.height * 0.14;
-    this.display(plain(e.words.contents), size * 1.6);
+    this.display(e.words.contents, size * 1.6);
     this.y += lead * 1.5;
-    const add = (name: string, level: number, target: string) => {
+    const add = (
+      name: string,
+      level: number,
+      target: string,
+      apart = false,
+    ) => {
       const inset = level * size * 1.5;
       const lines = press.set(plain(name), {
         width: width - inset - size * 4,
@@ -536,7 +975,7 @@ class Book {
         rtl: readsRtl(name, e.rtl),
         align: e.rtl ? "right" : "left",
       });
-      if (!level && e.acts[0].name) this.space(lead * 0.5);
+      if (apart) this.space(lead * 0.5);
       this.need(lines.length * lead);
       const x = e.rtl ? left + size * 4 : left + inset;
       this.print(lines, x, lead);
@@ -547,7 +986,7 @@ class Book {
         page: this.pages - 1,
         y: this.y - lead,
       });
-      press.doc.goTo(
+      press.jump(
         left,
         this.y - lines.length * lead,
         width,
@@ -556,27 +995,45 @@ class Book {
       );
     };
     for (const [i, act] of e.acts.entries()) {
-      if (act.name) add(act.name, 0, "act" + i);
+      if (act.name) add(act.name, 0, "act" + i, true);
       for (const chapter of act.chapters)
         add(chapter.name, act.name ? 1 : 0, "chapter" + chapter.n);
     }
+    for (const [i, { id, name }] of afterStory(e).entries())
+      add(name, 0, id, !i);
     return entries;
   }
 
-  async make() {
-    const { e, press } = this,
-      { size, lead } = this.m,
-      { doc } = press;
-    this.frontMatter();
-    const chapters = e.acts.reduce((sum, act) => sum + act.chapters.length, 0);
-    const entries =
-      e.options.contents && (chapters > 1 || e.acts[0].name)
-        ? this.contents()
-        : [];
-    this.body = this.pages;
+  /** Puts everything on its page. Returns what the writer should know. */
+  layOut() {
+    /** The page each part starts on. */
     const starts = new Map<string, number>();
-    /** Which name the header of a page shows. */
-    const running: string[] = [];
+    const entries: Entry[] = [];
+    this.story(starts, entries);
+    this.settle();
+    this.headers();
+    this.numberContents(entries, starts);
+    this.press.number(this.body);
+    return [...this.notes, this.press.notice].join(" ").trim();
+  }
+  private story(starts: Map<string, number>, entries: Entry[]) {
+    const { e, press, manuscript } = this,
+      { options } = e,
+      { size } = this.m,
+      { doc } = press;
+    const only = manuscript && single(e);
+    if (manuscript) this.manuscriptPage();
+    else {
+      this.frontMatter();
+      const chapters = e.acts.reduce(
+        (sum, act) => sum + act.chapters.length,
+        0,
+      );
+      if (e.options.contents && (chapters > 1 || e.acts[0].name))
+        for (const entry of this.contents()) entries.push(entry);
+      this.recto();
+      this.body = this.pages;
+    }
     const land = (target: string) => {
       starts.set(target, this.pages - 1);
       doc.addNamedDestination(target, "XYZ", 0, 0, null as never);
@@ -585,33 +1042,65 @@ class Book {
     for (const [i, act] of e.acts.entries()) {
       let shelf = outline;
       if (act.name) {
+        this.name = "";
+        this.recto();
         this.turn(true);
         land("act" + i);
         shelf = outline.addItem(act.name, { expanded: true }) as typeof outline;
         this.y = press.height * 0.33;
-        this.display(plain(act.name), size * 1.9);
+        this.display(act.name, manuscript ? size : size * 1.9);
+        this.recto();
       }
       for (const chapter of act.chapters) {
-        this.turn(true);
-        const from = this.pages - 1;
+        this.name = chapter.name;
+        if (only) this.y += this.m.lead;
+        else this.turn(true);
         land("chapter" + chapter.n);
         shelf.addItem(chapter.name);
-        this.y = press.height * 0.17;
-        this.display(plain(chapter.name), size * 1.6);
-        this.y += lead * 2;
+        if (!only) {
+          const { name, number } = chapterHead(chapter, e);
+          this.opening(name, number);
+        }
         for (const [j, { title, blocks }] of printed(chapter, e).entries()) {
           if (title) this.heading(plain(title), this.column, 2);
           else if (j) this.breakLine(this.column);
           this.flow(blocks, this.column);
         }
-        for (let page = from; page < this.pages; page++)
-          running[page] = chapter.name;
+        this.lastNotes();
       }
     }
+    if (manuscript) return;
+    for (const { id, name, text } of afterStory(e)) {
+      this.name = name;
+      this.turn(true);
+      land(id);
+      outline.addItem(name);
+      this.opening(
+        options.heading === "capitals" ? capitals(name, e.language) : name,
+      );
+      for (const line of text)
+        if (line)
+          this.paragraph(
+            plain(line),
+            { ...this.column, loose: true },
+            id === "alsoBy" && options.heading !== "left"
+              ? { align: "center" }
+              : {},
+          );
+        else this.gap = this.m.lead;
+    }
+  }
 
-    // Everything has its page now: write headers, numbers and the contents.
-    const small = size * 0.85,
-      column = this.column;
+  // Everything has its page now: headers, numbers and the contents.
+
+  private toPage(page: number) {
+    this.press.toPage(page);
+    this.press.offset = this.shift(page);
+  }
+  private headers() {
+    const { e, press, manuscript, running } = this,
+      small = this.m.size * (manuscript ? 1 : 0.85),
+      { left, width } = this.column;
     const corner = (
       text: string,
       y: number,
@@ -624,57 +1113,66 @@ class Book {
         rtl: readsRtl(text, e.rtl),
         align: "left",
       });
-      const x =
-        align === "center"
-          ? (press.width - line.width) / 2
-          : align === "right"
-            ? column.left + column.width - line.width
-            : column.left;
-      press.draw(line, x, y);
+      const free = width - line.width;
+      press.draw(
+        line,
+        left + (align === "center" ? free / 2 : align === "right" ? free : 0),
+        y,
+      );
     };
     const short = (text: string) =>
       Array.from(text).length > 60
         ? Array.from(text).slice(0, 57).join("").trimEnd() + "…"
         : text;
-    for (let page = 0; page < this.pages; page++) {
-      doc.switchToPage(page);
-      const inBody = page >= this.body,
-        number = page - this.body + 1;
-      if (inBody && (running[page] || !this.bare.has(page)))
+    if (manuscript) {
+      const text = manuscriptHeader(e);
+      for (let page = 1; page < this.pages; page++) {
+        this.toPage(page);
+        corner(text + (page + 1), this.m.top * 0.6, e.rtl ? "left" : "right");
+      }
+      return;
+    }
+    for (let page = this.body; page < this.pages; page++) {
+      this.toPage(page);
+      const number = page - this.body + 1;
+      if (running[page] || !this.bare.has(page))
         corner(String(number), press.height - this.m.bottom * 0.5, "center");
-      if (inBody && !this.bare.has(page)) {
+      if (!this.bare.has(page))
         // The book on the left page of a spread, the chapter on the right.
-        const even = number % 2 === 0;
         corner(
-          short(even ? e.title : running[page]),
+          short(number % 2 ? running[page] : e.title),
           this.m.top * 0.58,
           "center",
           { italic: true },
         );
-      }
     }
+  }
+  private numberContents(entries: Entry[], starts: Map<string, number>) {
+    const { e, press } = this,
+      { size, lead } = this.m,
+      { left, width } = this.column;
     for (const { page, y, target } of entries) {
-      doc.switchToPage(page);
-      const text = String(starts.get(target)! - this.body + 1);
+      const start = starts.get(target);
+      if (start === undefined) continue;
+      this.toPage(page);
+      const text = String(start - this.body + 1);
       const [line] = press.set(plain(text), { width: size * 4, size });
       press.draw(
         line,
-        e.rtl ? column.left : column.left + column.width - line.width,
+        e.rtl ? left : left + width - line.width,
         y + lead * 0.5 + size * 0.35,
       );
     }
-    press.number(this.body);
-    doc.end();
-    const data = await press.done;
-    return { data, notice: [...this.notes, press.notice].join(" ").trim() };
   }
 }
 
-/** The words of a table cell. Paragraphs become lines. */
-function cellInline(blocks: Block[], header: boolean): Inline[] {
-  const out: Inline[] = [];
+/** What stands in a table cell: lines of text, and pictures between them. */
+function cellParts(blocks: Block[], header: boolean): (Inline[] | Image)[] {
+  const parts: (Inline[] | Image)[] = [];
   const line = (inline: Inline[], lead = "") => {
-    if (out.length) out.push({ br: true });
+    let out = parts.at(-1);
+    if (Array.isArray(out)) out.push({ br: true });
+    else parts.push((out = []));
     if (lead) out.push({ text: lead });
     for (const part of webLinks(inline))
       out.push(isRun(part) && header ? { ...part, bold: true } : part);
@@ -685,7 +1183,10 @@ function cellInline(blocks: Block[], header: boolean): Inline[] {
       else if (b.type === "code")
         for (const text of b.text.split("\n"))
           line(plain(text, { code: true }), lead);
-      else if (b.type === "quote") walk(b.blocks, lead);
+      else if (b.type === "image") {
+        parts.push(b);
+        if (b.caption) line(b.caption);
+      } else if (b.type === "quote") walk(b.blocks, lead);
       else if (b.type === "list")
         for (const [i, item] of b.items.entries())
           walk(item, b.ordered ? b.start + i + ". " : "• ");
@@ -695,7 +1196,17 @@ function cellInline(blocks: Block[], header: boolean): Inline[] {
     }
   };
   walk(blocks);
-  return out;
+  return parts;
 }
 
-export const bookFile = (e: Edition) => new Book(e).make();
+export async function bookFile(e: Edition) {
+  const book = new Book(e),
+    notice = book.layOut();
+  return { data: await book.press.end(), notice };
+}
+/** The first pages of the same file. */
+export function bookPreview(e: Edition, pages: number) {
+  const book = new Book(e, pages),
+    notice = book.layOut();
+  return { ...book.press.preview(), notice };
+}

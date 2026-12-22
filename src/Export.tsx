@@ -1,19 +1,25 @@
-import { Download } from "lucide-react";
-import { useState } from "react";
+import { Download, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
+  applies,
+  builtIn,
   fileName,
   formats,
   pageSizes,
-  wordStyles,
+  papersOf,
+  sameOptions,
+  savedOptions,
+  styles,
   type ExportOptions,
   type Format,
   type PageSize,
-  type WordStyle,
+  type Style,
 } from "../shared/exports";
 import { fountain } from "../shared/fountain";
 import {
   rememberedFormat,
   rememberedOptions,
+  rememberedParts,
   rememberOptions,
   saveExport,
 } from "./exporting";
@@ -22,78 +28,181 @@ import { api, download, type Studio } from "./store";
 import { useTask } from "./useTask";
 import "./transfer.css";
 
-const choices: Format[] = ["epub", "pdf", "word", "screenplay"];
-const papers = Object.keys(pageSizes) as PageSize[];
-/** The page sizes of a format. An EPUB fits the screen it is read on. */
-const papersOf: Partial<Record<Format, PageSize[]>> = {
-  pdf: papers,
-  word: papers,
-  screenplay: ["letter", "a4"],
-};
-
-/** The manuscript as a file to read, print or send. */
-export function ExportManuscript({ s }: { s: Studio }) {
-  const [options, set] = useState(() =>
-    rememberedOptions(
+/** The presets of the project, as this version understands them. */
+const ownPresets = (s: Studio) =>
+  (s.p.publishing?.presets ?? []).map(({ id, name, options }) => ({
+    id,
+    name,
+    options: savedOptions(options),
+  }));
+/** The choices for a file. The quick export and the page with all options share them. */
+export function useChoices(s: Studio) {
+  const [{ options, last }, set] = useState(() => ({
+    options: rememberedOptions(
       rememberedFormat() ?? (s.preset === "screen" ? "screenplay" : "epub"),
     ),
+    last: "",
+  }));
+  const same = [...ownPresets(s), ...builtIn].filter((preset) =>
+    sameOptions(options, preset.options),
   );
+  return {
+    options,
+    /** The preset with exactly these choices. */
+    preset: (same.find(({ id }) => id === last) ?? same[0])?.id ?? "",
+    /** The preset that was chosen last, even if something changed since. */
+    last,
+    change: (part: { [name in keyof ExportOptions]?: string | boolean }) =>
+      set({ options: { ...options, ...part } as ExportOptions, last }),
+    use: (preset: string, options: ExportOptions) =>
+      set({ options: { ...options }, last: preset }),
+  };
+}
+export type Choices = ReturnType<typeof useChoices>;
+
+/** Makes files, and says what became of the last one. */
+export function useSaving(s: Studio) {
   const [done, tell] = useState<{ name: string; notice: string }>();
   const { busy, error, run } = useTask();
-  const { format, page, style } = options;
-  const change = (part: Partial<ExportOptions>) => {
-    set({ ...options, ...part });
-    tell(undefined);
+  return {
+    busy,
+    error,
+    done,
+    run,
+    forget: () => tell(undefined),
+    save: (options: ExportOptions, parts?: string[]) =>
+      run(async () => {
+        tell(undefined);
+        await s.save();
+        const comments = options.comments && s.user.role !== "viewer";
+        tell(await saveExport({ ...options, comments }, s.p.title, parts));
+      }),
   };
-  const save = (options: ExportOptions) =>
-    run(async () => {
-      tell(undefined);
-      await s.save();
-      tell(await saveExport(options, s.p.title));
-    });
+}
+export const SaveResult = ({
+  busy,
+  done,
+  error,
+}: Pick<ReturnType<typeof useSaving>, "busy" | "done" | "error">) => (
+  <>
+    <div role="status" className="export-result">
+      {busy && <p>Preparing the file…</p>}
+      {done && <p>Saved {done.name}</p>}
+      {done?.notice && <p className="export-notice">{done.notice}</p>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </>
+);
+
+export function PresetField({ s, choices }: { s: Studio; choices: Choices }) {
+  const own = ownPresets(s),
+    { preset, use } = choices;
+  const list = (presets: readonly { id: string; name: string }[]) =>
+    presets.map(({ id, name }) => (
+      <option key={id} value={id}>
+        {name}
+      </option>
+    ));
+  return (
+    <label>
+      Preset
+      <select
+        value={preset}
+        onChange={(e) => {
+          const { value } = e.target;
+          const next = [...own, ...builtIn].find(({ id }) => id === value);
+          if (next) use(next.id, next.options);
+        }}
+      >
+        {!preset && <option value="">Your own choices</option>}
+        {own.length > 0 && (
+          <optgroup label="This project">{list(own)}</optgroup>
+        )}
+        {own.length > 0 ? (
+          <optgroup label="Built in">{list(builtIn)}</optgroup>
+        ) : (
+          list(builtIn)
+        )}
+      </select>
+    </label>
+  );
+}
+export function FormatField({ choices }: { choices: Choices }) {
+  const { options, last, use } = choices;
+  return (
+    <label>
+      Format
+      <select
+        value={options.format}
+        onChange={(e) => use(last, rememberedOptions(e.target.value as Format))}
+      >
+        {Object.entries(formats).map(([value, { name, extension }]) => (
+          <option key={value} value={value}>
+            {name} (.{extension})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The manuscript as a file to read, print or send, with few questions. */
+export function ExportManuscript({
+  s,
+  choices,
+  more,
+  returned,
+}: {
+  s: Studio;
+  choices: Choices;
+  /** Opens the page with all options. */
+  more: () => void;
+  /** Whether that page was just closed. */
+  returned: boolean;
+}) {
+  const { options, change } = choices;
+  const saving = useSaving(s);
+  const { busy, save, forget } = saving;
+  const { format, page, style } = options;
+  const [partly] = useState(() => !!rememberedParts());
+  const opener = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (returned) opener.current?.focus();
+  }, [returned]);
+  // What was said about a file doesn't count for the next one.
+  const [told, look] = useState(options);
+  if (told !== options) {
+    look(options);
+    forget();
+  }
   const check = (
     name: "titles" | "contents" | "numbers" | "comments",
     label: string,
-  ) => (
-    <label className="inline-check">
-      <input
-        type="checkbox"
-        checked={options[name]}
-        onChange={(e) => change({ [name]: e.target.checked })}
-      />
-      {label}
-    </label>
-  );
-  const prose = format !== "screenplay";
-  const viewer = s.user.role === "viewer";
+  ) =>
+    applies(name, options) && (
+      <label className="inline-check">
+        <input
+          type="checkbox"
+          checked={options[name]}
+          onChange={(e) => change({ [name]: e.target.checked })}
+        />
+        {label}
+      </label>
+    );
   return (
     <section className="stack">
       <h3>Manuscript</h3>
       <div className="export-choices">
-        <label>
-          Format
-          <select
-            value={format}
-            onChange={(e) => {
-              set(rememberedOptions(e.target.value as Format));
-              tell(undefined);
-            }}
-          >
-            {choices.map((f) => (
-              <option key={f} value={f}>
-                {formats[f].name} (.{formats[f].extension})
-              </option>
-            ))}
-          </select>
-        </label>
-        {papersOf[format] && (
+        <PresetField s={s} choices={choices} />
+        <FormatField choices={choices} />
+        {applies("page", options) && (
           <label>
             Page size
             <select
               value={page}
               onChange={(e) => change({ page: e.target.value as PageSize })}
             >
-              {papersOf[format].map((p) => (
+              {papersOf(format).map((p) => (
                 <option key={p} value={p}>
                   {pageSizes[p].name}
                 </option>
@@ -101,14 +210,14 @@ export function ExportManuscript({ s }: { s: Studio }) {
             </select>
           </label>
         )}
-        {format === "word" && (
+        {applies("style", options) && (
           <label>
             Style
             <select
               value={style}
-              onChange={(e) => change({ style: e.target.value as WordStyle })}
+              onChange={(e) => change({ style: e.target.value as Style })}
             >
-              {Object.entries(wordStyles).map(([value, name]) => (
+              {Object.entries(styles).map(([value, name]) => (
                 <option key={value} value={value}>
                   {name}
                 </option>
@@ -118,30 +227,35 @@ export function ExportManuscript({ s }: { s: Studio }) {
         )}
       </div>
       <div className="export-checks">
-        {prose && check("titles", "Scene titles")}
-        {prose &&
-          !(format === "word" && style === "manuscript") &&
-          check("contents", "Contents page")}
-        {!prose && check("numbers", "Scene numbers")}
-        {format === "word" && !viewer && check("comments", "Comments")}
+        {check("titles", "Scene titles")}
+        {check("contents", "Contents page")}
+        {check("numbers", "Scene numbers")}
+        {s.user.role !== "viewer" && check("comments", "Comments")}
       </div>
-      <button
-        className="primary self-start"
-        disabled={busy}
-        onClick={() => {
-          rememberOptions(options);
-          void save(viewer ? { ...options, comments: false } : options);
-        }}
-      >
-        <Download />
-        Download {formats[format].name}
-      </button>
-      <div role="status" className="export-result">
-        {busy && <p>Preparing the file…</p>}
-        {done && <p>Saved {done.name}</p>}
-        {done?.notice && <p className="export-notice">{done.notice}</p>}
+      <div className="export-others">
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => {
+            rememberOptions(options);
+            void save(options);
+          }}
+        >
+          <Download />
+          Download {formats[format].name}
+        </button>
+        <button ref={opener} className="secondary" onClick={more}>
+          <SlidersHorizontal />
+          More options and preview
+        </button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {partly && (
+        <small>
+          This saves the whole book. The chapters you chose are under “More
+          options and preview”.
+        </small>
+      )}
+      <SaveResult {...saving} />
       <div className="export-others">
         <small>Plain text</small>
         <button

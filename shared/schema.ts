@@ -323,11 +323,26 @@ const conflict = item(
     date: text,
   }),
 );
-// What a title page and a copyright page need. Everything is optional.
+// The choices of an export under a name. What each one may be is checked when
+// it is used, so that a preset from a newer version stays as it is.
+const preset = z.object({
+  id: text.min(1).max(64),
+  name: text.max(100),
+  options: z.record(
+    text.max(40),
+    z.union([text.max(40), z.boolean(), z.number()]),
+  ),
+});
+// What the pages around the story need. Everything is optional.
 const publishing = z.object({
   contact: text.max(2000).optional(),
   copyright: text.max(4000).optional(),
   dedication: text.max(4000).optional(),
+  epigraph: text.max(4000).optional(),
+  acknowledgements: text.max(20000).optional(),
+  // About the author, and other books of the same author.
+  about: text.max(20000).optional(),
+  alsoBy: text.max(4000).optional(),
   // Screenplay title pages: "written by", "based on ..." and the draft date.
   credit: text.max(500).optional(),
   source: text.max(2000).optional(),
@@ -342,6 +357,7 @@ const publishing = z.object({
       "Invalid cover",
     )
     .optional(),
+  presets: z.array(preset).max(50).optional(),
 });
 /** Accepts every project an earlier release stored, whatever its size. */
 export const stored = z
@@ -537,6 +553,7 @@ export const schema = stored.superRefine((project, ctx) => {
   if (field) ctx.addIssue({ code: "custom", message: "Too large: " + field });
 });
 export type Publishing = z.infer<typeof publishing>;
+export type ExportPreset = z.infer<typeof preset>;
 export type Project = z.infer<typeof stored>;
 export type Conflict = NonNullable<Project["conflicts"]>[number];
 export type Act = Project["acts"][number];

@@ -1,6 +1,9 @@
 import { expect } from "@playwright/test";
 import { capture, sceneText, test } from "./ai-stub";
 
+// WebKit can bypass page.route once a service worker takes control of the page.
+test.use({ serviceWorkers: "block" });
+
 test("proofreading says when it can't check a scene, and why", async ({
   studio: { page },
 }) => {

@@ -19,6 +19,9 @@ export const fontFiles = {
   monoItalic: google("courier-prime", "CourierPrime", "400Regular_Italic"),
   monoBoldItalic: google("courier-prime", "CourierPrime", "700Bold_Italic"),
   sans: google("noto-sans", "NotoSans", "400Regular"),
+  sansBold: google("noto-sans", "NotoSans", "700Bold"),
+  sansItalic: google("noto-sans", "NotoSans", "400Regular_Italic"),
+  sansBoldItalic: google("noto-sans", "NotoSans", "700Bold_Italic"),
   hebrew: google("noto-sans-hebrew", "NotoSansHebrew", "400Regular"),
   hebrewBold: google("noto-sans-hebrew", "NotoSansHebrew", "700Bold"),
   arabic: google("noto-naskh-arabic", "NotoNaskhArabic", "400Regular"),
@@ -66,7 +69,12 @@ const families = {
     italic: "monoItalic",
     boldItalic: "monoBoldItalic",
   },
-  sans: { regular: "sans" },
+  sans: {
+    regular: "sans",
+    bold: "sansBold",
+    italic: "sansItalic",
+    boldItalic: "sansBoldItalic",
+  },
   hebrew: { regular: "hebrew", bold: "hebrewBold" },
   arabic: { regular: "arabic", bold: "arabicBold" },
   thai: { regular: "thai", bold: "thaiBold" },
@@ -76,6 +84,8 @@ const families = {
   korean: { regular: "korean" },
 } satisfies Record<string, Family>;
 export type FamilyName = keyof typeof families;
+/** Families that a whole file can be set in. */
+export type Base = "serif" | "sans" | "mono";
 
 export type Look = { bold?: boolean; italic?: boolean };
 export type Face = {
@@ -109,7 +119,7 @@ export function face(name: FamilyName, { bold, italic }: Look): Face {
  * share many characters but draw them differently, so the one that fits the
  * manuscript comes first.
  */
-export function familyOrder(base: "serif" | "mono", language: string) {
+export function familyOrder(base: Base, language: string) {
   const eastern: FamilyName[] = ["chinese", "japanese", "korean"];
   const own = /^ja(?:-|$)/i.test(language)
     ? "japanese"
@@ -119,8 +129,7 @@ export function familyOrder(base: "serif" | "mono", language: string) {
   eastern.sort((a, b) => Number(b === own) - Number(a === own));
   const western: FamilyName[] = [
     base,
-    ...(base === "mono" ? (["serif"] as const) : []),
-    "sans",
+    ...(["serif", "sans"] as const).filter((name) => name !== base),
     "hebrew",
     "arabic",
     "thai",

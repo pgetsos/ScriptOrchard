@@ -1,4 +1,5 @@
 import { freePorts } from "./ports";
+import { isolationHint } from "./webkit";
 import { chooseWritingAndGames } from "./onboarding";
 import { unzipSync } from "fflate";
 import { writeFileSync } from "node:fs";
@@ -67,15 +68,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
       });
       return;
     }
-    // WebKit explains the opener policy each time. Nothing here needs shared
-    // memory, which is all that the missing header would bring.
-    if (
-      browserName === "webkit" &&
-      /^This document is not cross-origin isolated because the Cross-Origin-Embedder-Policy header is missing/.test(
-        m.text(),
-      )
-    )
-      return;
+    if (isolationHint(browserName, m.text())) return;
     if (["error", "warning"].includes(m.type())) errors.push(m.text());
   });
   try {

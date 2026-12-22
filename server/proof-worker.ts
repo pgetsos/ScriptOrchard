@@ -40,7 +40,9 @@ export function proofreader({
   let worker: Worker | undefined,
     running: Job | undefined,
     timer: NodeJS.Timeout | undefined,
+    closed = false,
     turn = 0;
+  const over = () => new ProofError("Proofreading stopped. Try again.");
 
   function stop() {
     const old = worker;
@@ -60,9 +62,7 @@ export function proofreader({
     const lost = () => {
       if (mine !== worker) return;
       worker = undefined;
-      finish((job) =>
-        job.reject(new ProofError("Proofreading stopped. Try again.")),
-      );
+      finish((job) => job.reject(over()));
     };
     mine.on("error", lost);
     mine.on("exit", lost);
@@ -108,6 +108,9 @@ export function proofreader({
   }
   function run(task: Task, who = "", signal?: AbortSignal): Promise<any> {
     if (signal?.aborted) return Promise.reject(new ProofError("Stopped"));
+    // A request can still arrive while the server stops. It must not start
+    // another worker.
+    if (closed) return Promise.reject(over());
     if (
       waiting.length >= most ||
       waiting.filter((x) => x.who === who).length >= each
@@ -150,13 +153,11 @@ export function proofreader({
       return !!worker;
     },
     async close() {
+      closed = true;
       clearTimeout(timer);
-      for (const job of waiting.splice(0))
-        job.reject(new ProofError("Proofreading stopped. Try again."));
+      for (const job of waiting.splice(0)) job.reject(over());
       await stop();
-      finish((job) =>
-        job.reject(new ProofError("Proofreading stopped. Try again.")),
-      );
+      finish((job) => job.reject(over()));
       clearTimeout(timer);
     },
   };

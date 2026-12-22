@@ -209,3 +209,13 @@ test("one account cannot fill the queue, and an abandoned check leaves it", asyn
   assert.equal(answers.filter((x) => x === "done").length, 3);
   assert.equal(answers.filter((x) => /busy/.test(x)).length, 2);
 });
+
+test("a check that arrives while the server stops starts nothing", async () => {
+  const proofs = make();
+  const first = proofs.review([hostile.mixture, [], every], "mara");
+  const refused = assert.rejects(first, ProofError);
+  await proofs.close();
+  await refused;
+  await assert.rejects(proofs.suggest(["teh"], "mara"), ProofError);
+  assert.equal(proofs.awake, false);
+});

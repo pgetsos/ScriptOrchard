@@ -5,6 +5,7 @@
 // however many revisions or projects mention it.
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { pictureIds } from "../shared/doc.ts";
 import type { Project, Scene } from "../shared/model.ts";
 
 export const MEDIA_KEYS = new Set(["portrait", "audio", "cover"]);
@@ -98,11 +99,7 @@ export function picturesIn(scene: Scene): readonly string[] {
   if (hit) return hit;
   const found = new Set<string>();
   for (const part of [scene, scene.tracking, ...(scene.drafts ?? [])])
-    if (part?.html && part.body.includes("/api/media/"))
-      for (const [, id] of part.body.matchAll(
-        /\ssrc="\/api\/media\/([A-Za-z0-9-]{8,64})"/g,
-      ))
-        found.add(id);
+    if (part?.html) for (const id of pictureIds(part.body)) found.add(id);
   const ids = [...found];
   if (Object.isFrozen(scene)) shown.set(scene, ids);
   return ids;

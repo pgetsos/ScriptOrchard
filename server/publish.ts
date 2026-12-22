@@ -4,18 +4,41 @@ import {
   type ExportOptions,
   type Format,
 } from "../shared/exports.ts";
-import { bookFile } from "./export/book.ts";
+import { bookFile, bookPreview } from "./export/book.ts";
 import { docxFile } from "./export/docx.ts";
-import { edition, type Extra, type Manuscript } from "./export/edition.ts";
-import { epubFile } from "./export/epub.ts";
+import {
+  edition,
+  type Edition,
+  type Extra,
+  type Manuscript,
+} from "./export/edition.ts";
+import { epubFile, epubPreview } from "./export/epub.ts";
 import { markdownFile } from "./export/markdown.ts";
-import { screenplayFile } from "./export/screenplay.ts";
+import { leftOut as leftOutNotice } from "./export/pictures.ts";
+import { screenplayFile, screenplayPreview } from "./export/screenplay.ts";
 
+/** How many pages of a PDF a preview shows. */
+const previewPages = 20;
 export type Made = {
   data: Uint8Array;
   /** What the writer should know about the file. Usually empty. */
   notice: string;
 };
+/** What was left out of a file, and anything else its writer should know. */
+function noticeOf(
+  { options: { format }, problem, leftOut }: Edition,
+  more = "",
+) {
+  const pictures =
+    format !== "markdown"
+      ? leftOutNotice(leftOut)
+      : leftOut.size
+        ? "Text files hold no pictures. Their descriptions stand in their place."
+        : "";
+  // Only these formats have a cover.
+  const cover = format === "epub" || format === "pdf" ? problem : "";
+  return [cover, pictures, more].filter(Boolean).join(" ");
+}
 /** Writes a manuscript in the format its options name. */
 export async function make(
   p: Manuscript,
@@ -23,11 +46,9 @@ export async function make(
   extra?: Extra,
 ): Promise<Made> {
   const e = edition(p, options, extra);
-  // The other formats have no cover.
-  const notes = ["epub", "pdf"].includes(options.format) ? [e.problem] : [];
   const done = (data: Uint8Array, notice = "") => ({
     data,
-    notice: [...notes, notice].filter(Boolean).join(" "),
+    notice: noticeOf(e, notice),
   });
   switch (options.format) {
     case "epub":
@@ -43,6 +64,28 @@ export async function make(
       return done(data, notice);
     }
   }
+}
+
+/** The first pages of a file as JSON, made by the same code as the file. */
+export function preview(
+  p: Manuscript,
+  options: ExportOptions,
+  extra?: Extra,
+): Made {
+  const e = edition(p, options, extra);
+  const { format } = options;
+  const { notice = "", ...shown } =
+    format === "epub"
+      ? { ...epubPreview(e), notice: "" }
+      : format === "pdf"
+        ? bookPreview(e, previewPages)
+        : format === "screenplay"
+          ? screenplayPreview(e, previewPages)
+          : {};
+  return {
+    data: new TextEncoder().encode(JSON.stringify(shown)),
+    notice: noticeOf(e, notice),
+  };
 }
 
 type Chosen = Partial<Omit<ExportOptions, "format">>;

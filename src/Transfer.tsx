@@ -1,16 +1,23 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
 import { takeImport } from "./Desktop";
-import { ExportManuscript, SaveProject } from "./Export";
+import { ExportManuscript, SaveProject, useChoices } from "./Export";
 import { ImportFile, ImportPreview, UnlockFile } from "./Import";
 import { openFile, type Opened } from "./importing";
 import type { Studio } from "./store";
 import { useTask } from "./useTask";
 
+const ExportBuilder = lazy(() =>
+  import("./ExportBuilder").then((m) => ({ default: m.ExportBuilder })),
+);
+
 /** Takes a project out of the workspace, or brings one in. */
 export function Transfer({ s }: { s: Studio }) {
   const [opened, open] = useState<Opened>(),
     // An encrypted file that waits for its passphrase.
-    [sealed, hold] = useState<File>();
+    [sealed, hold] = useState<File>(),
+    // The page with all options: not opened yet, open, or closed again.
+    [builder, show] = useState<"open" | "closed">();
+  const choices = useChoices(s);
   const { busy, error, run } = useTask();
   const choose = (pick: () => Promise<File | undefined>) =>
     run(async () => {
@@ -39,9 +46,20 @@ export function Transfer({ s }: { s: Studio }) {
         }}
       />
     );
+  if (builder === "open")
+    return (
+      <Suspense fallback={<p role="status">Opening the options…</p>}>
+        <ExportBuilder s={s} choices={choices} back={() => show("closed")} />
+      </Suspense>
+    );
   return (
     <div className="stack transfer">
-      <ExportManuscript s={s} />
+      <ExportManuscript
+        s={s}
+        choices={choices}
+        more={() => show("open")}
+        returned={builder === "closed"}
+      />
       <SaveProject s={s} />
       {s.user.role !== "viewer" && <ImportFile busy={busy} choose={choose} />}
       {busy && <p role="status">Reading the file…</p>}

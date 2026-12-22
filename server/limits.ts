@@ -23,6 +23,14 @@ export const rules: Rule[] = [
     method: "GET",
     path: /^\/(?:pdf|epub|word|manuscript|backup|portable)\/?$/,
   },
+  { what: "exports", limit: 40, method: "POST", path: /^\/export\/?$/ },
+  // One for every pause while somebody tries out the options.
+  {
+    what: "export previews",
+    limit: 120,
+    method: "POST",
+    path: /^\/export\/preview\/?$/,
+  },
   { what: "saves", limit: 600, method: "PUT", path: /^\/project\/?$/ },
   // One request for every few letters of everybody who writes in a room.
   { what: "shared edits", limit: 3000, method: "POST", path: /^\/room\// },
@@ -151,8 +159,9 @@ export function takeTurns({
     advance();
   };
 }
-/** The routes that takeTurns is for. */
+/** The routes that takeTurns is for, with everything below them. */
 export const exportPaths = [
+  "/api/export",
   "/api/pdf",
   "/api/epub",
   "/api/word",

@@ -75,6 +75,17 @@ export function fullProject(): Project {
       contact: hidden("address"),
       copyright: shown("copyright"),
       dedication: shown("dedication"),
+      epigraph: shown("epigraph"),
+      acknowledgements: shown("acknowledgements"),
+      about: shown("about the author"),
+      alsoBy: shown("other books"),
+      presets: [
+        {
+          id: "preset",
+          name: hidden("preset"),
+          options: { format: hidden("preset format") },
+        },
+      ],
       credit: shown("credit"),
       source: shown("source"),
       draft: shown("draft"),

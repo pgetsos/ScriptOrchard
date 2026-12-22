@@ -110,7 +110,8 @@ export function build(make: Make): any {
 /** Every text in a project with its path, as the schema names it. */
 export function texts(project: unknown) {
   const found: { path: string; value: string; at: string }[] = [];
-  const records = /(^|\.)(translations|approvals|translatedFrom|takes)$/;
+  const records =
+    /(^|\.)(translations|approvals|translatedFrom|takes|presets\.options)$/;
   function walk(value: unknown, path: string, at: string) {
     if (typeof value === "string") found.push({ path, value, at });
     else if (Array.isArray(value))

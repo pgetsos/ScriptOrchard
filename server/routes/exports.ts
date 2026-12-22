@@ -1,14 +1,23 @@
 // The manuscript, and the whole project, as files to download.
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Express, RequestHandler, Response } from "express";
+import express, {
+  type Express,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 import pkg from "../../package.json" with { type: "json" };
 import policy from "../../packaging/standalone/policy.json" with { type: "json" };
 import {
+  chosenIn,
   fileName,
   formats,
+  hasPreview,
   noticeHeader,
   readOptions,
+  readParts,
+  type ExportOptions,
   type Format,
 } from "../../shared/exports.ts";
 import type { Project } from "../../shared/model.ts";
@@ -16,6 +25,7 @@ import { copy } from "../../shared/patch.ts";
 import { allow, can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { manuscriptOf } from "../export/edition.ts";
+import { loadPictures } from "../export/pictures.ts";
 import { ExportError } from "../export/worker.ts";
 import { internalize, mediaId } from "../media.ts";
 import { pack } from "../portable.ts";
@@ -61,69 +71,122 @@ export function exportRoutes(app: Express, tools: Services) {
   const project = ({ book, user }: Response["locals"]) =>
     view(user.role, store.head(book)!.project);
 
-  const send =
-    (format: Format): RequestHandler =>
-    async (req, res) => {
-      const { book, user } = res.locals;
-      const kind =
-        format === "pdf" && req.query.layout === "screenplay"
-          ? "screenplay"
-          : format;
-      const options = readOptions(kind, req.query);
-      if (typeof options === "string")
-        return void res
-          .status(400)
-          .json({ error: `Unknown value for "${options}".` });
-      const { rev, project: whole } = store.head(book)!;
-      const desk = can(user.role, "desk");
-      const key = JSON.stringify([pkg.version, book, rev, desk, options]);
-      // Weak, as a file made again can differ in ways nobody sees.
-      const hash = createHash("sha256").update(key).digest("base64url");
-      const tag = `W/"${hash.slice(0, 27)}"`;
+  type Wanted = {
+    options: ExportOptions;
+    /** Acts, chapters and scenes to print. All of them if absent. */
+    parts?: string[];
+    preview?: boolean;
+  };
+  async function send(
+    req: Request,
+    res: Response,
+    { options, parts, preview = false }: Wanted,
+  ) {
+    const { book, user } = res.locals,
+      { format } = options;
+    const { rev, project: whole } = store.head(book)!;
+    const seen = view(user.role, whole);
+    const chosen = parts && chosenIn(seen.acts, parts);
+    if (chosen && !chosen.size)
+      return void res
+        .status(400)
+        .json({ error: "Choose at least one chapter or scene." });
+    const desk = can(user.role, "desk");
+    const key = createHash("sha256")
+      .update(
+        JSON.stringify([pkg.version, book, rev, desk, options, parts, preview]),
+      )
+      .digest("base64url");
+    // Weak, as a file made again can differ in ways nobody sees.
+    const tag = `W/"${key.slice(0, 27)}"`;
+    if (req.method === "GET") {
       res.set("ETag", tag);
       // Not req.fresh: fetch() adds "no-cache" to every such request.
       const known = req.get("If-None-Match")?.split(",") ?? [];
       if (known.some((x) => x.trim() === tag))
         return void res.status(304).end();
-      const seen = view(user.role, whole);
-      const left = new AbortController();
-      res.once("close", () => left.abort());
-      try {
-        const { data, notice } = await exports.make(
-          key,
-          () => {
-            const saved = db
-              .prepare("SELECT created FROM revisions WHERE id=?")
-              .get(rev)?.created;
-            return {
-              manuscript: manuscriptOf(seen, options),
-              options,
-              extra: {
-                id: bookId(db, book),
-                date: new Date(String(saved ?? Date.now())),
-                cover: coverOf(db, book, seen),
-              },
-            };
-          },
-          left.signal,
-        );
-        if (notice) res.set(noticeHeader, encodeURIComponent(notice));
+    }
+    const left = new AbortController();
+    res.once("close", () => left.abort());
+    try {
+      const { data, notice } = await exports.make(
+        key,
+        () => {
+          const saved = db
+            .prepare("SELECT created FROM revisions WHERE id=?")
+            .get(rev)?.created;
+          const manuscript = manuscriptOf(seen, options, chosen);
+          return {
+            manuscript,
+            options,
+            preview,
+            extra: {
+              id: bookId(db, book),
+              date: new Date(String(saved ?? Date.now())),
+              cover: options.cover ? coverOf(db, book, seen) : undefined,
+              // Only those in text that this person may read.
+              pictures: loadPictures(db, book, manuscript, format),
+            },
+          };
+        },
+        left.signal,
+        preview,
+      );
+      if (notice) res.set(noticeHeader, encodeURIComponent(notice));
+      if (preview) res.set("Cache-Control", "no-store").type("json");
+      else
         res
-          .attachment(fileName(seen.title, formats[kind].extension))
-          .type(types[kind])
-          .send(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-      } catch (error) {
-        if (left.signal.aborted) return;
-        if (!(error instanceof ExportError)) throw error;
-        res.removeHeader("ETag");
-        if (error.busy) res.set("Retry-After", "10");
-        res.status(error.busy ? 503 : 422).json({ error: error.message });
-      }
+          .attachment(fileName(seen.title, formats[format].extension))
+          .type(types[format]);
+      res.send(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+    } catch (error) {
+      if (left.signal.aborted) return;
+      if (!(error instanceof ExportError)) throw error;
+      res.removeHeader("ETag");
+      if (error.busy) res.set("Retry-After", "10");
+      res.status(error.busy ? 503 : 422).json({ error: error.message });
+    }
+  }
+  const unknown = (res: Response, name: string) =>
+    void res.status(400).json({ error: `Unknown value for "${name}".` });
+
+  /** A file with all chapters, from an address with its options. */
+  const link =
+    (format: Format): RequestHandler =>
+    (req, res) => {
+      const kind =
+        format === "pdf" && req.query.layout === "screenplay"
+          ? "screenplay"
+          : format;
+      const options = readOptions(kind, req.query);
+      return typeof options === "string"
+        ? unknown(res, options)
+        : send(req, res, { options });
     };
-  app.get("/api/pdf", send("pdf"));
-  app.get("/api/epub", send("epub"));
-  app.get("/api/word", send("word"));
-  app.get("/api/manuscript", send("markdown"));
+  /** A file, or its first pages, with chosen chapters and scenes. */
+  const ask =
+    (preview: boolean): RequestHandler =>
+    (req, res) => {
+      const { format, parts, ...given } = Object(req.body);
+      if (typeof format !== "string" || !Object.hasOwn(formats, format))
+        return unknown(res, "format");
+      const options = readOptions(format as Format, given);
+      if (typeof options === "string") return unknown(res, options);
+      const list = readParts(parts);
+      if (parts !== undefined && !list) return unknown(res, "parts");
+      if (preview && !hasPreview(options.format))
+        return void res
+          .status(400)
+          .json({ error: "There is no preview for this format." });
+      return send(req, res, { options, parts: list, preview });
+    };
+  const body = express.json({ limit: "2mb" });
+  app.post("/api/export", body, ask(false));
+  app.post("/api/export/preview", body, ask(true));
+  app.get("/api/pdf", link("pdf"));
+  app.get("/api/epub", link("epub"));
+  app.get("/api/word", link("word"));
+  app.get("/api/manuscript", link("markdown"));
 
   // These two hold the whole project. A reader's copy would look like a backup
   // and lose everything else when somebody restored it.

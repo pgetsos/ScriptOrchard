@@ -28,6 +28,9 @@ const styles = [
   "p[style-name='Intense Quote'] => blockquote > p:fresh",
   // Title pages and contents that an export added.
   "p.FrontMatter => !",
+  "p.FrontMatterHeading => !",
+  "p.HalfTitle => !",
+  "p.ChapterNumber => !",
   ...[1, 2, 3].flatMap((n) => [
     `p.TOC${n} => !`,
     `p[style-name='toc ${n}'] => !`,
@@ -44,7 +47,8 @@ const sides: Record<string, string> = {
   right: "nw right",
   end: "nw right",
 };
-const special = /^(?:title|subtitle|toc|scenebreak|frontmatter)/i;
+const special =
+  /^(?:title|subtitle|toc|scenebreak|frontmatter|halftitle|chapternumber)/i;
 /**
  * The heading level of each paragraph style. A style such as "Chapter Title"
  * is a heading if it has an outline level, or is based on a style with one.

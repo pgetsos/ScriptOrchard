@@ -1,0 +1,63 @@
+# The lantern house
+
+by Mara O’Neill
+
+## Night
+
+### Light
+
+She lit the lantern[^1] and went out, past the gate[^2].
+
+_[A house & a sun]_
+
+The _old_ house[^3]
+
+- In a list[^4]
+
+  _[See-through]_
+
+| Head[^5] | _[Turned]_<br>In a cell |
+| --- | --- |
+
+> Quoted[^6]
+
+The end of the scene.
+
+* * *
+
+The rain _stopped_.
+
+[^1]: An _oil_ lamp, see [lamps](https://example.com/lamps).
+
+[^2]: Second note.  
+    In two lines.
+
+[^3]: Drawn from memory.
+
+[^4]: From a list.
+
+[^5]: From a table.
+
+[^6]: From a quotation.
+
+### Dark
+
+A new chapter counts from one[^7].
+
+Another kind
+
+_[A lost [picture]]_
+
+Nothing in it.
+
+[^7]: First of the second chapter.
+
+## Day
+
+### Chapter 3
+
+INT. HOUSE - DAY
+
+ANN
+
+Hello.

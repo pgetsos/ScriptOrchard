@@ -3,21 +3,29 @@ import bidiFactory from "bidi-js";
 import { LineBreaker } from "linebreak";
 import {
   inlineLines,
-  isRun,
+  isNote,
   type Align,
   type Inline,
+  type Note,
   type Run,
   type Style,
 } from "../../shared/doc.ts";
-import { pageSizes, type PageSize } from "../../shared/exports.ts";
+import {
+  pageSizes,
+  type PagePreview,
+  type PageSize,
+  type Sheet,
+} from "../../shared/exports.ts";
 import {
   face,
   familyOrder,
   fontPath,
+  type Base,
   type Face,
   type FamilyName,
   type FontName,
 } from "./fonts.ts";
+import type { Picture } from "./pictures.ts";
 
 // Sets lines of text for PDF files. pdfkit writes the file and embeds fonts,
 // but its own text layout knows one font per line and one direction. Here each
@@ -27,6 +35,12 @@ import {
 const bidi = bidiFactory();
 
 /** What fontkit gives for a font, as far as it is used here. */
+type Glyph = {
+  id: number;
+  advanceWidth: number;
+  codePoints: number[];
+  path: { toSVG(): string };
+};
 type Outline = {
   unitsPerEm: number;
   hasGlyphForCodePoint(code: number): boolean;
@@ -37,7 +51,7 @@ type Outline = {
     language?: string,
     direction?: "ltr" | "rtl",
   ): {
-    glyphs: { id: number; advanceWidth: number; codePoints: number[] }[];
+    glyphs: Glyph[];
     positions: { xAdvance: number; xOffset: number; yOffset: number }[];
   };
 };
@@ -51,6 +65,8 @@ type Embedded = {
   unicode: number[][];
   ref(): unknown;
 };
+type Opened = { embed(doc: unknown): void };
+type Pictures = { openImage(data: Uint8Array): Opened };
 type Inside = {
   _font: Embedded;
   addContent(data: string): void;
@@ -87,6 +103,16 @@ type Shaped = {
   width: number;
   /** Pieces of a TJ operator, each with its height above the line. */
   parts: { rise: number; show: string }[];
+  /** The same letters for a preview, with their places. */
+  letters: { key: string; x: number; y: number }[];
+  /** Units of the font in one of its sizes. */
+  units: number;
+};
+
+type Drawing = {
+  out: string[];
+  used: Set<string>;
+  pictures: Sheet["pictures"];
 };
 
 /** A part of a line that is set in one style. */
@@ -103,7 +129,11 @@ type Atom = {
   grows: boolean;
   shaped: Shaped[];
   width: number;
+  /** The note that this number belongs to. */
+  note?: Note;
 };
+/** Words of one style, or the number of a note. */
+type Words = Run & { mark?: Note };
 export type Line = {
   atoms: Atom[];
   /** Width without the spaces at the end. */
@@ -113,6 +143,8 @@ export type Line = {
   /** Distance from the left edge of the column. */
   x: number;
   size: number;
+  /** Notes whose numbers stand in this line. */
+  notes: Note[];
 };
 /** A box under, over or behind a stretch of a line. */
 type Bar = {
@@ -136,15 +168,26 @@ export type Setting = {
 export class Press {
   readonly doc: PDFKit.PDFDocument;
   readonly missing = new Set<string>();
-  readonly done: Promise<Buffer>;
+  private done: Promise<Buffer>;
   readonly width: number;
   readonly height: number;
-  private base: "serif" | "mono";
+  /** Moves everything on a page sideways, towards or away from the binding. */
+  offset = 0;
+  private base: Base;
+  /** Pages drawn for a preview, and how many it wants. */
+  private sheets: Drawing[] = [];
+  private wanted: number;
+  private pages = 0;
+  private sheet: Drawing | undefined;
+  /** Short names for the letters a preview shows, and their shapes. */
+  private keys = new Map<string, string>();
+  private shapes = new Map<string, string>();
   private order: ReturnType<typeof familyOrder>;
   private language: string;
   private fonts = new Map<FontName, Embedded>();
   private chosen = new Map<string, FamilyName | undefined>();
   private words = new Map<string, Shaped[]>();
+  private pictures = new Map<Picture, Opened | undefined>();
   /** What the Chinese characters of this paragraph belong to. */
   private near: "" | "japanese" | "korean" = "";
 
@@ -155,14 +198,17 @@ export class Press {
     title,
     author,
     date,
+    preview = 0,
   }: {
     page: PageSize;
-    base: "serif" | "mono";
+    base: Base;
     language: string;
     title: string;
     author: string;
     date: Date;
+    preview?: number;
   }) {
+    this.wanted = preview;
     this.base = base;
     this.language = language;
     this.order = familyOrder(base, language);
@@ -196,6 +242,17 @@ export class Press {
   }
   private get inside() {
     return this.doc as unknown as Inside;
+  }
+  addPage() {
+    this.doc.addPage();
+    this.sheet = undefined;
+    if (this.pages++ >= this.wanted) return;
+    this.sheet = { out: [], used: new Set(), pictures: [] };
+    this.sheets.push(this.sheet);
+  }
+  toPage(page: number) {
+    this.doc.switchToPage(page);
+    this.sheet = this.sheets[page];
   }
 
   // Choosing fonts
@@ -297,7 +354,15 @@ export class Press {
       undefined,
       rtl ? "rtl" : undefined,
     );
-    const shaped: Shaped = { font, stroke, slant, width: 0, parts: [] };
+    const shaped: Shaped = {
+      font,
+      stroke,
+      slant,
+      width: 0,
+      parts: [],
+      letters: [],
+      units: font.font.unitsPerEm,
+    };
     let hex = "",
       shift = 0;
     let part: Shaped["parts"][number] | undefined;
@@ -308,6 +373,21 @@ export class Press {
       font.widths[id] ??= wide;
       font.unicode[id] ??= glyph.codePoints;
       const rise = yOffset * font.scale;
+      if (this.wanted) {
+        const known = name + glyph.id;
+        let key = this.keys.get(known);
+        if (!key) {
+          key = "g" + this.keys.size.toString(36);
+          this.keys.set(known, key);
+          this.shapes.set(key, glyph.path.toSVG().replace(/\.\d+/g, ""));
+        }
+        const x = (shaped.width + xOffset * font.scale) * shaped.units;
+        shaped.letters.push({
+          key,
+          x: Math.round(x / 1000),
+          y: Math.round(yOffset),
+        });
+      }
       if (!part || part.rise !== rise) {
         if (part && hex) part.show += "<" + hex + ">";
         hex = "";
@@ -357,7 +437,7 @@ export class Press {
 
   // Breaking lines
 
-  private atoms(line: Run[], size: number, rtl: boolean): Atom[] {
+  private atoms(line: Words[], size: number, rtl: boolean): Atom[] {
     const text = line.map((run) => run.text).join("");
     if (!text) return [];
     // Where a line may end, as the index of the character after it.
@@ -375,7 +455,7 @@ export class Press {
 
     const out: Atom[] = [];
     let at = 0;
-    for (const { text: words, ...style } of line) {
+    for (const { text: words, mark, ...style } of line) {
       const small = style.sub || style.sup;
       const own = style.code && this.base === "serif" ? size * 0.92 : size;
       let from = 0;
@@ -403,6 +483,7 @@ export class Press {
           grows: space || (ends.has(here) && cjk.test(part)),
           shaped: this.shape(part, style, level % 2 === 1),
           width: 0,
+          ...(mark && i === words.length ? { note: mark } : {}),
         };
         atom.width = this.measure(atom);
         out.push(atom);
@@ -423,6 +504,7 @@ export class Press {
         ...atom,
         text,
         end: i < letters.length - 1 || atom.end,
+        note: i < letters.length - 1 ? undefined : atom.note,
         shaped: this.shape(text, atom.style, atom.level % 2 === 1),
       };
       part.width = this.measure(part);
@@ -436,11 +518,16 @@ export class Press {
     const out: Line[] = [];
     let indent = setting.indent ?? 0;
     for (const source of inlineLines(inline)) {
-      const runs = source.filter(isRun).map((run) => ({
-        ...setting.style,
-        ...run,
-        text: run.text.replace(/[\t\n\v\f\r]/g, " "),
-      }));
+      const runs = source.flatMap((part): Words[] => {
+        // The joiner keeps the number on the line of the word before it.
+        if (isNote(part))
+          return part.n
+            ? [{ text: "\u2060" + part.n, sup: true, mark: part }]
+            : [];
+        if ("br" in part) return [];
+        const text = part.text.replace(/[\t\n\v\f\r]/g, " ");
+        return [{ ...setting.style, ...part, text }];
+      });
       // Kana and Hangul tell which way to draw the characters around them.
       const text = runs.map((run) => run.text).join("");
       this.near = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)
@@ -480,6 +567,7 @@ export class Press {
           // The indent is on the side where reading starts.
           x: Math.max(0, side) + (rtl ? 0 : indent),
           size,
+          notes: atoms.flatMap(({ note }) => note ?? []),
         });
         indent = 0;
       };
@@ -544,8 +632,9 @@ export class Press {
 
   /** Writes a line with its baseline at `y`. */
   draw(line: Line, left: number, y: number) {
-    const page = this.inside.page;
-    let x = left + line.x,
+    const page = this.inside.page,
+      { sheet } = this;
+    let x = this.offset + left + line.x,
       text = "",
       // Letters of one font and size share an operator.
       show = "",
@@ -561,7 +650,9 @@ export class Press {
     for (const atom of line.atoms) {
       const start = x,
         { style, size } = atom;
-      for (const { font, stroke, slant, width, parts } of atom.shaped) {
+      for (const shaped of atom.shaped) {
+        const { font, stroke, slant, width, parts } = shaped;
+        if (sheet) this.sketch(sheet, shaped, atom, x, y);
         const next = [font.id, size, stroke, slant, atom.rise].join();
         if (next !== state) {
           flush();
@@ -604,6 +695,15 @@ export class Press {
       if (style.link) bar(links, -size, size * 1.3, style.link);
     }
     flush();
+    if (sheet) {
+      const box = ({ from, to, top, tall }: Bar) =>
+        `M${n(from)} ${n(top)}H${n(to)}V${n(top + tall)}H${n(from)}z`;
+      if (behind.length)
+        sheet.out.unshift(
+          `<path fill="#fff2a3" d="${behind.map(box).join("")}"/>`,
+        );
+      if (bars.length) sheet.out.push(`<path d="${bars.map(box).join("")}"/>`);
+    }
     const boxes = (list: Bar[]) =>
       list
         .map((b) => `${n(b.from)} ${n(b.top)} ${n(b.to - b.from)} ${n(b.tall)}`)
@@ -616,8 +716,78 @@ export class Press {
     for (const { from, to, top, tall, link } of links)
       this.doc.link(from, top, to - from, tall, link);
   }
+  /** Readies a picture for this file. False when its data is broken. */
+  open(picture: Picture) {
+    if (this.pictures.has(picture)) return !!this.pictures.get(picture);
+    let image: Opened | undefined;
+    try {
+      image = (this.doc as unknown as Pictures).openImage(picture.data);
+      image.embed(this.doc);
+    } catch {
+      image = undefined;
+    }
+    this.pictures.set(picture, image);
+    return !!image;
+  }
+  picture(
+    picture: Picture,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) {
+    if (!this.open(picture)) return;
+    const image = this.pictures.get(picture) as unknown as Buffer;
+    x += this.offset;
+    this.doc.image(image, x, y, { width, height });
+    this.sheet?.pictures.push({ id: picture.id, x, y, width, height });
+  }
+  /** Draws the letters of a word where the PDF page has them. */
+  private sketch(
+    { out, used }: Drawing,
+    { letters, units, stroke, slant }: Shaped,
+    { size, rise }: Atom,
+    x: number,
+    y: number,
+  ) {
+    const scale = size / units;
+    const uses = letters.map(({ key, x, y }) => {
+      if (!this.shapes.get(key)) return "";
+      used.add(key);
+      return `<use href="#${key}"${x ? ` x="${x}"` : ""}${y ? ` y="${y}"` : ""}/>`;
+    });
+    if (!uses.some(Boolean)) return;
+    const round = (value: number) => String(Math.round(value * 1e6) / 1e6);
+    out.push(
+      `<g transform="matrix(${round(scale)} 0 ${slant ? round(scale * 0.2126) : 0} ${round(-scale)} ${n(x)} ${n(y - rise)})"` +
+        (stroke ? ` stroke="#000" stroke-width="${units / 30}"` : "") +
+        `>${uses.join("")}</g>`,
+    );
+  }
+  /** The pages that a preview wanted. */
+  preview(): PagePreview {
+    const sheets = this.sheets.map(({ out, used, pictures }) => ({
+      svg:
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${this.width} ${this.height}"><defs>` +
+        [...used]
+          .map((key) => `<path id="${key}" d="${this.shapes.get(key)}"/>`)
+          .join("") +
+        `</defs>${out.join("")}</svg>`,
+      pictures,
+    }));
+    const { width, height, pages } = this;
+    return { sheets, width, height, pages };
+  }
+  /** Makes an area jump to a place in the file. */
+  jump(x: number, y: number, width: number, height: number, target: string) {
+    this.doc.goTo(this.offset + x, y, width, height, target);
+  }
   /** A thin line. */
   rule(x: number, y: number, width: number, height = 0.5) {
+    x += this.offset;
+    this.sheet?.out.push(
+      `<path d="M${n(x)} ${n(y)}h${n(width)}v${n(height)}h${n(-width)}z"/>`,
+    );
     this.inside.addContent(`${n(x)} ${n(y)} ${n(width)} ${n(height)} re f`);
   }
 
@@ -633,6 +803,11 @@ export class Press {
     doc.addPageLabel(body, { style: "decimal", start: 1 });
   }
 
+  /** Finishes the file. */
+  end() {
+    this.doc.end();
+    return this.done;
+  }
   /** What to tell the writer about characters that could not be printed. */
   get notice() {
     const list = [...this.missing];

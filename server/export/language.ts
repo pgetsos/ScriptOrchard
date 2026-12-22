@@ -44,43 +44,173 @@ export function bookLanguage(p: Pick<Project, "language" | "acts" | "title">) {
 
 type Words = Numbered & {
   contents: string;
+  acknowledgements: string;
+  about: string;
+  /** Above a list of other books. */
+  alsoBy: (author: string) => string;
   /** Between a title and its author, where the language has a short word. */
   by?: string;
   words: (n: number) => string;
 };
+// "About the author" says "biography" where the word for author has a gender.
 const names: Record<
   string,
-  [contents: string, act: string, chapter: string, words: string]
+  readonly [
+    contents: string,
+    act: string,
+    chapter: string,
+    words: string,
+    acknowledgements: string,
+    about: string,
+    alsoBy: string,
+  ]
 > = {
-  en: ["Contents", "Act #", "Chapter #", "about # words"],
-  de: ["Inhalt", "Akt #", "Kapitel #", "etwa # Wörter"],
-  el: ["Περιεχόμενα", "Πράξη #", "Κεφάλαιο #", "περίπου # λέξεις"],
-  es: ["Índice", "Acto #", "Capítulo #", "unas # palabras"],
-  fr: ["Table des matières", "Acte #", "Chapitre #", "environ # mots"],
-  it: ["Indice", "Atto #", "Capitolo #", "circa # parole"],
-  nl: ["Inhoud", "Akte #", "Hoofdstuk #", "ongeveer # woorden"],
-  pt: ["Índice", "Ato #", "Capítulo #", "cerca de # palavras"],
-  pl: ["Spis treści", "Akt #", "Rozdział #", "około # słów"],
-  ru: ["Содержание", "Акт #", "Глава #", "около # слов"],
-  uk: ["Зміст", "Акт #", "Розділ #", "близько # слів"],
-  ar: ["المحتويات", "الجزء #", "الفصل #", "# كلمة تقريبًا"],
-  he: ["תוכן העניינים", "חלק #", "פרק #", "כ־# מילים"],
-  zh: ["目录", "第#幕", "第#章", "约#字"],
-  ja: ["目次", "第#幕", "第#章", "約#語"],
-  ko: ["차례", "제#막", "제#장", "약 #단어"],
+  en: [
+    "Contents",
+    "Act #",
+    "Chapter #",
+    "about # words",
+    "Acknowledgements",
+    "About the author",
+    "Other books",
+  ],
+  de: [
+    "Inhalt",
+    "Akt #",
+    "Kapitel #",
+    "etwa # Wörter",
+    "Danksagung",
+    "Biografie",
+    "Weitere Bücher",
+  ],
+  el: [
+    "Περιεχόμενα",
+    "Πράξη #",
+    "Κεφάλαιο #",
+    "περίπου # λέξεις",
+    "Ευχαριστίες",
+    "Βιογραφικό",
+    "Άλλα βιβλία",
+  ],
+  es: [
+    "Índice",
+    "Acto #",
+    "Capítulo #",
+    "unas # palabras",
+    "Agradecimientos",
+    "Biografía",
+    "Otros libros",
+  ],
+  fr: [
+    "Table des matières",
+    "Acte #",
+    "Chapitre #",
+    "environ # mots",
+    "Remerciements",
+    "Biographie",
+    "Autres livres",
+  ],
+  it: [
+    "Indice",
+    "Atto #",
+    "Capitolo #",
+    "circa # parole",
+    "Ringraziamenti",
+    "Biografia",
+    "Altri libri",
+  ],
+  nl: [
+    "Inhoud",
+    "Akte #",
+    "Hoofdstuk #",
+    "ongeveer # woorden",
+    "Dankwoord",
+    "Over de auteur",
+    "Andere boeken",
+  ],
+  pt: [
+    "Índice",
+    "Ato #",
+    "Capítulo #",
+    "cerca de # palavras",
+    "Agradecimentos",
+    "Biografia",
+    "Outros livros",
+  ],
+  pl: [
+    "Spis treści",
+    "Akt #",
+    "Rozdział #",
+    "około # słów",
+    "Podziękowania",
+    "Biogram",
+    "Inne książki",
+  ],
+  ru: [
+    "Содержание",
+    "Акт #",
+    "Глава #",
+    "около # слов",
+    "Благодарности",
+    "Об авторе",
+    "Другие книги",
+  ],
+  uk: [
+    "Зміст",
+    "Акт #",
+    "Розділ #",
+    "близько # слів",
+    "Подяки",
+    "Біографія",
+    "Інші книги",
+  ],
+  ar: [
+    "المحتويات",
+    "الجزء #",
+    "الفصل #",
+    "# كلمة تقريبًا",
+    "شكر وتقدير",
+    "السيرة الذاتية",
+    "كتب أخرى",
+  ],
+  he: [
+    "תוכן העניינים",
+    "חלק #",
+    "פרק #",
+    "כ־# מילים",
+    "תודות",
+    "ביוגרפיה",
+    "ספרים נוספים",
+  ],
+  zh: ["目录", "第#幕", "第#章", "约#字", "致谢", "关于作者", "其他作品"],
+  ja: ["目次", "第#幕", "第#章", "約#語", "謝辞", "著者について", "他の作品"],
+  ko: [
+    "차례",
+    "제#막",
+    "제#장",
+    "약 #단어",
+    "감사의 말",
+    "지은이 소개",
+    "다른 작품",
+  ],
 };
 /** Words an export adds to a manuscript, in its language where known. */
 export function wordsIn(language: string): Words {
   const base = language.toLowerCase().split("-")[0];
-  const [contents, act, chapter, words] = names[base] ?? names.en;
+  const [contents, act, chapter, words, acknowledgements, about, alsoBy] =
+    names[base] ?? names.en;
   const known = names[base] ? language : "en";
   const fill = (text: string) => (n: number | string) =>
     text.replace("#", String(n));
+  const english = known === "en" || base === "en";
   return {
     contents,
+    acknowledgements,
+    about,
+    alsoBy: (author) => (english && author ? "Also by " + author : alsoBy),
     act: fill(act),
     chapter: fill(chapter),
-    ...(known === "en" || base === "en" ? { by: "by" } : {}),
+    ...(english ? { by: "by" } : {}),
     // Digits stay European, as page numbers do.
     words: (n) =>
       fill(words)(
