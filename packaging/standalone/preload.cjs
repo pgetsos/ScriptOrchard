@@ -11,6 +11,7 @@ const call = (command, ...args) =>
   });
 contextBridge.exposeInMainWorld("orchard", {
   archive: (action) => call("archive", action),
+  godot: (action) => call("godot", action),
   hosted: (address) => call("hosted", address),
   filePhrase: () => call("filePhrase"),
   bind: (book, token) => call("bind", book, token),

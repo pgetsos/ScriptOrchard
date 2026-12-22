@@ -1,24 +1,35 @@
-const { fork, execFileSync } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { join } = require("node:path");
 const fs = require("node:fs");
 const { write } = require("./profile.cjs");
 
+/** Reads the whole database, so there is no time limit. */
 const checkWorkspaceKey = (node, root) => (db, password) =>
-  execFileSync(node, [join(root, "packaging/standalone/verify.mjs"), db], {
-    input: password,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 15000,
-    env: { SystemRoot: process.env.SystemRoot },
+  new Promise((resolve, reject) => {
+    const child = execFile(
+      node,
+      [join(root, "packaging/standalone/verify.mjs"), db],
+      { windowsHide: true, env: { SystemRoot: process.env.SystemRoot } },
+      (error, answer) => (error ? reject(error) : resolve(answer)),
+    );
+    child.stdin.on("error", () => {});
+    child.stdin.end(password);
   });
 
+/**
+ * Starts the private workspace server and signs in. Waits as long as the server
+ * runs, because converting a large workspace after an update can take minutes.
+ * Returns null if the person cancels through `signal` or a prompt.
+ */
 async function start({
   root,
   node,
   home,
   password,
   settings,
+  godot,
+  signal,
   prompt,
   onFailure,
 }) {
@@ -29,18 +40,22 @@ async function start({
   const port =
     Number.isInteger(saved) && saved > 1023 && saved <= 65535 ? saved : 0;
   const token = randomBytes(32).toString("hex");
+  // The last six open the provider's sign-in page in the browser on Linux.
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (
-      /^(path|home|user|userprofile|localappdata|appdata|temp|tmp|tmpdir|systemroot|windir|comspec|pathext|lang|xdg_.*|ollama_url|script_orchard_godot_dir|writer_codex|writer_claude|codex_home|claude_config_dir)$/i.test(
+      /^(path|home|user|userprofile|localappdata|appdata|temp|tmp|tmpdir|systemroot|windir|comspec|pathext|lang|xdg_.*|ollama_url|script_orchard_godot_dir|writer_codex|writer_claude|codex_home|claude_config_dir|display|wayland_display|xauthority|dbus_session_bus_address|desktop_session|browser)$/i.test(
         k,
       )
     )
       env[k] = v;
   }
-  const child = fork(join(root, "server/main.ts"), [], {
-    execPath: node,
-    execArgv: [],
+  // A folder set in the environment comes before the one chosen in the editor.
+  const ownGodot = Object.keys(env).some((k) =>
+    /^script_orchard_godot_dir$/i.test(k),
+  );
+  if (godot && !ownGodot) env.SCRIPT_ORCHARD_GODOT_DIR = godot;
+  const child = spawn(node, [join(root, "server/main.ts")], {
     cwd: root,
     windowsHide: true,
     env: {
@@ -78,27 +93,28 @@ async function start({
     }
     return stopped;
   }
+  const cancelled = Symbol("cancelled");
+  const gone = new Promise((resolve) => {
+    if (signal?.aborted) resolve(cancelled);
+    signal?.addEventListener("abort", () => resolve(cancelled), { once: true });
+  });
   try {
-    const info = await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(Error("Workspace startup timed out.")),
-        90000,
+    const unusable = () => {
+      throw Error(
+        "The local workspace could not start. Check storage and permissions.",
       );
-      function failed() {
-        clearTimeout(timer);
-        reject(
-          Error(
-            "The local workspace could not start. Check storage and permissions.",
-          ),
-        );
-      }
-      child.once("error", failed);
-      child.once("exit", failed);
-      child.once("message", (m) => {
-        clearTimeout(timer);
-        resolve(m);
-      });
-    });
+    };
+    const failed = exited.then(unusable);
+    // Whoever waits for it handles it. After that it is the normal exit.
+    failed.catch(() => {});
+    const orEnd = (work) => Promise.race([work, failed, gone]);
+    const info = await orEnd(
+      new Promise((resolve) => child.once("message", resolve)),
+    );
+    if (info === cancelled) {
+      await stop();
+      return null;
+    }
     const origin = "http://127.0.0.1:" + info.port;
     if (info.port !== port) write(portFile, info.port);
     const headers = { "X-Orchard-Window": token };
@@ -107,7 +123,8 @@ async function start({
       await stop();
       return null;
     }
-    const response = await fetch(origin + "/api/login", {
+    const request = new AbortController();
+    const signIn = fetch(origin + "/api/login", {
       method: "POST",
       headers: {
         ...headers,
@@ -116,8 +133,14 @@ async function start({
       },
       body: JSON.stringify({ password, code }),
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
-    });
+      signal: request.signal,
+    }).catch(unusable);
+    signIn.catch(() => {});
+    const response = await orEnd(signIn).finally(() => request.abort());
+    if (response === cancelled) {
+      await stop();
+      return null;
+    }
     const cookie = response.headers
       .get("set-cookie")
       ?.match(/^nw_session=([0-9a-f]{64});/)?.[1];
@@ -133,6 +156,14 @@ async function start({
       headers,
       cookie,
       stop,
+      /** Uses another Godot project from now on. */
+      async godot(folder) {
+        if (ownGodot || !child.connected) return;
+        // Wait for its answer, so that the editor's next question sees it.
+        const known = new Promise((resolve) => child.once("message", resolve));
+        child.send({ godot: folder || "" });
+        await Promise.race([known, exited]);
+      },
       books: new Set(info.books),
       untouched: info.untouched === true,
     };

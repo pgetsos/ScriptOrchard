@@ -46,6 +46,10 @@ Open **Settings → AI**. Desktop finds Codex and Claude Code on `PATH`, in thei
 
 If yours is installed somewhere else, set `WRITER_CODEX` or `WRITER_CLAUDE` to the full path of the program before starting Desktop.
 
+## Connect a Godot project
+
+As owner, open **Game → Export** and select **Choose Godot project…**. Pick the folder that contains `project.godot`. Script Orchard remembers it on this computer and writes only to `script_orchard_generated` inside it. `SCRIPT_ORCHARD_GODOT_DIR` still works and comes first.
+
 ## Move a manuscript safely
 
 ![Portable project and encryption options in Export](desktop-portable.png)
@@ -72,6 +76,10 @@ Drop one file into the editor or use **File → Import**. Installed packages als
 
 **Change folders.** In **Settings → Desktop**, choose a private parent directory. On restart Desktop uses a separate `ScriptOrchard` subfolder. This leaves your earlier workspace untouched. Transfer projects by portable file or choose the default on restart. Avoid shared or actively synchronized directories. If a custom drive is unavailable, reconnect it or choose the default location.
 
-**Updates.** Desktop checks public GitHub releases at startup and once a day while open. Disable automatic checks under **Desktop** or use **Check for updates**. Downloads require the expected package name, size and GitHub SHA-256 digest. Staging artifacts are excluded. When both releases have verified installer assets, Windows and AppImage users can choose **Install update on exit**. After a successful upgrade, check for updates to download the previous release for rollback while its verified asset is available. The AppImage also keeps the previous binary. Use your package manager for DEB, RPM and Flatpak. Before opening an existing database under a new version, Desktop keeps a SQLite safety snapshot in the workspace’s `upgrades` folder. Changing the application version does not restore older data. Keep an encrypted workspace archive before upgrading.
+**Updates.** Desktop checks public GitHub releases at startup and once a day while open. Disable automatic checks under **Desktop** or use **Check for updates**. Release candidates are offered only to people who already use one. Downloads require the expected package name, size and GitHub SHA-256 digest. A build with an update key also requires a valid signature, and **Settings → Desktop** says when a build has none. Staging artifacts are excluded. When both releases have verified installer assets, Windows and AppImage users can choose **Install update on exit**. After a successful upgrade, check for updates to download the previous release for rollback while its verified asset is available. The AppImage also keeps the most recent previous binary. Use your package manager for DEB, RPM and Flatpak. Before opening an existing database under a new version, Desktop keeps a SQLite safety snapshot in the workspace’s `upgrades` folder. Changing the application version does not restore older data. Keep an encrypted workspace archive before upgrading.
+
+**Slow start.** Desktop waits as long as its workspace is working and shows a small window meanwhile. After an update, a large workspace on a slow disk can take several minutes. **Quit** there is safe. The next start continues.
+
+**Spelling in other fields.** Scenes use the dictionaries that are part of Script Orchard. For titles, notes and other fields on Windows and Linux, Desktop downloads nothing by itself. Choose **Workspace → Spelling in other fields…** to allow a dictionary from Google’s servers.
 
 **Diagnostics.** After a failure, reopen the app and use **Export local diagnostics**. Review the JSON before sharing it. It contains platform and runtime versions with recent startup, backend or renderer failure categories and times. Nothing is submitted automatically.

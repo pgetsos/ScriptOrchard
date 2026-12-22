@@ -39,7 +39,7 @@ else if (command === "inspect") {
   state.containers[last].running = command === "start";
 else if (command === "rm") delete state.containers[last];
 else if (command === "run" && args[0] === "-d")
-  state.containers[args[args.indexOf("--name") + 1]] = { running: true, health: HEALTH, release: "new" };
+  state.containers[args[args.indexOf("--name") + 1]] = { running: true, health: HEALTH, release: "new", args };
 else if (command === "run" && args.includes("server/database.ts"))
   code = spawnSync(process.execPath, [DATABASE, ...args.slice(args.indexOf("server/database.ts") + 1)], { stdio: "inherit" }).status;
 writeFileSync(STATE, JSON.stringify(state));
@@ -167,8 +167,6 @@ PRAGMA user_version=1`);
       SCRIPT_ORCHARD_ROOT: dir.path,
       SCRIPT_ORCHARD_LAN_IP: "off",
       IMAGE_TAG: "script-orchard:test",
-      // Git Bash on Windows would rewrite the container paths.
-      MSYS_NO_PATHCONV: "1",
     },
   });
   const after = JSON.parse(readFileSync(state, "utf8"));
@@ -186,7 +184,12 @@ PRAGMA user_version=1`);
   return { ...result, [Symbol.dispose]: () => dir.remove() };
 }
 
-const skip = spawnSync("sh", ["-c", "exit 0"]).status !== 0 && "needs sh";
+// Only a Linux Docker host runs deploy.sh. Git Bash can run it on Windows too,
+// but starts every command so slowly that these tests once took 27 minutes.
+const skip =
+  process.platform === "win32"
+    ? "deploy.sh runs on Linux"
+    : spawnSync("sh", ["-c", "exit 0"]).status !== 0 && "needs sh";
 
 test(
   "a healthy deployment upgrades the database and removes the old release",
@@ -201,6 +204,10 @@ test(
       Object.entries<any>(run.containers).map(([name, c]) => [name, c.release]),
       [["script-orchard-staging", "new"]],
     );
+    // The container's own loopback has no Ollama.
+    const { args } = run.containers["script-orchard-staging"];
+    assert.ok(args.includes("host.docker.internal:host-gateway"));
+    assert.ok(args.includes("OLLAMA_URL=http://host.docker.internal:11434"));
   },
 );
 

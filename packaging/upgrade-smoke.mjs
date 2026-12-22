@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { join, resolve } from "node:path";
-import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { createInterface } from "node:readline";
 const windows = process.platform === "win32";
+export const system =
+  ({ win32: "windows", darwin: "macos" }[process.platform] || "linux") +
+  "-" +
+  process.arch;
 export async function traySmoke(root) {
-  if (!windows && !process.env.GITHUB_ACTIONS) return;
+  // On Linux it needs xvfb-run and GTK, so it runs only when asked for.
+  if (!windows && !process.env.WRITER_TRAY_TEST) return;
   const child = spawn(
     windows ? join(root, "ScriptOrchard.exe") : "xvfb-run",
     windows ? ["--tray"] : ["-a", "/usr/bin/python3", "app/packaging/tray.py"],
@@ -33,6 +39,8 @@ export async function traySmoke(root) {
         "yes",
         "url",
         "",
+        "3 of 50 subscription prompts today",
+        "yes",
       ].join("\t") + "\n",
     );
     await wait(1800);
@@ -54,8 +62,12 @@ export async function upgradeSmoke({
   tokenPath,
   rejectNext,
 }) {
-  const suffix = windows ? "windows-x64.zip" : "linux-x64.tar.gz";
-  const archive = "ScriptOrchard-DesktopBridge-" + version + "-" + suffix;
+  const archive =
+    "ScriptOrchard-DesktopBridge-" +
+    version +
+    "-" +
+    system +
+    (windows ? ".zip" : ".tar.gz");
   const archivePath = resolve("release/packages", archive);
   const config = join(root, "bridge.json");
   const expectedToken = readFileSync(tokenPath, "utf8");
@@ -75,6 +87,37 @@ export async function upgradeSmoke({
     join(root, "app/packaging/release.json"),
     JSON.stringify({ repository: "fixture/bridge" }),
   );
+  // Only this folder trusts the throw-away key.
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  writeFileSync(
+    join(root, "app/packaging/update-key.pub"),
+    publicKey.export({ type: "spki", format: "pem" }),
+  );
+  const data = readFileSync(archivePath);
+  const signed = Buffer.from(
+    JSON.stringify({
+      format: 1,
+      product: "bridge",
+      version,
+      files: [
+        {
+          name: archive,
+          size: data.length,
+          sha256: createHash("sha256").update(data).digest("hex"),
+        },
+      ],
+    }),
+  );
+  writeFileSync(join(root, "qa-manifest"), signed);
+  const signWith = (key) =>
+    writeFileSync(
+      join(root, "qa-signature"),
+      sign(null, signed, key).toString("base64"),
+    );
+  signWith(generateKeyPairSync("ed25519").privateKey);
+  // An interrupted update and a damaged marker must not stop the program.
+  mkdirSync(join(root, ".updates/slot-broken"), { recursive: true });
+  writeFileSync(join(root, ".updates/current.json"), "{");
   const test = String.raw`
   import {readFileSync} from "node:fs";
   import {createHash} from "node:crypto";
@@ -83,12 +126,14 @@ export async function upgradeSmoke({
   const name=process.env.QA_NAME;
   const sums=Buffer.from(sha(data)+"  "+name+"\n");
   const asset=(id,name,b)=>({id,name,state:"uploaded",size:b.length,digest:"sha256:"+sha(b)});
-  const manifest={tag_name:"v"+process.env.QA_VERSION,assets:[asset(1,name,data),asset(2,"SHA256SUMS",sums)]};
+  const extra=n=>readFileSync(n===3?"qa-manifest":"qa-signature");
+  const release=()=>({tag_name:"v"+process.env.QA_VERSION,assets:[asset(1,name,data),asset(2,"SHA256SUMS",sums),
+   asset(3,"UPDATE-MANIFEST.json",extra(3)),asset(4,"UPDATE-MANIFEST.json.sig",extra(4))]});
   const real=global.fetch;
   global.fetch=async (url,options)=>{
    if(!String(url).startsWith("https://api.github.com/"))return real(url,options);
    const endpoint=url.split("/").pop();
-   const response=new Response(endpoint==="1"?data:endpoint==="2"?sums:JSON.stringify(manifest));
+   const response=new Response(endpoint==="1"?data:endpoint==="2"?sums:+endpoint?extra(+endpoint):JSON.stringify(release()));
    Object.defineProperty(response,"url",{value:url});
    return response;
   };
@@ -122,11 +167,15 @@ export async function upgradeSmoke({
   }
   const marker = join(root, ".updates/current.json");
   try {
+    await until("not signed by Script Orchard");
+    assert.ok(!existsSync(join(root, ".updates/slot-broken")));
+    signWith(privateKey);
+    proc.stdin.write("check\n");
     await until("Available " + version);
     rejectNext();
     proc.stdin.write("update\n");
     await until("Previous version restored");
-    assert.ok(!existsSync(marker));
+    assert.equal(readFileSync(marker, "utf8"), "{");
     assert.equal(
       (await fetch("http://127.0.0.1:" + local + "/health")).status,
       200,
@@ -153,7 +202,7 @@ export async function upgradeSmoke({
     proc.stdin.write("quit\n");
     assert.equal((await exit)[0], 0);
     console.log(
-      "Verified real package rollback, retry, retained settings, token and active version after restart.",
+      "Verified refusal of a wrong signature, real package rollback, retry, retained settings, token and active version after restart.",
     );
   } finally {
     lines.close();

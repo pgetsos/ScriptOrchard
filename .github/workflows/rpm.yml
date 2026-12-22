@@ -10,6 +10,10 @@ on:
         description: Test an existing RPM revision (e.g. 1) without building or publishing
         type: string
         default: ""
+      run_id:
+        description: Release run that built the archive. Set by that run, which then publishes the RPM itself
+        type: string
+        default: ""
       signing_test:
         description: Build and verify with a disposable signing key without publishing
         type: boolean
@@ -26,6 +30,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      fingerprint: ${{ steps.key.outputs.fingerprint }}
     steps:
       - name: Fetch an existing RPM for compatibility testing
         if: inputs.test_revision != ''
@@ -39,12 +48,41 @@ jobs:
           gh release download "$TAG" --pattern "$file" --pattern "$file.sha256" --pattern "$file.pub.asc" --dir rpm
           cd rpm
           test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.test_revision == ''
         with:
           persist-credentials: false
-      - name: Verify the published Linux bridge
+      - name: Read the signing key that the instructions name
         if: inputs.test_revision == ''
+        id: key
+        run: |
+          set -euo pipefail
+          # People compare the RPM with this fingerprint, so a package without
+          # that signature must never be published.
+          found=$(grep -Eo '[0-9A-F]{4}( [0-9A-F]{4}){9}' packaging/BRIDGE.md | tr -d ' ' | sort -u || true)
+          [[ -z "$found" || "$found" =~ ^[0-9A-F]{40}$ ]]
+          echo "fingerprint=$found" >> "$GITHUB_OUTPUT"
+      - name: Require the release run of this exact version
+        if: inputs.run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          test "$GITHUB_REF" = "refs/tags/$TAG"
+          gh api "repos/$GH_REPO/actions/runs/$RUN" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" '
+            .head_sha == $sha and .head_repository.full_name == $repo and
+            .path == ".github/workflows/release.yml"' >/dev/null
+      - name: Take the archive that the release run built
+        if: inputs.run_id != '' && inputs.test_revision == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Fetch the published Linux bridge
+        if: inputs.run_id == '' && inputs.test_revision == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,6 +90,12 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           file="ScriptOrchard-DesktopBridge-${TAG#v}-linux-x64.tar.gz"
           gh release download "$TAG" --pattern "$file" --pattern SHA256SUMS
+      - name: Verify the Linux bridge
+        if: inputs.test_revision == ''
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="ScriptOrchard-DesktopBridge-${TAG#v}-linux-x64.tar.gz"
           awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
       - name: Build the x86-64 RPM
         if: inputs.test_revision == ''
@@ -72,7 +116,7 @@ jobs:
           file="$1"
           rpm -qpR "$file"
           sha256sum "$file" > "$file.sha256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rpm-input
           path: rpm/*
@@ -88,7 +132,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rpm-input
           path: rpm
@@ -102,6 +146,7 @@ jobs:
           RPM_GPG_PRIVATE_KEY: ${{ !inputs.signing_test && secrets.RPM_GPG_PRIVATE_KEY || '' }}
           RPM_GPG_PASSPHRASE: ${{ !inputs.signing_test && secrets.RPM_GPG_PASSPHRASE || '' }}
           EXPECTED: ${{ vars.RPM_GPG_FINGERPRINT }}
+          PUBLISHED: ${{ needs.build.outputs.fingerprint }}
         run: |
           set -euo pipefail
           umask 077
@@ -113,6 +158,12 @@ jobs:
           [[ $# == 1 && "$1" =~ ^script-orchard-desktop-bridge-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.x86_64\.rpm$ ]]
           file="$1"
           test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
+          # Once a fingerprint is published, a missing setting is a mistake and
+          # must not turn into an unsigned package.
+          if [[ "$TEST_ONLY" == no && -n "$PUBLISHED" && "${EXPECTED^^}" != "$PUBLISHED" ]]; then
+            echo "::error::RPM_GPG_FINGERPRINT must be $PUBLISHED, as published in packaging/BRIDGE.md."
+            exit 1
+          fi
           if [[ "$TEST_ONLY" == no && -z "$key$pass$EXPECTED" ]]; then
             echo "::warning::RPM signing is not configured. Publishing an unsigned package."
             exit 0
@@ -152,7 +203,7 @@ jobs:
           grep -Eq 'Signature.*: OK' "$GNUPGHOME/check"
           sha256sum "$file" > "$file.sha256"
           echo "Verified RPM signing fingerprint: \`$EXPECTED\`" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bridge-rpm
           path: rpm/*
@@ -174,15 +225,16 @@ jobs:
           - registry.access.redhat.com/ubi9/ubi:latest
           - registry.access.redhat.com/ubi10/ubi:latest
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.test_revision != '' && 'rpm-input' || 'bridge-rpm' }}
           path: rpm
       - name: Install, run as an unprivileged user and remove
         env:
           IMAGE: ${{ matrix.image }}
+          MUST_BE_SIGNED: ${{ needs.build.outputs.fingerprint != '' && 'yes' || 'no' }}
         run: |
-          docker run --rm -i -v "$PWD/rpm:/packages:ro" -e TAG "$IMAGE" bash -eu <<'EOF'
+          docker run --rm -i -v "$PWD/rpm:/packages:ro" -e TAG -e MUST_BE_SIGNED "$IMAGE" bash -eu <<'EOF'
           cat /etc/os-release
           set -- /packages/*.rpm
           unsigned=(--allow-unsigned-rpm)
@@ -192,6 +244,9 @@ jobs:
             rpmkeys --checksig --verbose "$1"
             unsigned=()
             dnf_checks=(--setopt=localpkg_gpgcheck=1)
+          elif [[ "$MUST_BE_SIGNED" == yes ]]; then
+            echo "The RPM is not signed." >&2
+            exit 1
           fi
           if command -v zypper; then
             zypper --non-interactive install "${unsigned[@]}" --no-recommends "$1"
@@ -226,14 +281,14 @@ jobs:
           test ! -e /usr/bin/script-orchard-desktop-bridge
           EOF
   publish:
-    if: inputs.test_revision == '' && !inputs.signing_test
+    if: inputs.test_revision == '' && !inputs.signing_test && inputs.run_id == ''
     needs: smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bridge-rpm
           path: rpm

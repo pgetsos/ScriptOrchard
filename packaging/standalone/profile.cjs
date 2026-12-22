@@ -136,7 +136,7 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
           : await prompt("create");
       if (phrase === null || (!storage && !phrase)) return null;
       if (fs.existsSync(db)) {
-        const evidence = checkKey?.(db, password);
+        const evidence = await checkKey?.(db, password);
         if (evidence === "mismatch")
           throw Error("This recovery key does not match the workspace.");
         if (evidence !== "match" && !record && !fs.existsSync(legacy))
@@ -170,6 +170,13 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     const next = { ...state, ...values };
     write(stateFile, next);
     state = next;
+  }
+  /** Reads or changes a choice that only matters on this computer. */
+  function choice(name, value) {
+    if (!["godot", "dictionaries"].includes(name))
+      throw Error("Unknown choice");
+    if (value !== undefined) remember({ [name]: value });
+    return state[name] || undefined;
   }
   function visit(id) {
     if (!validBook(id)) throw Error("Invalid project");
@@ -374,6 +381,7 @@ function profile(home, storage, { root, checkKey, warn = () => {} } = {}) {
     pendingBook,
     drafts: () => [...pendingDrafts()],
     recent,
+    choice,
     visit,
     startup,
     destination,

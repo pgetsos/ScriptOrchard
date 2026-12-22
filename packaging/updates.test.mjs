@@ -56,6 +56,16 @@ test("stable release order, compatibility and update schedule", () => {
   assert.match(compatibility("0.7.1", ""), /unknown/);
   assert.match(compatibility("0.7.1", "0.7.2"), /differs/);
 });
+test("archives are named after the system and processor", () => {
+  const name = "ScriptOrchard-DesktopBridge-1.0.0-";
+  assert.equal(archiveName("1.0.0", "windows"), name + "windows-x64.zip");
+  assert.equal(archiveName("1.0.0", "windows-x64"), name + "windows-x64.zip");
+  assert.equal(
+    archiveName("1.0.0", "macos-arm64"),
+    name + "macos-arm64.tar.gz",
+  );
+  assert.ok(archiveName("1.0.0").includes("-" + process.arch + "."));
+});
 test("reject incomplete, tampered, prerelease and wrong-platform assets", async () => {
   const data = Buffer.from("fake release");
   const sha = (b) => createHash("sha256").update(b).digest("hex");

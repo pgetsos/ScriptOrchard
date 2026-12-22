@@ -451,6 +451,51 @@ export function Atlas({
     </div>
   );
 }
+/** Picks the Godot project on this computer. Only Desktop can open a folder. */
+function GodotFolder({
+  configured,
+  changed,
+}: {
+  configured: boolean;
+  changed: () => void;
+}) {
+  const [folder, set] = useState<string | null>(null),
+    [error, fail] = useState("");
+  useEffect(() => {
+    window.orchard?.godot().then(set, () => {});
+  }, []);
+  async function pick(action: "choose" | "forget") {
+    fail("");
+    try {
+      set(await window.orchard!.godot(action));
+      changed();
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "Could not use this folder.");
+    }
+  }
+  // SCRIPT_ORCHARD_GODOT_DIR is set on this computer and comes first.
+  if (configured && !folder) return null;
+  return (
+    <div className="flow">
+      <small>
+        {folder ? (
+          <>
+            Godot project: <code>{folder}</code>
+          </>
+        ) : (
+          "Choose the folder that contains project.godot. Script Orchard writes only to its own subfolder there."
+        )}
+      </small>
+      <button onClick={() => void pick("choose")}>
+        {folder ? "Change folder…" : "Choose Godot project…"}
+      </button>
+      {folder && (
+        <button onClick={() => void pick("forget")}>Disconnect</button>
+      )}
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
 export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
   const [connection, set] = useState<{
     bridge: boolean;
@@ -460,6 +505,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
     [status, show] = useState(""),
     // Takes the last sync wrote in a format Godot cannot play.
     [unplayable, list] = useState<VoiceProblem[]>([]);
+  const [checked, check] = useState(0);
   const owner = s.user.role === "owner";
   useEffect(() => {
     if (!owner) return;
@@ -471,7 +517,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
           show("Could not check the connection. Reopen Export to retry.");
       });
     return () => ctl.abort();
-  }, [owner]);
+  }, [owner, checked]);
   if (!owner) return null;
   async function sync() {
     if (
@@ -577,7 +623,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
             <small>Fix the start names listed above before syncing.</small>
           )}
         </>
-      ) : connection ? (
+      ) : connection && window.orchard ? null : connection ? (
         <details>
           <summary>
             {connection.bridge
@@ -585,21 +631,21 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
               : "Set up direct sync"}
           </summary>
           <p>
-            {window.orchard ? (
-              "Set SCRIPT_ORCHARD_GODOT_DIR to the folder containing project.godot and restart Script Orchard."
-            ) : (
-              <>
-                On the computer running the bridge, put the path to the folder
-                containing <code>project.godot</code> in{" "}
-                <code>private/godot-path.txt</code>. Open Export again through
-                the bridge as the workspace owner. Only the Desktop Bridge
-                writes to your game folder.
-              </>
-            )}
+            On the computer running the bridge, put the path to the folder
+            containing <code>project.godot</code> in{" "}
+            <code>private/godot-path.txt</code>. Open Export again through the
+            bridge as the workspace owner. Only the Desktop Bridge writes to
+            your game folder.
           </p>
         </details>
       ) : (
         !status && <small>Checking connection…</small>
+      )}
+      {connection && window.orchard && (
+        <GodotFolder
+          configured={connection.configured}
+          changed={() => check((n) => n + 1)}
+        />
       )}
       {status && <small role="status">{status}</small>}
       {unplayable.length > 0 && (

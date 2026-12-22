@@ -1,3 +1,4 @@
+// Turns the unpacked Electron in release/desktop into Script Orchard Desktop.
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -8,15 +9,23 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { unzipSync } from "fflate";
+import { desktopWorkspace } from "../contents.mjs";
+import { addRuntime } from "../runtime.mjs";
+import { platform } from "../updates.mjs";
+import { bundleApp, harden } from "./bundle.mjs";
 import policy from "./policy.json" with { type: "json" };
 import pkg from "../../package.json" with { type: "json" };
 
 const dir = resolve("release/desktop");
-const windows = process.platform === "win32";
-renameSync(
-  join(dir, windows ? "electron.exe" : "electron"),
-  join(dir, windows ? "ScriptOrchard.exe" : "script-orchard"),
-);
+const windows = process.platform === "win32",
+  mac = process.platform === "darwin";
+const [before, after] = windows
+  ? ["electron.exe", "ScriptOrchard.exe"]
+  : mac
+    ? ["Electron.app", "Script Orchard.app"]
+    : ["electron", "script-orchard"];
+const program = join(dir, after);
+renameSync(join(dir, before), program);
 if (windows)
   execFileSync(
     "powershell.exe",
@@ -28,7 +37,7 @@ if (windows)
       "-File",
       resolve("packaging/standalone/brand.ps1"),
       "-Program",
-      join(dir, "ScriptOrchard.exe"),
+      program,
       "-Icon",
       resolve("packaging/standalone/icon.ico"),
       "-Version",
@@ -36,42 +45,25 @@ if (windows)
     ],
     { stdio: "inherit", windowsHide: true },
   );
-const resources = join(dir, "resources"),
-  app = join(resources, "app"),
+const resources = mac
+    ? join(program, "Contents/Resources")
+    : join(dir, "resources"),
   root = join(resources, "workspace");
-mkdirSync(app);
 mkdirSync(root);
-cpSync("runtime", join(resources, "runtime"), { recursive: true });
-for (const name of [
-  "main.cjs",
-  "session.cjs",
-  "profile.cjs",
-  "native.cjs",
-  "policy.json",
-  "updates.cjs",
-  "workspace.cjs",
-  "library.cjs",
-  "preload.cjs",
-  "hosted.cjs",
-  "unlock.html",
-  "unlock.js",
-  "secret.cjs",
-])
-  cpSync("packaging/standalone/" + name, join(app, name));
-writeFileSync(
-  join(app, "package.json"),
-  JSON.stringify({
-    name: "script-orchard-desktop",
-    productName: "Script Orchard Desktop",
-    version: policy.desktopVersion,
-    main: "main.cjs",
-  }),
-);
+await addRuntime(platform, resources);
+bundleApp(resources);
+await harden(program);
 // Only consume the allowlisted build archive. Never copy a developer's working tree.
 const files = unzipSync(readFileSync("release/source.zip"));
-for (const name of JSON.parse(readFileSync("source-files.json", "utf8"))) {
+const listed = JSON.parse(readFileSync("source-files.json", "utf8"));
+const needed = desktopWorkspace().files;
+const unlisted = needed.filter((name) => !listed.includes(name));
+if (unlisted.length)
+  throw Error("Run npm run files. Not listed: " + unlisted.join(", "));
+for (const name of listed) {
   if (
-    !/^(server\/|shared\/|src\/.*\.gd$|packaging\/|(?:bridge|desktop|sync-game|providers|codex)\.mjs$|package(?:-lock)?\.json$|LICENSE$|.*\.md$)/.test(
+    !needed.includes(name) &&
+    !/^(server\/|shared\/|packaging\/|package-lock\.json$|LICENSE$|.*\.md$)/.test(
       name,
     )
   )
@@ -94,3 +86,25 @@ execFileSync(
   ],
   { cwd: root, stdio: "inherit" },
 );
+if (mac) {
+  const plist = join(program, "Contents/Info.plist");
+  const [number] = policy.desktopVersion.split("-");
+  for (const [key, value] of Object.entries({
+    CFBundleName: "Script Orchard",
+    CFBundleDisplayName: "Script Orchard",
+    CFBundleIdentifier: "io.github.pgetsos.ScriptOrchard",
+    CFBundleShortVersionString: number,
+    CFBundleVersion: number,
+  }))
+    execFileSync("plutil", ["-replace", key, "-string", value, plist]);
+  execFileSync("sips", [
+    "-s",
+    "format",
+    "icns",
+    "server/icon-512.png",
+    "--out",
+    join(resources, "electron.icns"),
+  ]);
+  // Not a developer's signature. Apple's chips refuse to run code without any.
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", program]);
+}

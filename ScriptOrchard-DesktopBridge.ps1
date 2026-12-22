@@ -76,8 +76,8 @@ $menu=New-Object System.Windows.Forms.ContextMenuStrip
 $null=$menu.Items.Add('Open Script Orchard',$null,{Start-Process 'http://127.0.0.1:3019'})
 $null=$menu.Items.Add('Reconnect',$null,{Stop-WriterConnection;Start-WriterConnection})
 $null=$menu.Items.Add('Sign in to Claude',$null,{
- $pathToClaude=& $node --input-type=module -e "import { claude } from './providers.mjs'; console.log(claude)"
- $cli=Get-Command $pathToClaude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+ $pathToClaude=& $node --input-type=module -e "import { cliPaths } from './providers.mjs'; console.log(cliPaths('claude')[0] || '')"
+ $cli=if($pathToClaude){Get-Command $pathToClaude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1}
  if($cli){Start-Process -FilePath $cli.Source -ArgumentList 'auth login'}
  else{[void][System.Windows.Forms.MessageBox]::Show("Run npm run claude:install in the Script Orchard directory, then reconnect the bridge.","Claude Code is optional")}
 })

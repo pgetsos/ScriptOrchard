@@ -21,6 +21,12 @@ git fetch --no-tags origin refs/heads/master
 if($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -cne $revision){throw 'Branch moved'}
 git merge-base --is-ancestor HEAD $revision
 if($LASTEXITCODE){throw 'Only fast-forward releases are allowed'}
+# With an update key in this checkout, updates must be signed. For source code
+# that is the commit's own signature, checked against the keys Git trusts here.
+if(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'packaging/update-key.pub')){
+ git verify-commit $revision
+ if($LASTEXITCODE){throw 'The new version has no signature that Git trusts on this computer. Set gpg.ssh.allowedSignersFile, or update by hand after reviewing it.'}
+}
 $output=Join-Path $base $revision
 if(!(Test-Path -LiteralPath $output)){
  $work=Join-Path $base ([guid]::NewGuid().ToString())

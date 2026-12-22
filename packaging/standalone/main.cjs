@@ -8,40 +8,23 @@ const {
   shell,
 } = require("electron");
 const { join } = require("node:path");
-const { mkdirSync, existsSync, rmSync } = require("node:fs");
-const { tmpdir } = require("node:os");
+const { existsSync, rmSync } = require("node:fs");
 const { start } = require("./session.cjs");
-const { prompt, createProfile, connect } = require("./native.cjs");
+const { prompt, waiting, createProfile, connect } = require("./native.cjs");
+const { localFile } = require("./requests.cjs");
 
-const policy = require("./policy.json");
 const incoming = [];
 function queueFile(args) {
-  const file = args
-    .slice(1)
-    .find(
-      (p) =>
-        require("node:path").isAbsolute(p) &&
-        !p.startsWith("\\\\") &&
-        policy.extensions.some((ext) => p.toLowerCase().endsWith("." + ext)),
-    );
+  const file = args.slice(1).find((p) => localFile(p));
   if (!file) return;
   incoming.push(file);
   if (editor && !editor.isDestroyed())
     editor.webContents.send("orchard-command", "incoming");
 }
 const { locations, report } = require("./workspace.cjs");
-const recovering = process.argv.includes("--desktop-smoke-recover");
-const smoke = recovering || process.argv.includes("--desktop-smoke");
-if (smoke) {
-  const id = process.env.ORCHARD_SMOKE_ID;
-  if (!/^[a-f0-9-]{36}$/.test(id))
-    throw Error("Set ORCHARD_SMOKE_ID to a new UUID for each smoke test.");
-  const dir = join(tmpdir(), "orchard-smoke-" + id);
-  if (!recovering) mkdirSync(dir, { mode: 0o700 });
-  else if (!existsSync(join(dir, "local/owner.key")))
-    throw Error("Missing first-launch smoke profile");
-  app.setPath("userData", dir);
-}
+const smoke =
+  process.argv.some((arg) => /^--desktop-smoke(-recover)?$/.test(arg)) &&
+  require("./smoke.cjs")(app);
 app.enableSandbox();
 // Matches the Start menu shortcut in desktop.iss, so Windows gives the taskbar
 // button and notices the same name and icon.
@@ -94,14 +77,7 @@ function fail(error) {
 function secureSession(ses, origin, headers) {
   ses.webRequest.onBeforeRequest((details, done) => {
     const url = new URL(details.url);
-    // Hold off autosave while the packaged test interrupts a real edit.
-    if (
-      smoke &&
-      !recovering &&
-      details.method === "PUT" &&
-      url.pathname === "/api/project"
-    )
-      return done({ cancel: true });
+    if (smoke && smoke.holds(details)) return done({ cancel: true });
     done({ cancel: url.origin !== origin && url.protocol !== "data:" });
   });
   ses.webRequest.onBeforeSendHeaders((details, done) => {
@@ -130,35 +106,6 @@ function secureSession(ses, origin, headers) {
     });
     done(answer.response === 1);
   });
-}
-async function checkHostedSession() {
-  // Check the packaged preload in a separate, disposable origin without any
-  // real server or credentials.
-  const server = require("node:http").createServer((_request, response) => {
-    response.setHeader("Content-Type", "text/html");
-    response.end("<!doctype html><title>Hosted test</title>");
-  });
-  server.listen(0, "127.0.0.1");
-  let remote;
-  try {
-    await require("node:events").once(server, "listening");
-    remote = await require("./native.cjs").hosted(
-      "http://127.0.0.1:" + server.address().port,
-      { show: false },
-    );
-    const web = remote.webContents;
-    if (
-      web.session.isPersistent() ||
-      !(await web.executeJavaScript(
-        'window.orchardTemporarySession === true && typeof window.orchard === "undefined" && typeof window.require === "undefined"',
-      ))
-    )
-      throw Error("Hosted window isolation failed");
-    console.log("Hosted session isolation verified");
-  } finally {
-    remote?.destroy();
-    server.close();
-  }
 }
 async function launch() {
   const root = join(process.resourcesPath, "workspace");
@@ -196,24 +143,28 @@ async function launch() {
       version,
       ...options,
     });
+  // A large workspace on a slow disk can take minutes, above all after an
+  // update. That is no reason to give up, but it needs saying.
+  const progress = waiting();
   if (
     existsSync(join(home, "workspace", "writer.sqlite")) &&
     require("./profile.cjs").read(join(home, "desktop-version.json"))
       ?.version !== version
   )
     await workspace.archive({ action: "upgrade" });
+  if (progress.signal.aborted) return finish(0);
   paths.begin(home);
   const vault = createProfile(home, node, root);
   const challenge = smoke
     ? async (mode) => {
         if (mode !== "create" && mode !== "unlock")
           throw Error("Unexpected smoke prompt");
-        return prompt(mode, true);
+        return prompt(mode, smoke);
       }
-    : prompt;
+    : (mode) => progress.during(() => prompt(mode));
   const password = await vault.open(challenge);
   if (!password && smoke) throw Error("Smoke profile was not unlocked");
-  if (!password) return finish(0);
+  if (!password || progress.signal.aborted) return finish(0);
   if (
     smoke &&
     (await createProfile(home, node, root).open(challenge)) !== password
@@ -225,12 +176,15 @@ async function launch() {
     home,
     password,
     settings: vault.settings(),
+    godot: vault.choice("godot"),
+    signal: progress.signal,
     prompt: challenge,
     onFailure: (error) => {
       report(userData, app.getVersion(), "backend");
       fail(error);
     },
   });
+  progress.done();
   if (!services && smoke) throw Error("Smoke session was not started");
   if (!services) return finish(0);
   paths.initialized(home);
@@ -246,6 +200,10 @@ async function launch() {
   const { origin, headers, cookie } = services;
   const ses = session.defaultSession;
   secureSession(ses, origin, headers);
+  // Electron fetches missing spelling dictionaries from Google by itself. Stop
+  // that unless the person allowed it under Workspace. Scenes do not need it.
+  if (!vault.choice("dictionaries"))
+    ses.setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:1/");
   // Never leave an authenticated cookie behind on a reusable localhost port.
   headers.Cookie = "nw_session=" + cookie;
   await ses.clearStorageData({
@@ -322,6 +280,8 @@ async function launch() {
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
+      // macOS shows the first menu under the name of the program.
+      ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
       ...connect(
         editor,
         origin,
@@ -331,6 +291,7 @@ async function launch() {
         smoke,
         incoming,
         workspace,
+        services,
       ),
       { role: "editMenu" },
       {
@@ -357,15 +318,9 @@ async function launch() {
   web.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
-  let interruptTimer;
   web.on("render-process-gone", (_, details) => {
     report(userData, app.getVersion(), "renderer");
-    if (interruptTimer && details.reason !== "clean-exit") {
-      clearTimeout(interruptTimer);
-      console.log(
-        "Desktop smoke observed renderer termination",
-        details.reason,
-      );
+    if (smoke && smoke.interrupted(details)) {
       // Let Chromium finish dispatching the event before destroying its window.
       setImmediate(() => void finish(0));
       return;
@@ -382,159 +337,23 @@ async function launch() {
       ? "/#/projects"
       : vault.destination(services.books);
   if (
-    recovering &&
+    smoke &&
+    smoke.recovering &&
     (destination !== "/?book=main" || vault.settings().startup !== "projects")
   )
     throw Error("Restart did not find the interrupted book");
   await editor.loadURL(origin + destination);
   if (!smoke) return editor.show();
-  const owner = await web.executeJavaScript(
-    `fetch("/api/workspace").then(r=>r.json()).then(w=>w?.user?.role)`,
-  );
-  if (
-    owner !== "owner" ||
-    (await fetch(origin + "/api/workspace")).status !== 403
-  )
-    throw Error("Session isolation failed");
-  async function waitFor(check, message) {
-    const until = Date.now() + 20000;
-    do {
-      if (await check()) return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    } while (Date.now() < until);
-    throw Error(message);
-  }
-  const visible = (selector) => () =>
-    web.executeJavaScript(
-      "!!document.querySelector(" + JSON.stringify(selector) + ")",
-    );
-  if (!recovering) {
-    await checkHostedSession();
-    await waitFor(
-      visible('.tool-choice button[data-choice="writing"]'),
-      "Missing first launch writing choice",
-    );
-    await web.executeJavaScript(
-      `document.querySelector('.tool-choice button[data-choice="writing"]').click()`,
-    );
-    await waitFor(visible("header button.project"), "Editor failed to mount");
-    if (await visible('nav button[aria-label="Game"]')())
-      throw Error("Game tools visible in writing only");
-    await web.executeJavaScript(`(async()=>{
-      if(typeof window.require!=="undefined"||typeof window.process!=="undefined")throw Error("Renderer is privileged");
-      const data=await fetch("/api/workspace").then(r=>r.json());
-      const native=window.orchard;
-      const options=await native.settings();
-      const projects=await fetch("/api/projects").then(r=>r.json());
-      await native.visit("main",projects);
-      if((await native.startup("projects")).startup!=="projects")throw Error("Startup preference failed");
-      if(options.keep!==14)throw Error("Missing desktop settings");
-      if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
-      const files=await fetch("/api/copies",{method:"POST",headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify({rev:data.rev})}).then(r=>r.json());
-      if(!files.some(s=>s.includes("manual-")))throw Error("Backup failed");
-    })()`);
-    if ((await createProfile(home, node, root).open(challenge)) !== password)
-      throw Error("Unlock failed");
-    web.send("orchard-command", "settings");
-    await waitFor(
-      () =>
-        web.executeJavaScript(
-          `document.querySelector(".release-info")?.textContent.includes(${JSON.stringify(app.getVersion())})`,
-        ),
-      "Desktop version label mismatch",
-    );
-    await waitFor(
-      () =>
-        web.executeJavaScript(
-          `[...document.querySelectorAll(".settings-page summary")].some(x=>x.textContent==="Two-step sign-in")`,
-        ),
-      "Missing desktop authenticator controls",
-    );
-    // Settings leaves out the title of a project nobody has written in yet.
-    await web.executeJavaScript(
-      `document.querySelector('nav button[aria-label="Manuscript"]').click()`,
-    );
-    await waitFor(visible("header button.project"), "Missing project button");
-    await web.executeJavaScript(
-      'document.querySelector("header button.project").click()',
-    );
-    await waitFor(
-      visible("dialog[open] input[autofocus],dialog[open] label input"),
-      "Missing project title",
-    );
-    await web.executeJavaScript(`(()=>{
-      const input=[...document.querySelectorAll("dialog[open] label")].find(x=>x.textContent.trim()==="Title")?.querySelector("input");
-      if(!input)throw Error("Missing project title field");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Recover this manuscript");
-      input.dispatchEvent(new Event("input",{bubbles:true}));
-    })()`);
-    await waitFor(
-      () => vault.journal("main")?.project.title === "Recover this manuscript",
-      "Editor did not journal the change",
-    );
-    const pid = web.getOSProcessId();
-    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid)
-      throw Error("Invalid smoke renderer process");
-    console.log(
-      "Desktop smoke verified the draft on disk. Interrupting the renderer.",
-    );
-    interruptTimer = setTimeout(
-      () =>
-        fail(Error("Renderer did not terminate after the interrupted edit")),
-      15000,
-    );
-    // Avoid waiting for Chromium crash reporting on headless Linux runners.
-    if (process.platform === "linux") process.kill(pid, "SIGKILL");
-    else web.forcefullyCrashRenderer();
-    return;
-  }
-  await waitFor(
-    () =>
-      web.executeJavaScript(`(()=>{
-    const button=[...document.querySelectorAll("button")].find(b=>b.textContent==="Recover draft");
-    if(!button)return false;
-    button.click();
-    return true;
-  })()`),
-    "Missing recovery prompt",
-  );
-  await waitFor(
-    () =>
-      web.executeJavaScript(
-        `document.querySelector("header button.project span")?.textContent==="Recover this manuscript"`,
-      ),
-    "Recovery did not return to the edited project",
-  );
-  if (vault.pendingBook()) throw Error("Recovered journal was not cleared");
-  if (await visible('nav button[aria-label="Game"]')())
-    throw Error("Writing preference did not persist across restart");
-  web.send("orchard-command", "backups");
-  await waitFor(
-    visible('[data-setting="desktop-backups"]'),
-    "Workspace menu failed",
-  );
-  const downloaded = new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(Error("Timed out saving the project")),
-      15000,
-    );
-    ses.once("will-download", (_, item) =>
-      item.once("done", (_, state) => {
-        clearTimeout(timer);
-        if (state === "completed") resolve();
-        else reject(Error(state));
-      }),
-    );
+  await smoke.run({
+    web,
+    origin,
+    home,
+    vault,
+    unlockAgain: async () =>
+      (await createProfile(home, node, root).open(challenge)) === password,
+    fail,
+    finish,
   });
-  web.send("orchard-command", "copy");
-  await downloaded;
-  const exported = JSON.parse(
-    require("node:fs").readFileSync(join(home, "test-download"), "utf8"),
-  );
-  if (exported.title !== "Recover this manuscript")
-    throw Error("Export after recovery failed");
-  console.log("Desktop smoke passed");
-  await finish(0);
 }
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else {

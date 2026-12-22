@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && node server/offline.mjs && node server/source.mjs",
     "start": "node --env-file-if-exists=.env server/main.ts",
-    "test": "node --test tests/*.test.ts packaging/updates.test.mjs",
+    "test": "node --test tests/*.test.ts packaging/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "format": "prettier --write .",

@@ -1,0 +1,34 @@
+name: Check dependencies
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Look for known problems in what people receive
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Look for serious problems in the build tools
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+      - name: Verify the registry signatures of all packages
+        if: ${{ !cancelled() }}
+        run: npm audit signatures
+      # Dependabot does not know about the Node.js inside the packages.
+      - name: Look for a security release of the packaged Node.js
+        if: ${{ !cancelled() }}
+        run: node packaging/outdated.mjs

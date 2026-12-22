@@ -2,6 +2,7 @@ import pkg from "./package.json" with { type: "json" };
 import { createQueue, queueTables } from "./server/jobs.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connectDesktop } from "./desktop.mjs";
@@ -10,7 +11,14 @@ import { recall, output } from "./server/memory.ts";
 import express from "express";
 import { providers, generate, options } from "./providers.mjs";
 import { models, completeLocal } from "./server/ai.ts";
-import { Readable } from "node:stream";
+import { createAllowance, dailyLimit } from "./packaging/allowance.mjs";
+import {
+  mediaLimit,
+  passOn,
+  readBody,
+  readJson,
+  safeHeaders,
+} from "./packaging/answers.mjs";
 const app = express(),
   port = Number(process.env.BRIDGE_PORT || 3019);
 const sessionName = process.env.WRITER_APP_ID
@@ -19,18 +27,27 @@ const sessionName = process.env.WRITER_APP_ID
 const base =
   process.env.WRITER_APP_URL ||
   "http://127.0.0.1:" + Number(process.env.WRITER_PORT || 3018);
-const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST
-  ? connectDesktop(base)
-  : undefined;
 const desktopToken = process.env.ORCHARD_WINDOW_TOKEN;
 const localHost = () => "127.0.0.1:" + (port || listener.address().port);
 const queueFolder = process.env.DATA_DIR || "private";
 mkdirSync(queueFolder, { recursive: true });
+export const allowance = createAllowance({
+  file: join(queueFolder, "allowance.json"),
+  limit: dailyLimit(process.env.BRIDGE_DAILY_PROMPTS),
+  changed: (info) => process.send?.({ type: "allowance", info }),
+});
+const ask = (...request) => {
+  allowance.take();
+  return generate(...request);
+};
+const relayBusy = process.env.SCRIPT_ORCHARD_SSH_HOST
+  ? connectDesktop(base, ask)
+  : undefined;
 const queue = new DatabaseSync(join(queueFolder, "assistant.sqlite"));
 queue.exec(queueTables);
 const worker = createQueue(queue, async (model, messages, signal) => {
   if (options.includes(model))
-    return generate(
+    return ask(
       model,
       messages.map((m) => m.role.toUpperCase() + "\n" + m.content).join("\n\n"),
       signal,
@@ -83,7 +100,10 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.static(fileURLToPath(new URL("./dist", import.meta.url))));
-app.get("/health", (_req, res) => res.send("OK"));
+// The version tells a second copy that this port belongs to a bridge.
+app.get("/health", (_req, res) =>
+  res.set("X-Orchard-Bridge", pkg.version).send("OK"),
+);
 app.use(
   "/api",
   express.raw({ type: () => true, limit: "64mb" }),
@@ -120,14 +140,14 @@ app.use(
           "set-cookie",
           cookie.replace(/^nw_session=/, sessionName + "="),
         );
-      for (const k of ["content-type", "content-disposition"])
-        if (r.headers.has(k)) res.set(k, r.headers.get(k));
+      res.set(
+        safeHeaders(
+          r.headers.get("content-type"),
+          r.headers.get("content-disposition"),
+        ),
+      );
       res.status(r.status);
-      if (r.body)
-        Readable.fromWeb(r.body)
-          .on("error", () => res.end())
-          .pipe(res);
-      else res.end();
+      passOn(r, res);
     };
     try {
       if (req.path === "/pair-subscriptions") {
@@ -138,7 +158,7 @@ app.use(
         )
           return res.sendStatus(403);
         const auth = await upstream("/workspace");
-        if (!auth.ok || (await auth.json()).user?.role !== "owner")
+        if (!auth.ok || (await readJson(auth)).user?.role !== "owner")
           return res.sendStatus(403);
         try {
           await relayBusy.pair();
@@ -147,11 +167,23 @@ app.use(
           return res.status(409).json({ error: error.message });
         }
       }
+      if (req.path === "/bridge-pause") {
+        if (
+          req.method !== "POST" ||
+          req.get("origin") !== "http://" + localHost()
+        )
+          return res.sendStatus(403);
+        const auth = await upstream("/workspace");
+        if (!auth.ok || (await readJson(auth)).user?.role !== "owner")
+          return res.sendStatus(403);
+        const { paused } = JSON.parse(req.body.toString());
+        return res.json(allowance.pause(paused));
+      }
       if (req.path === "/jobs") {
         if (req.get("X-Writer") !== "1") return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
-        const w = await r.json();
+        const w = await readJson(r);
         if (w?.user?.role !== "owner") return res.sendStatus(403);
         const data =
           req.method === "POST" ? JSON.parse(req.body.toString()) : {};
@@ -178,7 +210,7 @@ app.use(
         if (req.get("X-Writer") !== "1") return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
-        if ((await r.json())?.user?.role !== "owner")
+        if ((await readJson(r))?.user?.role !== "owner")
           return res.sendStatus(403);
         return res.json({
           bridge: true,
@@ -193,7 +225,7 @@ app.use(
           return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
-        const w = await r.json();
+        const w = await readJson(r);
         if (w.user?.role !== "owner") return res.sendStatus(403);
         try {
           const data = JSON.parse(req.body.toString());
@@ -226,7 +258,7 @@ app.use(
           return res.sendStatus(403);
         const r = await upstream("/workspace");
         if (!r.ok) return forward(r);
-        const w = await r.json();
+        const w = await readJson(r);
         if (w?.user?.role !== "owner") return res.sendStatus(403);
         if (
           w.rev !== JSON.parse(req.body.toString()).rev ||
@@ -243,7 +275,7 @@ app.use(
             const m = await upstream("/media/" + id);
             if (!m.ok) throw Error("Missing media");
             return {
-              bytes: new Uint8Array(await m.arrayBuffer()),
+              bytes: new Uint8Array(await readBody(m, mediaLimit)),
               mime: m.headers.get("content-type") || "",
             };
           };
@@ -261,7 +293,7 @@ app.use(
         if (req.get("X-Writer") !== "1") return res.sendStatus(403);
         const auth = await upstream("/workspace");
         if (!auth.ok) return forward(auth);
-        const account = (await auth.json())?.user;
+        const account = (await readJson(auth))?.user;
         if (!account) return res.sendStatus(401);
         if (account.role !== "owner") return forward(await upstream(req.url));
         const [local, status, server] = await Promise.all([
@@ -270,7 +302,7 @@ app.use(
           // OpenAI-compatible models run on the server, not this computer.
           req.path === "/models"
             ? upstream("/models")
-                .then((r) => (r.ok ? r.json() : []))
+                .then((r) => (r.ok ? readJson(r) : []))
                 .catch(() => [])
             : [],
         ]);
@@ -286,13 +318,14 @@ app.use(
                 local,
                 address: base,
                 pairing: relayBusy?.info(),
+                allowance: allowance.info(),
                 version: pkg.version,
                 // A server on another computer tells only its owner.
                 serverVersion:
                   process.env.WRITER_SERVER_VERSION ||
                   (
                     await upstream("/providers")
-                      .then((r) => r.json())
+                      .then(readJson)
                       .catch(() => undefined)
                   )?.serverVersion ||
                   "",
@@ -304,7 +337,7 @@ app.use(
         if (!r.ok) return forward(r);
         return res.json(
           await recall(
-            await r.json(),
+            await readJson(r),
             String(JSON.parse(req.body.toString()).query || ""),
             ctl.signal,
           ),
@@ -316,13 +349,13 @@ app.use(
         const auth = await upstream("/workspace");
         if (!auth.ok) return forward(auth);
         if (
-          (await auth.json())?.user?.role !== "owner" ||
+          (await readJson(auth))?.user?.role !== "owner" ||
           /^API · /.test(JSON.parse(req.body.toString()).model)
         )
           return forward(await upstream("/chat", "POST", req.body));
         const r = await upstream("/prompt", "POST", req.body);
         if (!r.ok) return forward(r);
-        const { prompt, messages, sources } = await r.json();
+        const { prompt, messages, sources } = await readJson(r);
         const { model, stream } = JSON.parse(req.body.toString());
         const writer = output(res, !!stream);
         const finish = writer.finish,
@@ -340,7 +373,7 @@ app.use(
         if (options.includes(model)) {
           try {
             return writer.finish({
-              content: await generate(model, prompt, ctl.signal, writer.delta),
+              content: await ask(model, prompt, ctl.signal, writer.delta),
               sources,
             });
           } catch (e) {
@@ -348,8 +381,8 @@ app.use(
               return writer.finish({
                 error: "Subscription stream interrupted.",
               });
-            return res.status(502).json({
-              error: /^(Sign in|Provider unavailable|Your plan)/.test(e.message)
+            return res.status(e.code === "ALLOWANCE" ? 429 : 502).json({
+              error: e.expose
                 ? e.message
                 : "Subscription request failed or timed out.",
             });
@@ -384,9 +417,22 @@ app.use(
     }
   },
 );
-export const listener = app.listen(port, "127.0.0.1", () =>
+export const listener = createServer(app).listen(port, "127.0.0.1");
+listener.once("listening", () =>
   console.log("Script Orchard Desktop Bridge ready at http://" + localHost()),
 );
+// Started with "npm run bridge". The launcher reports this in its own way.
+if (import.meta.main)
+  listener.once("error", (error) => {
+    process.stderr.write(
+      (error.code === "EADDRINUSE"
+        ? "Port " +
+          port +
+          " is already in use. Close the other bridge or set BRIDGE_PORT."
+        : error.message) + "\n",
+      () => process.exit(1),
+    );
+  });
 export async function closeBridge() {
   listener.close();
   listener.closeAllConnections();

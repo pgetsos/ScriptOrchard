@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -9,17 +9,32 @@ import {
   renameSync,
   rmSync,
   mkdtempSync,
+  readdirSync,
   lstatSync,
   chmodSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import * as tar from "tar";
+import signature from "./signature.cjs";
+
+const {
+  manifestName,
+  signatureName,
+  manifestLimit,
+  signedFiles,
+  sha256: hash,
+} = signature;
 
 const run = promisify(execFile);
 const stable = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
 export const day = 86400000;
-export const platform = process.platform === "win32" ? "windows" : "linux";
+/** This computer, in the words of the release files. */
+export const platform =
+  ({ win32: "windows", darwin: "macos" }[process.platform] || "linux") +
+  "-" +
+  process.arch;
 export function newer(v, installed) {
   if (!stable.test(v) || !stable.test(installed)) return false;
   const a = v.split(".").map(Number),
@@ -44,9 +59,8 @@ export function archiveName(v, os = platform) {
     "ScriptOrchard-DesktopBridge-" +
     v +
     "-" +
-    os +
-    "-x64" +
-    (os === "windows" ? ".zip" : ".tar.gz")
+    (os.includes("-") ? os : os + "-x64") +
+    (os.startsWith("windows") ? ".zip" : ".tar.gz")
   );
 }
 export function github(repo, privateAccess) {
@@ -113,7 +127,12 @@ export function github(repo, privateAccess) {
     return Buffer.concat(parts);
   };
 }
-export async function latest(read, os = platform) {
+/** The keys of this installation. Null means its updates are not signed. */
+export const trusted = (
+  folder = fileURLToPath(new URL("./", import.meta.url)),
+) => signature.updateKeys(join(folder, "update-key.pub"));
+
+export async function latest(read, os = platform, keys = null) {
   const r = JSON.parse((await read(undefined, 1024 * 1024)).toString());
   if (
     r.draft ||
@@ -123,40 +142,54 @@ export async function latest(read, os = platform) {
   )
     throw Error("No stable release found.");
   const version = r.tag_name.slice(1);
+  const named = (name) =>
+    r.assets.filter((a) => a.name === name && a.state === "uploaded");
   const find = (name) => {
-    const matches = r.assets.filter(
-      (a) => a.name === name && a.state === "uploaded",
-    );
+    const matches = named(name);
     if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id))
       throw Error("Incomplete release. Try again later.");
     return matches[0];
   };
-  return {
+  const release = {
     version,
     archive: find(archiveName(version, os)),
     sums: find("SHA256SUMS"),
   };
+  if (!keys) return release;
+  // Check who made the release before offering it.
+  if (![manifestName, signatureName].every((name) => named(name).length))
+    throw Error("Version " + version + " is not signed. It was not offered.");
+  const signed = signedFiles({
+    keys,
+    product: "bridge",
+    version,
+    manifest: await fetchAsset(read, find(manifestName), manifestLimit),
+    signature: await fetchAsset(read, find(signatureName), 1024),
+  }).get(release.archive.name);
+  if (!signed || signed.size !== release.archive.size)
+    throw Error("The signed file list does not match this release.");
+  return { ...release, signed: signed.sha256 };
 }
-const hash = (data) => createHash("sha256").update(data).digest("hex");
-export async function verified(read, { archive, sums }) {
-  const get = async (item, limit) => {
-    if (item.size > limit) throw Error("Oversized asset.");
-    const b = await read(item.id, limit);
-    if (
-      b.length !== item.size ||
-      (item.digest && item.digest !== "sha256:" + hash(b))
-    )
-      throw Error("GitHub asset digest or size mismatch.");
-    return b;
-  };
-  const lines = (await get(sums, 65536))
+async function fetchAsset(read, item, limit) {
+  if (item.size > limit) throw Error("Oversized asset.");
+  const b = await read(item.id, limit);
+  if (
+    b.length !== item.size ||
+    (item.digest && item.digest !== "sha256:" + hash(b))
+  )
+    throw Error("GitHub asset digest or size mismatch.");
+  return b;
+}
+export async function verified(read, { archive, sums, signed }) {
+  const lines = (await fetchAsset(read, sums, 65536))
     .toString()
     .split(/\r?\n/)
     .filter((l) => l.slice(66) === archive.name);
   if (lines.length !== 1 || !/^[a-f0-9]{64}  /.test(lines[0]))
     throw Error("Missing or ambiguous checksum.");
-  const data = await get(archive, 160 * 1024 * 1024);
-  if (hash(data) !== lines[0].slice(0, 64))
+  const data = await fetchAsset(read, archive, 160 * 1024 * 1024);
+  const actual = hash(data);
+  if (actual !== lines[0].slice(0, 64) || (signed && actual !== signed))
     throw Error("Package checksum mismatch.");
   return data;
 }
@@ -182,6 +215,53 @@ export function versionAt(dir) {
   return JSON.parse(readFileSync(join(dir, "app/package.json"), "utf8"))
     .version;
 }
+/** Reads a small JSON object, or an empty one if it is missing or damaged. */
+export function savedJson(file) {
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8"));
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : {};
+  } catch {
+    return {};
+  }
+}
+/**
+ * Which installation to run: the one chosen by an in-app update, unless the
+ * package under `root` is as new, or that update can no longer be read.
+ */
+export function selected(root) {
+  const { active, previous } = savedJson(join(root, ".updates/current.json"));
+  try {
+    const dir = slot(root, active);
+    if (
+      active &&
+      newer(versionAt(dir), versionAt(root)) &&
+      existsSync(join(dir, "app/packaging/desktop.mjs"))
+    )
+      return { active, previous };
+  } catch {}
+  return { active: "" };
+}
+/**
+ * Removes what interrupted or replaced updates left behind. Only call this
+ * while holding the lock, or it could remove an update in progress.
+ */
+export function tidy(root, keep) {
+  const updates = join(root, ".updates");
+  for (const name of readdirSync(updates)) {
+    try {
+      if (/^slot-[a-zA-Z0-9_-]{6}$/.test(name) && !keep.includes(name))
+        rmSync(slot(root, name), {
+          recursive: true,
+          force: true,
+          maxRetries: 2,
+        });
+      else if (/^(current|options)\.json\.[a-f0-9-]{36}$/.test(name))
+        rmSync(join(updates, name));
+    } catch {}
+  }
+}
 export async function extract(root, version, data, os = platform) {
   const parent = join(root, ".updates");
   mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -189,7 +269,7 @@ export async function extract(root, version, data, os = platform) {
   const dir = mkdtempSync(join(parent, "slot-"));
   const prefix =
     archiveName(version, os).replace(/(\.tar\.gz|\.zip)$/, "") + "/";
-  const windows = os === "windows";
+  const windows = os.startsWith("windows");
   let count = 0,
     size = 0;
   function validate(name, len) {

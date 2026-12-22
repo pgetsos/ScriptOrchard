@@ -9,13 +9,15 @@ import {
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pairSubscriptions } from "./packaging/pairing.mjs";
+import { readJson } from "./packaging/answers.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { models, completeLocal } from "./server/ai.ts";
 import { recall, useIndex } from "./server/memory.ts";
-import { providers, generate, options } from "./providers.mjs";
+import { providers, options } from "./providers.mjs";
 import pkg from "./package.json" with { type: "json" };
 const exec = promisify(execFile);
-export function connectDesktop(base) {
+/** `ask` runs a subscription prompt, within what this computer allows. */
+export function connectDesktop(base, ask) {
   if (base !== "http://127.0.0.1:3018") return;
   let subscriptions = existsSync("private/subscriptions.key");
   const local = existsSync("private/compute.key");
@@ -81,7 +83,7 @@ export function connectDesktop(base) {
       }
       throw Error("Website relay unavailable.");
     }
-    return r.json();
+    return readJson(r);
   }
   let busy = false,
     polling = false;
@@ -155,7 +157,7 @@ export function connectDesktop(base) {
           .map((m) => m.role.toUpperCase() + "\n" + m.content)
           .join("\n\n");
         reply = {
-          content: await generate(work.model, prompt, ctl.signal, (v) => {
+          content: await ask(work.model, prompt, ctl.signal, (v) => {
             chunk += v;
           }),
           sources: work.sources,
@@ -175,12 +177,15 @@ export function connectDesktop(base) {
           },
         );
       else throw Error("Unknown request");
-    } catch {
+    } catch (error) {
       refreshAt = 0;
       reply = {
-        error: options.includes(work.model)
-          ? "Desktop subscription unavailable. Check your CLI sign-in and usage limits."
-          : "Desktop Ollama unavailable.",
+        error:
+          error.code === "ALLOWANCE"
+            ? error.message
+            : options.includes(work.model)
+              ? "Desktop subscription unavailable. Check your CLI sign-in and usage limits."
+              : "Desktop Ollama unavailable.",
       };
     } finally {
       clearTimeout(timer);

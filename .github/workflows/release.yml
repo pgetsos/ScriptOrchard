@@ -1,10 +1,10 @@
 name: Build release
+# Every file is built, tested and signed first. The release appears in one step
+# at the end, and only for a commit on master that passed CI.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -14,8 +14,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  package:
+  gate:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a tag on master with a successful CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash ci/gate.sh
+  package:
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,12 +42,9 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      - name: Verify the tag and release manifest
+      - name: Verify the release manifest
         run: |
           set -euo pipefail
-          version=$(node -p "require('./package.json').version")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF_NAME" = "v$version"
           git ls-files | LC_ALL=C sort > "$RUNNER_TEMP/tracked"
           sed -n 's/^!//p' .dockerignore | LC_ALL=C sort > "$RUNNER_TEMP/includes"
           diff -u "$RUNNER_TEMP/tracked" "$RUNNER_TEMP/includes"
@@ -44,7 +57,13 @@ jobs:
           npm ci
           npm test
           npm run package:bridge
-          npm run test:bridge
+          WRITER_TRAY_TEST=1 npm run test:bridge
+      - name: List the npm packages behind this version
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          npm sbom --package-lock-only --sbom-format cyclonedx --sbom-type application > "release/packages/ScriptOrchard-$version-sbom.cdx.json"
+          test "$(jq -r .bomFormat "release/packages/ScriptOrchard-$version-sbom.cdx.json")" = CycloneDX
       - name: Build and smoke-test the release image
         run: bash ci/release-image.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,7 +120,7 @@ jobs:
           if ((Get-Content $config -Raw | ConvertFrom-Json).bridgePort -ne 3020 -or (Test-Path $link)) { throw 'Reinstallation failed' }
           Invoke-SetupTest "$root/unins000.exe" ''
           if ((Test-Path "$root/ScriptOrchard.exe") -or !(Test-Path $config)) { throw 'Uninstall failed' }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-setup
           path: |
@@ -110,69 +129,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
-  publish:
-    needs: [package, windows]
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-files
-          path: files
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: windows-setup
-          path: files
-      - name: Publish only verified artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          cd files
-          sha256sum --strict -c SHA256SUMS
-          tag="$GITHUB_REF_NAME"
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release view "$tag" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/existing"
-            for asset in *; do
-              if grep -Fqx "$asset" "$RUNNER_TEMP/existing"; then
-                echo "Refusing to overwrite an existing release file: $asset" >&2
-                exit 1
-              fi
-            done
-            gh release upload "$tag" ./*
-          else
-            # Use the matching entry from the verified source archive. Resolve
-            # documentation links against the tag on the GitHub release page.
-            version="${tag#v}"
-            notes="$RUNNER_TEMP/notes.md"
-            unzip -p "ScriptOrchard-$version-source.zip" "ScriptOrchard-$version/CHANGELOG.md" |
-              awk -v heading="## $version" '/^## / { if (found) exit; found = ($0 == heading); next } found { print }' |
-              sed -E "s|\\]\\(([[:alnum:]_./-]+\\.md)|](https://github.com/$GH_REPO/blob/$tag/\\1|g" > "$notes"
-            grep -q '[^[:space:]]' "$notes" || { echo "Missing changelog entry for $tag" >&2; exit 1; }
-            printf '\n[Code signing policy](https://github.com/%s/blob/%s/CODE_SIGNING.md) · [Privacy policy](https://github.com/%s/blob/%s/PRIVACY.md)\n' \
-              "$GH_REPO" "$tag" "$GH_REPO" "$tag" >> "$notes"
-            gh release create "$tag" ./* --verify-tag --latest --title "Script Orchard $tag" --notes-file "$notes"
-          fi
   bridge-linux:
-    needs: publish
+    needs: package
     permissions:
+      # The called workflow can also publish on its own. Here it does not.
       contents: write
     uses: ./.github/workflows/bridge-linux.yml
     with:
       tag: ${{ github.ref_name }}
+      from_run: true
   rpm:
-    needs: publish
+    needs: package
     # Dispatch on the verified tag so the signing job runs in its own protected
     # environment. No signing credentials are passed through this workflow.
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
       actions: write
+    outputs:
+      run: ${{ steps.build.outputs.run }}
     steps:
       - name: Start the Bridge RPM workflow and require a successful run
+        id: build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -181,8 +159,10 @@ jobs:
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           api="repos/$GITHUB_REPOSITORY/actions"
           run=$(gh api "$api/workflows/rpm.yml/dispatches" -X POST \
-            -H "X-GitHub-Api-Version: 2026-03-10" -f ref="$tag" -f "inputs[tag]=$tag" --jq .workflow_run_id)
+            -H "X-GitHub-Api-Version: 2026-03-10" -f ref="$tag" -f "inputs[tag]=$tag" \
+            -f "inputs[run_id]=$GITHUB_RUN_ID" --jq .workflow_run_id)
           [[ "$run" =~ ^[0-9]+$ ]]
+          echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Bridge RPM workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
           while true; do
             result=$(gh api "$api/runs/$run" --jq '.conclusion // "pending"')
@@ -192,17 +172,166 @@ jobs:
               *) echo "::error::Bridge RPM workflow $run ended with $result"; exit 1 ;;
             esac
           done
-  dockerhub:
-    needs: publish
+  docker-arm64:
+    needs: gate
+    # The release goes ahead without this image if the build fails.
+    continue-on-error: true
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test the image for ARM
+        run: bash ci/release-image.sh arm64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extra-docker-arm64
+          path: release/packages/*-docker-linux-arm64.tar.gz*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  experimental:
+    needs: package
+    # Nobody has used these on a real computer yet. They never hold up a release.
+    continue-on-error: true
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+          - target: macos-arm64
+            os: macos-latest
+          - target: macos-x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build and test the Bridge on its own system
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          node packaging/build.mjs "$TARGET"
+          node packaging/smoke.mjs
+          mkdir extra
+          cp release/packages/ScriptOrchard-DesktopBridge-*-"$TARGET".tar.gz extra/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extra-${{ matrix.target }}
+          path: extra/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  sign:
+    needs: [package, windows, bridge-linux, rpm, docker-arm64, experimental]
+    if: >-
+      ${{ !cancelled() && needs.package.result == 'success' && needs.windows.result == 'success' &&
+      needs.bridge-linux.result == 'success' && needs.rpm.result == 'success' }}
+    # Add required reviewers to this environment to approve each release. It
+    # holds the update signing key, away from build scripts and npm packages.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Verify the first set of files
+        run: cd files && sha256sum --strict -c SHA256SUMS
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-setup
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bridge-linux
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bridge-rpm
+          path: files
+          run-id: ${{ needs.rpm.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: extra-*
+          path: files
+          merge-multiple: true
+      - name: Verify all files and sign the update list
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: bash ci/assemble.sh bridge "${GITHUB_REF_NAME#v}" files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-release
+          path: files/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  publish:
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-release
+          path: files
+      # Lets anyone check where a file was built: gh attestation verify
+      - name: Record how the files were built
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Publish the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash ci/publish.sh files
+  dockerhub:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
       GH_REPO: ${{ github.repository }}
       HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
     steps:
-      - name: Fetch and verify the released image
+      - name: Fetch and verify the released images
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -210,12 +339,21 @@ jobs:
           tag="$GITHUB_REF_NAME"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           version="${tag#v}"
-          file="ScriptOrchard-$version-docker-linux-amd64.tar.gz"
-          gh release download "$tag" --pattern "$file" --pattern SHA256SUMS
-          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
-          docker load --input "$file"
-          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "script-orchard:$version")" = "$GITHUB_SHA"
-          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "script-orchard:$version")" = "$version"
+          gh release download "$tag" --pattern "ScriptOrchard-$version-docker-linux-*.tar.gz" --pattern SHA256SUMS
+          test -f "ScriptOrchard-$version-docker-linux-amd64.tar.gz"
+          for file in ScriptOrchard-"$version"-docker-linux-*.tar.gz; do
+            awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
+            docker load --input "$file"
+            arch="${file#*-docker-linux-}"
+            arch="${arch%.tar.gz}"
+            image="script-orchard:$version-$arch"
+            # Both files hold the same name, so rename each one after loading.
+            docker tag "script-orchard:$version" "$image"
+            test "$(docker image inspect -f '{{.Architecture}}' "$image")" = "$arch"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")" = "$version"
+            echo "$arch" >> architectures
+          done
       - name: Publish version to Docker Hub
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -232,7 +370,14 @@ jobs:
           printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
           version="${GITHUB_REF_NAME#v}"
           target="$HUB_USER/script-orchard:$version"
-          docker tag "script-orchard:$version" "$target"
-          docker push "$target"
-          docker manifest inspect "$target" >/dev/null
-          echo "Verified \`docker pull $target\`" >> "$GITHUB_STEP_SUMMARY"
+          parts=()
+          while read -r arch; do
+            docker tag "script-orchard:$version-$arch" "$target-$arch"
+            docker push "$target-$arch"
+            parts+=("$target-$arch")
+          done < architectures
+          # One name for all systems. Docker picks the matching image. The older
+          # "docker manifest" refuses parts that carry build records.
+          docker buildx imagetools create --tag "$target" "${parts[@]}"
+          docker buildx imagetools inspect "$target"
+          echo "Verified \`docker pull $target\` for $(paste -sd ' ' architectures)" >> "$GITHUB_STEP_SUMMARY"

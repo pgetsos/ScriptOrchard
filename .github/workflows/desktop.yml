@@ -14,10 +14,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           package-manager-cache: false
@@ -31,42 +31,11 @@ jobs:
           version=$(node -p "require('./packaging/standalone/policy.json').desktopVersion")
           grep -Fq "release version=\"$version\"" packaging/standalone/io.github.pgetsos.ScriptOrchard.metainfo.xml
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Reuse the verified Node runtime from the published Bridge
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Only the bundled Node 24.24.0 runtime is reused, independently of the editor version.
-          base=0.10.0
-          platform=linux-x64.tar.gz
-          if [[ "$RUNNER_OS" == Windows ]]; then platform=windows-x64.zip; fi
-          file="ScriptOrchard-DesktopBridge-$base-$platform"
-          gh release download "v$base" --pattern "$file" --pattern SHA256SUMS
-          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            7z x "$file" -orelease/base
-            cp -r release/base/*/runtime .
-          else
-            tar -xzf "$file" --strip-components=1 "${file%.tar.gz}/runtime"
-          fi
-      - name: Verify the Electron distribution and stage the desktop application
+      - name: Fetch the pinned Electron and Node.js and stage the application
         shell: bash
         run: |
           set -euo pipefail
-          build=linux
-          hash=fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            build=win32
-            hash=995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
-          fi
-          curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-$build-x64.zip" -o release/electron.zip
-          echo "$hash  release/electron.zip" | sha256sum --strict -c -
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            7z x release/electron.zip -orelease/desktop
-          else
-            unzip -q release/electron.zip -d release/desktop
-          fi
+          node packaging/standalone/electron.mjs
           npm run stage:desktop
       - name: Build and launch the DEB and AppImage
         if: runner.os == 'Linux'
@@ -142,9 +111,74 @@ jobs:
           if (Test-Path "$root/ScriptOrchard.exe") { throw 'Uninstall failed' }
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $setup -Leaf)" | Set-Content release/downloads/SHA256SUMS -Encoding ascii
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: standalone-${{ runner.os }}
+          path: release/downloads/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  experimental:
+    # Nobody has used these on a real computer yet. A failure changes nothing
+    # for Windows and Linux on x64.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: macos-arm64, os: macos-latest }
+          - { target: macos-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build and stage the application
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          node packaging/standalone/electron.mjs
+          npm run stage:desktop
+          version=$(node -p "require('./packaging/standalone/policy.json').desktopVersion")
+          echo "NAME=ScriptOrchard-Desktop-$version-$TARGET" >> "$GITHUB_ENV"
+      - name: Start it twice on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2t64 libgbm1
+          # The archive has no installer that could add an AppArmor profile.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ORCHARD_SMOKE_ID=$(cat /proc/sys/kernel/random/uuid)
+          export ORCHARD_SMOKE_ID
+          timeout 180 xvfb-run -a release/desktop/script-orchard --desktop-smoke
+          timeout 180 xvfb-run -a release/desktop/script-orchard --desktop-smoke-recover
+          mkdir release/downloads
+          mv release/desktop "release/$NAME"
+          tar -czf "release/downloads/$NAME.tar.gz" -C release "$NAME"
+      - name: Start it twice on macOS
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          app="release/desktop/Script Orchard.app"
+          ORCHARD_SMOKE_ID=$(uuidgen | tr '[:upper:]' '[:lower:]')
+          export ORCHARD_SMOKE_ID
+          "$app/Contents/MacOS/Electron" --desktop-smoke
+          "$app/Contents/MacOS/Electron" --desktop-smoke-recover
+          mkdir release/downloads
+          ditto -c -k --keepParent "$app" "release/downloads/$NAME.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: experimental-${{ matrix.target }}
           path: release/downloads/*
           if-no-files-found: error
           retention-days: 7

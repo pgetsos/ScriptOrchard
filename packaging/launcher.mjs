@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { version } from "node:process";
+import { dailyLimit } from "./allowance.mjs";
 
 const root =
   process.env.ORCHARD_HOME || fileURLToPath(new URL("../../", import.meta.url));
@@ -71,6 +72,38 @@ function port(value) {
     throw Error("Choose port numbers between 1 and 65535.");
   return Number(value);
 }
+async function isFree(port) {
+  const probe = createServer();
+  probe.listen(port, "127.0.0.1");
+  try {
+    await once(probe, "listening");
+  } catch (error) {
+    if (error.code === "EADDRINUSE") return false;
+    throw error;
+  }
+  await new Promise((resolve) => probe.close(resolve));
+  return true;
+}
+/** Says who has the port before anything else starts. */
+async function claimPort(port) {
+  if (await isFree(port)) return;
+  const url = "http://127.0.0.1:" + port + "/";
+  const other = await fetch(url + "health", {
+    redirect: "error",
+    signal: AbortSignal.timeout(2000),
+  })
+    .then((r) => r.headers.get("x-orchard-bridge"))
+    .catch(() => null);
+  throw Error(
+    other
+      ? "Desktop Bridge is already running at " +
+          url +
+          ". Quit it first, or set another bridgePort."
+      : "Port " +
+          port +
+          " is already in use by another program. Set another bridgePort in bridge.json.",
+  );
+}
 async function start() {
   const config = join(root, "bridge.json");
   const settings = existsSync(config)
@@ -90,6 +123,7 @@ async function start() {
     "ollamaPort",
     "openBrowser",
     "godot",
+    "dailyPrompts",
   ];
   if (
     !settings ||
@@ -103,6 +137,8 @@ async function start() {
   const server = port(args.port ?? settings.port ?? 3017),
     local = port(args["bridge-port"] ?? settings.bridgePort ?? 3019);
   const ssh = args.ssh ?? settings.ssh ?? "";
+  process.env.BRIDGE_DAILY_PROMPTS = String(dailyLimit(settings.dailyPrompts));
+  if (!args.check) await claimPort(local);
   delete process.env.SCRIPT_ORCHARD_AUTO_PAIR;
   if (settings.autoPairSubscriptions === true && !args.check) {
     if (!settings.ssh || settings.ssh !== ssh || args.port)
@@ -201,17 +237,10 @@ async function start() {
     port(args["ollama-port"] ?? settings.ollamaPort ?? 11434);
   delete process.env.SCRIPT_ORCHARD_SSH_HOST;
   if (ssh) {
-    const probe = createServer();
-    const binding = once(probe, "listening");
-    probe.listen(upstream, "127.0.0.1");
-    try {
-      await binding;
-    } catch {
+    if (!(await isFree(upstream)))
       throw Error(
         "The SSH forwarding port 3018 is already in use. Close the other tunnel first.",
       );
-    }
-    await new Promise((resolve) => probe.close(resolve));
     process.env.SCRIPT_ORCHARD_SSH_HOST = ssh;
     tunnel = spawn(
       "ssh",
@@ -317,7 +346,7 @@ async function start() {
     report(await providers(false));
     return;
   }
-  const { listener, canRestart } = await import("../bridge.mjs");
+  const { listener, canRestart, allowance } = await import("../bridge.mjs");
   if (!listener.listening) await once(listener, "listening");
   const url = "http://127.0.0.1:" + local + "/";
   console.log("Open " + url + " in your browser. Press Ctrl+C to stop.");
@@ -332,6 +361,7 @@ async function start() {
         insecure,
         codex: info.codexStatus,
         claude: info.claudeStatus,
+        allowance: allowance.info(),
         open: settings.openBrowser !== false,
       });
     // Checking the CLIs can take minutes on a busy computer. Open first.
@@ -366,6 +396,7 @@ async function start() {
     setInterval(refresh, 60000).unref();
     process.on("message", (m) => {
       if (m === "refresh") void refresh();
+      if (m === "pause") allowance.pause(!allowance.info().paused);
       if (m === "stop") {
         if (!canRestart()) {
           process.send?.({ type: "busy" });
@@ -379,7 +410,11 @@ async function start() {
   } else void providers(false).then(report);
   if (!args["no-open"] && settings.openBrowser !== false) {
     const browser = spawn(
-      windows ? "rundll32.exe" : "xdg-open",
+      windows
+        ? "rundll32.exe"
+        : process.platform === "darwin"
+          ? "open"
+          : "xdg-open",
       windows ? ["url.dll,FileProtocolHandler", url] : [url],
       { windowsHide: true, stdio: "ignore" },
     );
@@ -393,7 +428,7 @@ try {
 } catch (e) {
   console.error(
     e.code === "EADDRINUSE"
-      ? "Bridge port is already in use. Close the other bridge or set bridgePort."
+      ? "The bridge port is already in use. Close the other bridge or set bridgePort."
       : e instanceof SyntaxError
         ? "Invalid bridge.json. Compare with bridge.example.json."
         : e.message,

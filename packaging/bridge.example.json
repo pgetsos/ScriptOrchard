@@ -10,6 +10,7 @@
   "port": 3017,
   "bridgePort": 3019,
   "ollamaPort": 11434,
+  "dailyPrompts": 0,
   "godot": "",
   "openBrowser": true
 }

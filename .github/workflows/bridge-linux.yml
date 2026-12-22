@@ -5,6 +5,10 @@ on:
       tag:
         type: string
         required: true
+      from_run:
+        description: Use the archive built earlier in the calling run, and publish nothing
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -22,20 +26,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch and verify the released Linux archive
+      - name: Take the archive that this run built
+        if: ${{ inputs.from_run }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: input
+      - name: Fetch the released Linux archive
+        if: ${{ !inputs.from_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --dir input --pattern SHA256SUMS \
+            --pattern "ScriptOrchard-DesktopBridge-${TAG#v}-linux-x64.tar.gz"
+      - name: Verify the Linux archive
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           file="ScriptOrchard-DesktopBridge-${TAG#v}-linux-x64.tar.gz"
-          gh release download "$TAG" --pattern "$file" --pattern SHA256SUMS
-          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -
+          (cd input; awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --strict -c -)
           mkdir payload
-          tar -xzf "$file" --strip-components=1 -C payload
+          tar -xzf "input/$file" --strip-components=1 -C payload
       - name: Build and verify both formats
         run: |
           set -euo pipefail
@@ -53,7 +69,7 @@ jobs:
           dpkg -r script-orchard-desktop-bridge
           test ! -e /usr/bin/script-orchard-desktop-bridge
           EOF
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bridge-linux
           path: release/linux/*
@@ -61,13 +77,14 @@ jobs:
           compression-level: 0
           retention-days: 3
   publish:
+    if: ${{ !inputs.from_run }}
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bridge-linux
           path: files

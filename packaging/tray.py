@@ -32,8 +32,9 @@ def item(key, title, command=None):
     box.pack_start(control, False, False, 0)
     rows[key] = (entry, control)
 
-for key in (0, 1, 2, 3, 4, 9):
+for key in (0, 1, 2, 3, 10, 4, 9):
     item(key, "Script Orchard" if key == 0 else "")
+item("pause", "Pause subscription prompts", "pause")
 for key, label in (("open","Open workspace"), ("refresh","Refresh connections"),
                    ("settings","Edit bridge settings"), ("restart","Restart bridge")):
     item(key, label, key)
@@ -64,7 +65,7 @@ except (ImportError, ValueError, AttributeError):
         window.show_all()
 
 def update(data):
-    for key in (0, 1, 2, 3, 4, 5, 9):
+    for key in (0, 1, 2, 3, 4, 5, 9, 10):
         for widget in rows[key]:
             widget.set_label(data[key])
             widget.set_visible(bool(data[key]))
@@ -72,6 +73,9 @@ def update(data):
         widget.set_sensitive(data[6] == "yes")
     for widget in rows["open"]:
         widget.set_sensitive(bool(data[8]))
+    for widget in rows["pause"]:
+        widget.set_label("Resume subscription prompts" if data[11] == "yes" else "Pause subscription prompts")
+        widget.set_sensitive(bool(data[10]))
     for widget in rows["auto"]:
         widget.set_label(("✓ " if data[7] == "yes" else "") + "Install updates automatically")
     return False
@@ -79,7 +83,7 @@ def update(data):
 def listen():
     for line in sys.stdin:
         data = line.rstrip("\n").split("\t")
-        if len(data)==10:
+        if len(data) == 12:
             GLib.idle_add(update,data)
     GLib.idle_add(Gtk.main_quit)
 

@@ -73,6 +73,13 @@
         justify-content: end;
         margin-top: 8px;
       }
+      progress {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      [hidden] {
+        display: none;
+      }
       small {
         color: var(--danger);
       }
@@ -81,6 +88,7 @@
   <body>
     <h1></h1>
     <p></p>
+    <progress aria-label="Opening your workspace" hidden></progress>
     <form>
       <input
         type="password"

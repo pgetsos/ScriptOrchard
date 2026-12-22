@@ -5,7 +5,6 @@ import { basename, join } from "node:path";
 import {
   mkdirSync,
   readFileSync,
-  readdirSync,
   copyFileSync,
   existsSync,
   constants,
@@ -13,6 +12,7 @@ import {
   lstatSync,
 } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { describe } from "./allowance.mjs";
 import {
   github,
   latest,
@@ -24,6 +24,10 @@ import {
   atomicJson,
   slot,
   day,
+  platform,
+  savedJson,
+  tidy,
+  trusted,
   switchWorker,
 } from "./updates.mjs";
 
@@ -44,9 +48,10 @@ export async function manage(root, selection, args) {
   const repo = read(join(root, "app/packaging/release.json")).repository;
   const source = () =>
     github(repo, existsSync(config) && read(config).githubCli === true);
+  const unsigned = () => (trusted() ? "" : " · updates are not signed");
   if (args[0] === "--check-updates") {
     try {
-      const release = await latest(source());
+      const release = await latest(source(), platform, trusted());
       console.log(
         "Installed " +
           installed +
@@ -55,7 +60,8 @@ export async function manage(root, selection, args) {
           " | " +
           (newer(release.version, installed)
             ? "Update available"
-            : "Up to date"),
+            : "Up to date") +
+          unsigned(),
       );
     } catch (e) {
       console.error(e.message);
@@ -73,7 +79,7 @@ export async function manage(root, selection, args) {
   } catch {
     throw Error("Bridge is already running. Check the system tray.");
   }
-  const prefs = existsSync(prefsPath) ? read(prefsPath) : {};
+  const prefs = savedJson(prefsPath);
   const consoleMode = args[0] === "--console";
   const forwarded = consoleMode ? args.slice(1) : [];
   let tray,
@@ -106,6 +112,8 @@ export async function manage(root, selection, args) {
       prefs.auto === true ? "yes" : "no",
       info?.url || "",
       error,
+      describe(info?.allowance),
+      info?.allowance?.paused ? "yes" : "no",
     ];
     const line = data
       .map((s) => s.replace(/[\t\r\n]/g, " ").slice(0, 200))
@@ -119,7 +127,9 @@ export async function manage(root, selection, args) {
       ? settings
         ? "notepad.exe"
         : "rundll32.exe"
-      : "xdg-open";
+      : process.platform === "darwin"
+        ? "open"
+        : "xdg-open";
     const child = spawn(
       command,
       windows && !settings ? ["url.dll,FileProtocolHandler", target] : [target],
@@ -171,6 +181,11 @@ export async function manage(root, selection, args) {
           if (!switching) show();
           return;
         }
+        if (worker === child && m.type === "allowance" && info) {
+          info.allowance = m.info;
+          if (!switching) show();
+          return;
+        }
         if (worker !== child || m.type !== "status") return;
         info = m;
         status = m.online ? "Connected · " + m.url : "Server unavailable";
@@ -183,7 +198,7 @@ export async function manage(root, selection, args) {
         const reason = errors.trim().split(/\r?\n/).pop() || "Bridge stopped.";
         if (worker === child) {
           info = null;
-          status = "Disconnected";
+          status = "Disconnected · trying again every minute";
           error = reason;
           worker = null;
           show();
@@ -313,10 +328,11 @@ export async function manage(root, selection, args) {
     notice = "Checking for updates…";
     show();
     try {
-      release = await latest(source());
-      notice = newer(release.version, installed)
-        ? "Available " + release.version
-        : "Up to date · latest " + release.version;
+      release = await latest(source(), platform, trusted());
+      notice =
+        (newer(release.version, installed)
+          ? "Available " + release.version
+          : "Up to date · latest " + release.version) + unsigned();
     } catch (e) {
       release = undefined;
       notice = "Update check failed · " + e.message;
@@ -354,6 +370,7 @@ export async function manage(root, selection, args) {
         if (worker) worker.send("refresh");
         else await command("restart");
       }
+      if (action === "pause" && info) worker?.send("pause");
       if (action === "restart") {
         switching = true;
         try {
@@ -409,26 +426,15 @@ export async function manage(root, selection, args) {
   lines.on("line", (action) => void command(action.trim()));
   if (consoleMode)
     console.log(
-      "Commands: open, settings, refresh, restart, check, update, auto, quit",
+      "Commands: open, settings, refresh, restart, pause, check, update, auto, quit",
     );
   // Keep the baseline plus the two most recent successful versions.
-  for (const name of readdirSync(updates)) {
-    if (
-      !/^slot-[a-zA-Z0-9_-]{6}$/.test(name) ||
-      [selection.active, selection.previous].includes(name)
-    )
-      continue;
-    try {
-      const path = slot(root, name);
-      if (existsSync(join(path, ".managed-slot")))
-        rmSync(path, { recursive: true, force: true, maxRetries: 2 });
-    } catch {}
-  }
-  // At Windows sign-in the network or SSH agent may still be starting.
-  if (!consoleMode && windows)
-    setInterval(() => {
-      if (!worker && !switching && !quitting) void command("restart");
-    }, 60000);
+  tidy(root, [selection.active, selection.previous]);
+  // SSH drops when the computer sleeps, and at sign-in the network or SSH
+  // agent may still be starting. Keep trying on every system.
+  setInterval(() => {
+    if (!worker && !switching && !quitting) void command("restart");
+  }, 60000);
   const init = command("restart");
   setInterval(() => void check(), day);
   await init;

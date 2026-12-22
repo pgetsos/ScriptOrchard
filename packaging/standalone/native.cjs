@@ -14,35 +14,83 @@ const { join, dirname, basename } = require("node:path");
 const fs = require("node:fs");
 const { profile, write, read } = require("./profile.cjs");
 const { checkWorkspaceKey } = require("./session.cjs");
+const { checkRequest, localFile } = require("./requests.cjs");
+/** A small window of our own, apart from the editor. */
+function panel(options) {
+  const win = new BrowserWindow({
+    width: 490,
+    height: 425,
+    resizable: false,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#191a1e" : "#faf9f5",
+    webPreferences: {
+      // The editor only allows its loopback origin. Keep local prompts isolated.
+      partition: "orchard-credentials",
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      preload: join(__dirname, "secret.cjs"),
+    },
+    ...options,
+  });
+  win.setMenu(null);
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  return win;
+}
+/**
+ * Says that the workspace is still opening, once that takes a while. Closing
+ * the window cancels through `signal`. It hides while a prompt is open.
+ */
+function waiting(delay = 1500) {
+  const cancel = new AbortController();
+  let win, timer;
+  function hide() {
+    clearTimeout(timer);
+    const old = win;
+    win = undefined;
+    if (old && !old.isDestroyed()) old.destroy();
+  }
+  function later() {
+    timer = setTimeout(() => {
+      const mine = (win = panel({ height: 270 }));
+      mine.once("closed", () => {
+        if (win === mine) cancel.abort();
+      });
+      mine
+        .loadFile(join(__dirname, "unlock.html"), { hash: "wait" })
+        .then(() => {
+          if (win === mine) mine.show();
+        })
+        .catch(() => {});
+    }, delay);
+  }
+  later();
+  return {
+    signal: cancel.signal,
+    done: hide,
+    async during(work) {
+      hide();
+      try {
+        return await work();
+      } finally {
+        later();
+      }
+    },
+  };
+}
 function prompt(mode, smoke = false, parent) {
   if (mode === "recover" || mode === "missing") return recover(mode);
   return new Promise((resolve, reject) => {
-    const win = new BrowserWindow({
-      width: 490,
-      height: 425,
-      resizable: false,
-      show: false,
-      autoHideMenuBar: true,
-      // Attached to the editor, unless the workspace is still locked.
-      ...(parent && !smoke ? { parent, modal: true } : {}),
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#191a1e" : "#faf9f5",
-      webPreferences: {
-        // The editor only allows its loopback origin. Keep local prompts isolated.
-        partition: "orchard-credentials",
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        preload: join(__dirname, "secret.cjs"),
-      },
-    });
-    win.setMenu(null);
-    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    // Attached to the editor, unless the workspace is still locked.
+    const win = panel(parent && !smoke ? { parent, modal: true } : {});
     const submit = (event, value) => {
       if (
         event.sender !== win.webContents ||
         event.senderFrame !== win.webContents.mainFrame ||
-        typeof value !== "string"
+        typeof value !== "string" ||
+        value.length > 1024
       )
         return;
       resolve(value);
@@ -57,11 +105,7 @@ function prompt(mode, smoke = false, parent) {
       .loadFile(join(__dirname, "unlock.html"), { hash: mode })
       .then(async () => {
         if (!smoke) win.show();
-        else
-          await win.webContents.executeJavaScript(`
-       for(const input of document.querySelectorAll("input"))input.value="Temporary smoke passphrase";
-       document.querySelector("form").requestSubmit();
-      `);
+        else await smoke.answer(win.webContents);
       })
       .catch((e) => {
         reject(e);
@@ -251,7 +295,10 @@ function prepareInstaller({
           release.version +
           " when you quit?",
         detail:
-          "Only proceed if you trust the GitHub release. The package is checked against its GitHub digest. A workspace snapshot will be kept. Older releases may require an earlier workspace.",
+          (updates.trusted()
+            ? "The package is signed by Script Orchard."
+            : "Only proceed if you trust the GitHub release. The package is checked against its GitHub digest, but this build does not check signatures.") +
+          " A workspace snapshot will be kept. Older releases may require an earlier workspace.",
         buttons: ["Cancel", "Install on exit"],
         defaultId: 0,
         cancelId: 0,
@@ -305,6 +352,7 @@ function connect(
   smoke,
   incoming,
   workspace,
+  services,
 ) {
   const links = require("./library.cjs").projectFiles();
   const favorites = join(home, "pinned.json"),
@@ -319,13 +367,7 @@ function connect(
   let recentFiles = [];
   try {
     recentFiles = (read(fileList) || [])
-      .filter(
-        (p) =>
-          typeof p === "string" &&
-          require("node:path").isAbsolute(p) &&
-          !p.startsWith("\\\\") &&
-          /\.scriptorchard$/i.test(p),
-      )
+      .filter((p) => localFile(p, ["scriptorchard"]))
       .slice(0, 8);
   } catch {}
   const fileMenu = Array.from({ length: 8 }, (_, i) => ({
@@ -430,10 +472,30 @@ function connect(
     const message = await shell.openPath(backupFolder);
     if (message) throw Error("Could not open the active backup folder.");
   }
+  async function systemDictionaries() {
+    const allowed = !!vault.choice("dictionaries");
+    const result = await dialog.showMessageBox(editor, {
+      message: allowed
+        ? "Script Orchard may download a system spelling dictionary."
+        : "Allow downloads of a system spelling dictionary?",
+      detail:
+        "Scenes are checked with dictionaries that are part of Script Orchard. Titles, notes and other fields can use one for the language of your system. It comes from Google’s servers, which see your internet address but none of your writing. The change applies after a restart.",
+      buttons: ["Cancel", allowed ? "Stop downloads" : "Allow downloads"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (result.response === 1) vault.choice("dictionaries", !allowed);
+  }
   const updates = require("./updates.cjs");
   const version = app.getVersion();
   const updateFile = join(home, "updates.json");
-  let update, installed, rollback;
+  let update, installed, rollback, problem;
+  if (!smoke) updates.tidy(app.getPath("userData"), process.env.APPIMAGE);
+  // A damaged key also counts as signed: it refuses every update.
+  let signatures = true;
+  try {
+    signatures = !!updates.trusted();
+  } catch {}
   const format =
     process.platform === "win32"
       ? "-Setup.exe"
@@ -450,6 +512,8 @@ function connect(
         ? rollback.version
         : undefined,
     version: update?.version,
+    signatures,
+    problem,
     files: update?.assets.map((a) => a.name) || [],
     automatic: (() => {
       try {
@@ -464,6 +528,7 @@ function connect(
     update = info.available;
     installed = info.installed;
     rollback = info.rollback;
+    problem = info.problem;
     if (update) command("available");
     return updateInfo();
   }
@@ -481,6 +546,7 @@ function connect(
       new URL(e.senderFrame.url).origin !== origin
     )
       throw Error("Invalid desktop request.");
+    checkRequest(action, args);
     switch (action) {
       case "archive":
         return manageWorkspace(editor, workspace, password, args[0]);
@@ -640,6 +706,26 @@ function connect(
           flush: true,
         });
         return true;
+      }
+      case "godot": {
+        if (args[0] === "choose") {
+          const choice = await dialog.showOpenDialog(editor, {
+            title: "Choose the folder of your Godot project",
+            defaultPath: vault.choice("godot"),
+            properties: ["openDirectory"],
+          });
+          if (choice.canceled) return vault.choice("godot") ?? null;
+          const [folder] = choice.filePaths;
+          const project = join(folder, "project.godot");
+          if (!fs.statSync(project, { throwIfNoEntry: false })?.isFile())
+            throw Error("Choose the folder that contains project.godot.");
+          vault.choice("godot", folder);
+          await services.godot(folder);
+        } else if (args[0] === "forget") {
+          vault.choice("godot", null);
+          await services.godot(null);
+        }
+        return vault.choice("godot") ?? null;
       }
       case "hosted":
         await hosted(args[0]);
@@ -849,10 +935,19 @@ function connect(
         { label: "Show backup folder", click: () => command("showBackups") },
         { label: "Recovery drafts…", click: () => command("recovery") },
         { label: "Back up and restore…", click: () => command("backups") },
+        // macOS has its own dictionaries.
+        ...(process.platform === "darwin"
+          ? []
+          : [
+              {
+                label: "Spelling in other fields…",
+                click: () => void systemDictionaries(),
+              },
+            ]),
         { label: "Show local files", click: () => shell.openPath(home) },
         { label: "Revision history", click: () => command("history") },
       ],
     },
   ];
 }
-module.exports = { hosted, prompt, connect, createProfile };
+module.exports = { hosted, prompt, waiting, connect, createProfile };

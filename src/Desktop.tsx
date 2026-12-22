@@ -27,6 +27,8 @@ type Updates = {
   rollback?: string;
   files: string[];
   automatic: boolean;
+  signatures?: boolean;
+  problem?: string;
 };
 type Startup = keyof typeof policy.startup;
 type Preferences = Backup & {
@@ -61,6 +63,7 @@ declare global {
       location(action?: "choose" | "default"): Promise<string | null>;
       diagnostics(): Promise<boolean>;
       settings(): Promise<Preferences>;
+      godot(action?: "choose" | "forget"): Promise<string | null>;
       updates(value?: "check" | boolean): Promise<Updates>;
       install(back: boolean): Promise<boolean>;
       getUpdate(name: string): Promise<boolean>;
@@ -403,7 +406,7 @@ export function DesktopPreferences({
                 notify(
                   info.version
                     ? "Version " + info.version + " is available."
-                    : "No newer verified package found.",
+                    : info.problem || "No newer verified package found.",
                 );
               })
             }
@@ -425,6 +428,13 @@ export function DesktopPreferences({
           />
           Check GitHub at startup and daily
         </label>
+        {update?.problem && <p role="alert">{update.problem}</p>}
+        {update?.signatures === false && (
+          <p className="hint-text">
+            Update signatures are off in this build. Downloads are compared with
+            GitHub’s checksums only.
+          </p>
+        )}
         {update && (update.rollback || update.version) && (
           <div className="flow">
             {[false, true].map(

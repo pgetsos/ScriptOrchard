@@ -11,30 +11,26 @@ import {
   mkdtempSync,
   statSync,
   rmSync,
-  chmodSync,
 } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { unzipSync, zipSync } from "fflate";
+import { zipSync } from "fflate";
 import * as tar from "tar";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createWriteStream } from "node:fs";
+import { bridge } from "./contents.mjs";
+import { addRuntime, released, runtimes } from "./runtime.mjs";
 
-const node = "24.24.0";
-const digests = {
-  "win-x64.zip":
-    "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
-  "linux-x64.tar.gz":
-    "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
-};
+// Name the systems to build, for example: node packaging/build.mjs linux-x64
+const chosen = process.argv.slice(2);
+const targets = chosen.length ? chosen : released;
+for (const name of targets)
+  if (!runtimes[name])
+    throw Error("Choose from " + Object.keys(runtimes).join(", "));
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const lock = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
 const hash = (file) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 const output = "release/packages";
 mkdirSync(output, { recursive: true });
-mkdirSync("release/runtime", { recursive: true });
 if (!existsSync("dist/index.html") || !existsSync("release/source.zip"))
   throw Error("Run npm run build first");
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version))
@@ -69,92 +65,14 @@ function dependency(parent, name) {
     from = from.split("/node_modules/").slice(0, -1).join("/node_modules/");
   }
 }
-for (const dep of ["express", "zod", "fflate", "tar"]) dependency("", dep);
+const contents = bridge();
+for (const dep of contents.packages) dependency("", dep);
 
-async function runtime(target, root) {
-  const file = "node-v" + node + "-" + target;
-  const path = join("release/runtime", file);
-  if (!existsSync(path)) {
-    const r = await fetch("https://nodejs.org/dist/v" + node + "/" + file, {
-      signal: AbortSignal.timeout(240000),
-    });
-    if (!r.ok || !r.body) throw Error("Could not fetch " + file);
-    await pipeline(
-      Readable.fromWeb(r.body),
-      createWriteStream(path, { flags: "wx" }),
-    );
-  }
-  if (hash(path) !== digests[target])
-    throw Error("Invalid runtime checksum for " + file);
-  const dir = join(root, "runtime");
-  mkdirSync(dir);
-  if (target.startsWith("win")) {
-    const prefix = file.slice(0, -4) + "/";
-    const data = unzipSync(readFileSync(path), {
-      filter: (entry) =>
-        [prefix + "node.exe", prefix + "LICENSE"].includes(entry.name),
-    });
-    for (const name of ["node.exe", "LICENSE"])
-      writeFileSync(join(dir, name), data[prefix + name]);
-  } else {
-    const prefix = file.split(".tar.gz")[0] + "/";
-    await tar.x({
-      file: path,
-      cwd: dir,
-      strip: 1,
-      strict: true,
-      filter: (f) => [prefix + "bin/node", prefix + "LICENSE"].includes(f),
-    });
-    cpSync(join(dir, "bin/node"), join(dir, "node"));
-    rmSync(join(dir, "bin/node"));
-    chmodSync(join(dir, "node"), 0o755);
-    statSync(join(dir, "LICENSE"));
-  }
-}
 function copyApp(root) {
   const app = join(root, "app");
   mkdirSync(app);
-  for (const name of [
-    "bridge.mjs",
-    "providers.mjs",
-    "codex.mjs",
-    "sync-game.mjs",
-    "desktop.mjs",
-    "packaging/launcher.mjs",
-    "packaging/origin.mjs",
-    "packaging/pairing.mjs",
-    "packaging/desktop.mjs",
-    "packaging/updates.mjs",
-    "packaging/entry.mjs",
-    "packaging/tray.py",
-    "package.json",
-    "server/jobs.ts",
-    "server/log.ts",
-    "server/ai.ts",
-    "shared/categories.ts",
-    "shared/model.ts",
-    "shared/production.ts",
-    "shared/csv.ts",
-    "shared/storyboard.ts",
-    "shared/screenplay.ts",
-    "shared/script.ts",
-    "shared/exchange.ts",
-    "shared/game.ts",
-    "shared/schema.ts",
-    "server/memory.ts",
-    "shared/voice.ts",
-    "shared/text.ts",
-    "shared/entities.ts",
-    "shared/mentions.ts",
-    "shared/doc.ts",
-    "shared/toMarkdown.ts",
-    "src/storyboard.gd",
-    "src/script_orchard.gd",
-    "LICENSE",
-    "dist",
-  ]) {
+  for (const name of [...contents.files, "dist"])
     cpSync(name, join(app, name), { recursive: true });
-  }
   let repository = process.env.GITHUB_REPOSITORY;
   if (!repository) {
     try {
@@ -202,18 +120,14 @@ function copyApp(root) {
   }
   writeFileSync(join(root, "THIRD-PARTY-NOTICES.txt"), notices.join("\n\n"));
 }
-for (const target of Object.keys(digests)) {
-  const windows = target.startsWith("win");
-  const name =
-    "ScriptOrchard-DesktopBridge-" +
-    pkg.version +
-    "-" +
-    (windows ? "windows-x64" : "linux-x64");
+for (const target of targets) {
+  const windows = target.startsWith("windows");
+  const name = "ScriptOrchard-DesktopBridge-" + pkg.version + "-" + target;
   const folder = mkdtempSync(join(tmpdir(), "writer-pack-")),
     root = join(folder, name);
   mkdirSync(root);
   try {
-    await runtime(target, root);
+    await addRuntime(target, root);
     copyApp(root);
     if (windows) {
       const onWindows = process.platform === "win32";

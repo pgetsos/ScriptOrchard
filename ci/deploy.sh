@@ -100,13 +100,16 @@ if [ -n "$old" ]; then docker stop -t 25 "$old" >/dev/null; fi
 # into the health check's time limit.
 upgrading=yes
 database upgrade
+# Inside the container 127.0.0.1 is the container itself. This name is the host.
+ollama=${SCRIPT_ORCHARD_OLLAMA_URL:-http://host.docker.internal:11434}
 docker run -d --init --name "$name" --label script-orchard.managed=staging --restart unless-stopped \
  --label "script-orchard.previous=$old" \
+ --add-host host.docker.internal:host-gateway \
  --publish 127.0.0.1:3017:3000 "$@" --read-only --cap-drop=ALL --security-opt=no-new-privileges \
  --mount type=bind,source="$root/runtime.env",target=/run/writer.env,readonly \
  --mount type=bind,source="$root/data",target=/data \
  --mount type=bind,source="$root/backups",target=/backups \
- -e WRITER_REVISION="${image#script-orchard:}" -e DESKTOP_COMPUTE=1 -e BACKUP_DIR=/backups -e HOST=0.0.0.0 -e PORT=3000 -e OLLAMA_URL=http://127.0.0.1:11435 \
+ -e WRITER_REVISION="${image#script-orchard:}" -e DESKTOP_COMPUTE=1 -e BACKUP_DIR=/backups -e HOST=0.0.0.0 -e PORT=3000 -e OLLAMA_URL="$ollama" \
  --health-cmd="node -e \"fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))\"" \
  --health-interval=10s --health-timeout=5s --health-retries=3 \
  "$image" node --env-file=/run/writer.env server/main.ts

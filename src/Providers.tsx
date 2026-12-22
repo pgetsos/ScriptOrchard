@@ -5,6 +5,7 @@ import { channel, notify } from "./ui";
 
 type Limit = { used: number; minutes?: number; reset?: number };
 type Pairing = { message: string; canPair?: boolean };
+type Allowance = { used: number; limit: number; paused: boolean };
 type Info = {
   bridge?: boolean;
   failed?: boolean;
@@ -15,6 +16,7 @@ type Info = {
   version?: string;
   serverVersion?: string;
   pairing?: Pairing;
+  allowance?: Allowance;
   local?: string[];
   chatgpt?: boolean;
   anthropic?: boolean;
@@ -67,6 +69,15 @@ async function pair() {
     patch({ error: e instanceof Error ? e.message : "Pairing failed." });
   } finally {
     patch({ pairing: false });
+  }
+}
+async function pausePrompts(paused: boolean) {
+  patch({ error: undefined });
+  try {
+    const allowance = await api<Allowance>("bridge-pause", "POST", { paused });
+    patch({ info: { ...store.get().info, allowance } });
+  } catch (e) {
+    patch({ error: e instanceof Error ? e.message : "Could not change this." });
   }
 }
 let attempt: AbortController | undefined;
@@ -278,6 +289,30 @@ function Subscription({
   );
 }
 
+/** How many subscription prompts the bridge sent today, and a way to stop. */
+function Prompts({ used, limit, paused }: Allowance) {
+  const reached = limit > 0 && used >= limit;
+  return (
+    <div className="flow" role="group" aria-label="Subscription prompts">
+      <small role="status">
+        {limit
+          ? used + " of " + limit + " subscription prompts used today."
+          : used +
+            (used === 1 ? " subscription prompt" : " subscription prompts") +
+            " today. Set dailyPrompts in the bridge settings to limit them."}
+        {paused
+          ? " Prompts are paused."
+          : reached
+            ? " The limit resets at midnight."
+            : ""}
+      </small>
+      <button type="button" onClick={() => void pausePrompts(!paused)}>
+        {paused ? "Resume prompts" : "Pause prompts"}
+      </button>
+    </div>
+  );
+}
+
 /** Where assistant models come from, and how much of each plan is left. */
 export function ProviderInfo({
   allowPair = false,
@@ -389,6 +424,9 @@ export function ProviderInfo({
           )}
         </Row>
       </ul>
+      {info?.allowance && (!compact || info.allowance.paused) && (
+        <Prompts {...info.allowance} />
+      )}
       {error && <small role="alert">{error}</small>}
     </div>
   );

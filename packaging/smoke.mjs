@@ -1,5 +1,5 @@
 // Runs in a disposable directory on the target OS. Requires only Node built-ins.
-import { traySmoke, upgradeSmoke } from "./upgrade-smoke.mjs";
+import { system, traySmoke, upgradeSmoke } from "./upgrade-smoke.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
@@ -63,11 +63,7 @@ try {
   if (process.argv[2]) root = resolve(process.argv[2]);
   else {
     const version = JSON.parse(readFileSync("package.json", "utf8")).version;
-    const name =
-      "ScriptOrchard-DesktopBridge-" +
-      version +
-      "-" +
-      (windows ? "windows-x64" : "linux-x64");
+    const name = "ScriptOrchard-DesktopBridge-" + version + "-" + system;
     execFileSync("tar", [
       "-xf",
       resolve("release/packages/" + name + (windows ? ".zip" : ".tar.gz")),

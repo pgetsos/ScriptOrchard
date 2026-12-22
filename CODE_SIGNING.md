@@ -12,6 +12,14 @@ The following credit applies **only to future releases explicitly identified as 
 
 For those releases, check the **Digital Signatures** tab in the executable’s Properties. Look for a valid signature from **SignPath Foundation**. A file hash alone does not establish a Windows publisher’s identity.
 
+## Updates inside the app
+
+Desktop and the Desktop Bridge can require a signature on the updates they install themselves. This is separate from Windows and RPM signing. A build that contains the project’s public update key accepts only releases whose list of files carries a matching Ed25519 signature. Builds without the key say that update signatures are off. All releases through Desktop Bridge v0.12.0 and Desktop 1.0 RC2 have no key.
+
+## Where a file was built
+
+Releases after v0.12.0 record how GitHub Actions built each file. With GitHub CLI, run `gh attestation verify filename --repo pgetsos/ScriptOrchard`. A software bill of materials ends in `-sbom.cdx.json`.
+
 ## Responsibilities and approval
 
 [**@pgetsos**](https://github.com/pgetsos) is the sole maintainer and holds all three roles.
@@ -24,7 +32,7 @@ For those releases, check the **Digital Signatures** tab in the executable’s P
 
 These roles are held by one person. They do not provide independent review of the maintainer’s own changes. Anyone with release responsibilities must use multi-factor authentication on GitHub and SignPath.
 
-The [release workflow](.github/workflows/release.yml) builds from tagged source, runs automated tests and checks the Windows installer. Only Script Orchard binaries built from the project’s reviewed source may be submitted for SignPath signing. Upstream components such as the Node.js runtime retain their own signatures, if any. We will require the product name and version to match the release before approving a request.
+The [release workflow](.github/workflows/release.yml) accepts only a tag on `master` whose commit passed CI. It builds from that source, tests and signs every file, and publishes them together at the end. Only Script Orchard binaries built from the project’s reviewed source may be submitted for SignPath signing. Upstream components such as the Node.js runtime retain their own signatures, if any. We will require the product name and version to match the release before approving a request.
 
 ## Linux and other downloads
 

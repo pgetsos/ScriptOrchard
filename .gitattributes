@@ -1,7 +1,4 @@
-*.sh text eol=lf
-*.py text eol=lf
-Dockerfile text eol=lf
-Jenkinsfile text eol=lf
-*.zip binary
-LICENSE text eol=lf
+# The same line endings on every system, so that builds and tests see the same files.
+* text=auto eol=lf
 *.cmd text eol=crlf
+*.zip binary

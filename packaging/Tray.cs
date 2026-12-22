@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 class OrchardTray : ApplicationContext {
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
-    readonly ToolStripMenuItem title, state, codex, claude, warning, updates, problem, install, auto, open;
+    readonly ToolStripMenuItem title, state, codex, claude, warning, updates, problem, install, auto, open, prompts, pause;
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
     static Icon Mark(){
         using(var b=new Bitmap(48,48))
@@ -41,10 +41,12 @@ class OrchardTray : ApplicationContext {
         title=Item("Script Orchard",null);
         state=Item("Starting...",null);
         codex=Item("ChatGPT",null);claude=Item("Claude",null);
+        prompts=Item("",null);prompts.Available=false;
         warning=Item("",null);problem=Item("",null);
         menu.Items.Add(new ToolStripSeparator());
         open=Item("Open workspace","open");open.Enabled=false;
         Item("Refresh connections","refresh");
+        pause=Item("Pause subscription prompts","pause");pause.Enabled=false;
         Item("Edit bridge settings","settings");
         Item("Restart bridge","restart");
         menu.Items.Add(new ToolStripSeparator());
@@ -64,7 +66,7 @@ class OrchardTray : ApplicationContext {
         string line;
         while((line=Console.ReadLine())!=null){
             string[] parts=line.Split(new char[] { '\t' }, StringSplitOptions.None);
-            if(parts.Length==10)menu.BeginInvoke((Action)(()=>Update(parts)));
+            if(parts.Length==12)menu.BeginInvoke((Action)(()=>Update(parts)));
         }
         menu.BeginInvoke((Action)(()=>ExitThread()));
     }
@@ -72,6 +74,8 @@ class OrchardTray : ApplicationContext {
         title.Text=s[0];state.Text=s[1];codex.Text=s[2];claude.Text=s[3];
         warning.Text=s[4];warning.Available=s[4].Length>0;
         problem.Text=s[9];problem.Available=s[9].Length>0;
+        prompts.Text=s[10];prompts.Available=s[10].Length>0;
+        pause.Text=s[11]=="yes"?"Resume subscription prompts":"Pause subscription prompts";pause.Enabled=s[10].Length>0;
         updates.Text=s[5];install.Enabled=s[6]=="yes";auto.Checked=s[7]=="yes";open.Enabled=s[8].Length>0;
         string tip=s[0]+"\n"+s[1];icon.Text=tip.Substring(0,Math.Min(63,tip.Length));
     }

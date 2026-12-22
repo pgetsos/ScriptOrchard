@@ -58,25 +58,34 @@ Install in the same terminal once verification succeeds. The original 0.10.0 rev
 
 Launch **Script Orchard Desktop Bridge** from the applications menu or run `script-orchard-desktop-bridge` as your regular user. Use `--console` for a terminal session. The release checks run in containers, including Red Hat Universal Base Images for RHEL. Opening a browser or text editor requires a graphical session with default applications configured.
 
-Choose **Edit bridge settings** to create or edit `bridge.json`. The RPM keeps settings and in-app updates in `~/.local/share/script-orchard-desktop-bridge/` (or under `$XDG_DATA_HOME`). To configure a server before first launch, run `script-orchard-desktop-bridge --version` and copy `bridge.example.json` to `bridge.json` in that directory. An in-app update takes precedence over the system version. Quit the bridge before upgrading or removing the RPM. Removal keeps your user data.
+Choose **Edit bridge settings** to create or edit `bridge.json`. The RPM keeps settings and in-app updates in `~/.local/share/script-orchard-desktop-bridge/` (or under `$XDG_DATA_HOME`). To configure a server before first launch, run `script-orchard-desktop-bridge --version` and copy `bridge.example.json` to `bridge.json` in that directory. The newer of the system version and an in-app update runs. Quit the bridge before upgrading or removing the RPM. Removal keeps your user data.
 
 ### Portable Windows and Linux
 
 Extract the complete archive to a private, writable folder. On Windows x64 double-click **ScriptOrchard.exe**. On Linux x64 with glibc 2.28 or newer, run `./script-orchard-desktop-bridge.sh`. The default server is local Docker on port 3017. Configure a different server before launching if needed. Portable packages do not register startup or shortcuts.
 
+**Experimental:** archives ending in `linux-arm64`, `macos-arm64` and `macos-x64` pass an automatic start test only, and Apple has not checked them. On macOS, extract the archive, run `xattr -dr com.apple.quarantine` on the folder and start `./script-orchard-desktop-bridge.sh` in Terminal. There is no menu bar icon. Please report what works.
+
 Choose **Open workspace** from the tray and sign in. The default address is [the local bridge](http://127.0.0.1:3019). Choose **Quit** before switching between installations.
 
 ## Tray and updates
 
-Right-click the icon for the installed version, server connection, ChatGPT and Claude status, and update controls. Choose **Refresh connections** after signing in. The tray rechecks once per minute. **Edit bridge settings** opens your local JSON file. Save it and choose **Restart bridge**. Changes to the server address can require a new workspace login.
+Right-click the icon for the installed version, server connection, ChatGPT and Claude status, and update controls. Choose **Refresh connections** after signing in. The tray rechecks once per minute and connects again after sleep or a lost SSH connection. **Edit bridge settings** opens your local JSON file. Save it and choose **Restart bridge**. Changes to the server address can require a new workspace login.
 
 On Windows the tray uses .NET Framework 4.8. Use `ScriptOrchard-DesktopBridge.cmd` for command-line options. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
 
 - The desktop and managed console check the packaged GitHub repository for its latest stable release at startup and every 24 hours. **Check for updates** also works on demand. Public releases need no GitHub account. For private repositories, sign into GitHub CLI and set `"githubCli": true` in your settings. This permits fallback to the CLI when anonymous access is refused. No workspace data is sent to GitHub.
 - **Update now** downloads the matching x64 archive. **Install updates automatically** is off by default. When enabled it installs only if the workspace reports that exact version. Unknown or different server versions produce a warning. Finish pending requests and save your work before updating. Manual updates can still be selected if the server is a different version.
-- Downloads are compared with the release SHA256SUMS and any GitHub asset digest. These checks trust the GitHub publisher. The packages are unsigned. The candidate runs in a separate folder. If it cannot start, connect or pass its initial health check, the manager restores the previous worker. A failed automatic installation needs a manual retry for that release.
+- Downloads are compared with the release `SHA256SUMS` and any GitHub asset digest. A build that contains `app/packaging/update-key.pub` also requires a valid signature from the holder of that key and refuses anything else, including an older version offered as new. Without this file the tray says **updates are not signed**, and the checks trust the GitHub publisher alone. The candidate runs in a separate folder. If it cannot start, connect or pass its initial health check, the manager restores the previous worker. A failed automatic installation needs a manual retry for that release.
+- After you install a newer package, that version runs, even if an older in-app update is still there. Left-overs of interrupted updates are removed at the next start.
 - Keep the original folder, including its hidden `.updates` directory. The top-level `bridge.json`, token file, CLI logins and server-specific job data stay in place. Reopen the editor after updating. Quit and reopen the same launcher to use updated tray controls.
-- For a headless installation, run the command-line launcher with `--console` and your usual flags. Enter `check`, `update`, `auto` (toggle automatic installs), `refresh`, `restart` or `quit`. Use `--check-updates` for one release check without running the bridge. Passing connection flags alone starts the basic foreground worker without the manager.
+- For a headless installation, run the command-line launcher with `--console` and your usual flags. Enter `check`, `update`, `auto` (toggle automatic installs), `pause`, `refresh`, `restart` or `quit`. Use `--check-updates` for one release check without running the bridge. Passing connection flags alone starts the basic foreground worker without the manager.
+
+## Limit your subscription prompts
+
+The tray and **Settings → Connect AI** show how many prompts went to Codex and Claude today, from this computer and from a paired website together. Choose **Pause subscription prompts** to refuse new ones until you resume. A reply that is already running finishes. The pause also holds after a restart.
+
+To set a daily limit, add `"dailyPrompts": 50` to `bridge.json` and restart the bridge. The count starts again at midnight. `0` means no limit. Ollama is not counted.
 
 ## Choose a server
 
@@ -92,9 +101,9 @@ If the installer has already created `bridge.json`, edit that file. Otherwise co
 ./script-orchard-desktop-bridge.sh --ssh author@server --port 3017 --no-open
 ```
 
-With SSH, use a trusted host with OpenSSH, a verified host key and a working key-based login. Use a host alias for custom SSH ports. The bridge forwards the remote server to loopback port 3018. If SSH disconnects, restart the bridge. Only connect to servers you trust. Leave the bridge on loopback. Do not expose it through a proxy or a public port.
+With SSH, use a trusted host with OpenSSH, a verified host key and a working key-based login. Use a host alias for custom SSH ports. The bridge forwards the remote server to loopback port 3018. If SSH disconnects, the tray and `--console` try again every minute. Only connect to servers you trust. Leave the bridge on loopback. Do not expose it through a proxy or a public port.
 
-Use `--check` to verify the server without starting a browser. Use `--help` for the available options. If port 3019 is in use, stop the existing bridge or choose `--bridge-port 3020`. The paired relay works with any browser port in SSH mode.
+Use `--check` to verify the server without starting a browser. Use `--help` for the available options. If port 3019 is in use, the message says whether another bridge or another program has it. Stop that one or choose `--bridge-port 3020`. The paired relay works with any browser port in SSH mode.
 
 ## Use subscriptions from another device
 
@@ -105,7 +114,7 @@ For the local workspace alone, choose **Open workspace** and sign in as owner. T
 3. For unattended setup on a trusted host, set `"autoPairSubscriptions": true` in `bridge.json` alongside the saved SSH host and port. Restart the bridge. This option defaults to off and runs only when the subscriptions file is absent. Existing keys are never replaced. Ollama and backups stay separate.
 4. Start the bridge and keep the computer awake. On the website, sign in as owner. Open **Settings → Connect AI → Recheck** and look for **Paired computer via SSH**. In **Assistant**, refresh models and try a short prompt. Other writers cannot use your subscriptions.
 
-The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Never expose the local bridge port. To stop sharing, turn off automatic pairing, quit the bridge, remove the local `subscriptions.key` and restart the bridge.
+The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Set a [daily limit](#limit-your-subscription-prompts) if you want one. Never expose the local bridge port. To stop sharing, turn off automatic pairing, quit the bridge, remove the local `subscriptions.key` and restart the bridge.
 
 See [server setup and troubleshooting](https://github.com/pgetsos/ScriptOrchard/blob/master/OPERATIONS.md#pair-a-computer-for-remote-ai) or open `OPERATIONS.md` in the bundled `source.zip`.
 

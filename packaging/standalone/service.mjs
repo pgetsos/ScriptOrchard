@@ -17,6 +17,13 @@ const folder = join(process.env.DATA_DIR, "../integrations");
 mkdirSync(folder, { recursive: true });
 export const queue = new DatabaseSync(join(folder, "assistant.sqlite"));
 queue.exec(queueTables);
+// The window sends the Godot folder that the person picked there.
+process.on("message", (message) => {
+  if (typeof message?.godot !== "string") return;
+  if (message.godot) process.env.SCRIPT_ORCHARD_GODOT_DIR = message.godot;
+  else delete process.env.SCRIPT_ORCHARD_GODOT_DIR;
+  process.send({ godot: true });
+});
 let backupOK;
 export function backupStatus(ok) {
   backupOK = ok;

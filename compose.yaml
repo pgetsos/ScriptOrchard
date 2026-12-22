@@ -31,11 +31,19 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # Limits, not reservations. They keep a fault from taking the whole host.
+    mem_limit: ${WRITER_MEMORY:-4g}
+    pids_limit: 512
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     restart: unless-stopped
     environment:
       OLLAMA_NO_CLOUD: "1"
+    security_opt:
+      - no-new-privileges:true
+    # Models differ too much in size for a default. 0 means no limit.
+    mem_limit: ${OLLAMA_MEMORY:-0}
+    pids_limit: 4096
     volumes:
       - models:/root/.ollama
     healthcheck:
@@ -45,7 +53,7 @@ services:
       retries: 15
   pull:
     profiles: ["download"]
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     environment:
       OLLAMA_HOST: http://ollama:11434
     command: ["pull", "${OLLAMA_MODEL:-all-minilm}"]
