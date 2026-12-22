@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownToLine, Clapperboard, UserRound } from "lucide-react";
 import { estimateShot } from "../shared/storyboard";
-import type { parseScript } from "../shared/screenplay";
+import { speakerLine, type parseScript } from "../shared/screenplay";
 
 type Parsed = ReturnType<typeof parseScript>;
 const commands = [
@@ -145,14 +145,7 @@ export function ScreenplayDesk({
     caret.current = { at: inserted.length, text: next };
     change(next);
   }
-  const who = speaker.trim(),
-    feeling = emotion.trim();
-  const valid =
-    !!who &&
-    !/[:[\]\r\n]/.test(who) &&
-    !/[\[\]\r\n]/.test(feeling) &&
-    !commands.some(([code]) => code === who.toUpperCase()) &&
-    who.length + (feeling ? feeling.length + 3 : 0) <= 100;
+  const spoken = speakerLine(speaker, emotion);
   return (
     <div className="screenplay-desk">
       <div className="desk-tools">
@@ -175,8 +168,7 @@ export function ScreenplayDesk({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (valid)
-                insert(who + (feeling ? " [" + feeling + "]" : "") + ": ");
+              if (spoken) insert(spoken);
             }}
           >
             <input
@@ -197,7 +189,7 @@ export function ScreenplayDesk({
               value={emotion}
               onChange={(e) => setEmotion(e.target.value)}
             />
-            <button type="submit" className="secondary" disabled={!valid}>
+            <button type="submit" className="secondary" disabled={!spoken}>
               <UserRound /> Insert speaker
             </button>
           </form>

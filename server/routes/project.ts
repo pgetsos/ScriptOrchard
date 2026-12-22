@@ -1,6 +1,7 @@
 // The open project: reading it, saving it, its history and searching it.
 import { isDeepStrictEqual } from "node:util";
 import express, { type Express } from "express";
+import { isNewer, newerFile } from "../../shared/newer.ts";
 import { schema } from "../../shared/schema.ts";
 import type { Project } from "../../shared/model.ts";
 import type { Services } from "../app.ts";
@@ -56,18 +57,20 @@ export function projectRoutes(app: Express, tools: Services) {
     "/api/preview",
     express.raw({ type: "application/octet-stream", limit: "32mb" }),
     async (req, res) => {
+      let file: unknown;
       try {
-        const project =
-          req.body[0] === 80
-            ? req.get("X-Word") === "1"
-              ? await importWord(req.body)
-              : importArchive(req.body)
-            : schema.parse(JSON.parse(req.body.toString()));
+        if (req.body[0] !== 80) file = JSON.parse(req.body.toString());
+        const project = file
+          ? schema.parse(file)
+          : req.get("X-Word") === "1"
+            ? await importWord(req.body)
+            : importArchive(req.body);
         res.json(project);
       } catch {
         res.status(400).json({
-          error:
-            "Invalid file. Choose a Word DOCX, Script Orchard JSON backup or a full NovelCrafter Markdown ZIP with act titles and asterisk dividers.",
+          error: isNewer(file)
+            ? newerFile
+            : "Invalid file. Choose a Word DOCX, Script Orchard JSON backup or a full NovelCrafter Markdown ZIP with act titles and asterisk dividers.",
         });
       }
     },

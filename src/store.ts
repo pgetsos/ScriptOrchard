@@ -80,6 +80,8 @@ export async function api<T = any>(
   if (!r.ok)
     throw Object.assign(Error(result.error || "Request failed"), {
       status: r.status,
+      // Parts of a backup that this version would drop.
+      ...(Array.isArray(result.lost) ? { lost: result.lost } : {}),
     });
   return result;
 }

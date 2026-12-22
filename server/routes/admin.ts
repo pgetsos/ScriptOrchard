@@ -12,6 +12,7 @@ import { join } from "node:path";
 import express, { type Express } from "express";
 import { rateLimit } from "express-rate-limit";
 import { outline } from "../../shared/model.ts";
+import { leftOut, lossText } from "../../shared/newer.ts";
 import { stored } from "../../shared/schema.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
@@ -104,7 +105,7 @@ export function adminRoutes(app: Express, tools: Services) {
     if (!row) return;
     const project = stored.parse(row.project);
     verifyMedia(old, book, project);
-    return project;
+    return { project, lost: leftOut(row.project, project) };
   }
   app.post(
     "/api/copies/preview",
@@ -119,10 +120,10 @@ export function adminRoutes(app: Express, tools: Services) {
         readOnly: true,
       });
       try {
-        const project = backupProject(old, res.locals.book);
-        if (!project)
+        const found = backupProject(old, res.locals.book);
+        if (!found)
           return res.status(404).json({ error: "Project absent from backup." });
-        res.json(project);
+        res.json(found.project);
       } catch {
         res.status(400).json({ error: "Backup failed verification." });
       } finally {
@@ -167,19 +168,31 @@ export function adminRoutes(app: Express, tools: Services) {
       try {
         let project;
         if (name) {
+          let found;
           try {
             old = new DatabaseSync(join(backupDir, name), { readOnly: true });
             old.exec("BEGIN");
-            project = backupProject(old, book);
+            found = backupProject(old, book);
           } catch {
             return res.status(400).json({
               error: "Backup failed verification or requires a newer release.",
             });
           }
-          if (!project)
+          if (!found)
             return res
               .status(404)
               .json({ error: "Project absent from backup." });
+          // Restoring the text of a scene leaves the rest of the project alone.
+          if (
+            found.lost.length &&
+            req.body.scene === undefined &&
+            req.body.accept !== true
+          )
+            return res.status(409).json({
+              error: lossText(found.lost, "This backup"),
+              lost: found.lost,
+            });
+          project = found.project;
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
         }

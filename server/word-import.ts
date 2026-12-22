@@ -4,7 +4,7 @@ import {
   parentPort,
   workerData,
 } from "node:worker_threads";
-import { fromWord } from "./word.ts";
+import { fromWord } from "./read-word.ts";
 import type { Project } from "../shared/model.ts";
 
 // Parsing turns a Word file into many small objects, so even one within the

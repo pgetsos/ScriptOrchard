@@ -92,14 +92,19 @@ export function Controls({
       return;
     run(async () => {
       const rev = await s.save();
-      list(
-        await api("copies", "POST", {
-          password: backupPassword,
-          name,
-          rev,
-          scene,
-        }),
-      );
+      const request = { password: backupPassword, name, rev, scene };
+      const files = await api("copies", "POST", request).catch(async (e) => {
+        if (!e.lost) throw e;
+        const accept = await ask({
+          title: "Restore without some of its data?",
+          body: e.message,
+          confirm: "Restore anyway",
+          danger: true,
+        });
+        return accept && api("copies", "POST", { ...request, accept });
+      });
+      if (!files) return;
+      list(files);
       setBackupPassword("");
       if (name) return location.reload();
       await check();

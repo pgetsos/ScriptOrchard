@@ -3,7 +3,7 @@ import { characterTest } from "../shared/categories";
 import { sceneLabel, ask } from "./ui";
 import { useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { sceneHTML } from "./markdown";
 import {
   Clapperboard,
   Download,
@@ -37,19 +37,17 @@ import {
 import { diffWords } from "diff";
 import { ScreenplayDesk } from "./ScreenplayDesk";
 import "./cutscenes.css";
+import { draftScript } from "../shared/drafting";
 import { parseScript, materialize } from "../shared/screenplay";
 import { api, type Studio } from "./store";
 
 export const sceneName = (r: Position) => sceneLabel(r);
 
 function paragraphs(scene: Scene) {
-  const root = DOMPurify.sanitize(
-    scene.html ? scene.body : marked.parse(scene.body, { async: false }),
-    {
-      RETURN_DOM: true,
-      FORBID_TAGS: ["img", "svg", "style", "audio", "video", "source"],
-    },
-  );
+  const root = DOMPurify.sanitize(sceneHTML(scene), {
+    RETURN_DOM: true,
+    FORBID_TAGS: ["img", "svg", "style", "audio", "video", "source"],
+  });
   if (!root) return [];
   for (const el of root.querySelectorAll(
     "br,p,li,h1,h2,h3,h4,h5,h6,blockquote,div,tr",
@@ -193,9 +191,20 @@ export function Cutscenes({
     dialogue = mode === "Conversation";
   const scriptText =
     source.script?.scene === scene.id ? source.script.text : undefined;
+  const speakers =
+    mode === "Manuscript"
+      ? [
+          ...new Set(
+            [
+              ...s.p.entries.filter(characterTest(s.p)).map((e) => e.title),
+              ...g.lines.map((l) => l.speaker),
+            ].filter(Boolean),
+          ),
+        ].sort()
+      : [];
   const parsed =
     mode === "Manuscript" && scriptText !== undefined
-      ? parseScript(scriptText)
+      ? parseScript(scriptText, new Set(speakers))
       : null;
   const viewer = s.user.role === "viewer";
   const recent = useRef({ source, project: s.p });
@@ -594,7 +603,7 @@ export function Cutscenes({
                   ...source,
                   script: {
                     scene: scene.id,
-                    text: paragraphs(scene).join("\n"),
+                    text: draftScript(scene, speakers),
                   },
                 });
               }}
@@ -677,14 +686,7 @@ export function Cutscenes({
             text={scriptText!}
             parsed={parsed}
             viewer={viewer}
-            speakers={[
-              ...new Set(
-                [
-                  ...s.p.entries.filter(characterTest(s.p)).map((e) => e.title),
-                  ...g.lines.map((l) => l.speaker),
-                ].filter(Boolean),
-              ),
-            ].sort()}
+            speakers={speakers}
             change={(text) =>
               set({ ...source, script: { scene: scene.id, text } })
             }

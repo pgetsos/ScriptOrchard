@@ -69,8 +69,7 @@ function dependency(parent, name) {
     from = from.split("/node_modules/").slice(0, -1).join("/node_modules/");
   }
 }
-for (const dep of ["express", "zod", "turndown", "fflate", "tar"])
-  dependency("", dep);
+for (const dep of ["express", "zod", "fflate", "tar"]) dependency("", dep);
 
 async function runtime(target, root) {
   const file = "node-v" + node + "-" + target;
@@ -138,6 +137,7 @@ function copyApp(root) {
     "shared/csv.ts",
     "shared/storyboard.ts",
     "shared/screenplay.ts",
+    "shared/script.ts",
     "shared/exchange.ts",
     "shared/game.ts",
     "shared/schema.ts",

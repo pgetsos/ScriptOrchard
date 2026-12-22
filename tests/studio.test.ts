@@ -5,7 +5,8 @@ import { schema } from "../shared/schema.ts";
 import { reconcile } from "../shared/merge.ts";
 import { context } from "../server/ai.ts";
 import { openStore } from "../server/storage.ts";
-import { word, fromWord } from "../server/word.ts";
+import { word } from "../server/word.ts";
+import { fromWord } from "../server/read-word.ts";
 import { importWord } from "../server/word-import.ts";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
@@ -151,8 +152,11 @@ test("Word title, chapter structure and script text round trip", async () => {
   assert.equal(result.author, p.author);
   assert.equal(result.acts[0].title, "Arrival");
   assert.equal(outline(result).length, 2);
-  assert.equal(outline(result)[0].scene.body, r.scene.body);
-  assert.equal(outline(result)[1].scene.body, "Γεια");
+  assert.equal(
+    outline(result)[0].scene.body,
+    "<p>Hello <strong>friend</strong></p>",
+  );
+  assert.equal(outline(result)[1].scene.body, "<p>Γεια</p>");
 });
 test("crafted Word files can't exhaust the server", async () => {
   const p = blank();

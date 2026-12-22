@@ -10,7 +10,7 @@ import { Preferences, Trash } from "./Workspace";
 import { Controls } from "./Controls";
 import { Account as PasswordAndDevices } from "./Account";
 import { LocalCopy, Team } from "./Team";
-import { Connections } from "./Dialogs";
+import { Connections } from "./Connections";
 import {
   api,
   autosaveChoices,

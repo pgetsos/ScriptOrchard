@@ -1,6 +1,7 @@
 import { id, type Line, type Entry, type Project } from "./model.ts";
 import { characterTest } from "./categories.ts";
 import { line, choice } from "./game.ts";
+import { lineOf, placeName } from "./script.ts";
 export const directions = [
   "Location",
   "Entrance",
@@ -30,7 +31,23 @@ export type Beat = {
   emotion: string;
   cues: Cue[];
 };
-export function parseScript(raw: string) {
+const labelled = /^([^:]{1,100}):\s*(.*)$/;
+/** The part before a colon, unless it is a time, an address or a quotation. */
+export function labelOf(row: string) {
+  const m = labelled.exec(row);
+  if (!m || (/\d$/.test(m[1]) && /^\d/.test(row.slice(m[1].length + 1))))
+    return;
+  if (m[2].startsWith("//") || /["“”„«»]/.test(m[1])) return;
+  return { label: m[1].trim(), value: m[2].trim() };
+}
+export const named = /^([^[\]]+?)(?:\s*\[([^[\]]+)\])?$/;
+// "He knew one thing: ..." is a sentence and names nobody.
+export const sentence =
+  /^(?:I|you|he|she|it|we|they|there|this|that|these|those|what|who|here|then|when|and|but|so|if)\s+['’\p{Ll}]/iu;
+export type Names = ReadonlySet<string>;
+const nobody: Names = new Set();
+/** Reads a draft. Names in `speakers` count as speakers whatever they look like. */
+export function parseScript(raw: string, speakers = nobody) {
   // Zero-based source rows belong to the editor only, never the materialized lines.
   const spans: { start: number; end: number }[] = [];
   let first = -1,
@@ -53,14 +70,20 @@ export function parseScript(raw: string) {
     if (!row) continue;
     if (first < 0) first = i;
     last = i;
-    const heading = /^(?:INT\.|EXT\.|SCENE\s+[—–-])\s*(.+)$/i.exec(row);
+    const { kind: type, words } = lineOf(row);
+    const heading =
+      /^SCENE\s+[—–-]\s*(.+)$/i.exec(row)?.[1] ??
+      (type === "heading" ? placeName(words) : "");
     const entrance =
       /^(.+?) enters(?: from .+)?$/i.test(row) && !row.includes(":");
-    const m = /^([^:]{1,100}):\s*(.*)$/.exec(row);
-    const label = m?.[1].trim() || "",
+    const m = labelOf(row);
+    const label = m?.label ?? "",
       cmd = label.toUpperCase(),
-      value = m?.[2].trim() || "";
-    if (m && !value) {
+      value = m?.value ?? "";
+    const known = commands.has(cmd) || speakers.has(label);
+    const prose = !!m && !known && sentence.test(label);
+    const cut = type === "transition" && !(known && value);
+    if (m && !value && !cut && !prose && !heading) {
       issues.push(prefix + "Add wording after " + label + ".");
       continue;
     }
@@ -68,9 +91,12 @@ export function parseScript(raw: string) {
       ? "Location"
       : entrance
         ? "Entrance"
-        : commands.get(cmd);
+        : cut
+          ? "Transition"
+          : commands.get(cmd);
     if (kind) {
-      const v = heading?.[1] || (entrance ? row : value);
+      const v =
+        heading || (cut ? words.replace(/[.:]$/, "") : entrance ? row : value);
       const pause =
         kind === "Pause" ? Number(v.replace(/\s*(s|seconds?)$/i, "")) : 0;
       if (
@@ -83,22 +109,23 @@ export function parseScript(raw: string) {
       cues.push({
         kind,
         at: time,
-        value: cmd.startsWith("FADE ")
-          ? cmd + " " + v
-          : kind === "Pause"
-            ? String(pause)
-            : v,
+        value:
+          cmd.startsWith("FADE ") && !cut
+            ? cmd + " " + v
+            : kind === "Pause"
+              ? String(pause)
+              : v,
       });
       time += pause;
       continue;
     }
-    if (!m || cmd === "NARRATE" || cmd === "NARRATOR") {
-      if (!m && row.includes(":"))
+    if (!m || prose || cmd === "NARRATE" || cmd === "NARRATOR") {
+      if ((!m || prose) && row.includes(":"))
         warnings.push(prefix + "Read as narration. Check the speaker.");
-      emit(m ? value : row);
+      emit(m && !prose ? value : row);
       continue;
     }
-    const person = /^([^\[\]]+?)(?:\s*\[([^\[\]]+)\])?$/.exec(label);
+    const person = named.exec(label);
     if (!person || !person[1].trim() || cmd === "KEY") {
       issues.push(
         prefix +
@@ -114,6 +141,23 @@ export function parseScript(raw: string) {
   if (!beats.length && !issues.length)
     issues.push("Add a line to the screenplay.");
   return { beats, spans, issues, warnings };
+}
+
+/**
+ * A line of a draft in which someone speaks, or nothing if the draft would
+ * not be read that way.
+ */
+export function speakerLine(name: string, emotion = "", speech = "") {
+  const who = name.trim(),
+    feeling = emotion.trim();
+  const start = who + (feeling ? " [" + feeling + "]" : "") + ": ";
+  if (!who || /[\r\n]/.test(start)) return;
+  const { beats, issues } = parseScript(start + "x");
+  return !issues.length &&
+    beats[0].speaker === who &&
+    beats[0].emotion === feeling
+    ? start + speech
+    : undefined;
 }
 export function materialize(
   beats: Beat[],

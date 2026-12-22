@@ -1,0 +1,51 @@
+import { useEffect, useEffectEvent, useState } from "react";
+import { takeImport } from "./Desktop";
+import { ExportManuscript, SaveProject } from "./Export";
+import { ImportFile, ImportPreview, UnlockFile } from "./Import";
+import { openFile, type Opened } from "./importing";
+import type { Studio } from "./store";
+import { useTask } from "./useTask";
+
+/** Takes a project out of the workspace, or brings one in. */
+export function Transfer({ s }: { s: Studio }) {
+  const [opened, open] = useState<Opened>(),
+    // An encrypted file that waits for its passphrase.
+    [sealed, hold] = useState<File>();
+  const { busy, error, run } = useTask();
+  const choose = (pick: () => Promise<File | undefined>) =>
+    run(async () => {
+      const file = await pick();
+      if (!file) return;
+      const content = await openFile(file);
+      if (content) open(content);
+      else hold(file);
+    });
+  // Desktop opens this dialogue with a file that was dropped or opened.
+  const load = useEffectEvent(() => {
+    const file = takeImport();
+    if (file) void choose(async () => file);
+  });
+  useEffect(() => load(), []);
+  if (opened)
+    return <ImportPreview s={s} file={opened} back={() => open(undefined)} />;
+  if (sealed)
+    return (
+      <UnlockFile
+        file={sealed}
+        cancel={() => hold(undefined)}
+        opened={(content) => {
+          hold(undefined);
+          open(content);
+        }}
+      />
+    );
+  return (
+    <div className="stack transfer">
+      <ExportManuscript s={s} />
+      <SaveProject s={s} />
+      {s.user.role !== "viewer" && <ImportFile busy={busy} choose={choose} />}
+      {busy && <p role="status">Reading the file…</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}

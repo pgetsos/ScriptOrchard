@@ -11,10 +11,10 @@ import { gameContext } from "../shared/graph";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { Editor } from "@tiptap/react";
 import { api, type Studio } from "./store";
-import { id, outline, type Project, type Scene } from "../shared/model";
+import { id, outline, type Project } from "../shared/model";
 import { streamText } from "./generation";
 import { cloud } from "./Composer";
-import { editorHTML, inlineContent } from "./markdown";
+import { editorHTML, inlineContent, sceneHTML } from "./markdown";
 import { htmlText } from "../shared/text";
 export async function localModel() {
   const names = (await api<string[]>("models")).filter((x) => !cloud(x));
@@ -197,11 +197,6 @@ const extract =
 const summarize =
   "Write a concise chapter recap with turning points, unresolved threads and changes to character knowledge. Return only the summary.";
 const clean = (s: string) => htmlText(s).replace(/\s+/g, " ").trim();
-/** A scene body as editor HTML, converting Markdown scenes. */
-function sceneHTML(scene?: Scene) {
-  if (!scene) return "";
-  return scene.html ? scene.body : editorHTML(scene.body);
-}
 function rows(p: Project) {
   return (p.game?.lines || []).flatMap((l) => [l, ...l.choices]);
 }
@@ -969,7 +964,10 @@ export function Workshop({ s }: { s: Studio }) {
                   {reviewing === j.id && (
                     <RevisionChanges
                       original={sceneHTML(
-                        s.rows.find((r) => r.scene.id === j.scene)?.scene,
+                        s.rows.find((r) => r.scene.id === j.scene)?.scene ?? {
+                          html: true,
+                          body: "",
+                        },
                       )}
                       revised={editorHTML(value(j))}
                       apply={(html) => applyRevision(j, html)}

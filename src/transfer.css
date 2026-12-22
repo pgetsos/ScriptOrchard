@@ -1,0 +1,49 @@
+/* The dialogue that exports and imports a project. */
+.transfer {
+  gap: 24px;
+}
+.transfer > section + section {
+  border-top: 1px solid var(--edge);
+  padding-top: 22px;
+}
+.transfer h3 {
+  margin: 0;
+}
+.transfer small {
+  color: var(--dim);
+}
+.export-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.export-checks,
+.export-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.export-others {
+  gap: 4px 8px;
+}
+.export-checks:empty {
+  display: none;
+}
+/* Stays on the page while empty, so that what appears in it is read out. */
+.export-result:empty {
+  margin-top: -13px;
+}
+.export-result p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.export-notice,
+.import-loss {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 12px;
+  white-space: pre-line;
+}
+.export-result .export-notice {
+  margin-top: 8px;
+}
