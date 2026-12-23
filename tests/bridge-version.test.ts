@@ -42,7 +42,11 @@ test("a Bridge learns the version of a server on another computer from its owner
     await s.close();
     remove();
   });
-  await once(bridge.stdout, "data");
+  const ended = once(bridge, "exit").then(() => {
+    throw Error("The Bridge ended.");
+  });
+  await Promise.race([once(bridge.stdout, "data"), ended]);
+  ended.catch(() => {});
   const url = "http://127.0.0.1:" + port + "/api/";
   const headers = { "X-Writer": "1", "Content-Type": "application/json" };
   const signIn = async (body: object) => {
