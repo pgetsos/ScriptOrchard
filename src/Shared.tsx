@@ -77,6 +77,8 @@ function SharedDraft({
     [problem, setProblem] = useState(""),
     [publishing, wait] = useState(false);
   const canWrite = useRef(false);
+  /** Someone clicked into the text while the draft was opening. */
+  const clicked = useRef(false);
   const room = useRef<ReturnType<typeof createRoom>>(undefined);
   const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene;
   /** Footnotes of earlier scenes, which the numbers go on from. */
@@ -136,8 +138,16 @@ function SharedDraft({
   // On its own like a second scene, so reading ends with it.
   const aloud = useReadAloud(editor, sceneId, true);
   function allow(ed: Editor, writing: boolean) {
+    const opens = writing && !canWrite.current;
     canWrite.current = writing;
     ed.setEditable(writing);
+    // Text that is read-only can't take the focus from a click.
+    if (
+      opens &&
+      clicked.current &&
+      document.activeElement?.contains(ed.view.dom)
+    )
+      ed.view.focus();
   }
   const save = useEffectEvent(() => s.save());
   const manuscript = useEffectEvent(() => scene);
@@ -279,7 +289,11 @@ function SharedDraft({
           />
         </Suspense>
       )}
-      <EditorContent editor={editor} className="prose shared" />
+      <EditorContent
+        editor={editor}
+        className="prose shared"
+        onPointerDown={() => (clicked.current = true)}
+      />
       <CodexPicker editor={editor} entries={s.p.entries} />
       {editor && <TextTools editor={editor} language={s.p.language} />}
     </div>

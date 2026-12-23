@@ -267,7 +267,35 @@ test("Redo with nothing left to redo changes nothing", async ({ desk }) => {
   };
   await redoTooOften(desk.text);
   await page.getByRole("button", { name: "Co-write", exact: true }).click();
-  await redoTooOften(page.getByRole("dialog").locator(".tiptap"));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("In sync")).toBeVisible();
+  await redoTooOften(dialog.locator(".tiptap"));
+});
+
+test.describe("while a shared draft opens", () => {
+  // A service worker would answer some requests itself.
+  test.use({ serviceWorkers: "block" });
+  test("a click is enough to write in it", async ({ desk }) => {
+    const { page } = desk;
+    await desk.scenes({ title: "One", body: "<p>Rain.</p><p>Snow.</p>" });
+    // The first draft is there, so the text is on the screen while this waits.
+    let open = () => {};
+    const held = new Promise<void>((done) => (open = done));
+    await page.route("**/api/room/**", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Co-write", exact: true }).click();
+    const dialog = page.getByRole("dialog"),
+      text = dialog.locator(".tiptap");
+    await text.getByText("Snow.").click();
+    await expect(text).toHaveAttribute("aria-readonly", "true");
+    open();
+    await expect(dialog.getByText("In sync")).toBeVisible();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" More.");
+    await expect(text.locator("p").last()).toHaveText("Snow. More.");
+  });
 });
 
 test("every paragraph has its own direction", async ({ desk }) => {
