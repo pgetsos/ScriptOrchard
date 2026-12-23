@@ -1,18 +1,18 @@
 # The digest fixes the exact image for every architecture. Dependabot updates it.
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS source
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS source
 WORKDIR /sent
 COPY . .
 # Leaves out what source-files.json doesn't list, such as private notes.
 RUN node ci/listed.mjs /app
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 COPY --from=source /app/package.json /app/package-lock.json ./
 RUN npm ci
 COPY --from=source /app ./
 RUN npm test && npm run build && npm prune --omit=dev
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data SEED_PATH=/import/project.zip
 # SQLite needs files for large sorts, upgrades and to shrink the database, up to
