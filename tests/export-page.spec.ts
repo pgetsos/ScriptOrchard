@@ -9,6 +9,7 @@ import { newAct, newChapter, newScene, type Project } from "../shared/model.ts";
 import { figure, pictures } from "./illustrated";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
+import { faded } from "./faded";
 
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`;
@@ -407,6 +408,7 @@ test("the page fits a phone and passes in every theme", async ({
       await page.evaluate((theme) => {
         document.documentElement.dataset.theme = theme;
       }, theme);
+      await faded(page);
       await audit(`${theme} at ${width}`);
     }
     const wide = () =>

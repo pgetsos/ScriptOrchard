@@ -18,6 +18,7 @@ import {
 } from "docx";
 import { png } from "./manuscripts.ts";
 import { blank, newAct, newChapter, type Project } from "../shared/model.ts";
+import { faded } from "./faded";
 
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`;
@@ -286,6 +287,7 @@ test("the import screen works from the keyboard on a phone", async ({
     await page.evaluate((t) => {
       document.documentElement.dataset.theme = t;
     }, theme);
+    await faded(page);
     const { violations } = await new AxeBuilder({ page })
       .include("dialog")
       .analyze();

@@ -755,6 +755,7 @@
   "tests/export-comments.spec.ts",
   "tests/export-page.spec.ts",
   "tests/exports.test.ts",
+  "tests/faded.ts",
   "tests/figures-and-notes.ts",
   "tests/figures.test.ts",
   "tests/finalDraft.test.ts",

@@ -9,6 +9,7 @@ import { merge3 } from "../shared/merge.ts";
 import { outline } from "../shared/model.ts";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
+import { faded } from "./faded";
 
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`,
@@ -165,10 +166,7 @@ test("two versions of one sentence are both kept until a writer chooses", async 
       await page.evaluate((x) => {
         document.documentElement.dataset.theme = x;
       }, theme);
-      // Colours fade from one theme to the next.
-      await expect
-        .poll(() => page.evaluate(() => document.getAnimations().length))
-        .toBe(0);
+      await faded(page);
       const { violations } = await new AxeBuilder({ page })
         .include("dialog")
         .analyze();

@@ -10,6 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePort } from "./ports";
+import { faded } from "./faded";
 
 export async function hosted(env: Record<string, string> = {}) {
   const port = await freePort(),
@@ -65,6 +66,7 @@ export async function inspect(page: Page, name: string) {
       document.querySelector(".settings-page")!.scrollTop = 0;
       return theme;
     }, theme);
+    await faded(page);
     const { violations } = await new AxeBuilder({ page })
       .include(".settings-page")
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
