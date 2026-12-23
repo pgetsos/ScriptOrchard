@@ -1,6 +1,7 @@
 // What the files for Unity and Unreal have in common: the game as plain lists,
 // without parts that only the app needs.
 import { isAuto } from "../game.ts";
+import { message, type Say } from "../message.ts";
 import type { Condition, Game, Line } from "../model.ts";
 import { speakerNames } from "../speakers.ts";
 import { plain } from "../translation/units.ts";
@@ -48,13 +49,13 @@ function recordingsOf(l: Line): Recording[] {
 }
 
 /** Every text is one that JSON readers of both engines accept. */
-export function dataOf(g: Game) {
-  const losses = new Losses();
+export function dataOf(g: Game, say?: Say) {
+  const losses = new Losses(say);
   const clean = (text: string | undefined, label: () => string) => {
     const now = plain(text ?? "");
     if (text && now !== text.replace(/\r\n?/g, "\n"))
       losses.add(
-        "Hidden signs that games can’t read are removed from",
+        message("Hidden signs that games can’t read are removed from"),
         label(),
       );
     return now;
@@ -76,7 +77,7 @@ export function dataOf(g: Game) {
   ) => list.map(({ variable, op, value }) => refer({ variable, op, value }));
 
   const lines = g.lines.map((l) => {
-    const label = () => lineLabel(l);
+    const label = () => lineLabel(l, losses.say);
     const fact = (text?: string) => clean(text, label);
     return {
       id: same(l.id),
@@ -113,7 +114,10 @@ export function dataOf(g: Game) {
     };
   });
   for (const x of g.scenarios ?? [])
-    losses.add("Not in the files: saved tests", plain(x.title).trim() || x.id);
+    losses.add(
+      message("Not in the files: saved tests"),
+      plain(x.title).trim() || x.id,
+    );
   return {
     losses,
     lines,

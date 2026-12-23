@@ -55,6 +55,21 @@ import type { Edit } from "./game/edit";
 import type { VirtualList } from "./Virtual";
 import { Picker } from "./Picker";
 import { lineIn, rootOf, useShape } from "./game/shape";
+import { t } from "./i18n";
+/** The first page of each group gives it a name. */
+// i18n
+const activities = {
+  Dialogue: "Write",
+  Flowchart: "Design",
+  Routes: "Playtest",
+  Readiness: "Deliver",
+};
+/** Ways to see a conversation. The names are kept as choices of the view. */
+// i18n
+const dialogueViews = ["Script", "Conversation", "Flowchart"];
+/** A chat with the assistant is a conversation too, with a word of its own. */
+const viewName = (view: string) =>
+  view === "Conversation" ? t("Conversation", {}, "dialogue") : t(view);
 const tools = {
   Dialogue: MessagesSquare,
   Cutscenes: Clapperboard,
@@ -135,7 +150,7 @@ export function GameStudio({ s }: { s: Studio }) {
       fields.audio &&
       !s.latest.current.game?.lines.some((l) => l.id === current.id)
     )
-      return notify("The line was deleted, so its new take was not kept.", {
+      return notify(t("The line was deleted, so its new take was not kept."), {
         tone: "error",
       });
     if (fields.audio?.startsWith("data:")) {
@@ -146,7 +161,9 @@ export function GameStudio({ s }: { s: Studio }) {
         fields.audio.length;
       if (size > 30 * 1024 * 1024) {
         notify(
-          "This recording would leave too little room for edits in the 32 MiB project. Use a smaller file or remove other takes.",
+          t(
+            "This recording would leave too little room for edits in the 32 MiB project. Use a smaller file or remove other takes.",
+          ),
           { tone: "error" },
         );
         return;
@@ -219,7 +236,7 @@ export function GameStudio({ s }: { s: Studio }) {
           ".choice-bar button[data-add-choice]",
         )
         ?.focus();
-      notify("Add a choice first, then open its Conditions and effects.");
+      notify(t("Add a choice first, then open its Conditions and effects."));
     } else {
       const field = document.getElementById("line-text");
       field?.focus({ preventScroll: true });
@@ -366,6 +383,7 @@ export function GameStudio({ s }: { s: Studio }) {
       "\nGame data " +
       snapshot;
     s.compose({
+      // not translated: the name of a prompt, which the composer translates
       title: "Alternative branches",
       instruction,
       scene:
@@ -381,7 +399,7 @@ export function GameStudio({ s }: { s: Studio }) {
   const term = query.trim().toLowerCase();
   const names = new Map(s.rows.map((r) => [r.scene.id, sceneName(r)]));
   const title = (id: string) =>
-    id ? names.get(id) || "Missing scene" : "Any scene";
+    id ? names.get(id) || t("Missing scene") : t("Any scene");
   function matches(l: Line) {
     return (
       (!scope || scope === l.scene) &&
@@ -403,12 +421,7 @@ export function GameStudio({ s }: { s: Studio }) {
         name="Game"
         items={Object.keys(tools)}
         icons={tools}
-        groups={{
-          Dialogue: "Write",
-          Flowchart: "Design",
-          Routes: "Playtest",
-          Readiness: "Deliver",
-        }}
+        groups={activities}
         value={page}
         select={navigate}
         has={(tab) => offers(s, "Game", tab)}
@@ -504,8 +517,8 @@ export function GameStudio({ s }: { s: Studio }) {
                   />
                 </div>
                 <div className="writing-actions">
-                  <div role="group" aria-label="Dialogue view">
-                    {["Script", "Conversation", "Flowchart"].map((tab) => (
+                  <div role="group" aria-label={t("Dialogue view")}>
+                    {dialogueViews.map((tab) => (
                       <button
                         key={tab}
                         aria-pressed={tab === mode}
@@ -517,7 +530,7 @@ export function GameStudio({ s }: { s: Studio }) {
                           }
                         }}
                       >
-                        {tab}
+                        {viewName(tab)}
                       </button>
                     ))}
                   </div>
@@ -530,7 +543,7 @@ export function GameStudio({ s }: { s: Studio }) {
                     }}
                   >
                     <Play />
-                    Play from start
+                    {t("Play from start")}
                   </button>
                   {session && g.lines.some((l) => l.id === session.first) && (
                     <button
@@ -540,7 +553,7 @@ export function GameStudio({ s }: { s: Studio }) {
                         navigate("Play");
                       }}
                     >
-                      Resume playtest
+                      {t("Resume playtest")}
                     </button>
                   )}
                 </div>
@@ -581,17 +594,19 @@ export function GameStudio({ s }: { s: Studio }) {
           ) : (
             <section className="line-empty">
               <MessagesSquare />
-              <h2>Start a conversation</h2>
+              <h2>{t("Start a conversation", {}, "dialogue")}</h2>
               <p>
-                Choose New dialogue to write a line in {title(s.row.scene.id)}.
-                Use Add next line for a reply or Add choice for a decision.
+                {t(
+                  "Choose New dialogue to write a line in {scene}. Use Add next line for a reply or Add choice for a decision.",
+                  { scene: title(s.row.scene.id) },
+                )}
               </p>
               <button
                 className="game-outline"
                 onClick={() => navigate("Cutscenes")}
               >
                 <Clapperboard />
-                Open Cutscenes
+                {t("Open Cutscenes")}
               </button>
             </section>
           )}
@@ -604,30 +619,32 @@ export function GameStudio({ s }: { s: Studio }) {
           <section className="line-empty">
             <MessagesSquare />
             <h2>
-              {page === "Play" ? "Play a conversation" : "Map a conversation"}
+              {page === "Play"
+                ? t("Play a conversation")
+                : t("Map a conversation")}
             </h2>
-            <p>Write a line and connect a reply to get started.</p>
+            <p>{t("Write a line and connect a reply to get started.")}</p>
             <button
               className="primary"
               onClick={add}
               disabled={s.user.role === "viewer"}
             >
               <Plus />
-              New dialogue
+              {t("New dialogue")}
             </button>
           </section>
         ) : (
           <>
             <div className="game-start flow">
               <label>
-                Start at
+                {t("Start at")}
                 <Picker
-                  label="Start at"
+                  label={t("Start at")}
                   value={opening.id}
                   items={g.lines}
                   itemKey={(l) => l.id}
                   text={(l) =>
-                    (l === startLine ? "Conversation start · " : "") +
+                    (l === startLine ? t("Conversation start") + " · " : "") +
                     display(l)
                   }
                   words={lineWords}
@@ -636,7 +653,7 @@ export function GameStudio({ s }: { s: Studio }) {
               </label>
               <button className="game-outline" onClick={() => open(opening)}>
                 <MessagesSquare />
-                {viewer ? "Inspect start line" : "Edit start line"}
+                {viewer ? t("Inspect start line") : t("Edit start line")}
               </button>
               {page === "Flowchart" && (
                 <button
@@ -646,7 +663,7 @@ export function GameStudio({ s }: { s: Studio }) {
                     closeDetails();
                   }}
                 >
-                  <ArrowLeft /> Back to {mode}
+                  <ArrowLeft /> {t("Back to {name}", { name: viewName(mode) })}
                 </button>
               )}
               {page === "Flowchart" ? (
@@ -655,7 +672,7 @@ export function GameStudio({ s }: { s: Studio }) {
                   onClick={() => navigate("Play")}
                 >
                   <Play />
-                  Play from here
+                  {t("Play from here")}
                 </button>
               ) : (
                 <button
@@ -663,7 +680,7 @@ export function GameStudio({ s }: { s: Studio }) {
                   onClick={() => navigate("Flowchart")}
                 >
                   <Waypoints />
-                  Show flowchart
+                  {t("Show flowchart")}
                 </button>
               )}
             </div>

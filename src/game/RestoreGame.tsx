@@ -7,7 +7,7 @@ import {
   type GameFile,
 } from "../../shared/gameFile";
 import type { Game } from "../../shared/model";
-import { lossText } from "../../shared/newer";
+import { lostText } from "../fileNotices";
 import { saveAndLeave } from "../leaving";
 import { projectAddress } from "../route";
 import type { Studio } from "../store";
@@ -15,31 +15,38 @@ import { FilePicker, notify } from "../ui";
 import { useTask } from "../useTask";
 import { restoreAsProject, withUploads } from "./restoring";
 import { useLanding } from "./useLanding";
+import { number, plural, T, t } from "../i18n";
 
 const shown = 100;
-const count = (n: number, one: string, many: string) =>
-  n + " " + (n === 1 ? one : many);
+
 function Names({ title, items }: { title: string; items: string[] }) {
   if (!items.length) return null;
   return (
     <>
       <h4>
-        {title} ({items.length})
+        {title} ({number(items.length)})
       </h4>
       <ul>
         {items.slice(0, shown).map((item, i) => (
           <li key={i}>{item}</li>
         ))}
-        {items.length > shown && <li>{items.length - shown} more not shown</li>}
+        {items.length > shown && (
+          <li>
+            {plural(items.length - shown, {
+              one: "{n} more not shown",
+              other: "{n} more not shown",
+            })}
+          </li>
+        )}
       </ul>
     </>
   );
 }
 const total = ({ added, changed, removed }: Part) =>
   [
-    added.length && added.length + " added",
-    changed.length && changed.length + " changed",
-    removed.length && removed.length + " removed",
+    added.length && t("{n} added", { n: added.length }),
+    changed.length && t("{n} changed", { n: changed.length }),
+    removed.length && t("{n} removed", { n: removed.length }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -51,15 +58,17 @@ export function RestoreGame({ s, g }: { s: Studio; g: Game }) {
   const viewer = s.user.role === "viewer";
   const place = useLanding<HTMLElement>(`${busy} ${!!chosen}`);
   return (
-    <section ref={place} tabIndex={-1} aria-label="Restore a game">
-      <h2>Restore a game</h2>
+    <section ref={place} tabIndex={-1} aria-label={t("Restore a game")}>
+      <h2>{t("Restore a game")}</h2>
       <p>
-        Open a <code>game.json</code> or <code>game-export.zip</code> from here
-        or from your game. You see what changes before anything does.
+        <T
+          text="Open a <1>game.json</1> or <2>game-export.zip</2> from here or from your game. You see what changes before anything does."
+          parts={{ 1: <code />, 2: <code /> }}
+        />
       </p>
       {!chosen && (
         <FilePicker
-          label="Choose game file"
+          label={t("Choose game file")}
           accept={gameFiles}
           disabled={busy || viewer}
           onFile={(file) =>
@@ -67,12 +76,12 @@ export function RestoreGame({ s, g }: { s: Studio; g: Game }) {
               if (file.size > largestGame)
                 throw Error("Choose a file under 512 MiB.");
               const bytes = new Uint8Array(await file.arrayBuffer());
-              choose({ name: file.name, file: readGame(bytes) });
+              choose({ name: file.name, file: readGame(bytes, t) });
             })
           }
         />
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {chosen && (
         <Preview
           key={chosen.name}
@@ -99,30 +108,35 @@ function Preview({
   close: () => void;
 }) {
   const { busy, error, run } = useTask();
-  const [step, say] = useState("");
+  const [step, report] = useState("");
   const { game } = file;
-  const changes = useMemo(() => gameChanges(g, game), [g, game]);
-  const loose = useMemo(() => looseEnds(s.p, game), [s.p, game]);
+  const changes = useMemo(() => gameChanges(g, game, t), [g, game]);
+  const loose = useMemo(() => looseEnds(s.p, game, t), [s.p, game]);
   const { before, after } = changes.recordings;
   const same = !changes.parts.length && !changes.moved && !before && !after;
   const leftOut = (unread: string[]) => {
     if (unread.length)
       notify(
-        "Left out because the recording could not be read: " +
-          unread.slice(0, 5).join(", ") +
-          (unread.length > 5 ? " and " + (unread.length - 5) + " more" : "") +
-          ".",
+        t("Left out because the recording could not be read: {names}.", {
+          names:
+            unread.length > 5
+              ? t("{names} and {n} more", {
+                  names: unread.slice(0, 5).join(", "),
+                  n: unread.length - 5,
+                })
+              : unread.join(", "),
+        }),
         { tone: "error", seconds: 20 },
       );
   };
   const uploads = file.recordings.size;
   async function here() {
-    say("Saving a snapshot…");
+    report(t("Saving a snapshot…"));
     await s.save("Snapshot");
     const { game, unread } = await withUploads(file, (done) =>
-      say(`Storing recordings, ${done} of ${uploads}…`),
+      report(t("Storing recordings, {done} of {n}…", { done, n: uploads })),
     );
-    s.undoable("Restored the game from " + name, (p) => {
+    s.undoable(t("Restored the game from {name}", { name }), (p) => {
       p.game = game;
     });
     leftOut(unread);
@@ -130,7 +144,7 @@ function Preview({
     await s.save("Restore");
   }
   async function apart() {
-    say("Creating the project…");
+    report(t("Creating the project…"));
     await saveAndLeave(s);
     const { id } = await restoreAsProject(file);
     location.assign(projectAddress(id, "game"));
@@ -140,36 +154,47 @@ function Preview({
       <h3>{file.title.trim() || name}</h3>
       <p role="status">
         {[
-          count(game.lines.length, "dialogue line", "dialogue lines"),
-          count(game.variables.length, "variable", "variables"),
-          count(game.quests.length, "quest", "quests"),
-          count(after, "recording", "recordings"),
+          plural(game.lines.length, {
+            one: "{n} dialogue line",
+            other: "{n} dialogue lines",
+          }),
+          plural(game.variables.length, {
+            one: "{n} variable",
+            other: "{n} variables",
+          }),
+          plural(game.quests.length, { one: "{n} quest", other: "{n} quests" }),
+          plural(after, { one: "{n} recording", other: "{n} recordings" }),
         ].join(" · ")}
       </p>
       {file.lost.length > 0 && (
         <p role="alert" className="import-loss">
-          {lossText(file.lost)}
+          {lostText(file.lost)}
         </p>
       )}
       <details open>
-        <summary>What changes in this project</summary>
-        {same && <p>Nothing. This project already has the same game.</p>}
+        <summary>{t("What changes in this project")}</summary>
+        {same && <p>{t("Nothing. This project already has the same game.")}</p>}
         {changes.moved && (
-          <p>The same content in another order. The file’s order is used.</p>
+          <p>
+            {t("The same content in another order. The file’s order is used.")}
+          </p>
         )}
         {changes.parts.map((part) => (
           <details key={part.name}>
             <summary>
               {part.name} · {total(part)}
             </summary>
-            <Names title="Added" items={part.added} />
-            <Names title="Changed" items={part.changed} />
-            <Names title="Removed" items={part.removed} />
+            <Names title={t("Added", {}, "list")} items={part.added} />
+            <Names title={t("Changed", {}, "list")} items={part.changed} />
+            <Names title={t("Removed", {}, "list")} items={part.removed} />
           </details>
         ))}
         {(before > 0 || after > 0) && (
           <p>
-            Recordings: {before} here now, {after} from the file.
+            {t("Recordings: {before} here now, {after} from the file.", {
+              before,
+              after,
+            })}
           </p>
         )}
       </details>
@@ -178,26 +203,30 @@ function Preview({
         loose.characters.length > 0 ||
         loose.renamed.length > 0) && (
         <details open className="restore-notes">
-          <summary>Check these</summary>
+          <summary>{t("Check these")}</summary>
           <Names
-            title="Recordings that are not in the file. If you have the ZIP, choose that"
+            title={t(
+              "Recordings that are not in the file. If you have the ZIP, choose that",
+            )}
             items={file.silent}
           />
           <Names
-            title="Lines from scenes that this project doesn’t have"
+            title={t("Lines from scenes that this project doesn’t have")}
             items={loose.scenes}
           />
           <Names
-            title="Lines of characters that this project’s Codex doesn’t have"
+            title={t(
+              "Lines of characters that this project’s Codex doesn’t have",
+            )}
             items={loose.characters}
           />
           <Names
-            title="Speakers that take the name in your Codex"
+            title={t("Speakers that take the name in your Codex")}
             items={loose.renamed}
           />
         </details>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {busy && <p role="status">{step}</p>}
       <div className="flow">
         <button
@@ -205,20 +234,21 @@ function Preview({
           disabled={busy || same}
           onClick={() => run(here)}
         >
-          Replace the game in this project
+          {t("Replace the game in this project")}
         </button>
         {s.user.role === "owner" && (
           <button disabled={busy} onClick={() => run(apart)}>
-            Open as a new project
+            {t("Open as a new project")}
           </button>
         )}
         <button disabled={busy} onClick={close}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
       <small>
-        A snapshot of this project is saved first. A new project gets an empty
-        scene and Codex entry for each one that the lines name.
+        {t(
+          "A snapshot of this project is saved first. A new project gets an empty scene and Codex entry for each one that the lines name.",
+        )}
       </small>
     </div>
   );

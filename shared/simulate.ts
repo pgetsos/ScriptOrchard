@@ -1,5 +1,6 @@
 import type { Game } from "./model.ts";
 import { holds } from "./game.ts";
+import { english, message, type Say } from "./message.ts";
 import { prove, type Proof } from "./reach.ts";
 import {
   compile,
@@ -33,7 +34,10 @@ type Search = {
   blocked: Set<number>;
   /** Nodes with a way to an ending. */
   escapes: Set<number>;
-  endings: Map<string, { index: number; last: string }>;
+  endings: Map<
+    string,
+    { index: number; /** The choice that ends it. */ last?: string }
+  >;
   lines: Set<number>;
   edges: Set<Edge>;
   /** Starts whose requirements held at least once. */
@@ -244,7 +248,7 @@ function search(
     if (!s.edges[line].length) {
       result.escapes.add(i);
       if (!result.endings.has("line " + line))
-        result.endings.set("line " + line, { index: i, last: "" });
+        result.endings.set("line " + line, { index: i });
       push(-1, world, used, -1, i);
       continue;
     }
@@ -270,7 +274,7 @@ function search(
         if (!result.endings.has(name))
           result.endings.set(name, {
             index: i,
-            last: s.game.lines[line].choices[e.at].text || "End",
+            last: s.game.lines[line].choices[e.at].text,
           });
       }
       push(e.target, after, used, e.target < 0 ? -1 : start, i, e);
@@ -288,7 +292,12 @@ function search(
  * any, events and scheduled lines. Small stories are searched completely.
  * For larger ones it adds proofs, and says what stays open.
  */
-export function simulate(g: Game, limit = 8000, complete = limit) {
+export function simulate(
+  g: Game,
+  limit = 8000,
+  complete = limit,
+  say: Say = english,
+) {
   const s = compile(g);
   const label = (line: number) => g.lines[line];
   const full = search(s, complete, "all"),
@@ -308,10 +317,19 @@ export function simulate(g: Game, limit = 8000, complete = limit) {
     edges: new Set(searches.flatMap((x) => [...x.edges])),
     starts: new Set(searches.flatMap((x) => [...x.starts])),
   };
-  const ended = "\n";
+  const ended = "\n",
+    word = {
+      go: say(message("Continue")),
+      start: say(message("Start")),
+      end: say(message("End")),
+      after: " · " + say(message("then")) + " ",
+      line: say(message("Line")),
+      choice: say(message("Choice")),
+      ending: say(message("Ending")),
+    };
   /** The choices that lead to a state, across conversations. */
-  function trace({ nodes }: Search, index: number, last = "") {
-    const path = last ? [last] : [];
+  function trace({ nodes }: Search, index: number, last?: string) {
+    const path = last === undefined ? [] : [last || word.end];
     for (let at = index; ; at = nodes[at].parent) {
       const { line, edge, parent } = nodes[at];
       if (path.length >= 100) {
@@ -320,14 +338,15 @@ export function simulate(g: Game, limit = 8000, complete = limit) {
       }
       if (parent < 0) break;
       if (edge && line >= 0)
-        path.push(g.lines[edge.line].choices[edge.at].text || "Continue");
-      else if (line >= 0) path.push(label(line).text || "Start");
+        path.push(g.lines[edge.line].choices[edge.at].text || word.go);
+      else if (line >= 0) path.push(label(line).text || word.start);
       else {
         if (path.length) path.push(ended);
-        if (edge) path.push(g.lines[edge.line].choices[edge.at].text || "End");
+        if (edge)
+          path.push(g.lines[edge.line].choices[edge.at].text || word.end);
       }
     }
-    return path.reverse().join(" → ").replaceAll(` → ${ended} → `, " · then ");
+    return path.reverse().join(" → ").replaceAll(` → ${ended} → `, word.after);
   }
   /** Why a player is stuck here, if so. Earlier steps make no difference. */
   function trap(x: Search, i: number) {
@@ -335,10 +354,10 @@ export function simulate(g: Game, limit = 8000, complete = limit) {
     if (line < 0) return;
     const same = whole ? full.worlds.get(full.key(line, world))! : i,
       from = whole ? full : x;
-    if (from.blocked.has(same)) return "No eligible choices";
+    if (from.blocked.has(same)) return say(message("No eligible choices"));
     if (from.escapes.has(same)) return;
     if (whole || proof?.doomed(start, line, world))
-      return "No path to an ending";
+      return say(message("No path to an ending"));
   }
   const locks: {
     at: string;
@@ -392,7 +411,8 @@ export function simulate(g: Game, limit = 8000, complete = limit) {
       : [
           {
             id: l.id,
-            label: (l.choices.length ? "Line" : "Ending") + " · " + l.text,
+            label:
+              (l.choices.length ? word.line : word.ending) + " · " + l.text,
             certain: whole || (!!proof && !proof.lines.has(i)),
           },
         ]),
@@ -403,7 +423,7 @@ export function simulate(g: Game, limit = 8000, complete = limit) {
             {
               id: l.id,
               label:
-                (l.choices[e.at].target ? "Choice" : "Ending") +
+                (l.choices[e.at].target ? word.choice : word.ending) +
                 " · " +
                 l.choices[e.at].text,
               certain: whole || e.broken || (!!proof && !proof.edges.has(e)),

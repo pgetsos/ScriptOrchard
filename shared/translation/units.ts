@@ -3,6 +3,7 @@ import { cleanText } from "../doc.ts";
 import { isAuto } from "../game.ts";
 import { openings, shapeOf } from "../shape.ts";
 import { speakerNames, type Item } from "../speakers.ts";
+import { english, message, type Say } from "../message.ts";
 
 export type Unit = {
   id: string;
@@ -55,9 +56,13 @@ export function units(g: Game, scene: (id: string) => string = () => "") {
   }
   return list;
 }
-/** How people recognise a line: who says what. */
-export const unitLabel = ({ kind, speaker, item }: Unit) =>
-  (kind === "Speaker" ? "Speaker name" : speaker || "Narration") +
+/** How people recognise a line on the screen: who says what. */
+export const unitLabel = ({ kind, speaker, item }: Unit, say: Say = english) =>
+  (kind === "Speaker"
+    ? say(message("Speaker name"))
+    : kind === "Choice"
+      ? say(message("Player"))
+      : speaker || say(message("Narration"))) +
   " · " +
   (item.text.trim() ? short(item.text.trim()) : item.id);
 

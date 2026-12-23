@@ -1,3 +1,5 @@
+import { english, message, type Say } from "../message.ts";
+
 // The parts of a text that belong to the game and not to the language:
 // variables, formatting and plural rules. A translation has to keep them.
 
@@ -140,16 +142,21 @@ export function signProblems(
   source: string,
   target: string,
   language: string,
+  say: Say = english,
 ): string[] {
   const problems = new Set<string>();
   const known = everySign(source);
   known.add("#");
+  const unknown = (name: string) =>
+    say(message("“{name}” is not in the source text", { name }));
   function compare(a: string, b: string, plural: boolean, depth: number) {
     const from = parse(a, plural),
       to = parse(b, plural);
     if (from.damaged || depth > 8) return;
     if (to.damaged)
-      return void problems.add(`The rule for “${to.damaged}” is damaged`);
+      return void problems.add(
+        say(message("The rule for “{name}” is damaged", { name: to.damaged })),
+      );
     const count = new Map<string, number>();
     for (const x of from.found) count.set(x, (count.get(x) ?? 0) + 1);
     for (const x of to.found) count.set(x, (count.get(x) ?? 0) - 1);
@@ -157,10 +164,10 @@ export function signProblems(
       if (n)
         problems.add(
           n > 0
-            ? `“${x}” is missing`
+            ? say(message("“{name}” is missing", { name: x }))
             : known.has(x)
-              ? `“${x}” is there too often`
-              : `“${x}” is not in the source text`,
+              ? say(message("“{name}” is there too often", { name: x }))
+              : unknown(x),
         );
     const left = new Map<string, Rule[]>();
     const key = (rule: Rule) => rule.kind + " " + rule.name;
@@ -172,21 +179,35 @@ export function signProblems(
     for (const rule of from.rules) {
       const cases = left.get(key(rule))?.pop()?.cases;
       if (!cases) {
-        problems.add(`The rule for “${rule.name}” is missing`);
+        problems.add(
+          say(message("The rule for “{name}” is missing", { name: rule.name })),
+        );
         continue;
       }
       const counts = rule.kind !== "select";
       const needed = counts ? forms(language, rule.kind) : rule.cases.keys();
       for (const name of needed)
         if (!cases.has(name))
-          problems.add(`The rule for “${rule.name}” needs the form “${name}”`);
+          problems.add(
+            say(
+              message("The rule for “{name}” needs the form “{form}”", {
+                name: rule.name,
+                form: name,
+              }),
+            ),
+          );
       for (const [name, text] of cases) {
         if (counts ? !caseName.test(name) : !rule.cases.has(name))
           problems.add(
-            `The rule for “${rule.name}” has the unknown form “${name}”`,
+            say(
+              message("The rule for “{name}” has the unknown form “{form}”", {
+                name: rule.name,
+                form: name,
+              }),
+            ),
           );
         for (const x of everySign(text, counts || plural))
-          if (!known.has(x)) problems.add(`“${x}” is not in the source text`);
+          if (!known.has(x)) problems.add(unknown(x));
       }
       const [one, two] = [rule.cases.get("other"), cases.get("other")];
       if (one !== undefined && two !== undefined)
@@ -194,7 +215,13 @@ export function signProblems(
     }
     for (const [rule] of left.values())
       if (rule)
-        problems.add(`The rule for “${rule.name}” is not in the source text`);
+        problems.add(
+          say(
+            message("The rule for “{name}” is not in the source text", {
+              name: rule.name,
+            }),
+          ),
+        );
   }
   compare(source, target, false, 0);
   return [...problems];

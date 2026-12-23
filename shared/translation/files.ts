@@ -1,6 +1,7 @@
 import { decodeText, encodings } from "../encodings.ts";
 import { isZip } from "../archive.ts";
 import { fromCsv, type Incoming } from "../localization.ts";
+import { english, message, type Message, type Say } from "../message.ts";
 import type { Game } from "../model.ts";
 import { readPo, writePo } from "./po.ts";
 import { plain, units, unitLabel, type Unit } from "./units.ts";
@@ -29,21 +30,26 @@ export function lossesOf(
   list: Unit[],
   format: TranslationFormat,
   options: Options,
+  say: Say = english,
 ) {
   const losses: { reason: string; items: string[] }[] = [];
-  const add = (reason: string, found: Unit[]) => {
-    if (found.length) losses.push({ reason, items: found.map(unitLabel) });
+  const add = (reason: Message, found: Unit[]) => {
+    if (found.length)
+      losses.push({
+        reason: say(reason),
+        items: found.map((unit) => unitLabel(unit, say)),
+      });
   };
   const texts = (unit: Unit) => [
     unit.item.text,
     ...options.languages.map((code) => unit.item.translations[code] ?? ""),
   ];
   add(
-    "Left out, because there is no text to translate",
+    message("Left out, because there is no text to translate"),
     list.filter((u) => !u.item.text.trim()),
   );
   add(
-    "Control characters are removed from",
+    message("Control characters are removed from"),
     list.filter((u) =>
       texts(u).some(
         (t) => plain(t) !== t.replace(/\r\n?|[\u2028\u2029]/g, "\n"),
@@ -52,7 +58,9 @@ export function lossesOf(
   );
   if (format === "xlsx")
     add(
-      "Left out, because an Excel cell holds up to 32,767 characters",
+      message("Left out, because an Excel cell holds up to {n} characters", {
+        n: longestCell,
+      }),
       list.filter((u) => tooLong(u, options)),
     );
   return losses;
@@ -89,6 +97,7 @@ export const translationFiles = ".csv,.tsv,.txt,.xlsx,.xlf,.xliff,.po";
 export function readTranslations(
   bytes: Uint8Array,
   language: string,
+  say: Say = english,
 ): Incoming {
   if (bytes.length > largestFile) throw Error("Choose a file under 32 MiB.");
   if (isZip(bytes)) return readXlsx(bytes);
@@ -115,20 +124,29 @@ export function readTranslations(
   const file = /^\ufeff?\s*<(?:\?xml|xliff|!--|!DOCTYPE)/i.test(text)
     ? readXliff(text)
     : /^\s*msgid[ \t]*"/m.test(text)
-      ? readPo(text, language)
+      ? readPo(text, language, say)
       : fromCsv(text);
   const notes = [...(file.notes ?? [])];
   if (encoding)
     notes.unshift(
-      "The file does not say how its letters are stored. It was read as " +
-        encodings[encoding] +
-        ". If letters look wrong, save it as UTF-8 and import it again.",
+      say(
+        message(
+          "The file does not say how its letters are stored. It was read as {encoding}. If letters look wrong, save it as UTF-8 and import it again.",
+          { encoding: encodings[encoding] },
+        ),
+      ),
     );
   if (found.damaged)
     notes.unshift(
-      found.damaged === 1
-        ? "1 letter is damaged and shows as �."
-        : found.damaged + " letters are damaged and show as �.",
+      say(
+        message(
+          {
+            one: "{n} letter is damaged and shows as �.",
+            other: "{n} letters are damaged and show as �.",
+          },
+          { n: found.damaged },
+        ),
+      ),
     );
   return { ...file, notes };
 }

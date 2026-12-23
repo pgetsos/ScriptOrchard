@@ -21,6 +21,7 @@ import { Speaker } from "./Speaker";
 import { Voice } from "./Voice";
 import { Picker } from "../Picker";
 import { display, kinds, lineWords } from "./labels";
+import { plural, t } from "../i18n";
 export function LineDetails({
   s,
   g,
@@ -54,11 +55,11 @@ export function LineDetails({
   return (
     <aside
       className="line-editor orchard-inspector stack"
-      aria-label="Selected line details"
+      aria-label={t("Selected line details")}
     >
       <div className="detail-heading">
-        <h3>Line details</h3>
-        <button aria-label="Close line details" onClick={closeDetails}>
+        <h3>{t("Line details")}</h3>
+        <button aria-label={t("Close line details")} onClick={closeDetails}>
           <PanelRightClose />
         </button>
       </div>
@@ -67,7 +68,7 @@ export function LineDetails({
           {previous.map((l) => (
             <button
               key={l.id}
-              aria-label={"Previous line · " + display(l)}
+              aria-label={t("Previous line") + " · " + display(l)}
               onClick={() => open(l)}
             >
               <ArrowLeft />
@@ -79,7 +80,7 @@ export function LineDetails({
       {current.character &&
         !s.p.entries.some((e) => e.id === current.character) && (
           <small role="alert">
-            Missing character. Choose a speaker to relink this line.
+            {t("Missing character. Choose a speaker to relink this line.")}
           </small>
         )}
       <div className="line-meta">
@@ -89,30 +90,32 @@ export function LineDetails({
           line={current}
           patch={patch}
           id="line-speaker"
-          label="Speaker"
+          label={t("Speaker")}
           offerCodex
           next="line-text"
         />
         <label>
-          Interaction
+          {t("Interaction")}
           <select
             disabled={viewer}
             value={current.kind}
             onChange={(e) => patch({ kind: e.target.value })}
           >
             {kinds.map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>
+                {t(k)}
+              </option>
             ))}
           </select>
         </label>
         <label>
-          Scene
+          {t("Scene")}
           <Picker
-            label="Scene"
+            label={t("Scene")}
             disabled={viewer}
             value={current.scene}
-            blank="Any scene"
-            missing="Missing scene"
+            blank={t("Any scene")}
+            missing={t("Missing scene")}
             items={s.rows}
             itemKey={(r) => r.scene.id}
             text={sceneName}
@@ -121,10 +124,10 @@ export function LineDetails({
         </label>
       </div>
       <label>
-        Spoken line
+        {t("Spoken line")}
         <textarea
           key={current.id}
-          aria-label="Spoken line"
+          aria-label={t("Spoken line")}
           readOnly={viewer}
           id="line-text"
           data-size-key={"line:" + current.id}
@@ -135,10 +138,13 @@ export function LineDetails({
       </label>
       <div className="flow line-stats">
         <small className="grow">
-          {Array.from(current.text).length} characters
+          {plural(Array.from(current.text).length, {
+            one: "{n} character",
+            other: "{n} characters",
+          })}
         </small>
         <button
-          aria-label="Preview conversation in Cutscenes"
+          aria-label={t("Preview conversation in Cutscenes")}
           onClick={() => {
             setSource({
               ...source,
@@ -151,15 +157,15 @@ export function LineDetails({
           }}
         >
           <Clapperboard />
-          Cutscenes
+          {t("Cutscenes")}
         </button>
       </div>
       <div className="flow choice-bar">
-        <h3 className="grow">Player choices</h3>
+        <h3 className="grow">{t("Player choices")}</h3>
         {!viewer && !current.choices.length && (
           <button className="primary" onClick={() => follow()}>
             <Plus />
-            Add next line
+            {t("Add next line")}
           </button>
         )}
         <button
@@ -168,11 +174,11 @@ export function LineDetails({
           onClick={() => patch({ choices: [...current.choices, choice()] })}
         >
           <Plus />
-          Add choice
+          {t("Add choice")}
         </button>
         <button onClick={suggest} disabled={viewer}>
           <Sparkles />
-          Suggest branches
+          {t("Suggest branches")}
         </button>
       </div>
       {current.choices.map((c) => {
@@ -191,31 +197,35 @@ export function LineDetails({
         return (
           <div key={c.id} className="choice">
             {auto ? (
-              <strong>Handoff</strong>
+              <strong>{t("Handoff")}</strong>
             ) : (
-              <label htmlFor={"detail-answer-" + c.id}>Player response</label>
+              <label htmlFor={"detail-answer-" + c.id}>
+                {t("Player response")}
+              </label>
             )}
             <div className="flow">
               {auto ? (
                 <small className="grow">
-                  Continues to the next line without a player choice. The game
-                  shows its own Next control.
+                  {t(
+                    "Continues to the next line without a player choice. The game shows its own Next control.",
+                  )}
                 </small>
               ) : (
                 <input
                   id={"detail-answer-" + c.id}
                   readOnly={viewer}
-                  aria-label="Player response"
-                  placeholder="Player response"
+                  className="response"
+                  aria-label={t("Player response")}
+                  placeholder={t("Player response")}
                   value={c.text}
                   onChange={(e) => change({ text: e.target.value })}
                 />
               )}
               <button
-                title="Remove choice"
+                title={t("Remove choice")}
                 disabled={viewer}
                 onClick={() =>
-                  s.undoable("Choice removed", (p) => {
+                  s.undoable(t("Choice removed"), (p) => {
                     const l = p.game?.lines.find((x) => x.id === current.id);
                     if (l) l.choices = l.choices.filter((x) => x.id !== c.id);
                   })
@@ -232,18 +242,18 @@ export function LineDetails({
                   checked={auto}
                   onChange={(e) => change({ auto: e.target.checked })}
                 />
-                Continue without a player choice
+                {t("Continue without a player choice")}
               </label>
             )}
             <div className="next-turn">
               <label>
-                Next line
+                {t("Next line")}
                 <Picker
-                  label="Next line"
+                  label={t("Next line")}
                   disabled={viewer}
                   value={c.target}
-                  blank="End"
-                  missing="Missing line"
+                  blank={t("End")}
+                  missing={t("Missing line")}
                   items={g.lines}
                   itemKey={(l) => l.id}
                   text={display}
@@ -253,7 +263,7 @@ export function LineDetails({
               </label>
               {target ? (
                 <button className="game-outline" onClick={() => open(target)}>
-                  Open reply
+                  {t("Open reply")}
                   <ArrowRight />
                 </button>
               ) : (
@@ -263,13 +273,13 @@ export function LineDetails({
                   onClick={() => follow(c)}
                 >
                   <MessagesSquare />
-                  Create reply
+                  {t("Create reply")}
                 </button>
               )}
             </div>
             <div className="twins">
               <label>
-                Consequence
+                {t("Consequence")}
                 <input
                   value={c.consequence}
                   readOnly={viewer}
@@ -277,13 +287,13 @@ export function LineDetails({
                 />
               </label>
               <label>
-                Complete quest
+                {t("Complete quest")}
                 <select
                   value={c.quest}
                   disabled={viewer}
                   onChange={(e) => change({ quest: e.target.value })}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("None")}</option>
                   {g.quests.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.title}
@@ -310,7 +320,7 @@ export function LineDetails({
         <Voice key={"voice:" + current.id} line={current} patch={patch} />
       </fieldset>
       <div className="flow line-footer">
-        <Menu label="More line actions">
+        <Menu label={t("More line actions")}>
           {(close) => (
             <>
               <button
@@ -322,15 +332,15 @@ export function LineDetails({
                     navigator.clipboard?.writeText(current.id) ??
                     Promise.reject()
                   ).then(
-                    () => notify("Line ID copied"),
+                    () => notify(t("Line ID copied")),
                     () =>
-                      notify("Couldn’t copy the line ID.", {
+                      notify(t("Couldn’t copy the line ID."), {
                         tone: "error",
                       }),
                   );
                 }}
               >
-                <Copy /> Copy line ID
+                <Copy /> {t("Copy line ID")}
               </button>
               <button
                 role="menuitem"
@@ -341,7 +351,7 @@ export function LineDetails({
                   const gone = current.id;
                   select(previous[0]?.id || "");
                   // Incoming branches end where the line was.
-                  s.undoable("Line deleted", (p) => {
+                  s.undoable(t("Line deleted"), (p) => {
                     if (!p.game) return;
                     p.game.lines = p.game.lines.filter((l) => l.id !== gone);
                     for (const l of p.game.lines)
@@ -350,7 +360,7 @@ export function LineDetails({
                   });
                 }}
               >
-                <Trash2 /> Delete line
+                <Trash2 /> {t("Delete line")}
               </button>
             </>
           )}

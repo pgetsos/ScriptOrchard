@@ -22,6 +22,7 @@ import unrealHelp from "../unreal/README.txt?raw";
 import tables from "../unreal/ScriptOrchardTables.h?raw";
 import { useTask } from "../useTask";
 import { Losses } from "./Losses";
+import { T, t } from "../i18n";
 
 const code: Record<GameEngine, Record<string, string>> = {
   unity: {
@@ -36,6 +37,7 @@ const code: Record<GameEngine, Record<string, string>> = {
     "Source/ScriptOrchardTables.h": tables,
   },
 };
+// i18n
 const about: Record<GameEngine, string> = {
   unity:
     "For Unity 2021 or newer. The story becomes an asset, and a script plays it with its conditions, effects and quests.",
@@ -64,7 +66,7 @@ export function GameEngines({
   const game = useDeferredValue(g),
     { title } = s.p;
   const losses = useMemo(
-    () => engineLosses(title, game, engine),
+    () => engineLosses(title, game, engine, t),
     [title, game, engine],
   );
   const { name, file } = gameEngines[engine];
@@ -72,10 +74,16 @@ export function GameEngines({
   function save(zip: Blob) {
     saveFile(zip, file);
     wait(undefined);
-    notify(name + " files downloaded.");
+    notify(t("{name} files downloaded.", { name }));
   }
   async function pack() {
-    const { files, trouble } = await packEngine(title, g, engine, exportAudio);
+    const { files, trouble } = await packEngine(
+      title,
+      g,
+      engine,
+      exportAudio,
+      t,
+    );
     for (const [path, text] of Object.entries(code[engine]))
       files[path] = strToU8(text);
     files["LICENSE.txt"] = strToU8(license);
@@ -89,15 +97,17 @@ export function GameEngines({
     else save(zip);
   }
   return (
-    <section aria-label="Unity and Unreal">
-      <h2>Unity and Unreal</h2>
+    <section aria-label={t("Unity and Unreal")}>
+      <h2>{t("Unity and Unreal")}</h2>
       <p>
-        <strong>Preview.</strong> These files are new and have not been tried
-        inside Unity or Unreal yet. Use a copy of your game project first.
+        <T
+          text="<1>Preview.</1> These files are new and have not been tried inside Unity or Unreal yet. Use a copy of your game project first."
+          parts={{ 1: <strong /> }}
+        />
       </p>
       <div className="format-options">
         <label>
-          Game engine
+          {t("Game engine")}
           <select
             value={engine}
             disabled={busy}
@@ -105,33 +115,35 @@ export function GameEngines({
           >
             {Object.entries(gameEngines).map(([key, { name }]) => (
               <option key={key} value={key}>
-                {name} (preview)
+                {t("{name} (preview)", { name })}
               </option>
             ))}
           </select>
         </label>
       </div>
-      <p>{about[engine]}</p>
+      <p>{t(about[engine])}</p>
       <p>
-        The code in the download uses the{" "}
-        <a href="/godot-license.txt" target="_blank" rel="noopener">
-          AGPLv3 license
-        </a>
-        . Your story data is separate.
+        <T
+          text="The code in the download uses the <1>AGPLv3 license</1>. Your story data is separate."
+          parts={{
+            // oxlint-disable-next-line jsx-a11y/anchor-has-content -- its words are in the text
+            1: <a href="/godot-license.txt" target="_blank" rel="noopener" />,
+          }}
+        />
       </p>
       <Losses losses={losses} />
       {waiting && (
         <div role="status">
-          <Losses losses={waiting.trouble} title="Recordings to check" />
+          <Losses losses={waiting.trouble} title={t("Recordings to check")} />
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
-      {blocked && <p>Fix the start names listed above first.</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {blocked && <p>{t("Fix the start names listed above first.")}</p>}
       <button
         disabled={!g.lines.length || blocked || busy}
         onClick={() => (waiting ? save(waiting.zip) : run(pack))}
       >
-        {waiting ? "Download anyway" : "Download " + name + " files"}
+        {waiting ? t("Download anyway") : t("Download {name} files", { name })}
       </button>
     </section>
   );

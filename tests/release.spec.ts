@@ -277,7 +277,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await btn("Playtest").click();
     await btn("Routes").click();
     await btn("Simulate routes").click();
-    await expect(page.getByText(/1 trapped states/)).toBeVisible();
+    await expect(page.getByText(/1 trapped state/)).toBeVisible();
     await btn("Design").click();
     await btn("Story map").click();
     await expect(btn("Edit line")).toBeVisible();

@@ -6,7 +6,12 @@ import { CodeKey, type CodeKeys } from "./CodeKey";
 import { NumberField } from "../NumberField";
 import { Picker } from "../Picker";
 import type { Edit } from "./edit";
-/** Variable kinds with the hint shown beside the kind selector. */
+import { plural, t } from "../i18n";
+/**
+ * Variable kinds with the hint shown beside the kind selector. The kind is
+ * saved in English.
+ */
+// i18n: keys, Number, Flag, Item, Knowledge, Friendship, Romance, Reputation
 const variableKinds: Record<string, string> = {
   Number: "Any count or score.",
   Flag: "0 is off and 1 is on.",
@@ -33,23 +38,24 @@ export function State({
   return (
     <div className="stack game-state">
       <div>
-        <h2>Game state</h2>
+        <h2>{t("Game state")}</h2>
         <p className="game-intro">
-          Variables are numbers your choices change and your conditions check.
-          Use 0 and 1 for on/off flags.
+          {t(
+            "Variables are numbers your choices change and your conditions check. Use 0 and 1 for on/off flags.",
+          )}
         </p>
       </div>
       {!g.variables.length ? (
         <div className="empty-state">
-          <h3>No variables yet</h3>
+          <h3>{t("No variables yet")}</h3>
           <p>
-            Track trust, coins, items carried or facts a character knows. Add an
-            effect to a choice to change a variable, and a condition to require
-            a value before a choice appears.
+            {t(
+              "Track trust, coins, items carried or facts a character knows. Add an effect to a choice to change a variable, and a condition to require a value before a choice appears.",
+            )}
           </p>
           <button className="primary" onClick={newVariable} disabled={viewer}>
             <Plus />
-            New variable
+            {t("New variable")}
           </button>
         </div>
       ) : (
@@ -57,7 +63,7 @@ export function State({
           {!viewer && (
             <button onClick={newVariable}>
               <Plus />
-              New variable
+              {t("New variable")}
             </button>
           )}
           <fieldset className="detail-controls stack" disabled={viewer}>
@@ -70,13 +76,13 @@ export function State({
                 });
               const change = (fields: Partial<Variable>) =>
                 own((live) => Object.assign(live, fields));
-              const usages = variableUsages(g, v.id);
+              const usages = variableUsages(g, v.id, t);
               return (
                 <section key={v.id} id={"record-" + v.id} className="variable">
                   <div className="flow">
                     <input
-                      aria-label="Variable name"
-                      placeholder="Variable name"
+                      aria-label={t("Variable name")}
+                      placeholder={t("Variable name")}
                       value={v.title}
                       onChange={(e) =>
                         own((live, g) =>
@@ -85,7 +91,7 @@ export function State({
                       }
                     />
                     <select
-                      aria-label="Type"
+                      aria-label={t("Type")}
                       aria-describedby={"kind-" + v.id}
                       value={v.kind}
                       onChange={(e) => change({ kind: e.target.value })}
@@ -93,14 +99,16 @@ export function State({
                       {[
                         ...new Set([...Object.keys(variableKinds), v.kind]),
                       ].map((x) => (
-                        <option key={x}>{x}</option>
+                        <option key={x} value={x}>
+                          {t(x)}
+                        </option>
                       ))}
                     </select>
                     <Picker
-                      label="Character"
+                      label={t("Character")}
                       value={v.character}
-                      blank="Global"
-                      missing="Missing entry"
+                      blank={t("Global")}
+                      missing={t("Missing entry")}
                       items={s.p.entries}
                       itemKey={(e) => e.id}
                       text={(e) => e.title}
@@ -108,7 +116,7 @@ export function State({
                       onChange={(character) => change({ character })}
                     />
                     <label>
-                      Initial value
+                      {t("Initial value")}
                       <NumberField
                         step="any"
                         value={v.initial}
@@ -116,15 +124,17 @@ export function State({
                       />
                     </label>
                     <button
-                      aria-label="Remove variable"
+                      aria-label={t("Remove variable")}
                       title={
                         usages.length
-                          ? "Used by " + usages.slice(0, 6).join("; ")
-                          : "Remove variable"
+                          ? t("Used by {names}", {
+                              names: usages.slice(0, 6).join("; "),
+                            })
+                          : t("Remove variable")
                       }
                       disabled={!!usages.length}
                       onClick={() =>
-                        s.undoable("Variable deleted", (p) => {
+                        s.undoable(t("Variable deleted"), (p) => {
                           if (p.game)
                             p.game.variables = p.game.variables.filter(
                               (x) => x.id !== v.id,
@@ -138,18 +148,20 @@ export function State({
                   <CodeKey
                     list={g.variables}
                     item={v}
-                    label="Code key"
+                    label={t("Code key")}
                     prefix="var"
                     save={(key) => own((live) => setKey(live, key))}
                   />
                   <small id={"kind-" + v.id}>
-                    {variableKinds[v.kind] ?? ""}
+                    {variableKinds[v.kind] && t(variableKinds[v.kind])}
                   </small>
                   {usages.length > 0 && (
                     <small>
-                      Used by {usages.length}{" "}
-                      {usages.length === 1 ? "rule" : "rules"}. Remove them to
-                      delete this variable.
+                      {plural(usages.length, {
+                        one: "Used by {n} rule. Remove it to delete this variable.",
+                        other:
+                          "Used by {n} rules. Remove them to delete this variable.",
+                      })}
                     </small>
                   )}
                 </section>

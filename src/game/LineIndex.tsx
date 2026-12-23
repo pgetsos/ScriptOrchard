@@ -7,6 +7,7 @@ import { Picker } from "../Picker";
 import { Virtual } from "../Virtual";
 import { lineIn, openings, type Shape } from "./shape";
 import { display, kinds } from "./labels";
+import { number, plural, t } from "../i18n";
 export type LineFilters = {
   query: string;
   filter: (x: string) => void;
@@ -65,12 +66,12 @@ export function LineIndex({
     <div className="line-index" data-expanded={browsing}>
       <button
         className="primary"
-        title="Start a separate conversation"
+        title={t("Start a separate conversation")}
         onClick={add}
         disabled={s.user.role === "viewer"}
       >
         <Plus />
-        New dialogue
+        {t("New dialogue")}
       </button>
       {g.lines.length > 0 && (
         <>
@@ -80,26 +81,33 @@ export function LineIndex({
             onClick={() => browse(!browsing)}
           >
             <Search />
-            {browsing ? "Hide" : "Browse"} {g.lines.length}{" "}
-            {g.lines.length === 1 ? "line" : "lines"}
+            {browsing
+              ? plural(g.lines.length, {
+                  one: "Hide {n} line",
+                  other: "Hide {n} lines",
+                })
+              : plural(g.lines.length, {
+                  one: "Browse {n} line",
+                  other: "Browse {n} lines",
+                })}
           </button>
           <div className="line-search">
             <Search />
             <input
               type="search"
-              aria-label="Find speaker or line"
-              placeholder="Find speaker or line"
+              aria-label={t("Find speaker or line")}
+              placeholder={t("Find speaker or line")}
               value={query}
               onChange={(e) => filter(e.target.value)}
             />
           </div>
           <div className="line-filters">
             <label>
-              Scene
+              {t("Scene")}
               <Picker
-                label="Filter by scene"
+                label={t("Filter by scene")}
                 value={scope}
-                blank="All scenes"
+                blank={t("All scenes")}
                 items={s.rows}
                 itemKey={(r) => r.scene.id}
                 text={sceneName}
@@ -107,38 +115,42 @@ export function LineIndex({
               />
             </label>
             <label>
-              Interaction
+              {t("Interaction")}
               <select
-                aria-label="Filter by interaction"
+                aria-label={t("Filter by interaction")}
                 value={kind}
                 onChange={(e) => category(e.target.value)}
               >
-                <option value="">All interactions</option>
+                <option value="">{t("All interactions")}</option>
                 {kinds.map((k) => (
-                  <option key={k}>{k}</option>
+                  <option key={k} value={k}>
+                    {t(k)}
+                  </option>
                 ))}
               </select>
             </label>
           </div>
           <div className="flow">
             <small className="grow" role="status">
-              {visible.length} {visible.length === 1 ? "line" : "lines"}
+              {plural(visible.length, { one: "{n} line", other: "{n} lines" })}
             </small>
             {(query || scope || kind) && (
-              <button onClick={clearFilters}>Clear filters</button>
+              <button onClick={clearFilters}>{t("Clear filters")}</button>
             )}
           </div>
           <div className="line-list">
-            {!visible.length && <small>No matching lines.</small>}
+            {!visible.length && <small>{t("No matching lines.")}</small>}
             {Array.from(groups, ([scene, lines]) => (
               <details key={scene} open>
                 <summary>
                   {title(scene)}{" "}
                   <small>
                     (
-                    {Array.from(lines.values()).reduce(
-                      (n, rows) => n + rows.length,
-                      0,
+                    {number(
+                      Array.from(lines.values()).reduce(
+                        (n, rows) => n + rows.length,
+                        0,
+                      ),
                     )}
                     )
                   </small>
@@ -158,18 +170,19 @@ export function LineIndex({
                     ) : (
                       <button
                         aria-description={
-                          l.choices.length > 1 ? "Branching line" : undefined
+                          l.choices.length > 1 ? t("Branching line") : undefined
                         }
                         aria-pressed={current === l}
                         onClick={() => open(l)}
                       >
                         <span className="line-initial" aria-hidden="true">
-                          {Array.from(l.speaker.trim())[0]?.toUpperCase() ||
-                            "N"}
+                          {Array.from(
+                            l.speaker.trim() || t("Narration"),
+                          )[0].toUpperCase()}
                         </span>
                         <span>
-                          <b>{l.speaker || "Narration"}</b>
-                          <span>{l.text || "Empty line"}</span>
+                          <b>{l.speaker || t("Narration")}</b>
+                          <span>{l.text || t("Empty line")}</span>
                         </span>
                         {l.choices.length > 1 && (
                           <GitBranch aria-hidden="true" />

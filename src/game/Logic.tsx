@@ -2,6 +2,10 @@ import { Plus, Trash2 } from "lucide-react";
 import type { Choice, Game } from "../../shared/model";
 import { ConditionList, VariableSelect } from "../Conditions";
 import { NumberField } from "../NumberField";
+import { t } from "../i18n";
+/** What an effect does. Saved in English. */
+// i18n
+const operations = ["set", "add"];
 type Rules = Pick<Choice, "conditions" | "effects">;
 export function Logic({
   g,
@@ -16,19 +20,23 @@ export function Logic({
   return (
     <details className="rules">
       <summary>
-        Conditions ({data.conditions.length}) and effects ({data.effects.length}
-        )
+        {t("Conditions ({conditions}) and effects ({effects})", {
+          conditions: data.conditions.length,
+          effects: data.effects.length,
+        })}
       </summary>
-      {!g.variables.length && <small>Create a state variable first.</small>}
+      {!g.variables.length && (
+        <small>{t("Create a state variable first.")}</small>
+      )}
       <div>
         <ConditionList
           g={g}
           rules={data.conditions}
           set={(conditions, undo) => change({ ...data, conditions }, undo)}
           labels={{
-            variable: "Variable",
-            value: "Value",
-            add: "Add condition",
+            variable: t("Variable"),
+            value: t("Value"),
+            add: t("Add condition"),
             icon: true,
           }}
         />
@@ -45,35 +53,37 @@ export function Logic({
             <div className="flow" key={i}>
               <VariableSelect
                 g={g}
-                label="Variable"
+                label={t("Variable")}
                 value={r.variable}
                 onChange={(variable) => patch({ variable })}
               />
               <select
-                aria-label="Operator"
+                aria-label={t("Operator")}
                 value={r.op}
                 onChange={(e) => patch({ op: e.target.value as typeof r.op })}
               >
-                {["set", "add"].map((o) => (
-                  <option key={o}>{o}</option>
+                {operations.map((o) => (
+                  <option key={o} value={o}>
+                    {t(o)}
+                  </option>
                 ))}
               </select>
               <NumberField
-                aria-label="Value"
+                aria-label={t("Value")}
                 step="any"
                 value={r.value}
                 onChange={(value) => patch({ value })}
               />
               <button
-                title="Remove effect"
-                aria-label="Remove effect"
+                title={t("Remove effect")}
+                aria-label={t("Remove effect")}
                 onClick={() =>
                   change(
                     {
                       ...data,
                       effects: effects.filter((_, j) => j !== i),
                     },
-                    "Effect removed",
+                    t("Effect removed"),
                   )
                 }
               >
@@ -95,7 +105,7 @@ export function Logic({
           }
         >
           <Plus />
-          Add effect
+          {t("Add effect")}
         </button>
       </div>
     </details>

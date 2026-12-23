@@ -2,6 +2,7 @@
 // of base64 inside it. Line and take `audio` fields become relative paths such
 // as "vo/<line id>.<locale or default>.wav", which the runtime resolves
 // against the folder game.json was loaded from.
+import { english, message, type Say } from "./message.ts";
 import type { Game, Line } from "./model.ts";
 
 export type Read = (
@@ -116,14 +117,24 @@ const label = (l: Line, code: string) =>
   "”" +
   (code ? " (" + code + ")" : "");
 /** "Mira · “Hello”; Ivo · “No” and 3 more" */
-export const listProblems = (problems: VoiceProblem[], limit = 5) =>
-  problems
+/** The name of a line as people see it. The server says it in English. */
+export const problemLabel = ({ label }: VoiceProblem, say: Say) =>
+  label.replace(/^Narration(?= · )/, () => say(message("Narration")));
+export function listProblems(
+  problems: VoiceProblem[],
+  limit = 5,
+  say: Say = english,
+) {
+  const names = problems
     .slice(0, limit)
-    .map((p) => p.label)
-    .join("; ") +
-  (problems.length > limit
-    ? " and " + (problems.length - limit) + " more"
-    : "");
+    .map((p) => problemLabel(p, say))
+    .join("; ");
+  return problems.length > limit
+    ? say(
+        message("{names} and {n} more", { names, n: problems.length - limit }),
+      )
+    : names;
+}
 
 /**
  * Replaces every recording in a copy of the game with a file path. Files are

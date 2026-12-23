@@ -8,7 +8,7 @@ import {
   type Project,
   outline,
 } from "./model.ts";
-import { english, message, type Message } from "./message.ts";
+import { english, message, type Message, type Say } from "./message.ts";
 import { toCsv } from "./csv.ts";
 import { toLatin } from "./letters.ts";
 import { speakerNames } from "./speakers.ts";
@@ -118,48 +118,59 @@ export function isAuto(
     !c.quest
   );
 }
-export function reasons(g: Game, s: State, c: Choice) {
+/** Why a choice can't be made now, or nothing. */
+export function reasons(g: Game, s: State, c: Choice, say: Say = english) {
   const out: string[] = [];
   const explain = (r: Comparison) =>
-    (g.variables.find((v) => v.id === r.variable)?.title ||
-      "Unknown variable") +
-    " needs " +
-    r.op +
-    " " +
-    r.value +
-    " (now " +
-    (s.values[r.variable] ?? "missing") +
-    ")";
+    say(
+      message("{name} needs {rule} (now {now})", {
+        name:
+          g.variables.find((v) => v.id === r.variable)?.title ||
+          say(message("Unknown variable")),
+        rule: r.op + " " + r.value,
+        now: String(s.values[r.variable] ?? say(message("missing"))),
+      }),
+    );
   const check = (rules: Condition[]) => {
     for (const r of rules)
       if (!meets(s, [r]))
         out.push(
           "any" in r
-            ? "One of: " + r.any.map(explain).join(" or ")
+            ? say(
+                message("One of: {rules}", {
+                  rules: r.any
+                    .map(explain)
+                    .reduce((a, b) => say(message("{a} or {b}", { a, b }))),
+                }),
+              )
             : explain(r),
         );
   };
   check(g.lines.find((l) => l.id === s.at)?.requirements || []);
   check(c.conditions);
   const target = g.lines.find((l) => l.id === c.target);
-  if (c.target && !target) out.push("Missing destination");
+  if (c.target && !target) out.push(say(message("Missing destination")));
   const quest = g.quests.find((q) => q.id === c.quest);
-  if (c.quest && !quest) out.push("Unknown quest");
+  if (c.quest && !quest) out.push(say(message("Unknown quest")));
   if (quest) {
-    if (s.done.includes(quest.id)) out.push("Already completed");
+    if (s.done.includes(quest.id)) out.push(say(message("Already completed")));
     if (
       s.failed?.includes(quest.id) ||
       (quest.failure?.length && meets(s, quest.failure))
     )
-      out.push("Quest failed");
+      out.push(say(message("Quest failed")));
     for (const dep of quest.dependencies)
       if (!s.done.includes(dep))
         out.push(
-          "Complete " + (g.quests.find((x) => x.id === dep)?.title || dep),
+          say(
+            message("Complete {name}", {
+              name: g.quests.find((x) => x.id === dep)?.title || dep,
+            }),
+          ),
         );
     for (const step of quest.steps || [])
       if (!step.optional && !meets(s, step.conditions)) {
-        out.push(step.title || "Unfinished objective");
+        out.push(step.title || say(message("Unfinished objective")));
         check(step.conditions);
       }
     check(quest.conditions);
@@ -167,17 +178,22 @@ export function reasons(g: Game, s: State, c: Choice) {
   const values = { ...s.values };
   for (const e of [...c.effects, ...(quest?.effects || [])]) {
     if (!Object.hasOwn(values, e.variable))
-      out.push("Effect uses missing variable");
+      out.push(say(message("Effect uses missing variable")));
     else values[e.variable] = applied(values[e.variable], e);
   }
   if (target?.requirements && !meets({ ...s, values }, target.requirements))
-    out.push("Destination requirements unmet after effects");
+    out.push(say(message("Destination requirements unmet after effects")));
   return out;
 }
 export function available(g: Game, s: State, c: Choice) {
   return !reasons(g, s, c).length;
 }
-export function advance(g: Game, s: State, c: Choice): State {
+export function advance(
+  g: Game,
+  s: State,
+  c: Choice,
+  say: Say = english,
+): State {
   const node = g.lines.find((l) => l.id === s.at);
   if (!node?.choices.some((x) => x.id === c.id) || !available(g, s, c))
     throw Error("Unavailable choice");
@@ -212,7 +228,10 @@ export function advance(g: Game, s: State, c: Choice): State {
       ...(isAuto(c, node) ? [] : ["› " + c.text]),
       ...[
         c.consequence,
-        q && "Completed " + q.title + " · " + q.rewards,
+        q &&
+          say(message("Completed {name}", { name: q.title })) +
+            " · " +
+            q.rewards,
       ].filter((x): x is string => !!x),
     ],
   };
@@ -415,7 +434,7 @@ export function dialogueCsv(g: Game) {
  * Start names Godot cannot load: a repeated name makes the runtime reject
  * the whole file. A name of only spaces is ignored at runtime.
  */
-export function entryIssues(g: Game) {
+export function entryIssues(g: Game, say: Say = english) {
   const seen = new Map<string, Line>();
   const issues: { line: string; name: string; message: string }[] = [];
   for (const l of g.lines) {
@@ -426,60 +445,78 @@ export function entryIssues(g: Game) {
       issues.push({
         line: l.id,
         name,
-        message: "Start name has only spaces. Clear it or enter a name.",
+        message: say(
+          message("Start name has only spaces. Clear it or enter a name."),
+        ),
       });
     else if (prior)
       issues.push({
         line: l.id,
         name,
-        message:
-          "Start name “" +
-          name +
-          "” is also used by " +
-          (prior.speaker || "another line") +
-          " · " +
-          (prior.text.slice(0, 40) || prior.id) +
-          ". Godot rejects repeated start names.",
+        message: say(
+          message(
+            "Start name “{name}” is also used by {line}. Godot rejects repeated start names.",
+            {
+              name,
+              line:
+                (prior.speaker || say(message("another line"))) +
+                " · " +
+                (prior.text.slice(0, 40) || prior.id),
+            },
+          ),
+        ),
       });
     else seen.set(name, l);
   }
   return issues;
 }
 /** Every place a condition or effect refers to the variable. */
-export function variableUsages(g: Game, variable: string) {
+export function variableUsages(g: Game, variable: string, say: Say = english) {
   const places: string[] = [];
   const uses = (rules: { variable: string }[]) =>
     rules.some((r) => r.variable === variable);
   const label = (l: Line) =>
-    (l.speaker || "Narration") + " · " + (l.text.slice(0, 40) || l.id);
+    (l.speaker || say(message("Narration"))) +
+    " · " +
+    (l.text.slice(0, 40) || l.id);
   for (const l of g.lines) {
     if (uses(comparisons(l.requirements || [])))
-      places.push(label(l) + " requirements");
+      places.push(say(message("{name} requirements", { name: label(l) })));
     for (const c of l.choices)
       if (uses([...comparisons(c.conditions), ...c.effects]))
-        places.push(label(l) + " → " + (c.text || "handoff"));
+        places.push(label(l) + " → " + (c.text || say(message("handoff"))));
   }
   for (const q of g.quests) {
-    const name = q.title || "Untitled quest";
+    const name = q.title || say(message("Untitled quest"));
     if (uses([...comparisons(q.conditions), ...q.effects]))
-      places.push(name + " rules");
-    if (uses(comparisons(q.failure || []))) places.push(name + " failure");
+      places.push(say(message("{name} rules", { name })));
+    if (uses(comparisons(q.failure || [])))
+      places.push(say(message("{name} failure", { name })));
     for (const step of q.steps || [])
       if (uses(comparisons(step.conditions)))
-        places.push(name + " · " + (step.title || "objective"));
+        places.push(name + " · " + (step.title || say(message("objective"))));
   }
   return places;
 }
 const keyPattern = /^[a-z][a-z0-9_]*$/;
 type Keyed = { id: string; key?: string };
 /** Why a code key cannot be used for this record, or an empty string. */
-export function keyProblem(list: Keyed[], id: string, key: string) {
+export function keyProblem(
+  list: Keyed[],
+  id: string,
+  key: string,
+  say: Say = english,
+) {
   if (!key) return "";
-  if (key.length > 64) return "Use at most 64 characters.";
+  if (key.length > 64) return say(message("Use at most 64 characters."));
   if (!keyPattern.test(key))
-    return "Start with a lowercase letter, then use lowercase letters, digits or underscores.";
+    return say(
+      message(
+        "Start with a lowercase letter, then use lowercase letters, digits or underscores.",
+      ),
+    );
   if (list.some((r) => r.id !== id && (r.key === key || r.id === key)))
-    return "Another item already uses this key.";
+    return say(message("Another item already uses this key."));
   return "";
 }
 /** A free code key derived from a title, e.g. "Trust in Mira" → trust_in_mira. */

@@ -47,6 +47,7 @@ import {
 } from "../chart";
 import type { Edit } from "./edit";
 import "../canvas.css";
+import { plural, t } from "../i18n";
 type Props = {
   g: Game;
   edit: Edit;
@@ -215,7 +216,7 @@ export function Canvas({
   // The checks read the whole story, so they follow when typing pauses.
   const calm = useDeferredValue(g);
   const { depth, issues } = useMemo(
-    () => analyze(calm, first ? [first] : undefined),
+    () => analyze(calm, first ? [first] : undefined, t),
     [calm, first],
   );
   const lines = useMemo(
@@ -224,7 +225,7 @@ export function Canvas({
   );
   const written = useMemo(() => {
     const questName = (id: string) =>
-      g.quests.find((q) => q.id === id)?.title || "Untitled quest";
+      g.quests.find((q) => q.id === id)?.title || t("Untitled quest");
     const items: Item[] = quests
       ? g.quests.map((q) => ({
           id: q.id,
@@ -233,16 +234,16 @@ export function Canvas({
           position: q.position,
           links: [
             ...q.dependencies.map((id) => ({
-              text: "Requires " + questName(id),
+              text: t("Requires {name}", { name: questName(id) }),
               target: id,
               id,
             })),
-            { text: "Add prerequisite", target: "", id: "" },
+            { text: t("Add prerequisite"), target: "", id: "" },
           ],
         }))
       : g.lines.map((l) => ({
           id: l.id,
-          label: l.speaker || l.kind,
+          label: l.speaker || t(l.kind),
           sub: l.text,
           position: l.position,
           links: l.choices,
@@ -450,14 +451,17 @@ export function Canvas({
     pick(ids);
     reveal(ids[0]);
     notify(
-      "Duplicated " + ids.length + (ids.length === 1 ? " line" : " lines"),
+      plural(ids.length, {
+        one: "Duplicated {n} line",
+        other: "Duplicated {n} lines",
+      }),
     );
   }
   function finish(source: Link, target: string) {
     if (readOnly) return;
     edit((game) => {
       if (!connectTo(game, source, target, quests))
-        notify("Cannot connect those cards.", { tone: "error" });
+        notify(t("Cannot connect those cards."), { tone: "error" });
     });
     connect(undefined);
     focus(target || source.from);
@@ -513,20 +517,20 @@ export function Canvas({
   const markers = (b: Box) => {
     const l = lines.get(b.id);
     return [
-      b.id === first && "Start",
-      b.id === path.at(-1) ? "Playing" : played.has(b.id) ? "Played" : "",
-      showBroken(b) && "Broken link",
-      !quests && !depth.has(b.id) && "Unreachable",
-      (parents.get(b.id)?.size ?? 0) > 1 && "Join",
+      b.id === first && t("Start"),
+      b.id === path.at(-1) ? t("Playing") : played.has(b.id) ? t("Played") : "",
+      showBroken(b) && t("Broken link"),
+      !quests && !depth.has(b.id) && t("Unreachable"),
+      (parents.get(b.id)?.size ?? 0) > 1 && t("Join"),
       l?.requirements?.length ||
       l?.choices.some((c) => c.conditions.length || c.effects.length || c.quest)
-        ? "Rules"
+        ? t("Rules")
         : "",
-      l?.sequence?.length || l?.trigger ? "Event" : "",
-      l && l.choices.length > 1 && "Choice",
-      l && !l.choices.length && "End",
-      b.id !== cursor?.id && before.has(b.id) && "Incoming",
-      b.id !== cursor?.id && after.has(b.id) && "Outgoing",
+      l?.sequence?.length || l?.trigger ? t("Event") : "",
+      l && l.choices.length > 1 && t("Choice"),
+      l && !l.choices.length && t("End"),
+      b.id !== cursor?.id && before.has(b.id) && t("Incoming"),
+      b.id !== cursor?.id && after.has(b.id) && t("Outgoing"),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -551,11 +555,13 @@ export function Canvas({
         <div className="flow">
           {link ? (
             <>
-              <button onClick={() => connect(undefined)}>Cancel link</button>
+              <button onClick={() => connect(undefined)}>
+                {t("Cancel link")}
+              </button>
               <Picker
-                label="Connect to"
+                label={t("Connect to")}
                 value=""
-                prompt="Select a destination…"
+                prompt={t("Select a destination…")}
                 items={written.filter((n) => !quests || n.id !== link.from)}
                 itemKey={(n) => n.id}
                 text={cardName}
@@ -563,46 +569,51 @@ export function Canvas({
                 onChange={(id) => finish(link, id)}
               />
               {!quests && (
-                <button onClick={() => finish(link, "")}>End here</button>
+                <button onClick={() => finish(link, "")}>
+                  {t("End here")}
+                </button>
               )}
             </>
           ) : (
             <>
               {selected.length > 0 && (
                 <button onClick={() => pick([])}>
-                  Clear selection ({selected.length})
+                  {t("Clear selection ({n})", { n: selected.length })}
                 </button>
               )}
               {!quests && !readOnly && (
                 <button disabled={!cursor} onClick={duplicate}>
                   <Copy />
-                  Duplicate{selected.length > 1 ? " " + selected.length : ""}
+                  {t("Duplicate")}
+                  {selected.length > 1 && " " + selected.length}
                 </button>
               )}
               {folds.size > 0 && (
                 <button onClick={() => fold(new Set())}>
-                  Expand all ({hidden.size} hidden)
+                  {t("Expand all ({n} hidden)", { n: hidden.size })}
                 </button>
               )}
               {!readOnly && (
                 <button
-                  title="Remove all pinned positions"
+                  title={t("Remove all pinned positions")}
                   onClick={() =>
                     edit(
                       (game) =>
                         (quests ? game.quests : game.lines).forEach(
                           (n) => delete n.position,
                         ),
-                      "Layout reset",
+                      t("Layout reset"),
                     )
                   }
                 >
-                  Reset layout
+                  {t("Reset layout")}
                 </button>
               )}
               {cursor?.position && !readOnly && (
                 <button
-                  title="Auto arrange the selected cards and keep all other pins"
+                  title={t(
+                    "Auto arrange the selected cards and keep all other pins",
+                  )}
                   onClick={() =>
                     edit((game) => {
                       const ids = new Set(
@@ -612,48 +623,54 @@ export function Canvas({
                       );
                       for (const n of quests ? game.quests : game.lines)
                         if (ids.has(n.id)) delete n.position;
-                    }, "Position unpinned")
+                    }, t("Position unpinned"))
                   }
                 >
-                  Unpin
+                  {t("Unpin")}
                 </button>
               )}
             </>
           )}
           <div className="grow" />
-          <div className="flow zoom-controls" role="group" aria-label="Zoom">
+          <div
+            className="flow zoom-controls"
+            role="group"
+            aria-label={t("Zoom")}
+          >
             <button
               className="icon"
-              aria-label="Zoom out"
-              title="Zoom out (Ctrl + wheel)"
+              aria-label={t("Zoom out")}
+              title={t("Zoom out (Ctrl + wheel)")}
               disabled={zoom <= ZOOM_MIN}
               onClick={() => zoomTo(zoom / 1.25)}
             >
               −
             </button>
-            <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
+            <output aria-label={t("Zoom level")}>
+              {Math.round(zoom * 100)}%
+            </output>
             <button
               className="icon"
-              aria-label="Zoom in"
-              title="Zoom in (Ctrl + wheel)"
+              aria-label={t("Zoom in")}
+              title={t("Zoom in (Ctrl + wheel)")}
               disabled={zoom >= ZOOM_MAX}
               onClick={() => zoomTo(zoom * 1.25)}
             >
               +
             </button>
-            <button title="Fit the whole chart in view" onClick={fit}>
-              Fit
+            <button title={t("Fit the whole chart in view")} onClick={fit}>
+              {t("Fit")}
             </button>
           </div>
 
           {overflow && (
             <button aria-pressed={showMap} onClick={() => toggleMap(!showMap)}>
-              Minimap
+              {t("Minimap")}
             </button>
           )}
           <button
-            title={full ? "Exit fullscreen" : "Fullscreen"}
-            aria-label={full ? "Exit fullscreen" : "Fullscreen"}
+            title={full ? t("Exit fullscreen") : t("Fullscreen")}
+            aria-label={full ? t("Exit fullscreen") : t("Fullscreen")}
             onClick={() => expand(!full)}
           >
             {full ? <Minimize /> : <Maximize />}
@@ -662,24 +679,26 @@ export function Canvas({
         <div className="flow chart-context">
           {cursor && (
             <strong title={markers(cursor)}>
-              {cursor.label} · {markers(cursor) || "Dialogue"}
+              {cursor.label} · {markers(cursor) || t("Dialogue")}
             </strong>
           )}
           {cursor && !quests && (
-            <button onClick={() => inspect(cursor.id)}>Inspect line</button>
+            <button onClick={() => inspect(cursor.id)}>
+              {t("Inspect line")}
+            </button>
           )}
           {!!peers.size && cursor && (
             <select
               value=""
-              aria-label="Follow connection"
+              aria-label={t("Follow connection")}
               onChange={(e) => {
                 if (e.target.value) reveal(e.target.value);
               }}
             >
-              <option value="">Follow connection…</option>
+              <option value="">{t("Follow connection…")}</option>
               {[...peers].map((id) => (
                 <option key={id} value={id}>
-                  {parents.get(cursor.id)?.has(id) ? "From" : "To"} ·{" "}
+                  {parents.get(cursor.id)?.has(id) ? t("From") : t("To")} ·{" "}
                   {all.get(id)?.label} · {all.get(id)?.sub.slice(0, 52)}
                 </option>
               ))}
@@ -687,9 +706,9 @@ export function Canvas({
           )}
           {items.length > WHOLE && (
             <Picker
-              label="Find a card"
+              label={t("Find a card")}
               value=""
-              prompt="Find a card…"
+              prompt={t("Find a card…")}
               items={written}
               itemKey={(n) => n.id}
               text={cardName}
@@ -698,16 +717,18 @@ export function Canvas({
             />
           )}
           {!!path.length && !quests && (
-            <button onClick={() => reveal(path.at(-1)!)}>Find playhead</button>
+            <button onClick={() => reveal(path.at(-1)!)}>
+              {t("Find playhead")}
+            </button>
           )}
           <small className="grow" role="status">
             {link
-              ? "Choose a card or a destination."
+              ? t("Choose a card or a destination.")
               : quests
-                ? "Arrows point to prerequisites."
+                ? t("Arrows point to prerequisites.")
                 : readOnly
-                  ? "Read-only view."
-                  : "Drag a grip to move. Select or drag a reply to link."}
+                  ? t("Read-only view.")
+                  : t("Drag a grip to move. Select or drag a reply to link.")}
           </small>
         </div>
       </div>
@@ -715,7 +736,7 @@ export function Canvas({
         <div
           className="scroll flow-viewport"
           role="region"
-          aria-label={quests ? "Quest graph" : "Conversation graph"}
+          aria-label={quests ? t("Quest graph") : t("Conversation graph")}
           tabIndex={0}
           ref={viewport}
           style={{ height: full ? "100%" : heightAvailable }}
@@ -846,7 +867,7 @@ export function Canvas({
                 const muted = !before.has(b.id) && !after.has(b.id);
                 const heading = markers(b);
                 const item = lines.get(b.id);
-                const label = b.label + " · " + (b.sub || "Untitled");
+                const label = b.label + " · " + (b.sub || t("Untitled"));
                 return (
                   <div
                     key={b.id}
@@ -876,13 +897,13 @@ export function Canvas({
                   >
                     <button
                       className="chart-grip"
-                      title={heading || "Move with arrow keys"}
-                      aria-label={
-                        "Move " +
-                        b.label +
-                        " · " +
-                        (heading || (quests ? "Quest" : "Dialogue"))
-                      }
+                      title={heading || t("Move with arrow keys")}
+                      aria-label={t("Move {name}", {
+                        name:
+                          b.label +
+                          " · " +
+                          (heading || (quests ? t("Quest") : t("Dialogue"))),
+                      })}
                       disabled={readOnly}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return;
@@ -945,12 +966,16 @@ export function Canvas({
                       }}
                     >
                       <GripHorizontal />
-                      <span>{heading || (quests ? "Quest" : "Dialogue")}</span>
+                      <span>
+                        {heading || (quests ? t("Quest") : t("Dialogue"))}
+                      </span>
                     </button>
                     {editing === b.id && !readOnly ? (
                       <textarea
                         autoFocus
-                        aria-label={"Edit text for " + b.label}
+                        aria-label={t("Edit text for {name}", {
+                          name: b.label,
+                        })}
                         value={b.sub}
                         onChange={(e) => {
                           const text = e.currentTarget.value;
@@ -976,7 +1001,7 @@ export function Canvas({
                       <button
                         className="chart-title"
                         aria-description={
-                          link ? "Connect to this destination" : undefined
+                          link ? t("Connect to this destination") : undefined
                         }
                         title={label}
                         disabled={quests && link?.from === b.id}
@@ -993,7 +1018,7 @@ export function Canvas({
                       >
                         <span>
                           <strong>{b.label}</strong>
-                          <small>{b.sub || "Empty line"}</small>
+                          <small>{b.sub || t("Empty line")}</small>
                         </span>
                         {link && <Link2 />}
                       </button>
@@ -1003,14 +1028,16 @@ export function Canvas({
                         <input
                           type="checkbox"
                           checked={picked.includes(b.id)}
-                          aria-label={"Select " + label}
+                          aria-label={t("Select {name}", { name: label })}
                           onChange={() => toggle(b.id)}
                         />
                       )}
                       {!quests && !readOnly && (
                         <button
-                          title="Edit text"
-                          aria-label={"Edit text for " + label}
+                          title={t("Edit text")}
+                          aria-label={t("Edit text for {name}", {
+                            name: label,
+                          })}
                           onClick={() => beginEdit(b.id)}
                         >
                           <Pencil />
@@ -1019,11 +1046,15 @@ export function Canvas({
                       {!!children.get(b.id)?.size && (
                         <button
                           title={
-                            folds.has(b.id) ? "Expand branch" : "Fold branch"
+                            folds.has(b.id)
+                              ? t("Expand branch")
+                              : t("Fold branch")
                           }
                           aria-expanded={!folds.has(b.id)}
                           aria-label={
-                            (folds.has(b.id) ? "Expand " : "Fold ") + label
+                            folds.has(b.id)
+                              ? t("Expand {name}", { name: label })
+                              : t("Fold {name}", { name: label })
                           }
                           onClick={() => collapse(b.id)}
                         >
@@ -1045,14 +1076,16 @@ export function Canvas({
                           (depth.get(c.target) ?? Infinity) <=
                             (depth.get(b.id) ?? -1));
                       const hint = !c.target
-                        ? "End"
+                        ? t("End")
                         : !target
-                          ? "Missing destination"
-                          : (rules?.conditions.length ? "Rule · " : "") +
+                          ? t("Missing destination")
+                          : (rules?.conditions.length
+                              ? t("Rule") + " · "
+                              : "") +
                             (folds.has(b.id)
-                              ? "Folded · "
+                              ? t("Folded") + " · "
                               : isJump
-                                ? "Jump · "
+                                ? t("Jump") + " · "
                                 : "") +
                             target.label +
                             " · " +
@@ -1121,7 +1154,7 @@ export function Canvas({
                                   q.dependencies = q.dependencies.filter(
                                     (id) => id !== c.id,
                                   );
-                              }, "Quest dependency removed");
+                              }, t("Quest dependency removed"));
                             else if (
                               link?.choice === c.id &&
                               link.from === b.id
@@ -1131,7 +1164,7 @@ export function Canvas({
                           }}
                         >
                           <span>
-                            {c.text || "Continue"}
+                            {c.text || t("Continue")}
                             {!quests && <small>{hint}</small>}
                           </span>
                           {isJump ? <CornerDownRight /> : <Link2 />}
@@ -1147,7 +1180,9 @@ export function Canvas({
         {overflow && showMap && (
           <button
             className="chart-minimap"
-            aria-label="Minimap, arrow keys to pan or Enter to centre selection"
+            aria-label={t(
+              "Minimap, arrow keys to pan or Enter to centre selection",
+            )}
             onKeyDown={(e) => {
               if (!e.key.startsWith("Arrow")) return;
               e.preventDefault();
@@ -1190,27 +1225,30 @@ export function Canvas({
       </div>
       {!quests && (
         <details open={issues.length + broken.length > 0}>
-          <summary>Branch checks · {issues.length + broken.length}</summary>
+          <summary>
+            {t("Branch checks")} · {issues.length + broken.length}
+          </summary>
           <small>
-            Reachability starts at the selected opening. A loop can be
-            intentional.
+            {t(
+              "Reachability starts at the selected opening. A loop can be intentional.",
+            )}
           </small>
           <Virtual
             items={broken}
             itemKey={(n) => n.id}
-            label="Broken links"
+            label={t("Broken links")}
             estimate={40}
           >
             {(n) => (
               <button onClick={() => reveal(n.id)}>
-                Broken link · {n.label} · {n.sub}
+                {t("Broken link")} · {n.label} · {n.sub}
               </button>
             )}
           </Virtual>
           <Virtual
             items={issues.map((text, i) => ({ id: String(i), text }))}
             itemKey={(x) => x.id}
-            label="Issues"
+            label={t("Issues")}
             estimate={40}
           >
             {(x) => <p>{x.text}</p>}

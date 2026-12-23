@@ -1,3 +1,4 @@
+import { message } from "../message.ts";
 import type { Plan, Part, Step } from "./plan.ts";
 import {
   digits,
@@ -86,8 +87,10 @@ export function writeInk(plan: Plan) {
   for (const p of plan.parts)
     if (p.text.length > 1)
       losses.add(
-        "Shown one paragraph at a time, because a line of Ink has no line breaks",
-        lineLabel(p.line),
+        message(
+          "Shown one paragraph at a time, because a line of Ink has no line breaks",
+        ),
+        lineLabel(p.line, losses.say),
       );
   const start = plan.starts[0]?.name;
   return [

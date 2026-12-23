@@ -540,7 +540,7 @@
 .line-editor .choice > label + .flow {
   margin-top: -10px;
 }
-.line-editor .choice input[aria-label="Player response"] {
+.line-editor .choice .response {
   font: 1.15rem var(--serif);
 }
 .next-turn {
@@ -686,6 +686,13 @@
 .translations section button {
   color: var(--accent);
   font-size: var(--fs-ui);
+}
+/* What doesn't fit goes below rather than leave the words a narrow column. */
+.translations section .grow {
+  flex-basis: 8rem;
+}
+.export-blocked .grow {
+  flex-basis: 9rem;
 }
 .line-index {
   top: 59px;

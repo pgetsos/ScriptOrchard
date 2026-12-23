@@ -1,6 +1,7 @@
 // game.json, the file a game reads, and the way back into a project.
 import { isZip, unzip } from "./archive.ts";
 import { revisionOf } from "./game.ts";
+import { english, message, problem, type Say } from "./message.ts";
 import type { Game } from "./model.ts";
 import { leftOut, newerFile } from "./newer.ts";
 import { gameSchema } from "./schema.ts";
@@ -39,8 +40,8 @@ type Named = { id?: unknown; speaker?: unknown; text?: unknown };
 type Change = (audio: string, line: Named, code: string) => string | undefined;
 const clip = (text: string, most: number) =>
   text.length > most ? text.slice(0, most).trimEnd() + "…" : text;
-const label = (l: Named) =>
-  clip(String(l.speaker || "Narration"), 60) +
+const label = (l: Named, say: Say) =>
+  clip(String(l.speaker || say(message("Narration"))), 60) +
   " · " +
   (clip(
     String(l.text || "")
@@ -148,7 +149,7 @@ function open(bytes: Uint8Array) {
   return { json: textOf(files.get(main)!), files: recordings };
 }
 /** Reads a file that somebody chose. It can hold anything. */
-export function readGame(bytes: Uint8Array): GameFile {
+export function readGame(bytes: Uint8Array, say: Say = english): GameFile {
   const { json, files } = open(bytes);
   let raw: any;
   try {
@@ -176,7 +177,7 @@ export function readGame(bytes: Uint8Array): GameFile {
     if (seen) return seen;
     const body = recordingPath.test(audio) ? files.get(audio) : undefined;
     if (!body || !audioKind(body)) {
-      silent.add(label(line) + (code ? " (" + clip(code, 20) + ")" : ""));
+      silent.add(label(line, say) + (code ? " (" + clip(code, 20) + ")" : ""));
       return undefined;
     }
     const name = standIn(recordings.size);
@@ -187,14 +188,16 @@ export function readGame(bytes: Uint8Array): GameFile {
   const { success, data, error } = gameSchema.safeParse(story);
   if (!success) {
     if (newer) throw Error(newerFile);
-    const { path, message } = error.issues[0];
-    throw Error(
-      "This game file is damaged or was changed by hand" +
-        (path.length ? ", at " + clip(path.join(" → "), 120) : "") +
-        ": " +
-        clip(message, 200) +
-        ".",
-    );
+    const { path, message: said } = error.issues[0],
+      reason = clip(said, 200);
+    throw path.length
+      ? problem(
+          "This game file is damaged or was changed by hand, at {place}: {reason}.",
+          { place: clip(path.join(" → "), 120), reason },
+        )
+      : problem("This game file is damaged or was changed by hand: {reason}.", {
+          reason,
+        });
   }
   return {
     title: typeof project === "string" ? project : "",

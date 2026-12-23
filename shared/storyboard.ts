@@ -2,6 +2,7 @@ import { timing } from "./production.ts";
 import { baseline } from "./exchange.ts";
 import { direction } from "./screenplay.ts";
 import { isAuto, line } from "./game.ts";
+import { english, message, type Message, type Say } from "./message.ts";
 import type { Game, Line } from "./model.ts";
 
 // Storyboard JSON v1. The receiving editor owns staging and asset validation.
@@ -148,6 +149,10 @@ export function narration(
   };
 }
 
+/** "Shot 3 · The matching line is empty." */
+const atShot = (index: number, text: Message, say: Say) =>
+  say(message("Shot {n} · {text}", { n: String(index + 1), text: say(text) }));
+
 // Keep IDs usable as identifiers across engines. Encode arbitrary imported IDs
 // without losing distinctions such as "a-b" vs "a_b".
 function uid(id: string, prefix = "line_") {
@@ -159,10 +164,12 @@ function uid(id: string, prefix = "line_") {
   );
 }
 
+/** The book is a file, so it is in English. `say` is for what it lacks. */
 export function conversation(
   g: Game,
   first: string,
   scenes: Map<string, string>,
+  say: Say = english,
 ) {
   const index = new Map(g.lines.map((l) => [l.id, l]));
   const queue = new Set([first]);
@@ -172,22 +179,28 @@ export function conversation(
   for (const id of queue) {
     const l = index.get(id);
     if (!l) {
-      issues.push("A destination line is missing. Reconnect it in Dialogue.");
+      issues.push(
+        say(
+          message("A destination line is missing. Reconnect it in Dialogue."),
+        ),
+      );
       continue;
     }
-    const prefix = "Shot " + (shots.length + 1) + " · ";
+    const problem = (text: Message) =>
+      issues.push(atShot(shots.length, text, say));
     if (!l.text.trim() && !l.sequence?.length)
-      issues.push(prefix + "Write the spoken line.");
+      problem(message("Write the spoken line."));
     if (
       l.requirements?.length ||
       l.choices.some((c) => c.conditions.length || c.effects.length || c.quest)
     )
-      issues.push(
-        prefix +
+      problem(
+        message(
           "Game rules or quest changes require the game runtime. Use Game JSON to keep them.",
+        ),
       );
     if (l.audio || Object.values(l.takes || {}).some((t) => t.audio))
-      notes.add("Voice recordings stay in Script Orchard.");
+      notes.add(say(message("Voice recordings stay in Script Orchard.")));
 
     const routes = l.choices.map((c) => {
       if (c.target) queue.add(c.target);
@@ -201,7 +214,7 @@ export function conversation(
       };
     });
     if (new Set(routes.map((r) => r.label)).size !== routes.length)
-      issues.push(prefix + "Give each answer a different label.");
+      problem(message("Give each answer a different label."));
     // A handoff plays straight on. So does a lone untranslated "Continue".
     const simple =
       routes.length === 1 &&
@@ -221,11 +234,14 @@ export function conversation(
     }));
     if (clips.length)
       notes.add(
-        "Timed cues become timeline markers. Stage the actions in your cutscene editor.",
+        say(
+          message(
+            "Timed cues become timeline markers. Stage the actions in your cutscene editor.",
+          ),
+        ),
       );
     const seconds = estimateShot(l.text, l.sequence || []);
-    if (seconds > 600)
-      issues.push(prefix + "Move timed cues before 600 seconds.");
+    if (seconds > 600) problem(message("Move timed cues before 600 seconds."));
     shots.push({
       ...words(l),
       ...timing(l),
@@ -249,7 +265,7 @@ export function conversation(
   return { book: { version: 1, shots } as Book, issues, notes: [...notes] };
 }
 
-export function refresh(book: Book, g: Game) {
+export function refresh(book: Book, g: Game, say: Say = english) {
   const byId = new Map(g.lines.map((l) => [l.id, l]));
   const byKey = new Map<string, Line | null>();
   for (const l of g.lines) {
@@ -267,21 +283,23 @@ export function refresh(book: Book, g: Game) {
         : undefined;
     if (l === null)
       issues.push(
-        "Shot " +
-          (i + 1) +
-          " · Multiple lines use " +
-          s.key +
-          ". Give them unique start names.",
+        atShot(
+          i,
+          message("Multiple lines use {name}. Give them unique start names.", {
+            name: s.key!,
+          }),
+          say,
+        ),
       );
     if (!l) {
       if (s.orchardLine)
         notes.push(
-          "Shot " + (i + 1) + " · Source line missing. Kept the staged shot.",
+          atShot(i, message("Source line missing. Kept the staged shot."), say),
         );
       return s;
     }
     if (!l.text.trim() && !(l.sequence?.length && !s.text)) {
-      issues.push("Shot " + (i + 1) + " · The matching line is empty.");
+      issues.push(atShot(i, message("The matching line is empty."), say));
       return s;
     }
     matched++;
@@ -303,9 +321,13 @@ export function refresh(book: Book, g: Game) {
       const choice = choices.get(r.loc_id);
       if (!choice || (choice.text.trim() || "Continue") !== r.label) {
         notes.push(
-          "Shot " +
-            (i + 1) +
-            " · A choice changed. Its existing label and translations were kept.",
+          atShot(
+            i,
+            message(
+              "A choice changed. Its existing label and translations were kept.",
+            ),
+            say,
+          ),
         );
         return r;
       }

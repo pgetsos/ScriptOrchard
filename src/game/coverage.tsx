@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Game } from "../../shared/model";
 import { book } from "../store";
 import { Virtual } from "../Virtual";
+import { number, plural, t } from "../i18n";
 type Coverage = { seen: string[]; paths: string[][] };
 export function useCoverage(g: Game, first: string) {
   const key = "play:" + book;
@@ -47,37 +48,47 @@ export function useCoverage(g: Game, first: string) {
     ];
   const seen = new Set(data.seen);
   const count = (nodes: { id: string }[]) =>
-    nodes.filter((l) => seen.has(l.id)).length + " / " + nodes.length;
+    number(nodes.filter((l) => seen.has(l.id)).length) +
+    " / " +
+    number(nodes.length);
   const all = [...g.lines, ...choices],
-    lookup = new Map(all.map((l) => [l.id, l.text || "Continue"]));
+    lookup = new Map(all.map((l) => [l.id, l.text || t("Continue")]));
   const report = (
     <details open>
-      <summary>Coverage · {data.paths.length} completed paths</summary>
+      <summary>
+        {plural(data.paths.length, {
+          one: "Coverage · {n} completed path",
+          other: "Coverage · {n} completed paths",
+        })}
+      </summary>
       <p>
-        {count(g.lines)} lines · {count(choices)} choices · {count(ends)}{" "}
-        endings
+        {t("{lines} lines · {choices} choices · {endings} endings", {
+          lines: count(g.lines),
+          choices: count(choices),
+          endings: count(ends),
+        })}
       </p>
       <details>
-        <summary>Untested lines and choices</summary>
+        <summary>{t("Untested lines and choices")}</summary>
         <Virtual
           items={all.filter((l) => !seen.has(l.id))}
           itemKey={(l) => l.id}
-          label="Untested lines and choices"
+          label={t("Untested lines and choices")}
           estimate={40}
         >
           {(l) => <p>{lookup.get(l.id)}</p>}
         </Virtual>
       </details>
       <details>
-        <summary>Recent paths</summary>
+        <summary>{t("Recent paths")}</summary>
         {data.paths.map((p, i) => (
           <p key={i}>
-            {p.map((id) => lookup.get(id) || "Removed").join(" → ")}
+            {p.map((id) => lookup.get(id) || t("Removed")).join(" → ")}
           </p>
         ))}
       </details>
       <button onClick={() => record(path.current, true)}>
-        Clear earlier runs
+        {t("Clear earlier runs")}
       </button>
     </details>
   );

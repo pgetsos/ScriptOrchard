@@ -6,9 +6,7 @@ import { FilePicker } from "../ui";
 import { useTask } from "../useTask";
 import { Losses } from "./Losses";
 import { useLanding } from "./useLanding";
-
-const count = (n: number, one: string, many: string) =>
-  n + " " + (n === 1 ? one : many);
+import { plural, t } from "../i18n";
 /** Adds the passages of a Twine story as lines. */
 export function TwineImport({ s }: { s: Studio }) {
   const [chosen, choose] = useState<{ name: string; bytes: Uint8Array }>(),
@@ -19,7 +17,7 @@ export function TwineImport({ s }: { s: Studio }) {
   const place = useLanding<HTMLElement>(`${busy} ${!!story}`);
   async function read(bytes: Uint8Array, speakers: boolean) {
     const { readTwine } = await import("../../shared/engines/readTwine");
-    show(readTwine(bytes, { speakers }));
+    show(readTwine(bytes, { speakers }, t));
   }
   const close = () => {
     choose(undefined);
@@ -28,15 +26,16 @@ export function TwineImport({ s }: { s: Studio }) {
   };
   const choices = story?.lines.reduce((n, l) => n + l.choices.length, 0) ?? 0;
   return (
-    <section ref={place} tabIndex={-1} aria-label="Import from Twine">
-      <h2>Import from Twine</h2>
+    <section ref={place} tabIndex={-1} aria-label={t("Import from Twine")}>
+      <h2>{t("Import from Twine")}</h2>
       <p>
-        Passages become lines and links become choices. They are added to this
-        game. Use a Twee file or the HTML file from Twine.
+        {t(
+          "Passages become lines and links become choices. They are added to this game. Use a Twee file or the HTML file from Twine.",
+        )}
       </p>
       {!story && (
         <FilePicker
-          label="Choose Twine story"
+          label={t("Choose Twine story")}
           accept=".twee,.tw,.txt,.html,.htm"
           disabled={busy || viewer}
           onFile={(file) =>
@@ -52,15 +51,18 @@ export function TwineImport({ s }: { s: Studio }) {
           }
         />
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {story && chosen && (
         <div className="restore-game">
           <h3>{story.title || chosen.name}</h3>
           <p role="status">
-            {count(story.lines.length, "line", "lines")} ·{" "}
-            {count(choices, "choice", "choices")}
+            {plural(story.lines.length, {
+              one: "{n} line",
+              other: "{n} lines",
+            })}{" "}
+            · {plural(choices, { one: "{n} choice", other: "{n} choices" })}
           </p>
-          <Losses losses={story.losses} title="Check these" />
+          <Losses losses={story.losses} title={t("Check these")} />
           {story.spoken > 0 && (
             <label className="check">
               <input
@@ -73,8 +75,10 @@ export function TwineImport({ s }: { s: Studio }) {
                   void run(() => read(chosen.bytes, on));
                 }}
               />
-              Words before a colon are the speaker, in{" "}
-              {count(story.spoken, "passage", "passages")}
+              {plural(story.spoken, {
+                one: "Words before a colon are the speaker, in {n} passage",
+                other: "Words before a colon are the speaker, in {n} passages",
+              })}
             </label>
           )}
           <div className="flow">
@@ -87,7 +91,10 @@ export function TwineImport({ s }: { s: Studio }) {
                     await import("../../shared/engines/readTwine");
                   const { lines } = story;
                   s.undoable(
-                    "Added " + count(lines.length, "line", "lines"),
+                    plural(lines.length, {
+                      one: "Added {n} line",
+                      other: "Added {n} lines",
+                    }),
                     (p) =>
                       addStory(
                         (p.game ??= freshGame()),
@@ -99,10 +106,13 @@ export function TwineImport({ s }: { s: Studio }) {
                 })
               }
             >
-              Add {count(story.lines.length, "line", "lines")}
+              {plural(story.lines.length, {
+                one: "Add {n} line",
+                other: "Add {n} lines",
+              })}
             </button>
             <button disabled={busy} onClick={close}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </div>

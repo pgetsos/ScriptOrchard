@@ -2,6 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import type { Comparison, Condition, Game } from "../shared/model";
 import { NumberField } from "./NumberField";
 import { Picker } from "./Picker";
+import { t } from "./i18n";
 
 const operators = ["=", "!=", ">=", "<=", ">", "<"] as const;
 
@@ -26,14 +27,16 @@ export function VariableSelect({
       <Picker
         label={label}
         value={value}
-        missing="Missing variable"
+        missing={t("Missing variable")}
         items={g.variables}
         itemKey={(v) => v.id}
-        text={(v) => v.title || v.key || "Untitled variable"}
+        text={(v) => v.title || v.key || t("Untitled variable")}
         words={(v) => v.key ?? ""}
         onChange={onChange}
       />
-      {missing && <small className="rule-missing">Missing variable</small>}
+      {missing && (
+        <small className="rule-missing">{t("Missing variable")}</small>
+      )}
     </>
   );
 }
@@ -68,12 +71,14 @@ function Row({
         onChange={(variable) => change({ variable })}
       />
       <select
-        aria-label="Operator"
+        aria-label={t("Operator")}
         value={rule.op}
         onChange={(e) => change({ op: e.target.value as Comparison["op"] })}
       >
         {operators.map((o) => (
-          <option key={o}>{o}</option>
+          <option key={o} value={o}>
+            {o}
+          </option>
         ))}
       </select>
       <NumberField
@@ -83,11 +88,15 @@ function Row({
         onChange={(value) => change({ value })}
       />
       {labels.icon ? (
-        <button title="Remove rule" aria-label="Remove rule" onClick={remove}>
+        <button
+          title={t("Remove rule")}
+          aria-label={t("Remove rule")}
+          onClick={remove}
+        >
           <Trash2 />
         </button>
       ) : (
-        <button onClick={remove}>Remove rule</button>
+        <button onClick={remove}>{t("Remove rule")}</button>
       )}
     </div>
   );
@@ -134,12 +143,12 @@ export function ConditionList({
               rule={r}
               labels={labels}
               change={(fields) => replace({ ...r, ...fields })}
-              remove={() => remove("Rule removed")}
+              remove={() => remove(t("Rule removed"))}
             />
           );
         return (
           <fieldset className="rule-group" key={i}>
-            <legend>Any one of these</legend>
+            <legend>{t("Any one of these")}</legend>
             {r.any.map((alt, k) => (
               <Row
                 key={k}
@@ -157,9 +166,9 @@ export function ConditionList({
                   r.any.length > 1
                     ? replace(
                         { any: r.any.filter((_, m) => m !== k) },
-                        "Rule removed",
+                        t("Rule removed"),
                       )
-                    : remove("Rule removed")
+                    : remove(t("Rule removed"))
                 }
               />
             ))}
@@ -168,10 +177,10 @@ export function ConditionList({
                 disabled={!g.variables.length}
                 onClick={() => replace({ any: [...r.any, fresh()] })}
               >
-                Add alternative
+                {t("Add alternative")}
               </button>
-              <button onClick={() => remove("OR group removed")}>
-                Remove OR group
+              <button onClick={() => remove(t("OR group removed"))}>
+                {t("Remove OR group")}
               </button>
             </div>
           </fieldset>
@@ -187,10 +196,10 @@ export function ConditionList({
         </button>
         <button
           disabled={!g.variables.length}
-          title="Holds when any one of its rules holds"
+          title={t("Holds when any one of its rules holds")}
           onClick={() => set([...rules, { any: [fresh(), fresh()] }])}
         >
-          Add OR group
+          {t("Add OR group")}
         </button>
       </div>
     </>

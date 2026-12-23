@@ -71,6 +71,7 @@ export async function startTake(
       retry = () => {
         show({ line, label, phase: "storing" });
         // Browsers record WebM or MP4; store WAV so Godot can play it.
+        // not translated: the name of a file in the project
         storeAudio(sound, "Take " + line).then(
           (audio) => {
             retry = undefined;

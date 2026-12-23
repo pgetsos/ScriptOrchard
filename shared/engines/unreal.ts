@@ -1,5 +1,6 @@
 // Data tables for Unreal, as JSON. src/unreal/ScriptOrchardTables.h has a
 // struct for each table, with a property for each field here.
+import { message, type Say } from "../message.ts";
 import type { Game } from "../model.ts";
 import { hash, lineName, localeName } from "../voice.ts";
 import { dataOf, type Recording, type Words } from "./data.ts";
@@ -40,8 +41,8 @@ function naming() {
   };
 }
 
-export function unrealTables(g: Game) {
-  const { losses, ...data } = dataOf(g);
+export function unrealTables(g: Game, say?: Say) {
+  const { losses, ...data } = dataOf(g, say);
   const names = (list: { id: string; key?: string; title?: string }[]) => {
     const name = naming();
     return new Map(
@@ -50,8 +51,10 @@ export function unrealTables(g: Game) {
           now = name(was);
         if (was !== now)
           losses.add(
-            "Written differently, because names in Unreal are simple",
-            (x.title?.trim() || was) + " is " + now,
+            message("Written differently, because names in Unreal are simple"),
+            losses.say(
+              message("{name} is {now}", { name: x.title?.trim() || was, now }),
+            ),
           );
         return [x.id, now];
       }),
@@ -187,8 +190,8 @@ export function unrealTables(g: Game) {
 }
 
 /** One file for each table. Unreal refuses a table without rows. */
-export function writeUnreal(g: Game) {
-  const { tables, losses } = unrealTables(g);
+export function writeUnreal(g: Game, say?: Say) {
+  const { tables, losses } = unrealTables(g, say);
   const files: Record<string, string> = {};
   for (const [name, rows] of Object.entries(tables))
     if (rows.length)

@@ -8,6 +8,7 @@ import {
   Rows3,
 } from "lucide-react";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 const defaults = {
   left: 268,
@@ -68,37 +69,37 @@ export function LayoutControls({
     <div
       className="game-layout-tools"
       role="group"
-      aria-label="Workspace layout"
+      aria-label={t("Workspace layout")}
     >
       <button
         className="nav-toggle"
-        aria-label="Line navigator"
-        title="Line navigator"
+        aria-label={t("Line navigator")}
+        title={t("Line navigator")}
         aria-pressed={!layout.collapsed}
         onClick={() => change({ collapsed: !layout.collapsed })}
       >
         <PanelLeft />
       </button>
       <button
-        title="Compact spacing"
-        aria-label="Compact spacing"
+        title={t("Compact spacing")}
+        aria-label={t("Compact spacing")}
         aria-pressed={layout.compact}
         onClick={() => change({ compact: !layout.compact })}
       >
         <Rows3 />
       </button>
       <button
-        aria-label="Line details"
-        title="Line details"
+        aria-label={t("Line details")}
+        title={t("Line details")}
         aria-pressed={layout.inspect}
         onClick={layout.inspect ? close : inspect}
       >
         <PanelRight />
-        <span>Details</span>
+        <span>{t("Details")}</span>
       </button>
       <button
-        title="Reset layout"
-        aria-label="Reset workspace layout"
+        title={t("Reset layout")}
+        aria-label={t("Reset workspace layout")}
         onClick={() => {
           change(defaults);
           s.setFocus(false);
@@ -107,8 +108,8 @@ export function LayoutControls({
         <RotateCcw />
       </button>
       <button
-        title={s.focus ? "Exit focus" : "Focus on writing"}
-        aria-label={s.focus ? "Exit focus" : "Focus on writing"}
+        title={s.focus ? t("Exit focus") : t("Focus on writing")}
+        aria-label={s.focus ? t("Exit focus") : t("Focus on writing")}
         aria-pressed={s.focus}
         onClick={() => s.setFocus(!s.focus)}
       >
@@ -135,7 +136,7 @@ export function PanelGrip({
   return (
     <div
       role="separator"
-      aria-label={left ? "Resize navigator" : "Resize line details"}
+      aria-label={left ? t("Resize navigator") : t("Resize line details")}
       aria-orientation="vertical"
       aria-valuenow={value}
       aria-valuemin={min}

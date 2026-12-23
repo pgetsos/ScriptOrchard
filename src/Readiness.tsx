@@ -20,7 +20,10 @@ import type { Game } from "../shared/model";
 import type { CutSource } from "./Cutscenes";
 import { api, type Studio } from "./store";
 import "./readiness.css";
+import { number, plural, t } from "./i18n";
 
+/** Named in English in the code, and shown with t(). */
+// i18n
 const kinds = ["Blocker", "Review", "Unverified"] as const;
 const icon = {
   Blocker: AlertCircle,
@@ -70,7 +73,7 @@ export function Readiness({
   }, [owner, revision]);
   const book = source.file?.book;
   const items = useMemo(
-    () => readiness(s.p, g, book, bridge),
+    () => readiness(s.p, g, book, bridge, t),
     [s.p, g, book, bridge],
   );
   const counts = kinds.map((k) => items.filter((x) => x.severity === k).length);
@@ -81,7 +84,7 @@ export function Readiness({
         (!area || x.area === area) &&
         (!priority || priority === x.severity) &&
         (!text ||
-          [x.subject, x.detail, x.area, x.id, x.language]
+          [x.subject, x.detail, x.area, t(x.area), x.id, x.language]
             .join(" ")
             .toLocaleLowerCase()
             .includes(text)),
@@ -97,28 +100,37 @@ export function Readiness({
     <div className="delivery-review">
       <div className="flow">
         <h2 className="grow">
-          <ListChecks aria-hidden="true" /> Production readiness
+          <ListChecks aria-hidden="true" /> {t("Production readiness")}
         </h2>
         <button
           className="secondary"
           onClick={() => rerun((x) => x + 1)}
           disabled={owner && bridge === "Checking"}
         >
-          <RefreshCw aria-hidden="true" /> Recheck
+          <RefreshCw aria-hidden="true" /> {t("Recheck")}
         </button>
         <button className="game-outline" onClick={() => go("Export")}>
-          Game export <ArrowRight aria-hidden="true" />
+          {t("Game export")} <ArrowRight aria-hidden="true" />
         </button>
       </div>
       <p>
-        {g.lines.length} lines · {g.scenarios?.length || 0} saved tests ·{" "}
-        {source.file ? "Comparing " + source.file.name : "No comparison file"} ·
-        Godot bridge · {bridge}
+        {[
+          plural(g.lines.length, { one: "{n} line", other: "{n} lines" }),
+          plural(g.scenarios?.length || 0, {
+            one: "{n} saved test",
+            other: "{n} saved tests",
+          }),
+          source.file
+            ? t("Comparing {name}", { name: source.file.name })
+            : t("No comparison file"),
+          t("Godot bridge"),
+        ].join(" · ")}{" "}
+        · {t(bridge)}
       </p>
       <div
         className="review-summary"
         role="group"
-        aria-label="Filter by priority"
+        aria-label={t("Filter by priority")}
       >
         {kinds.map((k, i) => {
           const Icon = icon[k];
@@ -133,14 +145,18 @@ export function Readiness({
               }}
             >
               <Icon aria-hidden="true" />
-              <strong>{counts[i]}</strong>
-              {k === "Blocker" ? "Blockers" : k === "Review" ? "For review" : k}
+              <strong>{number(counts[i])}</strong>
+              {k === "Blocker"
+                ? t("Blockers")
+                : k === "Review"
+                  ? t("For review")
+                  : t(k)}
             </button>
           );
         })}
       </div>
       <div className="review-layout">
-        <nav aria-label="Readiness categories">
+        <nav aria-label={t("Readiness categories")}>
           {["", ...areas].map((a) => {
             const count = a
               ? items.filter((x) => x.area === a).length
@@ -154,7 +170,7 @@ export function Readiness({
                   show(40);
                 }}
               >
-                {a || "All checks"}
+                {a ? t(a) : t("All checks")}
                 <span>
                   {count || (
                     <>
@@ -173,8 +189,8 @@ export function Readiness({
               <Search aria-hidden="true" />
               <input
                 type="search"
-                aria-label="Filter readiness findings"
-                placeholder="Search a line, language or finding"
+                aria-label={t("Filter readiness findings")}
+                placeholder={t("Search a line, language or finding")}
                 value={query}
                 onChange={(e) => {
                   search(e.target.value);
@@ -184,17 +200,20 @@ export function Readiness({
             </label>
             {(priority || area || query) && (
               <button className="secondary" onClick={reset}>
-                Clear filters
+                {t("Clear filters")}
               </button>
             )}
           </div>
           <div className="review-label" role="status">
-            {area || "All checks"} · {result.length}{" "}
-            {result.length === 1 ? "finding" : "findings"}
-            {priority && " · " + priority}
+            {area ? t(area) : t("All checks")} ·{" "}
+            {plural(result.length, {
+              one: "{n} finding",
+              other: "{n} findings",
+            })}
+            {priority && " · " + t(priority)}
           </div>
           {result.length > 0 ? (
-            <ol aria-label="Readiness findings">
+            <ol aria-label={t("Readiness findings")}>
               {result.slice(0, limit).map((x, i) => {
                 const Icon = icon[x.severity];
                 return (
@@ -205,15 +224,16 @@ export function Readiness({
                     >
                       <span>
                         <small>
-                          <Icon aria-hidden="true" /> {x.severity} · {x.area}
+                          <Icon aria-hidden="true" /> {t(x.severity)} ·{" "}
+                          {t(x.area)}
                           {x.language !== undefined &&
-                            " · " + (x.language || "Source")}
+                            " · " + (x.language || t("Source", {}, "language"))}
                         </small>
                         <strong>{x.subject}</strong>
                         <span>{x.detail}</span>
                       </span>
                       <span>
-                        {x.page}
+                        {t(x.page)}
                         <ChevronRight aria-hidden="true" />
                       </span>
                     </button>
@@ -224,23 +244,21 @@ export function Readiness({
           ) : (
             <p className="empty-state">
               {result.length === items.length
-                ? "No outstanding findings in the checked data."
-                : "No findings match these filters."}
+                ? t("No outstanding findings in the checked data.")
+                : t("No findings match these filters.")}
             </p>
           )}
           {limit < result.length && (
             <button className="secondary" onClick={() => show((n) => n + 40)}>
-              Show more findings
+              {t("Show more findings")}
             </button>
           )}
         </div>
       </div>
       <small>
-        Checks update as you edit. Recordings and translations are production
-        tasks. Reachability follows links from starts, triggers and schedules.
-        Use Routes for live conditions. Storyboard checks use the loaded file.
-        Reload it to see external changes. The bridge checks project setup, not
-        assets inside Godot.
+        {t(
+          "Checks update as you edit. Recordings and translations are production tasks. Reachability follows links from starts, triggers and schedules. Use Routes for live conditions. Storyboard checks use the loaded file. Reload it to see external changes. The bridge checks project setup, not assets inside Godot.",
+        )}
       </small>
     </div>
   );

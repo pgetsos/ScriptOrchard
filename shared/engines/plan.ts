@@ -5,6 +5,7 @@ import { toLatin } from "../letters.ts";
 import type { Game, Line } from "../model.ts";
 import { compile, DONE, OPEN, type Rule } from "../story.ts";
 import { plain } from "../translation/units.ts";
+import { english, message, type Message, type Say } from "../message.ts";
 import { hash } from "../voice.ts";
 
 export type Test = {
@@ -54,10 +55,15 @@ export type Plan = {
   losses: Losses;
 };
 export type Loss = { reason: string; items: string[] };
-/** Collects what a file can't hold, by name. */
+/** Collects what a file can't hold, by name. No file has these texts in it. */
 export class Losses {
   private found = new Map<string, string[]>();
-  add(reason: string, item: string) {
+  readonly say: Say;
+  constructor(say: Say = english) {
+    this.say = say;
+  }
+  add(message: Message, item: string) {
+    const reason = this.say(message);
     const items = this.found.get(reason);
     if (items) items.push(item);
     else this.found.set(reason, [item]);
@@ -69,8 +75,9 @@ export class Losses {
 const oneLine = (text: string) => plain(text).replace(/\s+/g, " ").trim();
 const clip = (text: string, most = 60) =>
   text.length > most ? text.slice(0, most).trimEnd() + "…" : text;
-export const lineLabel = (l: Line) =>
-  clip(oneLine(l.speaker) || "Narration") +
+/** A line in a list of losses. */
+export const lineLabel = (l: Line, say: Say) =>
+  clip(oneLine(l.speaker) || say(message("Narration"))) +
   " · " +
   (clip(oneLine(l.text)) || l.id);
 
@@ -128,14 +135,20 @@ function lineNotes(l: Line) {
   ];
 }
 
-export function planOf(title: string, g: Game): Plan {
+export function planOf(title: string, g: Game, say?: Say): Plan {
   const story = compile(g);
-  const losses = new Losses();
+  const losses = new Losses(say);
   const name = naming(reserved);
   // Code asks for variables and starts, so they choose their names first.
-  const steady = "Written differently, because names in this format are simple";
+  const steady = message(
+    "Written differently, because names in this format are simple",
+  );
   const renamed = (was: string, now: string) => {
-    if (was !== now) losses.add(steady, clip(was) + " is " + now);
+    if (was !== now)
+      losses.add(
+        steady,
+        losses.say(message("{name} is {now}", { name: clip(was), now })),
+      );
     return now;
   };
   const variables = g.variables.map((v) => ({
@@ -218,7 +231,8 @@ export function planOf(title: string, g: Game): Plan {
   const parts = g.lines.map((l, i): Part => {
     const options = l.choices.flatMap((c, at): Option[] => {
       const edge = story.edges[i][at];
-      const label = lineLabel(l) + " › " + (clip(oneLine(c.text)) || c.id);
+      const label =
+        lineLabel(l, losses.say) + " › " + (clip(oneLine(c.text)) || c.id);
       const quest = edge.quest;
       const when = edge.broken
         ? false
@@ -239,7 +253,9 @@ export function planOf(title: string, g: Game): Plan {
           ]);
       if (when === false) {
         losses.add(
-          "Left out, because players can never choose it. A link is missing or a rule can’t be met",
+          message(
+            "Left out, because players can never choose it. A link is missing or a rule can’t be met",
+          ),
           label,
         );
         return [];
@@ -275,9 +291,12 @@ export function planOf(title: string, g: Game): Plan {
       const auto = isAuto(c, l);
       const text = oneLine(c.text);
       if (!auto && !text)
-        losses.add("Choices without text are shown as “…”", label);
+        losses.add(message("Choices without text are shown as “…”"), label);
       if (!auto && /\n/.test(plain(c.text).trim()))
-        losses.add("Line breaks become spaces in these choices", label);
+        losses.add(
+          message("Line breaks become spaces in these choices"),
+          label,
+        );
       return [
         {
           id: c.id,
@@ -296,11 +315,14 @@ export function planOf(title: string, g: Game): Plan {
       .map((x) => x.replace(/[ \t]+/g, " ").trim())
       .filter(Boolean);
     if (paragraphs.join("\n") !== text)
-      losses.add("Extra spaces and empty lines are removed from", lineLabel(l));
+      losses.add(
+        message("Extra spaces and empty lines are removed from"),
+        lineLabel(l, losses.say),
+      );
     if (!paragraphs.length)
       losses.add(
-        "Nothing is shown for these, because they have no text",
-        lineLabel(l),
+        message("Nothing is shown for these, because they have no text"),
+        lineLabel(l, losses.say),
       );
     return {
       name: partNames[i],
@@ -333,15 +355,21 @@ export function planOf(title: string, g: Game): Plan {
     })),
     schedule: (g.schedule ?? []).flatMap((x) => {
       const to = places.get(x.line);
-      return to === undefined ? [] : [slotLabel(x) + ": " + partNames[to]];
+      return to === undefined
+        ? []
+        : [slotLabel(x, english) + ": " + partNames[to]];
     }),
     parts,
     losses,
   };
 }
 const clipWord = (text: string) => toLatin(oneLine(text)).slice(0, 24);
-const slotLabel = (x: NonNullable<Game["schedule"]>[number]) =>
-  [oneLine(x.npc), oneLine(x.place), x.from + " to " + x.until]
+const slotLabel = (x: NonNullable<Game["schedule"]>[number], say: Say) =>
+  [
+    oneLine(x.npc),
+    oneLine(x.place),
+    say(message("{from} to {until}", { from: x.from, until: x.until })),
+  ]
     .filter(Boolean)
     .join(" · ");
 /** Parts of a game that none of the formats has a place for. */
@@ -352,22 +380,31 @@ function missing(g: Game, losses: Losses) {
       if (text.trim()) languages.set(code, (languages.get(code) ?? 0) + 1);
   for (const [code, n] of [...languages].sort())
     losses.add(
-      "Not in the file: translations. Game JSON and the files for translators have them",
-      code + ", " + n + (n === 1 ? " text" : " texts"),
+      message(
+        "Not in the file: translations. Game JSON and the files for translators have them",
+      ),
+      code +
+        ", " +
+        losses.say(message({ one: "{n} text", other: "{n} texts" }, { n })),
     );
   for (const l of g.lines)
     if (l.audio || Object.values(l.takes ?? {}).some((t) => t.audio))
       losses.add(
-        "Not in the file: recordings. Game JSON has them",
-        lineLabel(l),
+        message("Not in the file: recordings. Game JSON has them"),
+        lineLabel(l, losses.say),
       );
   for (const x of g.schedule ?? [])
     losses.add(
-      "Not in the file: the schedule. A comment names the line for each entry",
-      slotLabel(x),
+      message(
+        "Not in the file: the schedule. A comment names the line for each entry",
+      ),
+      slotLabel(x, losses.say),
     );
   for (const x of g.scenarios ?? [])
-    losses.add("Not in the file: saved tests", oneLine(x.title) || x.id);
+    losses.add(
+      message("Not in the file: saved tests"),
+      oneLine(x.title) || x.id,
+    );
 }
 
 export type Style = {
@@ -446,7 +483,9 @@ export function roundedNumbers(plan: Plan, largest: number) {
     }
   for (const name of seen.keys())
     plan.losses.add(
-      "These hold numbers that the engine rounds. It keeps about seven digits",
+      message(
+        "These hold numbers that the engine rounds. It keeps about seven digits",
+      ),
       plan.variables.find((v) => v.name === name)?.title || name,
     );
 }

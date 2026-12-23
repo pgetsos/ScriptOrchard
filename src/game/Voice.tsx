@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Line } from "../../shared/model";
+import { statuses } from "../../shared/production";
 import { mediaSrc, storeAudio } from "../media";
 import { notify } from "../ui";
+import { t } from "../i18n";
 export function Voice({
   line,
   patch,
@@ -18,50 +20,49 @@ export function Voice({
     };
   }, []);
   const label =
-    (line.speaker || "Narration") + " · “" + line.text.slice(0, 40) + "”";
+    (line.speaker || t("Narration")) + " · “" + line.text.slice(0, 40) + "”";
   return (
     <details>
-      <summary>Voice acting · {line.recording || "Unrecorded"}</summary>
+      <summary>
+        {t("Voice acting")} · {t(line.recording || "Unrecorded")}
+      </summary>
       <div className="stack">
         <div className="twins">
           <label>
-            Emotion
+            {t("Emotion")}
             <input
               value={line.emotion || ""}
               onChange={(e) => patch({ emotion: e.target.value })}
             />
           </label>
           <label>
-            Recording status
+            {t("Recording status")}
             <select
               value={line.recording || "Unrecorded"}
               onChange={(e) => patch({ recording: e.target.value })}
             >
-              {[
-                "Unrecorded",
-                "Scheduled",
-                "Recorded",
-                "Retake",
-                "Approved",
-              ].map((k) => (
-                <option key={k}>{k}</option>
+              {statuses.map((k) => (
+                <option key={k} value={k}>
+                  {t(k)}
+                </option>
               ))}
             </select>
           </label>
         </div>
         <label>
-          Actor direction
+          {t("Actor direction")}
           <textarea
             value={line.direction || ""}
             onChange={(e) => patch({ direction: e.target.value })}
           />
         </label>
         <small>
-          Takes are stored with the project media. WAV, OGG and MP3 play in
-          Godot; other formats are converted to WAV.
+          {t(
+            "Takes are stored with the project media. WAV, OGG and MP3 play in Godot; other formats are converted to WAV.",
+          )}
         </small>
         <label>
-          Attach take
+          {t("Attach take")}
           <input
             type="file"
             accept="audio/*"
@@ -70,7 +71,7 @@ export function Voice({
               if (!file) return;
               e.target.value = "";
               if (!file.size || !file.type.startsWith("audio/")) {
-                setError("Choose an audio file.");
+                setError(t("Choose an audio file."));
                 return;
               }
               try {
@@ -79,11 +80,11 @@ export function Voice({
                 const audio = await storeAudio(file, file.name);
                 patch(
                   { audio, recording: "Recorded" },
-                  line.audio ? "Take replaced" : undefined,
+                  line.audio ? t("Take replaced") : undefined,
                 );
                 if (mounted.current) setError("");
               } catch (err: any) {
-                const problem = err.message || "Could not store the recording.";
+                const problem = t(err) || t("Could not store the recording.");
                 if (mounted.current) setError(problem);
                 else notify(label + " · " + problem, { tone: "error" });
               }
@@ -98,11 +99,11 @@ export function Voice({
               onClick={() =>
                 patch(
                   { audio: undefined, recording: "Unrecorded" },
-                  "Take removed",
+                  t("Take removed"),
                 )
               }
             >
-              Remove take
+              {t("Remove take")}
             </button>
           </div>
         )}

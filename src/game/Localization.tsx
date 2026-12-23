@@ -17,6 +17,7 @@ import { SpeakerNames } from "./SpeakerNames";
 import { TranslationImport } from "./TranslationImport";
 import { useLanding } from "./useLanding";
 import "./formats.css";
+import { plural, t } from "../i18n";
 /** Kept by the Game page, so the filters survive a visit to another tab. */
 export function useTranslationView() {
   const [translationSearch, searchTranslations] = useState(""),
@@ -110,7 +111,7 @@ export function Localization({
     <div className="stack translations">
       <div className="translation-controls">
         <label>
-          Language code
+          {t("Language code")}
           <input
             list="languages"
             value={typed}
@@ -119,28 +120,28 @@ export function Localization({
         </label>
         <datalist id="languages">
           {languages.map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x} />
           ))}
         </datalist>
         <label>
-          Find source
+          {t("Find source")}
           <input
             type="search"
-            placeholder="Speaker, scene, key or line"
+            placeholder={t("Speaker, scene, key or line")}
             value={translationSearch}
             onChange={(e) => searchTranslations(e.target.value)}
           />
         </label>
         <label>
-          Show translations
+          {t("Show translations")}
           <select
             value={translationFilter}
             onChange={(e) => showTranslations(e.target.value)}
           >
-            <option value="All">All</option>
-            <option value="Missing">Missing</option>
-            <option value="Review">Needs review</option>
-            <option>Approved</option>
+            <option value="All">{t("All")}</option>
+            <option value="Missing">{t("Missing")}</option>
+            <option value="Review">{t("Needs review")}</option>
+            <option value="Approved">{t("Approved")}</option>
           </select>
         </label>
         <button
@@ -149,12 +150,12 @@ export function Localization({
           onClick={() => csvPicker.current?.click()}
         >
           <Upload />
-          Import translations
+          {t("Import translations")}
         </button>
         <input
           ref={csvPicker}
           hidden
-          aria-label="Translated file"
+          aria-label={t("Translated file")}
           type="file"
           accept=".csv,.tsv,.txt,.xlsx,.xlf,.xliff,.po,text/csv"
           onChange={async (e) => {
@@ -172,11 +173,12 @@ export function Localization({
               const bytes = new Uint8Array(await file.arrayBuffer());
               const plan = planImport(
                 s.latest.current.game || freshGame(),
-                readTranslations(bytes, lang),
+                readTranslations(bytes, lang, t),
+                t,
               );
               setIncoming({ name: file.name, plan });
             } catch (err) {
-              setImportError((err as Error).message);
+              setImportError(t(err as Error));
             }
           }}
         />
@@ -196,9 +198,10 @@ export function Localization({
           apply={(changes) => {
             let applied = 0;
             s.undoable(
-              "Imported " +
-                changes.length +
-                (changes.length === 1 ? " translation" : " translations"),
+              plural(changes.length, {
+                one: "Imported {n} translation",
+                other: "Imported {n} translations",
+              }),
               (p) => {
                 applied = applyTranslations((p.game ??= freshGame()), {
                   changes,
@@ -207,9 +210,11 @@ export function Localization({
             );
             if (applied < changes.length)
               notify(
-                changes.length -
-                  applied +
-                  " translations changed after the preview and were kept as they are.",
+                plural(changes.length - applied, {
+                  one: "{n} translation changed after the preview and was kept as it is.",
+                  other:
+                    "{n} translations changed after the preview and were kept as they are.",
+                }),
               );
             setIncoming(undefined);
           }}
@@ -217,27 +222,28 @@ export function Localization({
       )}
       <small role="status">
         {valid
-          ? translations.filter(({ item }) => item.translations[lang]?.trim())
-              .length +
-            " / " +
-            translations.length +
-            " translated"
-          : "Use a language code such as el, en or pt-BR."}
+          ? t("{done} / {n} translated", {
+              done: translations.filter(({ item }) =>
+                item.translations[lang]?.trim(),
+              ).length,
+              n: translations.length,
+            })
+          : t("Use a language code such as el, en or pt-BR.")}
       </small>
       <SpeakerNames g={g} lang={lang} viewer={viewer} edit={edit} />
       {results.length === 0 &&
         (translations.length ? (
-          <p>No lines match these filters.</p>
+          <p>{t("No lines match these filters.")}</p>
         ) : (
           <button onClick={add} disabled={s.user.role === "viewer"}>
             <Plus />
-            New dialogue
+            {t("New dialogue")}
           </button>
         ))}
       <Virtual
         items={results}
         itemKey={({ item }) => item.id}
-        label="Translations"
+        label={t("Translations")}
         estimate={250}
         gap={14}
       >
@@ -245,19 +251,21 @@ export function Localization({
           <section id={"record-" + l.id}>
             <div className="flow">
               <strong>
-                {"speaker" in l ? l.speaker || "Narration" : "Player"}
+                {"speaker" in l ? l.speaker || t("Narration") : t("Player")}
               </strong>
               <small className="grow">
                 {title(parent.scene)} {parent.entry && " · " + parent.entry}
               </small>
               <button onClick={() => open(parent)}>
-                {viewer ? "Open source" : "Edit source"}
+                {viewer ? t("Open source") : t("Edit source")}
                 <ArrowRight />
               </button>
             </div>
             <p>{l.text}</p>
             <div className="flow">
-              <small>{review(l, lang)}</small>
+              <small>
+                {lang ? t(review(l, lang)) : t("Source", {}, "language")}
+              </small>
               <button
                 disabled={
                   s.user.role === "viewer" ||
@@ -276,15 +284,15 @@ export function Localization({
                   )
                 }
               >
-                Approve translation
+                {t("Approve translation")}
               </button>
             </div>
             {l.translations[lang] && l.translatedFrom?.[lang] !== l.text && (
               <small role="status">
                 {l.translatedFrom?.[lang] === undefined
-                  ? "Source version unknown"
-                  : "Source changed"}{" "}
-                · review translation
+                  ? t("Source version unknown")
+                  : t("Source changed")}{" "}
+                · {t("review translation")}
               </small>
             )}
             <button
@@ -295,9 +303,11 @@ export function Localization({
                     .flatMap((n) => [n, ...n.choices])
                     .find((x) => x.id === l.id);
                 s.compose({
+                  // not translated: the name of a prompt, which the composer translates
                   title: "Localize dialogue",
                   scene: parent.scene || s.row.scene.id,
                   instruction:
+                    // not translated: for the model
                     "Adapt the source into " +
                     lang +
                     ". Return only the localized line. Keep variables, markup and names unchanged. Preserve character voice, comic timing and intent. Adapt wordplay idiomatically.\nSpeaker: " +
@@ -325,22 +335,22 @@ export function Localization({
               }}
             >
               <Sparkles />
-              Localize with AI
+              {t("Localize with AI")}
             </button>
             <textarea
               disabled={!valid}
               readOnly={viewer}
-              aria-label={"Translation " + l.id}
+              aria-label={t("Translation {id}", { id: l.id })}
               onFocus={() => focusTranslation(l.id)}
               onBlur={() => focusTranslation("")}
               value={l.translations[lang] || ""}
               onChange={(e) =>
                 edit((g) => {
-                  const t = g.lines
+                  const live = g.lines
                     .flatMap((n) => [n, ...n.choices])
                     .find((x) => x.id === l.id)!;
-                  t.translations[lang] = e.target.value;
-                  (t.translatedFrom ??= {})[lang] = l.text;
+                  live.translations[lang] = e.target.value;
+                  (live.translatedFrom ??= {})[lang] = l.text;
                 })
               }
             />

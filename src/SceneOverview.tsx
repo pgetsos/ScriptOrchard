@@ -13,6 +13,8 @@ import {
   speakerMatches,
 } from "./scenes";
 import { sceneLabel, sceneTitle } from "./ui";
+import { categoryName } from "./categoryNames";
+import { plural, t } from "./i18n";
 
 export function openOverview(s: Studio, scene: string) {
   s.setView("Scene overview", scene);
@@ -44,12 +46,17 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
   const viewer = s.user.role === "viewer";
   function move(from: number, to: number) {
     if (viewer || to < 0 || to >= beats.length || from === to) return;
-    s.undoable("Beat moved", (p) => {
+    s.undoable(t("Beat moved"), (p) => {
       const row = outline(p).find((r) => r.scene.id === scene.id);
       if (row && row.scene.beats === raw)
         row.scene.beats = moveBeat(raw, from, to);
     });
-    report("Beat " + (from + 1) + " moved to position " + (to + 1));
+    report(
+      t("Beat {n} moved to position {place}", {
+        n: String(from + 1),
+        place: String(to + 1),
+      }),
+    );
     requestAnimationFrame(() =>
       document.getElementById("beat-" + scene.id + "-" + to)?.focus(),
     );
@@ -62,7 +69,7 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
   return (
     <div className="scene-beats stack">
       <label>
-        Story beats · one per line
+        {t("Story beats · one per line")}
         <textarea
           {...ownText(s.p)}
           value={raw}
@@ -78,7 +85,9 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
       {beats.length > 1 && (
         <>
           <small>
-            Drag a beat, use its arrows or press Alt + ↑ or ↓ on its handle.
+            {t(
+              "Drag a beat, use its arrows or press Alt + ↑ or ↓ on its handle.",
+            )}
           </small>
           <ol>
             {beats.map((beat, i) => (
@@ -116,18 +125,18 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
                   }}
                 >
                   <GripVertical aria-hidden="true" />
-                  {i + 1}. {beat || "Blank line"}
+                  {i + 1}. {beat || t("Blank line")}
                 </span>
                 <button
                   disabled={viewer || i === 0}
-                  aria-label={"Move beat " + (i + 1) + " up"}
+                  aria-label={t("Move beat {n} up", { n: String(i + 1) })}
                   onClick={() => move(i, i - 1)}
                 >
                   <ArrowUp />
                 </button>
                 <button
                   disabled={viewer || i === beats.length - 1}
-                  aria-label={"Move beat " + (i + 1) + " down"}
+                  aria-label={t("Move beat {n} down", { n: String(i + 1) })}
                   onClick={() => move(i, i + 1)}
                 >
                   <ArrowDown />
@@ -139,7 +148,7 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
         </>
       )}
       <label>
-        Scene prerequisites
+        {t("Scene prerequisites")}
         <select
           disabled={viewer}
           value=""
@@ -151,7 +160,7 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
               });
           }}
         >
-          <option value="">Add an earlier event…</option>
+          <option value="">{t("Add an earlier event…")}</option>
           {s.rows
             .filter(
               (r) =>
@@ -174,18 +183,21 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
               disabled={at < 0}
               onClick={() => openOverview(s, key)}
             >
-              {at < 0 ? "Missing scene" : sceneLabel(s.rows[at])}
+              {at < 0 ? t("Missing scene") : sceneLabel(s.rows[at])}
             </button>
             {at >= position && (
               <small className="scene-warning">
-                Appears later in the manuscript
+                {t("Appears later in the manuscript")}
               </small>
             )}
             <button
               disabled={viewer}
               aria-label={
-                "Remove prerequisite " +
-                (at < 0 ? "missing scene" : sceneLabel(s.rows[at]))
+                at < 0
+                  ? t("Remove prerequisite missing scene")
+                  : t("Remove prerequisite {name}", {
+                      name: sceneLabel(s.rows[at]),
+                    })
               }
               onClick={() =>
                 updateScene(s, scene.id, (x) => {
@@ -239,9 +251,9 @@ export function SceneOverview({ s }: { s: Studio }) {
   return (
     <section className="scene-overview stack">
       <div className="flow">
-        <h2 className="grow">Scene overview</h2>
+        <h2 className="grow">{t("Scene overview")}</h2>
         <select
-          aria-label="Overview scene"
+          aria-label={t("Overview scene")}
           value={scene.id}
           onChange={(e) => s.setView("Scene overview", e.target.value)}
         >
@@ -257,22 +269,30 @@ export function SceneOverview({ s }: { s: Studio }) {
           <section className="panel stack">
             <h3>{sceneTitle(scene)}</h3>
             <small>
-              {scene.status || "Planned"} · {stats.words} words · {lines.length}{" "}
-              lines · ~{stats.seconds}s of dialogue · {stats.branches} decisions
+              {[
+                t(scene.status || "Planned"),
+                plural(stats.words, { one: "{n} word", other: "{n} words" }),
+                plural(lines.length, { one: "{n} line", other: "{n} lines" }),
+                t("~{n}s of dialogue", { n: stats.seconds }),
+                plural(stats.branches, {
+                  one: "{n} decision",
+                  other: "{n} decisions",
+                }),
+              ].join(" · ")}
             </small>
             {scene.summary && <p className="preserve">{scene.summary}</p>}
             <div className="flow">
               <button className="primary" onClick={() => s.go(scene.id)}>
-                Open manuscript
+                {t("Open manuscript")}
               </button>
               <button
                 className="secondary"
                 onClick={() => s.open("Scene", scene.id)}
               >
-                Scene details
+                {t("Scene details")}
               </button>
             </div>
-            <h4>Cast and setting</h4>
+            <h4>{t("Cast and setting")}</h4>
             <div className="flow">
               {cast.map((e) => (
                 <button
@@ -280,10 +300,10 @@ export function SceneOverview({ s }: { s: Studio }) {
                   className="link-entry"
                   onClick={() => s.showEntry(e.id)}
                 >
-                  {e.title || "Untitled entry"}
+                  {e.title || t("Untitled entry")}
                 </button>
               ))}
-              {!cast.length && <small>No cast linked</small>}
+              {!cast.length && <small>{t("No cast linked")}</small>}
             </div>
             <div className="flow">
               {place && (
@@ -291,11 +311,11 @@ export function SceneOverview({ s }: { s: Studio }) {
                   className="link-entry"
                   onClick={() => s.showEntry(place.id)}
                 >
-                  Open {place.title}
+                  {t("Open {name}", { name: place.title })}
                 </button>
               )}
               <select
-                aria-label="Scene location"
+                aria-label={t("Scene location")}
                 value={place?.id || ""}
                 disabled={viewer}
                 onChange={(e) =>
@@ -305,11 +325,11 @@ export function SceneOverview({ s }: { s: Studio }) {
                 }
               >
                 <option value="">
-                  {!place && scene.location ? scene.location : "No location"}
+                  {!place && scene.location ? scene.location : t("No location")}
                 </option>
                 {p.entries.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.title} · {e.category}
+                    {e.title} · {categoryName(e.category)}
                   </option>
                 ))}
               </select>
@@ -317,11 +337,11 @@ export function SceneOverview({ s }: { s: Studio }) {
           </section>
           {!viewer && (
             <section className="panel stack">
-              <h3>Beats and dependencies</h3>
+              <h3>{t("Beats and dependencies")}</h3>
               <BeatEditor key={scene.id} s={s} scene={scene} />
               {dependents.length > 0 && (
                 <div className="flow">
-                  Required by
+                  {t("Required by")}
                   {dependents.map((r) => (
                     <button
                       className="link-entry"
@@ -338,36 +358,44 @@ export function SceneOverview({ s }: { s: Studio }) {
         </div>
         <div className="stack">
           <section className="panel stack">
-            <h3>Dialogue and cutscenes</h3>
+            <h3>{t("Dialogue and cutscenes")}</h3>
             <button
               className="secondary"
               onClick={() => previewScene(s, scene.id)}
             >
-              Storyboard from manuscript
+              {t("Storyboard from manuscript")}
             </button>
             <small>
-              {visuals.length} lines with direction · Choose a starting line to
-              preview a conversation.
+              {plural(visuals.length, {
+                one: "{n} line with direction",
+                other: "{n} lines with direction",
+              })}{" "}
+              · {t("Choose a starting line to preview a conversation.")}
             </small>
             {lines.map((l) => (
               <div key={l.id} className="scene-line">
                 <button onClick={() => s.showLine(l.id)}>
-                  <b>{l.speaker || "Narration"}</b> {l.text || "Visual beat"}
+                  <b>{l.speaker || t("Narration")}</b>{" "}
+                  {l.text || t("Visual beat")}
                 </button>
                 <button
                   className="link-entry"
                   onClick={() => previewScene(s, scene.id, l.id)}
                 >
-                  Storyboard
+                  {t("Storyboard")}
                 </button>
               </div>
             ))}
-            {!lines.length && <small>No dialogue in this scene yet.</small>}
+            {!lines.length && (
+              <small>{t("No dialogue in this scene yet.")}</small>
+            )}
           </section>
           <section className="panel stack">
-            <h3>Quests and open work</h3>
+            <h3>{t("Quests and open work")}</h3>
             {!linked.size && (
-              <small>No quest completions linked to these choices.</small>
+              <small>
+                {t("No quest completions linked to these choices.")}
+              </small>
             )}
             {[...linked].map((id) => {
               const quest = p.game?.quests.find((q) => q.id === id);
@@ -380,7 +408,8 @@ export function SceneOverview({ s }: { s: Studio }) {
                     s.jump("Game", "Quests");
                   }}
                 >
-                  {quest?.title || (quest ? "Untitled quest" : "Missing quest")}
+                  {quest?.title ||
+                    (quest ? t("Untitled quest") : t("Missing quest"))}
                 </button>
               );
             })}
@@ -390,35 +419,37 @@ export function SceneOverview({ s }: { s: Studio }) {
                 key={l.id}
                 onClick={() => s.showLine(l.id)}
               >
-                {l.speaker || "Narration"} ·{" "}
+                {l.speaker || t("Narration")} ·{" "}
                 {l.choices.some((c) => c.target && !keys.has(c.target))
-                  ? "Broken destination"
-                  : "Empty line"}
+                  ? t("Broken destination")
+                  : t("Empty line")}
               </button>
             ))}
-            {promises.map((t) => (
-              <button key={t.id} onClick={() => board("Threads")}>
-                {t.title || "Untitled setup"} ·{" "}
-                {payoffStatus(t, pos, pos(scene.id))[0]}
+            {promises.map((x) => (
+              <button key={x.id} onClick={() => board("Threads")}>
+                {x.title || t("Untitled setup")} ·{" "}
+                {t(payoffStatus(x, pos, pos(scene.id))[0])}
               </button>
             ))}
             {scene.comments
               ?.filter((c) => !c.resolved)
               .map((c) => (
                 <button key={c.id} onClick={() => s.go(scene.id)}>
-                  Open comment · {c.body}
+                  {t("Open comment")} · {c.body}
                 </button>
               ))}
             {!viewer && (
               <div className="flow">
-                <button onClick={() => board("Threads")}>Plot threads</button>
+                <button onClick={() => board("Threads")}>
+                  {t("Plot threads")}
+                </button>
                 <button
                   onClick={() => {
                     s.setView("Pacing scene", scene.id);
                     board("Pacing");
                   }}
                 >
-                  Review pacing
+                  {t("Review pacing")}
                 </button>
               </div>
             )}

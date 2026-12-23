@@ -389,7 +389,7 @@ export function Debug({
           </p>
         ))}
       {node?.choices.map((c) => {
-        const why = reasons(g, state, c);
+        const why = reasons(g, state, c, t);
         return why.length ? (
           <p key={c.id}>
             {c.text} · {why.join(", ")}

@@ -8,6 +8,13 @@ import { Download } from "lucide-react";
 import { Virtual } from "./Virtual";
 import { NumberField } from "./NumberField";
 import type { Edit } from "./game/edit";
+import { plural, t } from "./i18n";
+
+/** What the list can show, next to the state of a recording. */
+// i18n
+const views = ["All", "Missing audio", "Script changed"];
+// i18n
+const pending = "Translation pending";
 
 export function Production({
   g,
@@ -40,20 +47,20 @@ export function Production({
       .filter(Boolean),
   );
   const lines = g.lines.filter((l) => {
-    const t = take(l, code);
+    const said = take(l, code);
     return (
-      [l.speaker, l.entry, l.text, t.script, l.id]
+      [l.speaker, l.entry, l.text, said.script, l.id]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()) &&
       (status === "All" ||
         (status === "Script changed"
-          ? t.stale
+          ? said.stale
           : status === "Missing audio"
-            ? !t.audio
-            : status === "Translation pending"
-              ? !!code && t.approval !== "Approved"
-              : status === t.status && !t.stale))
+            ? !said.audio
+            : status === pending
+              ? !!code && said.approval !== "Approved"
+              : status === said.status && !said.stale))
     );
   });
   const locked = s.user.role === "viewer";
@@ -69,7 +76,7 @@ export function Production({
       live.speaker !== l.speaker ||
       JSON.stringify(take(live, code)) !== JSON.stringify(take(l, code))
     )
-      return fail("This take or line changed. Review it and try again.");
+      return fail(t("This take or line changed. Review it and try again."));
     if (
       patch.audio?.startsWith("data:") &&
       new Blob([JSON.stringify(project)]).size -
@@ -78,7 +85,9 @@ export function Production({
         30 * 1024 * 1024
     )
       return fail(
-        "Remove other takes or use a shorter recording to leave room for edits in this 32 MiB project.",
+        t(
+          "Remove other takes or use a shorter recording to leave room for edits in this 32 MiB project.",
+        ),
       );
     fail("");
     edit(
@@ -94,14 +103,16 @@ export function Production({
   async function attach(l: Line, file: File) {
     if (!file.size || !file.type.startsWith("audio/"))
       return fail(
-        "Choose an audio file. WAV, OGG and MP3 play in Godot; other formats are converted to WAV.",
+        t(
+          "Choose an audio file. WAV, OGG and MP3 play in Godot; other formats are converted to WAV.",
+        ),
       );
     if (
       take(l, code).audio &&
       !(await ask({
-        title: "Replace this take?",
-        body: "The current recording for this line will be replaced.",
-        confirm: "Replace take",
+        title: t("Replace this take?"),
+        body: t("The current recording for this line will be replaced."),
+        confirm: t("Replace take"),
         danger: true,
       }))
     )
@@ -110,13 +121,13 @@ export function Production({
       const audio = await storeAudio(file, file.name);
       change(l, { audio, status: "Recorded" });
     } catch (e: any) {
-      fail(e.message || "Unable to store the recording.");
+      fail(t(e) || t("Unable to store the recording."));
     }
   }
   return (
     <div className="stack translations production">
       <div className="flow">
-        <h2 className="grow">Recording queue</h2>
+        <h2 className="grow">{t("Recording queue")}</h2>
         <button
           disabled={!lines.length}
           onClick={() => {
@@ -132,12 +143,12 @@ export function Production({
           }}
         >
           <Download />
-          Recording sheet
+          {t("Recording sheet")}
         </button>
       </div>
       <div className="translation-controls">
         <label>
-          Recording language
+          {t("Recording language")}
           <select
             value={code}
             onChange={(e) => {
@@ -145,111 +156,127 @@ export function Production({
               show("All");
             }}
           >
-            <option value="">Source</option>
+            <option value="">{t("Source", {}, "language")}</option>
             {[...languages].sort().map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
         <label>
-          Find recordings
+          {t("Find recordings")}
           <input
             type="search"
             value={search}
             onChange={(e) => find(e.target.value)}
-            placeholder="Speaker, key or wording"
+            placeholder={t("Speaker, key or wording")}
           />
         </label>
         <label>
-          Show takes
+          {t("Show takes")}
           <select value={status} onChange={(e) => show(e.target.value)}>
-            {[
-              "All",
-              "Missing audio",
-              "Script changed",
-              ...(code ? ["Translation pending"] : []),
-              ...statuses,
-            ].map((k) => (
-              <option key={k}>{k}</option>
+            {[...views, ...(code ? [pending] : []), ...statuses].map((k) => (
+              <option key={k} value={k}>
+                {t(k)}
+              </option>
             ))}
           </select>
         </label>
       </div>
       <small role="status">
-        {lines.length} of {g.lines.length} lines · Takes are included in Game
-        JSON and backups. Add languages in Localization.
+        {plural(
+          g.lines.length,
+          { one: "{shown} of {n} line", other: "{shown} of {n} lines" },
+          { shown: lines.length },
+        )}{" "}
+        ·{" "}
+        {t(
+          "Takes are included in Game JSON and backups. Add languages in Localization.",
+        )}
       </small>
       {error && <p role="alert">{error}</p>}
       {!lines.length && (
         <p>
           {g.lines.length
-            ? "No matching recordings."
-            : "Write a line in Dialogue to start recording."}
+            ? t("No matching recordings.")
+            : t("Write a line in Dialogue to start recording.")}
         </p>
       )}
       <Virtual
         items={lines}
         itemKey={(l) => JSON.stringify([l.id, code])}
-        label="Recordings"
+        label={t("Recordings")}
         estimate={260}
         gap={14}
       >
         {(l) => {
-          const t = take(l, code);
+          const said = take(l, code);
           return (
             <section>
               <div className="flow">
-                <strong>{l.speaker || "Narration"}</strong>
+                <strong>{l.speaker || t("Narration")}</strong>
                 <small className="grow">
-                  {[l.entry, l.emotion, t.approval].filter(Boolean).join(" · ")}
+                  {[
+                    l.entry,
+                    l.emotion,
+                    code ? t(said.approval) : t("Source", {}, "language"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
                 <button onClick={() => open(l)}>
-                  {locked ? "Open source" : "Edit source"}
+                  {locked ? t("Open source") : t("Edit source")}
                 </button>
               </div>
               {code && <small>{l.text}</small>}
-              <p>{t.script || "No script yet"}</p>
+              <p>{said.script || t("No script yet")}</p>
               {l.direction && <small>{l.direction}</small>}
-              {t.stale && (
+              {said.stale && (
                 <p role="status">
-                  Script changed or unverified · Check the take before delivery.
+                  {t(
+                    "Script changed or unverified · Check the take before delivery.",
+                  )}
                 </p>
               )}
               <div className="take-fields">
                 <label>
-                  Take status
+                  {t("Take status")}
                   <select
-                    value={t.status}
-                    disabled={locked || !t.script.trim()}
+                    value={said.status}
+                    disabled={locked || !said.script.trim()}
                     onChange={(e) => change(l, { status: e.target.value })}
                   >
                     {statuses.map((k) => (
                       <option
-                        disabled={k === "Approved" && t.stale && !!t.audio}
+                        disabled={
+                          k === "Approved" && said.stale && !!said.audio
+                        }
                         key={k}
+                        value={k}
                       >
-                        {k}
+                        {t(k)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Seconds
+                  {t("Seconds")}
                   <NumberField
                     optional
                     step="0.1"
                     min={0}
                     max={600}
                     disabled={locked}
-                    value={t.seconds}
+                    value={said.seconds}
                     onChange={(seconds) => change(l, { seconds })}
                   />
                 </label>
                 <label>
-                  Attach take
+                  {t("Attach take")}
                   <input
                     type="file"
-                    disabled={locked || !t.script.trim()}
+                    disabled={locked || !said.script.trim()}
                     accept="audio/*"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -259,29 +286,35 @@ export function Production({
                   />
                 </label>
               </div>
-              {t.audio && (
+              {said.audio && (
                 <div className="flow">
-                  <audio controls preload="metadata" src={mediaSrc(t.audio)} />
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={mediaSrc(said.audio)}
+                  />
                   <button
                     disabled={locked}
                     className="danger"
                     onClick={async () => {
                       if (
                         await ask({
-                          title: "Remove this recording?",
-                          body: "The audio for this take is deleted from the project.",
-                          confirm: "Remove take",
+                          title: t("Remove this recording?"),
+                          body: t(
+                            "The audio for this take is deleted from the project.",
+                          ),
+                          confirm: t("Remove take"),
                           danger: true,
                         })
                       )
                         change(
                           l,
                           { audio: undefined, status: "Unrecorded" },
-                          "Take removed",
+                          t("Take removed"),
                         );
                     }}
                   >
-                    Remove take
+                    {t("Remove take")}
                   </button>
                 </div>
               )}

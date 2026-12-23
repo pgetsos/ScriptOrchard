@@ -43,6 +43,8 @@
 }
 .chart-context small {
   text-align: end;
+  /* Below the other parts rather than in a narrow column beside them. */
+  flex-basis: 14rem;
 }
 .chart-frame {
   min-width: 0;

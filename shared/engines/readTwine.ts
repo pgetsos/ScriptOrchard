@@ -3,6 +3,7 @@
 // it is taken out of the text and listed.
 import { decodeText } from "../encodings.ts";
 import { choice, line } from "../game.ts";
+import { message, type Say } from "../message.ts";
 import type { Game, Line } from "../model.ts";
 import { plain } from "../translation/units.ts";
 import { Losses, type Loss } from "./plan.ts";
@@ -70,8 +71,8 @@ function fromHtml(source: string, losses: Losses): Story {
   for (let i = next, n = 0; i >= 0 && n < 1000; n++) {
     const other = openTag(source, i + open.length);
     losses.add(
-      "The file holds more stories. Only the first is read, not these",
-      other.values.get("name") || "Untitled",
+      message("The file holds more stories. Only the first is read, not these"),
+      other.values.get("name") || losses.say(message("Untitled")),
     );
     i = source.indexOf(open, other.end);
   }
@@ -250,12 +251,13 @@ export type TwineStory = {
 export function readTwine(
   bytes: Uint8Array,
   { speakers = false }: { speakers?: boolean } = {},
+  say?: Say,
 ): TwineStory {
   if (bytes.length > largestStory) throw Error("Choose a file under 32 MiB.");
   const decoded = decodeText(bytes);
   if (!decoded) throw Error("This file holds no text, so it can’t be read.");
   const source = plainBreaks(decoded.text);
-  const losses = new Losses();
+  const losses = new Losses(say);
   const html = source.includes("<tw-storydata");
   if (!html && !/^::/m.test(source))
     throw Error(
@@ -264,14 +266,18 @@ export function readTwine(
   const story = html ? fromHtml(source, losses) : fromTwee(source);
   const kept = story.passages.filter((p) => {
     const code = special.test(p.name) || p.tags.some((t) => codeTags.has(t));
-    if (code) losses.add("Left out, because they hold only code", p.name);
+    if (code)
+      losses.add(message("Left out, because they hold only code"), p.name);
     return !code;
   });
   if (!kept.length) throw Error("This story has no passages with text.");
   const lines = new Map<string, Line>();
   for (const p of kept) {
     if (lines.has(p.name)) {
-      losses.add("Left out, because another passage has the same name", p.name);
+      losses.add(
+        message("Left out, because another passage has the same name"),
+        p.name,
+      );
       continue;
     }
     lines.set(p.name, line(""));
@@ -306,7 +312,9 @@ export function readTwine(
       const target = lines.get(x.to);
       if (!target)
         losses.add(
-          "These links lead to no passage, so the conversation ends there",
+          message(
+            "These links lead to no passage, so the conversation ends there",
+          ),
           clip(p.name, 60) + " › " + clip(x.text, 60),
         );
       else linked.add(x.to);
@@ -317,14 +325,18 @@ export function readTwine(
       l.choices[0].auto = true;
     if (code.length)
       losses.add(
-        "Code and comments are left out of these passages. Add the rules and effects by hand",
+        message(
+          "Code and comments are left out of these passages. Add the rules and effects by hand",
+        ),
         clip(p.name, 60) +
           ": " +
           clip(code.join(" ").replace(/\s+/g, " "), 200),
       );
     if (/\((?:[a-z][a-z-]{1,30}|[a-z]):/i.test(l.text))
       losses.add(
-        "This looks like code and is still in the text of these passages",
+        message(
+          "This looks like code and is still in the text of these passages",
+        ),
         clip(p.name, 60),
       );
   }

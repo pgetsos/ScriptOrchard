@@ -2,6 +2,7 @@ import { id, type Line, type Entry, type Project } from "./model.ts";
 import { characterTest } from "./categories.ts";
 import { line, choice } from "./game.ts";
 import { lineOf, placeName } from "./script.ts";
+/** What a cue is. Saved in English. */
 // i18n
 export const directions = [
   "Location",

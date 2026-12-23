@@ -22,6 +22,7 @@ import {
   changesSince,
   coveragePath,
   followChoice,
+  questState,
   rewind,
   stepSession,
   type PlaySession,
@@ -30,6 +31,7 @@ import "./playtest.css";
 import { NumberField } from "./NumberField";
 import { Picker } from "./Picker";
 import { lineWords } from "./game/labels";
+import { plural, t } from "./i18n";
 export type { PlaySession } from "./playSession";
 
 type Props = {
@@ -61,7 +63,9 @@ function LineText({ text, animate }: { text: string; animate: boolean }) {
       <h2 aria-label={text}>
         {showing ? Array.from(text).slice(0, length).join("") : text}
       </h2>
-      {showing && <button onClick={() => reveal(end)}>Show full line</button>}
+      {showing && (
+        <button onClick={() => reveal(end)}>{t("Show full line")}</button>
+      )}
     </>
   );
 }
@@ -100,6 +104,7 @@ function Stage({
     !missing && artwork
       ? "/api/media/" +
         encodeURIComponent(artwork) +
+        // not translated: an address
         "?book=" +
         encodeURIComponent(book)
       : mediaSrc(place?.portrait);
@@ -116,7 +121,7 @@ function Stage({
   return (
     <>
       <div className="play-context">
-        <span>{row ? sceneLabel(row) : "Unlinked scene"}</span>
+        <span>{row ? sceneLabel(row) : t("Unlinked scene")}</span>
         {location && <span>{place?.title || location}</span>}
       </div>
       <div
@@ -146,7 +151,7 @@ function Stage({
                 .join(" · ")}
             </small>
           )}
-          <strong>{speaker?.title || line.speaker || "Narration"}</strong>
+          <strong>{speaker?.title || line.speaker || t("Narration")}</strong>
           <LineText text={spoken || "…"} animate={animate} />
         </div>
       </div>
@@ -154,7 +159,7 @@ function Stage({
         <div className="play-audio">
           <audio
             controls
-            aria-label="Voice take"
+            aria-label={t("Voice take")}
             src={mediaSrc(recording.audio)}
             ref={sound}
           />
@@ -164,15 +169,15 @@ function Stage({
               if (!el) return;
               el.currentTime = 0;
               void el.play().catch(() =>
-                notify("This recording could not be played.", {
+                notify(t("This recording could not be played."), {
                   tone: "error",
                 }),
               );
             }}
           >
-            Replay voice
+            {t("Replay voice")}
           </button>
-          {recording.stale && <small>Recording needs review</small>}
+          {recording.stale && <small>{t("Recording needs review")}</small>}
         </div>
       )}
     </>
@@ -190,28 +195,30 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
   async function save() {
     const test: Scenario = {
       id: id(),
-      title: name.trim() || "Playthrough " + ((g.scenarios?.length ?? 0) + 1),
+      title:
+        // not translated: saved in the project
+        name.trim() || "Playthrough " + ((g.scenarios?.length ?? 0) + 1),
       start: run.first,
       path: run.choices.slice(),
       expected,
     };
-    const result = replay(g, test);
+    const result = replay(g, test, t);
     if (
       !result.passed &&
       !(await ask({
-        title: "Save a failing test?",
-        body:
-          "Step " +
-          result.step +
-          " · " +
-          result.error +
-          ". Tests run with the project’s initial state and follow recorded choices only.",
-        confirm: "Save test",
+        title: t("Save a failing test?"),
+        body: t(
+          "Step {step} · {error}. Tests run with the project’s initial state and follow recorded choices only.",
+          { step: String(result.step), error: result.error },
+        ),
+        confirm: t("Save test"),
       }))
     )
       return;
     if (s.latest.current.game !== g) {
-      notify("The project changed. Review the path again.", { tone: "error" });
+      notify(t("The project changed. Review the path again."), {
+        tone: "error",
+      });
       return;
     }
     s.update((p) => {
@@ -219,32 +226,35 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
     });
     s.setView("Routes:test", test.id);
     record(test.id);
-    notify("Narrative test saved");
+    notify(t("Narrative test saved"));
   }
   return (
     <details className="save-play-path">
       <summary>
-        <ListChecks /> Save path as test
+        <ListChecks /> {t("Save path as test")}
       </summary>
       <div className="stack">
         <small>
-          {run.choices.length} choices · Tests use initial values and exclude
-          temporary overrides and triggers.
+          {plural(run.choices.length, {
+            one: "{n} choice · Tests use initial values and exclude temporary overrides and triggers.",
+            other:
+              "{n} choices · Tests use initial values and exclude temporary overrides and triggers.",
+          })}
         </small>
         <label>
-          Test name
+          {t("Test name")}
           <input
             value={name}
             onChange={(e) => rename(e.target.value)}
-            placeholder="Name this playthrough"
+            placeholder={t("Name this playthrough")}
           />
         </label>
         <label>
-          Expected result
+          {t("Expected result")}
           <Picker
-            label="Expected result"
+            label={t("Expected result")}
             value={expected}
-            blank="Any ending"
+            blank={t("Any ending")}
             items={g.lines}
             itemKey={(l) => l.id}
             text={(l, i) => [i + 1, l.speaker, l.text.slice(0, 55)].join(" · ")}
@@ -255,10 +265,10 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
         {disabled && (
           <small>
             {s.user.role === "viewer"
-              ? "Only editors can save tests."
+              ? t("Only editors can save tests.")
               : run.choices.length > 500
-                ? "Tests support up to 500 choices."
-                : "The project already has 200 tests."}
+                ? t("Tests support up to 500 choices.")
+                : t("The project already has 200 tests.")}
           </small>
         )}
         <div className="flow">
@@ -267,7 +277,7 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
             disabled={disabled || !!saved}
             onClick={() => void save()}
           >
-            Save test
+            {t("Save test")}
           </button>
           {saved && (
             <button
@@ -276,7 +286,7 @@ function SavePath({ s, g, run }: { s: Studio; g: Game; run: PlaySession }) {
                 s.jump("Game", "Routes");
               }}
             >
-              Open saved test
+              {t("Open saved test")}
             </button>
           )}
         </div>
@@ -302,7 +312,7 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
   const delta = changesSince(g, run);
   const replaying = queue.length > 0;
   const options =
-    at?.choices.map((c) => ({ c, blocked: reasons(g, state, c) })) || [];
+    at?.choices.map((c) => ({ c, blocked: reasons(g, state, c, t) })) || [];
   const languages = [
     ...new Set(
       g.lines
@@ -336,9 +346,7 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
       commit(followChoice(g, run, c));
       replayChoices(queue.slice(1));
     } catch (e) {
-      fail(
-        e instanceof Error ? e.message : "This response could not be played.",
-      );
+      fail(e instanceof Error ? t(e) : t("This response could not be played."));
       replayChoices([]);
     }
   }
@@ -358,10 +366,10 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
     const option = options.find(({ c }) => c.id === queue[0]);
     if (option && !option.blocked.length) return follow(option.c);
     fail(
-      "Replay stopped at choice " +
-        (run.choices.length + 1) +
-        " · " +
-        (option?.blocked.join(", ") || "Missing choice"),
+      t("Replay stopped at choice {n} · {why}", {
+        n: String(run.choices.length + 1),
+        why: option?.blocked.join(", ") || t("Missing choice"),
+      }),
     );
     replayChoices([]);
   });
@@ -380,48 +388,50 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
   return (
     <div className="playtest stack">
       <div className="flow play-actions">
-        <div role="group" aria-label="Playback mode" className="play-mode">
+        <div role="group" aria-label={t("Playback mode")} className="play-mode">
           <button
             aria-pressed={player}
             onClick={() => s.setView("Play:mode", "Player")}
           >
-            Player
+            {t("Player")}
           </button>
           <button
             aria-pressed={!player}
             onClick={() => s.setView("Play:mode", "Developer")}
           >
-            Developer
+            {t("Developer")}
           </button>
         </div>
         <div className="grow" />
         <button disabled={!frames.length} onClick={() => back()}>
           <CornerUpLeft />
-          Step back
+          {t("Step back")}
         </button>
         <button onClick={() => reset()}>
           <RotateCcw />
-          Restart here
+          {t("Restart here")}
         </button>
         {replaying ? (
           <button onClick={() => replayChoices([])}>
             <Square />
-            Stop replay
+            {t("Stop replay")}
           </button>
         ) : (
           <button
             disabled={!run.choices.length}
-            title="Repeat choices using initial state"
+            title={t("Repeat choices using initial state")}
             onClick={() => reset(true)}
           >
             <RotateCw />
-            Replay path
+            {t("Replay path")}
           </button>
         )}
         {at && (
           <button className="game-outline" onClick={() => open(at)}>
             <Pencil />
-            {s.user.role === "viewer" ? "Inspect this line" : "Edit this line"}
+            {s.user.role === "viewer"
+              ? t("Inspect this line")
+              : t("Edit this line")}
           </button>
         )}
       </div>
@@ -432,34 +442,39 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
               aria-pressed={preview}
               onClick={() => s.setView("Play:preview", preview ? "off" : "on")}
             >
-              Scene preview
+              {t("Scene preview")}
             </button>
             <button
               aria-pressed={typing && !reduce}
               disabled={reduce}
               title={
                 reduce
-                  ? "Disabled by your reduced motion preference"
-                  : "Reveal the line gradually"
+                  ? t("Disabled by your reduced motion preference")
+                  : t("Reveal the line gradually")
               }
               onClick={() => s.setView("Play:typing", typing ? "off" : "on")}
             >
-              Typewriter
+              {t("Typewriter")}
             </button>
             <select
-              aria-label="Preview language"
+              aria-label={t("Preview language")}
               value={locale}
               onChange={(e) => s.setView("Play:language", e.target.value)}
             >
-              <option value="">Original</option>
+              <option value="">{t("Original", {}, "language")}</option>
               {languages.map((k) => (
-                <option key={k}>{k}</option>
+                <option key={k} value={k}>
+                  {k}
+                </option>
               ))}
             </select>
           </div>
           {replaying && (
             <small role="status">
-              Replaying recorded choices · {queue.length} remaining
+              {plural(queue.length, {
+                one: "Replaying recorded choices · {n} remaining",
+                other: "Replaying recorded choices · {n} remaining",
+              })}
             </small>
           )}
           {at ? (
@@ -480,7 +495,7 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
                         disabled={!!blocked.length || replaying}
                         onClick={() => follow(c)}
                       >
-                        {c.translations[locale] || c.text || "Continue"}
+                        {c.translations[locale] || c.text || t("Continue")}
                         <ArrowRight />
                       </button>
                       {!player && blocked.length > 0 && (
@@ -490,30 +505,37 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
                   ),
                 )}
               </div>
-              {!at.choices.length && <small>End of dialogue</small>}
+              {!at.choices.length && <small>{t("End of dialogue")}</small>}
               {!!at.choices.length &&
                 options.every((o) => o.blocked.length > 0) && (
                   <small>
-                    No eligible choices. Check the quest and state requirements.
+                    {t(
+                      "No eligible choices. Check the quest and state requirements.",
+                    )}
                   </small>
                 )}
             </>
           ) : state.at ? (
             <p role="alert">
-              This line was removed. Step back or restart to continue.
+              {t("This line was removed. Step back or restart to continue.")}
             </p>
           ) : (
-            <h2>End of dialogue</h2>
+            <h2>{t("End of dialogue")}</h2>
           )}
           {error && <p role="alert">{error}</p>}
           {!player && (
             <>
               <SavePath key={stepKey} s={s} g={g} run={run} />
               <details className="play-history" open>
-                <summary>History · {frames.length} steps</summary>
+                <summary>
+                  {plural(frames.length, {
+                    one: "History · {n} step",
+                    other: "History · {n} steps",
+                  })}
+                </summary>
                 {!frames.length && (
                   <small>
-                    Choices, triggers and temporary edits appear here.
+                    {t("Choices, triggers and temporary edits appear here.")}
                   </small>
                 )}
                 <ol>
@@ -522,20 +544,20 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
                     return (
                       <li key={i}>
                         <span>
-                          {source?.speaker || source?.kind || "Simulation"} ·{" "}
+                          {source?.speaker || t(source?.kind || "Simulation")} ·{" "}
                           {frame.label}
                         </span>
                         <button disabled={!source} onClick={() => back(i)}>
-                          Rewind to step {i + 1}
+                          {t("Rewind to step {n}", { n: String(i + 1) })}
                         </button>
                       </li>
                     );
                   })}
                 </ol>
                 <details>
-                  <summary>Transcript</summary>
-                  {state.log.map((t, i) => (
-                    <p key={i}>{t}</p>
+                  <summary>{t("Transcript")}</summary>
+                  {state.log.map((said, i) => (
+                    <p key={i}>{said}</p>
                   ))}
                 </details>
               </details>
@@ -544,8 +566,8 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
         </section>
         {!player && (
           <section className="stack play-debug">
-            <h2>Playthrough state</h2>
-            <small>Changes in this playthrough are temporary.</small>
+            <h2>{t("Playthrough state")}</h2>
+            <small>{t("Changes in this playthrough are temporary.")}</small>
             {!!delta.length && (
               <div className="play-delta" role="status">
                 {delta.map((text, i) => (
@@ -555,29 +577,32 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
             )}
             {g.quests.map((q) => (
               <p key={q.id}>
-                {q.title} ·{" "}
-                {state.done.includes(q.id)
-                  ? "Complete"
-                  : state.failed?.includes(q.id)
-                    ? "Failed"
-                    : "Open"}
+                {q.title} · {questState(q.id, state)}
               </p>
             ))}
             <details>
-              <summary>Runtime identifiers</summary>
-              <p>Scene · {at?.scene || "None"}</p>
-              <p>Line · {state.at || "End"}</p>
-              {at?.entry && <p>Entry · {at.entry}</p>}
+              <summary>{t("Runtime identifiers")}</summary>
+              <p>
+                {t("Scene")} · {at?.scene || t("None")}
+              </p>
+              <p>
+                {t("Line")} · {state.at || t("End")}
+              </p>
+              {at?.entry && (
+                <p>
+                  {t("Entry", {}, "start")} · {at.entry}
+                </p>
+              )}
               {options.map(({ c, blocked }) => (
                 <p key={c.id}>
-                  {c.text || "Continue"} · {c.id} → {c.target || "End"} ·{" "}
-                  {blocked.length ? "Locked" : "Available"}
+                  {c.text || t("Continue")} · {c.id} → {c.target || t("End")} ·{" "}
+                  {blocked.length ? t("Locked") : t("Available")}
                 </p>
               ))}
             </details>
             {g.variables.map((v) => (
               <label key={v.id}>
-                {v.title} · {v.kind}
+                {v.title} · {t(v.kind)}
                 <NumberField
                   step="any"
                   value={state.values[v.id] ?? v.initial}
@@ -597,7 +622,7 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
               return active.length ? (
                 <div key={kind}>
                   <strong>
-                    {kind === "Item" ? "Inventory" : "Known facts"}
+                    {kind === "Item" ? t("Inventory") : t("Known facts")}
                   </strong>
                   {active.map((v) => (
                     <p key={v.id}>
@@ -615,10 +640,12 @@ export function Simulation({ g, s, first, open, session, onSession }: Props) {
                 trial(
                   next,
                   next.at !== state.at
-                    ? "Jump to " +
-                        (g.lines.find((l) => l.id === next.at)?.speaker ||
-                          next.at)
-                    : "Temporary override",
+                    ? t("Jump to {name}", {
+                        name:
+                          g.lines.find((l) => l.id === next.at)?.speaker ||
+                          next.at,
+                      })
+                    : t("Temporary override"),
                 )
               }
             />

@@ -11,9 +11,11 @@ import { languagesOf, units } from "../../shared/translation/units";
 import { NumberField } from "../NumberField";
 import { saveFile } from "../portable";
 import type { Studio } from "../store";
-import { notify, sceneLabel } from "../ui";
+import { notify } from "../ui";
 import { useTask } from "../useTask";
+import { nameInFile } from "./labels";
 import { Losses } from "./Losses";
+import { t } from "../i18n";
 
 /** Files that translators open in their own programs. */
 export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
@@ -31,16 +33,21 @@ export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
   const wanted = languages.join();
   const losses = useMemo(
     () =>
-      lossesOf(units(g), format, {
-        title: "",
-        source: "",
-        languages: wanted.split(",").filter(Boolean),
-      }),
+      lossesOf(
+        units(g),
+        format,
+        {
+          title: "",
+          source: "",
+          languages: wanted.split(",").filter(Boolean),
+        },
+        t,
+      ),
     [g, format, wanted],
   );
   const { extension, table } = translationFormats[format];
   async function download() {
-    const scenes = new Map(s.rows.map((r) => [r.scene.id, sceneLabel(r)]));
+    const scenes = new Map(s.rows.map((r) => [r.scene.id, nameInFile(r)]));
     const write = (list: string[]) =>
       writeTranslations(
         g,
@@ -54,6 +61,7 @@ export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
         (id) => scenes.get(id) ?? "",
       );
     if (table || languages.length === 1) {
+      // not translated: the name of a file
       const name = table ? "dialogue" : "dialogue-" + languages[0];
       saveFile(new Blob([write(languages)]), name + "." + extension);
     } else {
@@ -68,18 +76,19 @@ export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
         "dialogue-" + extension + ".zip",
       );
     }
-    notify("Translation files downloaded.");
+    notify(t("Translation files downloaded."));
   }
   return (
-    <section aria-label="Translators">
-      <h2>Translators</h2>
+    <section aria-label={t("Translators")}>
+      <h2>{t("Translators")}</h2>
       <p>
-        Lines, choices and speaker names with notes on who speaks, where and
-        how. Import the translated file under Localization.
+        {t(
+          "Lines, choices and speaker names with notes on who speaks, where and how. Import the translated file under Localization.",
+        )}
       </p>
       <div className="format-options">
         <label>
-          File for translators
+          {t("File for translators")}
           <select
             value={format}
             onChange={(e) => setFormat(e.target.value as TranslationFormat)}
@@ -92,19 +101,19 @@ export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
           </select>
         </label>
         <label>
-          Translate into
+          {t("Translate into")}
           <input
-            placeholder="el, pt-BR"
+            placeholder={t("el, pt-BR")}
             value={typed ?? known.join(", ")}
             onChange={(e) => setTyped(e.target.value)}
           />
         </label>
         <label>
-          Language of the story
+          {t("Language of the story")}
           <input value={from} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label>
-          Longest translation, 0 for any
+          {t("Longest translation, 0 for any")}
           <NumberField
             value={limit}
             min={0}
@@ -115,16 +124,18 @@ export function TranslatorFiles({ s, g }: { s: Studio; g: Game }) {
       </div>
       {!ready && (
         <small role="status">
-          Use language codes such as el, fr or pt-BR, separated by commas.
+          {t(
+            "Use language codes such as el, fr or pt-BR, separated by commas.",
+          )}
         </small>
       )}
       <Losses losses={losses} />
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       <button
         disabled={!ready || busy || !g.lines.length}
         onClick={() => run(download)}
       >
-        Download for translators
+        {t("Download for translators")}
       </button>
     </section>
   );

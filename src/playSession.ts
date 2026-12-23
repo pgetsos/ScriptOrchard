@@ -1,5 +1,6 @@
 import { advance, start, type State } from "../shared/game.ts";
 import type { Choice, Game } from "../shared/model.ts";
+import { t } from "./i18n.ts";
 
 type Frame = {
   prior: Omit<State, "log">;
@@ -63,10 +64,10 @@ export function followChoice(
   const line = g.lines.find((l) => l.id === session.state.at);
   const live = line?.choices.find((x) => x.id === c.id);
   if (!live) throw Error("This reply changed. Choose another response.");
-  const state = advance(g, session.state, live);
+  const state = advance(g, session.state, live, t);
   if (!Object.values(state.values).every(Number.isFinite))
     throw Error("State exceeded numeric range.");
-  return stepSession(session, state, live.text || "Continue", live.id);
+  return stepSession(session, state, live.text || t("Continue"), live.id);
 }
 
 export function rewind(
@@ -84,11 +85,17 @@ export function rewind(
   };
 }
 
+/** The state of a quest, as people see it. */
+export const questState = (q: string, s: Omit<State, "log">) =>
+  s.done.includes(q)
+    ? t("Complete")
+    : s.failed?.includes(q)
+      ? t("Failed")
+      : t("Open", {}, "quest");
+
 export function changesSince(g: Game, session: PlaySession) {
   const previous = session.frames.at(-1)?.prior;
   if (!previous) return [];
-  const status = (q: string, s: Omit<State, "log">) =>
-    s.done.includes(q) ? "Complete" : s.failed?.includes(q) ? "Failed" : "Open";
   const delta: string[] = [];
   for (const v of g.variables) {
     const from = previous.values[v.id] ?? v.initial,
@@ -96,8 +103,8 @@ export function changesSince(g: Game, session: PlaySession) {
     if (from !== to) delta.push(v.title + " · " + from + " → " + to);
   }
   for (const q of g.quests) {
-    const from = status(q.id, previous),
-      to = status(q.id, session.state);
+    const from = questState(q.id, previous),
+      to = questState(q.id, session.state);
     if (from !== to) delta.push(q.title + " · " + from + " → " + to);
   }
   return delta;

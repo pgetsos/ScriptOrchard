@@ -34,18 +34,23 @@ import {
 } from "./author";
 import type { Edit } from "./game/edit";
 import "./conversation.css";
+import { language, plural, t } from "./i18n";
 
-const commands = [
-  ["choice", "Player response"],
-  ["camera", "Camera"],
-  ["wait", "Pause"],
-  ["condition", "Branch rules"],
-  ["emotion", "Emotion"],
-  ["action", "Action"],
-  ["music", "Music"],
-  ["sound", "Sound effect"],
-] as const;
-type Command = (typeof commands)[number][0];
+// People type the first word. The second is the kind of a cue, which is saved
+// in English.
+// i18n
+const kinds = {
+  choice: "Player response",
+  camera: "Camera",
+  wait: "Pause",
+  condition: "Branch rules",
+  emotion: "Emotion",
+  action: "Action",
+  music: "Music",
+  sound: "Sound effect",
+} as const;
+type Command = keyof typeof kinds;
+const commands = Object.entries(kinds) as [Command, (typeof kinds)[Command]][];
 type Menu = {
   line: string;
   query: string;
@@ -146,20 +151,30 @@ export function Conversation({
   return (
     <div className="conversation author" data-script={script}>
       <div className="author-summary">
-        <small title="Estimated reading time for all turns, including alternative paths">
-          {rows.length} {rows.length === 1 ? "turn" : "turns"} · ~
-          {Math.floor(seconds / 60)}m {seconds % 60}s across all branches
+        <small
+          title={t(
+            "Estimated reading time for all turns, including alternative paths",
+          )}
+        >
+          {plural(
+            rows.length,
+            {
+              one: "{n} turn · ~{minutes}m {seconds}s across all branches",
+              other: "{n} turns · ~{minutes}m {seconds}s across all branches",
+            },
+            { minutes: Math.floor(seconds / 60), seconds: seconds % 60 },
+          )}
         </small>
         {!!folded.size && (
-          <button onClick={() => fold(new Set())}>Expand all</button>
+          <button onClick={() => fold(new Set())}>{t("Expand all")}</button>
         )}
         {!viewer && (
           <details>
-            <summary>Shortcuts</summary>
+            <summary>{t("Shortcuts")}</summary>
             <small>
-              Ctrl or ⌘ + Enter adds the next turn. Add Shift for a choice.
-              Press / at a word boundary for directions and rules. Escape
-              cancels.
+              {t(
+                "Ctrl or ⌘ + Enter adds the next turn. Add Shift for a choice. Press / at a word boundary for directions and rules. Escape cancels.",
+              )}
             </small>
           </details>
         )}
@@ -168,20 +183,26 @@ export function Conversation({
         ref={list}
         items={rows.filter((l) => visible.has(l.id))}
         itemKey={(l) => l.id}
-        label="Turns"
+        label={t("Turns")}
         estimate={150}
       >
         {(l) => {
           const n = numbers.get(l.id)!,
-            i = n - 1;
+            i = n - 1,
+            // A number that names a turn has no separators.
+            turn = { n: String(n) };
           const current = active === l.id;
           const portrait =
             l.character &&
             s.p.entries.find((e) => e.id === l.character)?.portrait;
           const parents = incoming.get(l.id) ?? [];
           const panel = menu?.line === l.id ? menu : undefined;
-          const options = commands.filter(([name]) =>
-            name.startsWith(panel?.query.toLowerCase() || ""),
+          const asked = panel?.query.toLowerCase() || "";
+          const options = commands.filter(
+            ([name, label]) =>
+              name.startsWith(asked) ||
+              // The commands are English words. Others find them by their name.
+              (language !== "en" && t(label).toLowerCase().startsWith(asked)),
           );
           const cueKind = commands.find(
             ([name]) => name === panel?.command,
@@ -259,7 +280,7 @@ export function Conversation({
           return (
             <article
               className="author-turn"
-              aria-label={"Turn " + n + " · " + title(l.scene)}
+              aria-label={t("Turn {n}", turn) + " · " + title(l.scene)}
               aria-current={current ? "true" : undefined}
               style={{ "--voice": speakerTint(l) } as CSSProperties}
               onFocusCapture={(event) => {
@@ -273,10 +294,10 @@ export function Conversation({
               )}
               {parents.length > 1 && (
                 <div className="author-join">
-                  <GitBranch aria-hidden="true" /> Joins
+                  <GitBranch aria-hidden="true" /> {t("Joins")}
                   {parents.map((from) => (
                     <button key={from.id} onClick={() => follow(from.id)}>
-                      Turn {numbers.get(from.id)}
+                      {t("Turn {n}", { n: String(numbers.get(from.id)) })}
                     </button>
                   ))}
                 </div>
@@ -287,13 +308,13 @@ export function Conversation({
                   <img alt="" src={mediaSrc(portrait)} width={30} height={30} />
                 )}
                 {viewer ? (
-                  <b>{l.speaker || "Narration"}</b>
+                  <b>{l.speaker || t("Narration")}</b>
                 ) : (
                   <Speaker
                     s={s}
                     line={l}
                     id={"who-" + l.id}
-                    label={"Speaker " + n}
+                    label={t("Speaker {n}", turn)}
                     hideLabel
                     next={"turn-" + l.id}
                     tabToNext
@@ -310,18 +331,20 @@ export function Conversation({
                     className="author-mood"
                     onClick={() => launch("emotion")}
                     disabled={viewer}
-                    aria-label={"Edit emotion for turn " + n}
+                    aria-label={t("Edit emotion for turn {n}", turn)}
                   >
-                    {l.emotion ? "(" + l.emotion + ")" : "+ Emotion"}
+                    {l.emotion ? "(" + l.emotion + ")" : t("+ Emotion")}
                   </button>
                 )}
-                <small className="author-time">~{readingTime(l)}s</small>
+                <small className="author-time">
+                  ~{t("{n}s", { n: readingTime(l) })}
+                </small>
                 <button
-                  aria-label={"Inspect turn " + n}
-                  title="Edit the speaker, choices, triggers and timing"
+                  aria-label={t("Inspect turn {n}", turn)}
+                  title={t("Edit the speaker, choices, triggers and timing")}
                   onClick={() => inspect(l)}
                 >
-                  <SlidersHorizontal aria-hidden="true" /> Inspect
+                  <SlidersHorizontal aria-hidden="true" /> {t("Inspect")}
                 </button>
               </div>
               {!viewer && current && !l.speaker && i > 0 && (
@@ -346,10 +369,11 @@ export function Conversation({
               {l.sequence?.map((item) => (
                 <div className="author-note" key={item.id}>
                   <span>
-                    {item.at}s · {item.kind}
+                    {t("{n}s", { n: item.at })} · {t(item.kind)}
                   </span>{" "}
-                  {item.value}
-                  {item.kind === "Pause" && "s"}
+                  {item.kind === "Pause"
+                    ? t("{n}s", { n: item.value })
+                    : item.value}
                 </div>
               ))}
               <textarea
@@ -364,11 +388,11 @@ export function Conversation({
                 )}
                 id={"turn-" + l.id}
                 data-size-key={"turn:" + l.id}
-                aria-label={"Turn " + n}
+                aria-label={t("Turn {n}", turn)}
                 placeholder={
                   viewer
-                    ? "No dialogue"
-                    : "Write dialogue or type / for directions…"
+                    ? t("No dialogue")
+                    : t("Write dialogue or type / for directions…")
                 }
                 value={l.text}
                 onKeyDown={(e) => {
@@ -410,7 +434,7 @@ export function Conversation({
                   className="author-menu"
                   ref={menuRef}
                   role="group"
-                  aria-label="Turn commands"
+                  aria-label={t("Turn commands")}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       e.preventDefault();
@@ -421,19 +445,17 @@ export function Conversation({
                 >
                   <div className="author-command">
                     <label>
-                      {panel.command
-                        ? panel.command === "wait"
-                          ? "Wait in seconds"
-                          : cueKind
-                        : "Insert"}
+                      {panel.command === "wait"
+                        ? t("Wait in seconds")
+                        : t(cueKind ?? "Insert")}
                       <input
                         key={panel.command || "query"}
                         autoFocus
                         value={panel.command ? panel.value : panel.query}
                         placeholder={
                           panel.command
-                            ? "Enter a value"
-                            : "/choice, /camera, /wait, /condition…"
+                            ? t("Enter a value")
+                            : t("/choice, /camera, /wait, /condition…")
                         }
                         onChange={(e) =>
                           setMenu(
@@ -460,16 +482,18 @@ export function Conversation({
                         onClick={insert}
                         disabled={!emotion && !cue}
                       >
-                        {emotion ? "Save emotion" : "Add cue"}
+                        {emotion ? t("Save emotion") : t("Add cue")}
                       </button>
                     )}
-                    <button aria-label="Cancel command" onClick={finish}>
+                    <button aria-label={t("Cancel command")} onClick={finish}>
                       <X />
                     </button>
                   </div>
                   {panel.command && !emotion && panel.value.trim() && !cue && (
                     <small role="alert">
-                      Use a positive pause and keep the cue within 599 seconds.
+                      {t(
+                        "Use a positive pause and keep the cue within 599 seconds.",
+                      )}
                     </small>
                   )}
                   {!panel.command && (
@@ -477,10 +501,11 @@ export function Conversation({
                       {options.map(([cmd, label]) => (
                         <button
                           key={cmd}
-                          title={label}
+                          title={t(label)}
                           onClick={() => choose(cmd)}
                         >
                           /{cmd}
+                          {language !== "en" && <small>{t(label)}</small>}
                         </button>
                       ))}
                       <button
@@ -501,7 +526,9 @@ export function Conversation({
                           });
                         }}
                       >
-                        Insert literal /{panel.query}
+                        {t("Insert literal {text}", {
+                          text: "/" + panel.query,
+                        })}
                       </button>
                     </div>
                   )}
@@ -521,13 +548,16 @@ export function Conversation({
                     ) : (
                       <input
                         id={"answer-" + c.id}
-                        aria-label={"Turn " + n + " answer " + (j + 1)}
+                        aria-label={t("Turn {n} answer {answer}", {
+                          ...turn,
+                          answer: String(j + 1),
+                        })}
                         readOnly={viewer}
                         value={c.text}
                         placeholder={
                           isAuto(c, l)
-                            ? "Continues automatically"
-                            : "Player response"
+                            ? t("Continues automatically")
+                            : t("Player response")
                         }
                         onChange={(e) =>
                           change((x) => {
@@ -550,16 +580,21 @@ export function Conversation({
                             onClick={() => follow(c.target)}
                           >
                             <ArrowRight aria-hidden="true" />{" "}
-                            {to <= n ? "Return to turn " : "Turn "}
-                            {to}
+                            {to <= n
+                              ? t("Return to turn {n}", { n: String(to) })
+                              : t("Turn {n}", { n: String(to) })}
                           </button>
                           {!compact && to > n && (
                             <button
                               aria-expanded={!closed}
                               aria-label={
-                                (closed ? "Expand" : "Collapse") +
-                                " branch to turn " +
-                                to
+                                closed
+                                  ? t("Expand branch to turn {n}", {
+                                      n: String(to),
+                                    })
+                                  : t("Collapse branch to turn {n}", {
+                                      n: String(to),
+                                    })
                               }
                               onClick={() => {
                                 selected();
@@ -580,18 +615,20 @@ export function Conversation({
                           className="author-error"
                           onClick={() => inspect(l)}
                         >
-                          Missing turn
+                          {t("Missing turn")}
                         </button>
                       )
                     ) : !viewer ? (
                       <button
-                        aria-label={"Reply to " + n + "." + (j + 1)}
+                        aria-label={t("Reply to {place}", {
+                          place: n + "." + (j + 1),
+                        })}
                         onClick={() => append(l, c.id)}
                       >
-                        <Plus /> Reply
+                        <Plus /> {t("Reply")}
                       </button>
                     ) : (
-                      <small>End</small>
+                      <small>{t("End")}</small>
                     )}
                   </div>
                 );
@@ -600,20 +637,20 @@ export function Conversation({
                 <div className="author-actions">
                   {!l.choices.length && (
                     <button className="game-outline" onClick={() => append(l)}>
-                      <Plus /> Next turn
+                      <Plus /> {t("Next turn")}
                     </button>
                   )}
                   <button
                     onClick={addAnswer}
-                    aria-label={"Add answer to turn " + n}
+                    aria-label={t("Add answer to turn {n}", turn)}
                   >
-                    <GitBranch /> Add answer
+                    <GitBranch /> {t("Add answer")}
                   </button>
                   <button
                     onClick={() => launch()}
-                    aria-label={"Commands for turn " + n}
+                    aria-label={t("Commands for turn {n}", turn)}
                   >
-                    / Commands
+                    {t("/ Commands")}
                   </button>
                 </div>
               )}

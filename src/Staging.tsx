@@ -8,6 +8,7 @@ import {
 } from "../shared/staging";
 import type { Line } from "../shared/model";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 export function Staging({
   s,
@@ -28,6 +29,7 @@ export function Staging({
         disabled={s.user.role === "viewer" || !line.text.trim()}
         onClick={() =>
           s.compose({
+            // not translated: the name of a prompt, which the composer translates
             title: "Suggest staging",
             scene: row?.scene.id || s.row.scene.id,
             scope: "None",
@@ -53,21 +55,25 @@ export function Staging({
           })
         }
       >
-        Suggest staging with AI
+        {t("Suggest staging with AI")}
       </button>
       {draft && (
         <div className="stack">
-          <strong>Suggested additions</strong>
+          <strong>{t("Suggested additions")}</strong>
           {draft.emotion && !line.emotion?.trim() && (
-            <small>Emotion · {draft.emotion}</small>
+            <small>
+              {t("Emotion")} · {draft.emotion}
+            </small>
           )}
           {draft.cues.map((c, i) => (
             <small key={i}>
-              {c.at}s · {c.kind} · {c.value}
+              {t("{n}s", { n: c.at })} · {t(c.kind)} · {c.value}
             </small>
           ))}
           {stale && (
-            <small role="alert">Dialogue changed. Request new staging.</small>
+            <small role="alert">
+              {t("Dialogue changed. Request new staging.")}
+            </small>
           )}
           <div className="flow">
             <button
@@ -77,15 +83,17 @@ export function Staging({
                   patch(applyPlan(live(), draft));
                   set(undefined);
                 } catch {
-                  notify("Dialogue changed. Request new staging.", {
+                  notify(t("Dialogue changed. Request new staging."), {
                     tone: "error",
                   });
                 }
               }}
             >
-              Append cues
+              {t("Append cues")}
             </button>
-            <button onClick={() => set(undefined)}>Discard staging</button>
+            <button onClick={() => set(undefined)}>
+              {t("Discard staging")}
+            </button>
           </div>
         </div>
       )}

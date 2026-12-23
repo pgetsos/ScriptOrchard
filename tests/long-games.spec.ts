@@ -88,7 +88,7 @@ test("A conversation of 5,000 turns opens, jumps to a line and takes new turns",
   const turn = (n: number) =>
     page.getByRole("textbox", { name: "Turn " + n, exact: true });
   await expect(turn(1)).toBeVisible();
-  await expect(page.getByText("5000 turns")).toBeVisible();
+  await expect(page.getByText("5,000 turns")).toBeVisible();
   await small(page);
   expect(await place(turn(1))).toEqual(["1", "5000"]);
 
@@ -152,7 +152,7 @@ test("5,000 translations and recordings open and stay in order", async ({
   const translation = (n: number) =>
     page.getByRole("textbox", { name: "Translation line-" + n, exact: true });
   await expect(translation(1)).toHaveValue("Texte 1");
-  await expect(page.getByText("5000 / 5000 translated")).toBeVisible();
+  await expect(page.getByText("5,000 / 5,000 translated")).toBeVisible();
   await small(page);
   expect(await place(translation(1))).toEqual(["1", "5000"]);
   await translation(1).focus();

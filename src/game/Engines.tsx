@@ -9,7 +9,9 @@ import { saveFile } from "../portable";
 import type { Studio } from "../store";
 import { notify } from "../ui";
 import { Losses } from "./Losses";
+import { t } from "../i18n";
 
+// i18n
 const hints: Record<StoryFormat, string> = {
   ink: "For Ink 1.1 or newer. Your game starts a conversation with ChoosePathString and the name of its start.",
   yarn: "Add the file to a Yarn project. Each start is a node with its name.",
@@ -23,42 +25,43 @@ export function Engines({ s, g }: { s: Studio; g: Game }) {
   const game = useDeferredValue(g),
     { title } = s.p;
   const story = useMemo(
-    () => writeStory(title, game, format),
+    () => writeStory(title, game, format, t),
     [title, game, format],
   );
   const { name, file } = storyFormats[format];
   return (
     <section>
-      <h2>Ink, Yarn and Twine</h2>
+      <h2>{t("Ink, Yarn and Twine")}</h2>
       <p>
-        Your dialogue with its choices, conditions, effects, quests and named
-        starts, as a file for another tool.
+        {t(
+          "Your dialogue with its choices, conditions, effects, quests and named starts, as a file for another tool.",
+        )}
       </p>
       <div className="format-options">
         <label>
-          Story file
+          {t("Story file")}
           <select
             value={format}
             onChange={(e) => setFormat(e.target.value as StoryFormat)}
           >
             {Object.entries(storyFormats).map(([key, { name }]) => (
               <option key={key} value={key}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
         </label>
       </div>
-      <p>{hints[format]}</p>
+      <p>{t(hints[format])}</p>
       <Losses losses={story.losses} />
       <button
         disabled={!g.lines.length}
         onClick={() => {
           saveFile(new Blob([story.text]), file);
-          notify(name + " file downloaded.");
+          notify(t("{name} file downloaded.", { name: t(name) }));
         }}
       >
-        Download story file
+        {t("Download story file")}
       </button>
     </section>
   );

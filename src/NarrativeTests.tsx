@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { ask } from "./ui";
 import { id, type Game, type Line } from "../shared/model";
-import { narrativeReport, type Scenario } from "../shared/narrative";
+import { findIssues } from "../shared/game";
+import {
+  linkNotes,
+  narrativeReport,
+  replay,
+  type Scenario,
+} from "../shared/narrative";
 import type { Studio } from "./store";
 import { Picker } from "./Picker";
 import { lineWords } from "./game/labels";
+import { plural, t } from "./i18n";
 
 export function NarrativeTests({
   s,
@@ -19,8 +26,19 @@ export function NarrativeTests({
   const [last, record] = useState<{
     game: Game;
     report: ReturnType<typeof narrativeReport>;
+    /** What the English report says, in the language of the interface. */
+    failures: Map<string, string>;
+    notes: string[];
   }>();
-  const report = last?.game === g ? last.report : undefined;
+  const { report, failures, notes } = last?.game === g ? last : {};
+  function run() {
+    record({
+      game: g,
+      report: narrativeReport(g, s.p),
+      failures: new Map(g.scenarios?.map((x) => [x.id, replay(g, x, t).error])),
+      notes: [...linkNotes(g, t), ...findIssues(s.p).map((x) => t(x))],
+    });
+  }
   const tests = g.scenarios || [],
     current = tests.find((x) => x.id === active) || tests[0];
   const locked = s.user.role === "viewer";
@@ -55,12 +73,12 @@ export function NarrativeTests({
     return (
       <li key={i}>
         {line?.speaker} ·{" "}
-        {choice?.text || (choice ? "Continue" : "Missing choice")}{" "}
+        {choice?.text || (choice ? t("Continue") : t("Missing choice"))}{" "}
         <button
           disabled={locked}
           onClick={() => patch({ path: current.path.slice(0, i) })}
         >
-          Undo from step {i + 1}
+          {t("Undo from step {n}", { n: String(i + 1) })}
         </button>
       </li>
     );
@@ -70,7 +88,7 @@ export function NarrativeTests({
   return (
     <section className="stack narrative-tests">
       <div className="flow">
-        <h2 className="grow">Narrative tests</h2>
+        <h2 className="grow">{t("Narrative tests")}</h2>
         <button
           disabled={locked || tests.length >= 200}
           onClick={() => {
@@ -78,6 +96,7 @@ export function NarrativeTests({
             edit((items) =>
               items.push({
                 id: key,
+                // not translated: saved in the project
                 title: "Test " + (items.length + 1),
                 start: g.lines[0].id,
                 path: [],
@@ -87,35 +106,33 @@ export function NarrativeTests({
             pick(key);
           }}
         >
-          New test
+          {t("New test")}
         </button>
-        <button
-          className="primary"
-          onClick={() => record({ game: g, report: narrativeReport(g, s.p) })}
-        >
-          Run checks
+        <button className="primary" onClick={run}>
+          {t("Run checks")}
         </button>
       </div>
       {!current ? (
         <small>
-          Save a path to replay after edits, or check all routes and production
-          now.
+          {t(
+            "Save a path to replay after edits, or check all routes and production now.",
+          )}
         </small>
       ) : (
         <>
           <div className="twins">
             <label>
-              Saved test
+              {t("Saved test")}
               <select value={current.id} onChange={(e) => pick(e.target.value)}>
-                {tests.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title || "Untitled"}
+                {tests.map((test) => (
+                  <option key={test.id} value={test.id}>
+                    {test.title || t("Untitled")}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Test name
+              {t("Test name")}
               <input
                 value={current.title}
                 disabled={locked}
@@ -123,20 +140,22 @@ export function NarrativeTests({
               />
             </label>
             <label>
-              Starting line
+              {t("Starting line")}
               <Picker
                 {...options}
-                label="Starting line"
+                label={t("Starting line")}
                 value={current.start}
-                missing="Missing start"
+                missing={t("Missing start")}
                 disabled={locked}
                 onChange={async (start) => {
                   if (
                     !steps.length ||
                     (await ask({
-                      title: "Change the starting line?",
-                      body: "The recorded steps of this test start over from the new line.",
-                      confirm: "Reset steps",
+                      title: t("Change the starting line?"),
+                      body: t(
+                        "The recorded steps of this test start over from the new line.",
+                      ),
+                      confirm: t("Reset steps"),
                     }))
                   )
                     patch({ start, path: [] });
@@ -144,13 +163,13 @@ export function NarrativeTests({
               />
             </label>
             <label>
-              Expected result
+              {t("Expected result")}
               <Picker
                 {...options}
-                label="Expected result"
+                label={t("Expected result")}
                 value={current.expected}
-                blank="Any ending"
-                missing="Missing destination"
+                blank={t("Any ending")}
+                missing={t("Missing destination")}
                 disabled={locked}
                 onChange={(expected) => patch({ expected })}
               />
@@ -160,7 +179,7 @@ export function NarrativeTests({
           <div className="flow">
             {choices.length > 0 ? (
               <label className="grow">
-                Append choice
+                {t("Append choice")}
                 <select
                   disabled={locked || steps.length >= 500}
                   value=""
@@ -169,53 +188,70 @@ export function NarrativeTests({
                   }
                 >
                   <option value="" disabled>
-                    Choose the next response
+                    {t("Choose the next response")}
                   </option>
                   {choices.map((c, i) => (
                     <option key={c.id} value={c.id}>
-                      {i + 1} · {c.text || "Continue"}
+                      {i + 1} · {c.text || t("Continue")}
                     </option>
                   ))}
                 </select>
               </label>
             ) : (
               <small className="grow">
-                {next ? "Last line" : "No further choices"}
+                {next ? t("Last line") : t("No further choices")}
               </small>
             )}
             <button
               disabled={locked}
               className="danger"
               onClick={() =>
-                s.undoable("Narrative test deleted", (p) => {
+                s.undoable(t("Narrative test deleted"), (p) => {
                   const items = p.game?.scenarios;
                   if (items)
                     items.splice(
-                      items.findIndex((t) => t.id === current.id),
+                      items.findIndex((x) => x.id === current.id),
                       1,
                     );
                 })
               }
             >
-              Delete test
+              {t("Delete test")}
             </button>
           </div>
         </>
       )}
       {report && (
         <>
-          <h3>Story logic</h3>
+          <h3>{t("Story logic")}</h3>
           <div className="flow">
             <strong role="status" className="grow">
-              {report.partial
-                ? "Partial search"
-                : report.passed
-                  ? "Checks passed"
-                  : "Check failures"}{" "}
-              · {report.scenarios.filter((t) => t.passed).length} /{" "}
-              {tests.length} tests · {report.routes.dead} trapped states
-              {report.routes.repeated > 0 &&
-                ` · ${report.routes.repeated} more when a conversation is played again`}
+              {[
+                report.partial
+                  ? t("Partial search")
+                  : report.passed
+                    ? t("Checks passed")
+                    : t("Check failures"),
+                plural(
+                  tests.length,
+                  {
+                    one: "{passed} / {n} test",
+                    other: "{passed} / {n} tests",
+                  },
+                  { passed: report.scenarios.filter((x) => x.passed).length },
+                ),
+                plural(report.routes.dead, {
+                  one: "{n} trapped state",
+                  other: "{n} trapped states",
+                }),
+                report.routes.repeated > 0 &&
+                  plural(report.routes.repeated, {
+                    one: "{n} more when a conversation is played again",
+                    other: "{n} more when a conversation is played again",
+                  }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </strong>
             <button
               onClick={() => {
@@ -230,64 +266,86 @@ export function NarrativeTests({
                 setTimeout(() => URL.revokeObjectURL(a.href), 1000);
               }}
             >
-              Download report
+              {t("Download report")}
             </button>
           </div>
-          {report.scenarios.map((t) => (
-            <details key={t.id} open={!t.passed}>
+          {report.scenarios.map((test) => (
+            <details key={test.id} open={!test.passed}>
               <summary>
-                {t.title} ·{" "}
-                {t.passed ? "Passed" : "Step " + t.step + " · " + t.error}
+                {test.title} ·{" "}
+                {test.passed
+                  ? t("Passed")
+                  : t("Step {n}", { n: String(test.step) }) +
+                    " · " +
+                    failures!.get(test.id)}
               </summary>
               <div className="flow">
-                <button onClick={() => pick(t.id)}>Review test</button>
-                {lines.has(t.state.at) && (
-                  <button onClick={() => open(lines.get(t.state.at)!)}>
-                    {t.passed ? "Inspect line" : "Edit failing line"}
+                <button onClick={() => pick(test.id)}>
+                  {t("Review test")}
+                </button>
+                {lines.has(test.state.at) && (
+                  <button onClick={() => open(lines.get(test.state.at)!)}>
+                    {test.passed ? t("Inspect line") : t("Edit failing line")}
                   </button>
                 )}
               </div>
-              <pre>{JSON.stringify(t.state, null, 2)}</pre>
+              <pre>{JSON.stringify(test.state, null, 2)}</pre>
             </details>
           ))}
           {report.references.map((x, i) => {
-            const [problem, key] = x.split(" · ");
+            const [problem, ...rest] = x.split(" · "),
+              key = rest.join(" · ");
             const target =
               lines.get(key) ||
               g.lines.find((l) => l.choices.some((c) => c.id === key));
             return target ? (
               <button key={i} onClick={() => open(target)}>
-                {problem} ·{" "}
+                {t(problem)} ·{" "}
                 {target.entry?.trim() ||
                   target.text.slice(0, 60) ||
-                  "Untitled line"}
+                  t("Untitled line")}
               </button>
             ) : (
-              <small key={i}>{x}</small>
+              <small key={i}>
+                {t(problem)} · {key}
+              </small>
             );
           })}
           <details>
             <summary>
-              Review graph and continuity ·{" "}
-              {report.graph.length + (report.continuity?.length || 0)} notes
+              {plural(notes!.length, {
+                one: "Review graph and continuity · {n} note",
+                other: "Review graph and continuity · {n} notes",
+              })}
             </summary>
-            {[...report.graph, ...(report.continuity || [])].map((x, i) => (
+            {notes!.map((x, i) => (
               <p key={i}>{x}</p>
             ))}
           </details>
-          <h3>Recording and translation readiness</h3>
+          <h3>{t("Recording and translation readiness")}</h3>
           <div className="flow">
             <button onClick={() => s.jump("Game", "Production")}>
-              Review recordings
+              {t("Review recordings")}
             </button>
             <button onClick={() => s.jump("Game", "Localization")}>
-              Review translations
+              {t("Review translations")}
             </button>
           </div>
           {report.production.map((p) => (
             <small key={p.locale}>
-              {p.locale} · {p.pending} pending translations · {p.missingAudio}{" "}
-              missing takes · {p.stale} unverified · {p.retakes} retakes
+              {t(
+                "{language} · {pending} pending translations · {missing} missing takes · {stale} unverified · {retakes} retakes",
+                {
+                  language:
+                    p.locale === "Source"
+                      ? t("Source", {}, "language")
+                      : p.locale,
+                  pending: p.pending,
+                  missing: p.missingAudio,
+                  stale: p.stale,
+                  retakes: p.retakes,
+                },
+              )}
             </small>
           ))}
         </>

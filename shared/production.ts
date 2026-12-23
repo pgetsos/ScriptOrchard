@@ -2,6 +2,8 @@ import type { Line } from "./model.ts";
 import { toCsv } from "./csv.ts";
 import type { Item } from "./speakers.ts";
 
+/** Of a recording. Saved in English. */
+// i18n
 export const statuses = [
   "Unrecorded",
   "Scheduled",
@@ -9,14 +11,21 @@ export const statuses = [
   "Retake",
   "Approved",
 ];
+// i18n: missing, approved, review
+const reviews = {
+  source: "Source",
+  missing: "Missing",
+  approved: "Approved",
+  review: "Review",
+} as const;
 export function review(item: Item, code: string) {
-  if (!code) return "Source";
+  if (!code) return reviews.source;
   const text = item.translations[code],
     mark = item.approvals?.[code];
-  if (!text?.trim()) return "Missing";
+  if (!text?.trim()) return reviews.missing;
   return mark && mark.text === text && mark.source === item.text
-    ? "Approved"
-    : "Review";
+    ? reviews.approved
+    : reviews.review;
 }
 export function approve(item: Item, code: string) {
   const text = item.translations[code];

@@ -1,3 +1,4 @@
+import type { Say } from "../message.ts";
 import type { Game } from "../model.ts";
 import { writeInk } from "./ink.ts";
 import { planOf, type Loss } from "./plan.ts";
@@ -5,6 +6,7 @@ import { writeTwee, writeTwineHtml } from "./twine.ts";
 import { writeYarn } from "./yarn.ts";
 
 /** Story languages that hold the whole dialogue in one text file. */
+// i18n: name
 export const storyFormats = {
   ink: { name: "Ink", file: "dialogue.ink", write: writeInk },
   yarn: { name: "Yarn Spinner 3", file: "dialogue.yarn", write: writeYarn },
@@ -22,8 +24,9 @@ export function writeStory(
   title: string,
   g: Game,
   format: StoryFormat,
+  say?: Say,
 ): { text: string; losses: Loss[] } {
-  const plan = planOf(title, g);
+  const plan = planOf(title, g, say);
   const text = storyFormats[format].write(plan);
   return { text, losses: plan.losses.list() };
 }

@@ -9,7 +9,7 @@ import plugin from "../plugin.gd?raw";
 import runtime from "../script_orchard.gd?raw";
 import storyboard from "../storyboard.gd?raw";
 import type { Game, Line } from "../../shared/model";
-import { continuity, dialogueCsv, entryIssues } from "../../shared/game";
+import { dialogueCsv, entryIssues, findIssues } from "../../shared/game";
 import { analyze } from "../../shared/graph";
 import { startLines } from "../../shared/story";
 import { listProblems } from "../../shared/voice";
@@ -18,6 +18,7 @@ import { exportAudio } from "../media";
 import type { Studio } from "../store";
 import { notify } from "../ui";
 import "./formats.css";
+import { number, plural, T, t } from "../i18n";
 
 const TranslatorFiles = lazy(() =>
   import("./TranslatorFiles").then((m) => ({ default: m.TranslatorFiles })),
@@ -49,16 +50,17 @@ export function Export({
 }) {
   const issue = useMemo(
     () => [
-      ...continuity(s.p),
+      ...findIssues(s.p).map((x) => t(x)),
       ...analyze(
         g,
         startLines(g).map((l) => l.id),
+        t,
       ).issues,
     ],
     [s.p, g],
   );
   // Godot rejects the whole file when start names repeat.
-  const blocking = entryIssues(g);
+  const blocking = entryIssues(g, t);
   async function save(csv = false) {
     // Recordings travel as files in vo/ beside game.json, so a game with
     // recordings downloads as a ZIP.
@@ -70,16 +72,17 @@ export function Export({
     const zip = voice && Object.keys(voice.files).length > 0;
     if (voice?.unread.length)
       notify(
-        "Left out of the export because the recording could not be read: " +
-          listProblems(voice.unread, 3) +
-          ". Try again before replacing files in your game.",
+        t(
+          "Left out of the export because the recording could not be read: {names}. Try again before replacing files in your game.",
+          { names: listProblems(voice.unread, 3, t) },
+        ),
         { tone: "error", seconds: 20 },
       );
     if (voice?.unplayable.length)
       notify(
-        "Convert these recordings to WAV. Godot cannot play them: " +
-          listProblems(voice.unplayable, 3) +
-          ".",
+        t("Convert these recordings to WAV. Godot cannot play them: {names}.", {
+          names: listProblems(voice.unplayable, 3, t),
+        }),
         { tone: "error", seconds: 20 },
       );
     const url = URL.createObjectURL(
@@ -115,29 +118,41 @@ export function Export({
   return (
     <div className="game-export">
       <section>
-        <h2>Game files</h2>
+        <h2>{t("Game files")}</h2>
         <p>
-          {g.lines.length} dialogue {g.lines.length === 1 ? "line" : "lines"} ·{" "}
-          {g.variables.length}{" "}
-          {g.variables.length === 1 ? "variable" : "variables"} ·{" "}
-          {g.quests.length} {g.quests.length === 1 ? "quest" : "quests"}
+          {[
+            plural(g.lines.length, {
+              one: "{n} dialogue line",
+              other: "{n} dialogue lines",
+            }),
+            plural(g.variables.length, {
+              one: "{n} variable",
+              other: "{n} variables",
+            }),
+            plural(g.quests.length, {
+              one: "{n} quest",
+              other: "{n} quests",
+            }),
+          ].join(" · ")}
         </p>
         {!g.lines.length && (
           <div className="export-empty">
-            <p>Write your first line to start a playable conversation.</p>
+            <p>
+              {t("Write your first line to start a playable conversation.")}
+            </p>
             <button
               className="primary"
               onClick={add}
               disabled={s.user.role === "viewer"}
             >
               <Plus />
-              New dialogue
+              {t("New dialogue")}
             </button>
           </div>
         )}
         {blocking.length > 0 && (
           <div className="export-blocked" role="alert">
-            <h3>Fix before exporting to Godot</h3>
+            <h3>{t("Fix before exporting to Godot")}</h3>
             {blocking.map((x) => {
               const target = g.lines.find((l) => l.id === x.line);
               return (
@@ -145,7 +160,7 @@ export function Export({
                   <p className="grow">{x.message}</p>
                   {target && (
                     <button onClick={() => open(target)}>
-                      Open line
+                      {t("Open line")}
                       <ArrowRight />
                     </button>
                   )}
@@ -156,7 +171,9 @@ export function Export({
         )}
         {issue.length > 0 && (
           <details open>
-            <summary>Review before exporting · {issue.length}</summary>
+            <summary>
+              {t("Review before exporting")} · {number(issue.length)}
+            </summary>
             {issue.map((x) => (
               <p key={x}>{x}</p>
             ))}
@@ -164,32 +181,34 @@ export function Export({
         )}
         <div className="file-grid">
           <div>
-            <h3>Story data</h3>
+            <h3>{t("Story data")}</h3>
             <p>
-              All dialogue, choices, quests, state and translations for your
-              game.
+              {t(
+                "All dialogue, choices, quests, state and translations for your game.",
+              )}
             </p>
             <button
               className="primary"
               disabled={!g.lines.length || blocking.length > 0}
               title={
                 blocking.length
-                  ? "Fix the start names listed above first."
+                  ? t("Fix the start names listed above first.")
                   : undefined
               }
               onClick={() => save()}
             >
-              Game JSON
+              {t("Game JSON")}
             </button>
           </div>
           <div>
-            <h3>Localization</h3>
+            <h3>{t("Localization")}</h3>
             <p>
-              Source lines and translations in a spreadsheet for your team.
-              Import the translated file under Localization.
+              {t(
+                "Source lines and translations in a spreadsheet for your team. Import the translated file under Localization.",
+              )}
             </p>
             <button disabled={!g.lines.length} onClick={() => save(true)}>
-              Dialogue CSV
+              {t("Dialogue CSV")}
             </button>
           </div>
         </div>
@@ -202,33 +221,35 @@ export function Export({
         <TwineImport s={s} />
       </Suspense>
       <section>
-        <h2>Cutscenes</h2>
+        <h2>{t("Cutscenes")}</h2>
         <p>
-          Turn a scene or conversation into a storyboard, or update dialogue in
-          an existing storyboard. Download JSON for a compatible editor or copy
-          a linear script.
+          {t(
+            "Turn a scene or conversation into a storyboard, or update dialogue in an existing storyboard. Download JSON for a compatible editor or copy a linear script.",
+          )}
         </p>
         <button onClick={() => navigate("Cutscenes")}>
           <Clapperboard />
-          Open Cutscenes
+          {t("Open Cutscenes")}
         </button>
       </section>
       <section>
-        <h2>Godot 4</h2>
+        <h2>{t("Godot 4")}</h2>
         <p>
-          The plugin and runtime use the{" "}
-          <a href="/godot-license.txt" target="_blank" rel="noopener">
-            AGPLv3 license
-          </a>
-          . Your story data is separate.
+          <T
+            text="The plugin and runtime use the <1>AGPLv3 license</1>. Your story data is separate."
+            parts={{
+              // oxlint-disable-next-line jsx-a11y/anchor-has-content -- its words are in the text
+              1: <a href="/godot-license.txt" target="_blank" rel="noopener" />,
+            }}
+          />
         </p>
         <div className="file-grid">
           <div>
-            <h3>Editor plugin</h3>
+            <h3>{t("Editor plugin")}</h3>
             <p>
-              Extract the add-on at your project root and enable Script Orchard
-              in Plugins. In Project → Tools, choose Import Script Orchard story
-              and select your JSON.
+              {t(
+                "Extract the add-on at your project root and enable Script Orchard in Plugins. In Project → Tools, choose Import Script Orchard story and select your JSON.",
+              )}
             </p>
             <button
               onClick={() => {
@@ -253,14 +274,16 @@ export function Export({
                 setTimeout(() => URL.revokeObjectURL(a.href), 2000);
               }}
             >
-              Download add-on (.zip)
+              {t("Download add-on (.zip)")}
             </button>
           </div>
           <div>
-            <h3>Standalone runtime</h3>
+            <h3>{t("Standalone runtime")}</h3>
             <p>
-              Place the script and <code>game.json</code> at your project root.
-              Add the JSON file to your export preset.
+              <T
+                text="Place the script and <1>game.json</1> at your project root. Add the JSON file to your export preset."
+                parts={{ 1: <code /> }}
+              />
             </p>
             <button
               onClick={() => {
@@ -273,20 +296,25 @@ export function Export({
                 setTimeout(() => URL.revokeObjectURL(a.href), 2000);
               }}
             >
-              Download runtime (.gd)
+              {t("Download runtime (.gd)")}
             </button>
           </div>
         </div>
         <details>
-          <summary>Using the runtime</summary>
+          <summary>{t("Using the runtime")}</summary>
           <p>
-            Call <code>begin("intro")</code> to start at a named entry. For the
-            plugin, load the runtime from{" "}
-            <code>res://addons/script_orchard/</code> and the story from{" "}
-            <code>res://script_orchard_generated/game.json</code>.
+            <T
+              text="Call <1/> to start at a named entry. For the plugin, load the runtime from <2/> and the story from <3/>."
+              parts={{
+                1: <code>begin("intro")</code>,
+                2: <code>res://addons/script_orchard/</code>,
+                3: <code>res://script_orchard_generated/game.json</code>,
+              }}
+            />
           </p>
           <pre>
             {
+              // not translated: code
               'var story = preload("res://script_orchard.gd").new()\nif story.load_game("res://game.json"):\n    print(story.current())'
             }
           </pre>

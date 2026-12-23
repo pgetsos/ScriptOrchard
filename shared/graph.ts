@@ -1,4 +1,5 @@
 import type { Comparison, Condition, Game } from "./model.ts";
+import { english, message, type Say } from "./message.ts";
 /**
  * True when no state can satisfy the list. An OR group is impossible only
  * when every alternative contradicts the plain conditions.
@@ -34,27 +35,34 @@ function contradicts(rules: Comparison[]) {
 export function analyze(
   g: Game,
   starts: string[] = g.lines.slice(0, 1).map((l) => l.id),
+  say: Say = english,
 ) {
   const nodes = new Map(g.lines.map((l) => [l.id, l])),
     quests = new Map(g.quests.map((q) => [q.id, q]));
   const edges = new Map<string, string[]>(),
-    issues: string[] = [];
+    issues: string[] = [],
+    lost = new Set<string>();
   const label = (id: string) => {
     const l = nodes.get(id)!;
-    return (l.speaker || "Line") + " · " + (l.text || id).slice(0, 55);
+    return (
+      (l.speaker || say(message("Line"))) + " · " + (l.text || id).slice(0, 55)
+    );
   };
   for (const q of g.quests)
-    if (impossible(q.conditions)) issues.push("Impossible quest · " + q.title);
+    if (impossible(q.conditions))
+      issues.push(say(message("Impossible quest · {name}", { name: q.title })));
   for (const line of g.lines) {
     const next: string[] = [];
     for (const c of line.choices) {
       const q = quests.get(c.quest);
       if (impossible([...c.conditions, ...(q?.conditions || [])])) {
         issues.push(
-          "Impossible conditions · " +
-            label(line.id) +
-            " → " +
-            (c.text || "Continue"),
+          say(
+            message("Impossible conditions · {line} → {choice}", {
+              line: label(line.id),
+              choice: c.text || say(message("Continue")),
+            }),
+          ),
         );
         continue;
       }
@@ -79,7 +87,13 @@ export function analyze(
   const seen = new Set<string>(),
     active = new Set<string>();
   for (const id of nodes.keys()) {
-    if (!depth.has(id)) issues.push("Unreachable from start · " + label(id));
+    if (!depth.has(id)) {
+      const issue = say(
+        message("Unreachable from start · {line}", { line: label(id) }),
+      );
+      lost.add(issue);
+      issues.push(issue);
+    }
     const stack = [{ id, exit: false }];
     while (stack.length) {
       const frame = stack.pop()!;
@@ -88,7 +102,9 @@ export function analyze(
         continue;
       }
       if (active.has(frame.id)) {
-        issues.push("Loop returns to " + label(frame.id));
+        issues.push(
+          say(message("Loop returns to {line}", { line: label(frame.id) })),
+        );
         continue;
       }
       if (seen.has(frame.id)) continue;
@@ -100,7 +116,8 @@ export function analyze(
       );
     }
   }
-  return { depth, issues: [...new Set(issues)] };
+  /** `lost` has the issues about lines without a way from the starts. */
+  return { depth, issues: [...new Set(issues)], lost };
 }
 export const gameContext = (g?: Game) =>
   JSON.stringify(g, (key, v) =>

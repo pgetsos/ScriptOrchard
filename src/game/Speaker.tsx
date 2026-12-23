@@ -10,6 +10,7 @@ import { characterCategory, characterTest } from "../../shared/categories";
 import { mediaSrc } from "../media";
 import type { Studio } from "../store";
 import { notify } from "../ui";
+import { t } from "../i18n";
 /**
  * The Codex entry a speaker name refers to, characters first. Typing links
  * only an exact title so the field never rewrites text mid-word; leaving the
@@ -18,8 +19,8 @@ import { notify } from "../ui";
 function castMember(p: Project, name: string, loose: boolean) {
   const key = loose ? name.trim().toLowerCase() : name;
   if (!key.trim()) return;
-  const same = (t: string) =>
-    loose ? t.trim().toLowerCase() === key : t === key;
+  const same = (x: string) =>
+    loose ? x.trim().toLowerCase() === key : x === key;
   const hits = p.entries.filter((e) =>
     (loose ? [e.title, ...e.aliases] : [e.title]).some(same),
   );
@@ -68,8 +69,8 @@ export function Speaker({
       (e) =>
         isCharacter(e) &&
         e.title.trim() &&
-        [e.title, ...e.aliases].some((t) =>
-          t.toLowerCase().includes(query.trim().toLowerCase()),
+        [e.title, ...e.aliases].some((x) =>
+          x.toLowerCase().includes(query.trim().toLowerCase()),
         ),
     )
     .sort((a, b) => a.title.localeCompare(b.title));
@@ -78,7 +79,8 @@ export function Speaker({
     !!offerCodex &&
     s.user.role !== "viewer" &&
     !!name &&
-    name.toLowerCase() !== "narration" &&
+    // The field is empty for narration. Some people write the word.
+    !["narration", t("Narration").toLowerCase()].includes(name.toLowerCase()) &&
     !castMember(s.p, name, true);
   // Moving focus right after choosing blurs the field before it re-renders.
   // Don't let settle() relink the name that was typed before the choice.
@@ -130,7 +132,7 @@ export function Speaker({
       }
     });
     set(false);
-    notify("Added " + name + " to Codex");
+    notify(t("Added {name} to Codex", { name }));
   }
   return (
     <div
@@ -155,7 +157,7 @@ export function Speaker({
             show && index >= 0 && options[index] ? option(index) : undefined
           }
           autoComplete="off"
-          placeholder={hideLabel ? "Narration" : "Choose or type a name"}
+          placeholder={hideLabel ? t("Narration") : t("Choose or type a name")}
           value={line.speaker}
           onFocus={() => {
             search("");
@@ -220,8 +222,10 @@ export function Speaker({
           tabIndex={-1}
           aria-label={
             hideLabel
-              ? "Choose a Codex character for " + label.toLowerCase()
-              : "Choose from Codex characters"
+              ? t("Choose a Codex character for {field}", {
+                  field: label.toLowerCase(),
+                })
+              : t("Choose from Codex characters")
           }
           onMouseDown={(e) => e.preventDefault()}
           onKeyDown={(e) => {
@@ -247,7 +251,7 @@ export function Speaker({
             className="cast-picker"
             id={list}
             role="listbox"
-            aria-label="Codex characters"
+            aria-label={t("Codex characters")}
           >
             {options.map((entry, i) => (
               <button
@@ -279,7 +283,7 @@ export function Speaker({
             ))}
             {!options.length && (
               <small>
-                No matching characters. You can type any speaker name.
+                {t("No matching characters. You can type any speaker name.")}
               </small>
             )}
           </div>
@@ -291,7 +295,7 @@ export function Speaker({
           className="secondary speaker-add"
           onClick={addToCodex}
         >
-          Add “{name}” to Codex
+          {t("Add “{name}” to Codex", { name })}
         </button>
       )}
     </div>

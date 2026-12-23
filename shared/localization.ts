@@ -4,7 +4,7 @@ import { parseCsv, plainCell } from "./csv.ts";
 import { speakerItem, speakerNames, type Item } from "./speakers.ts";
 import { signProblems } from "./translation/placeholders.ts";
 import { plain, sameText, unitLabel, units } from "./translation/units.ts";
-import { problem } from "./message.ts";
+import { english, message, problem, type Say } from "./message.ts";
 
 // Columns written by dialogueCsv and the Excel export beside the languages.
 const fixed = new Set([
@@ -168,7 +168,11 @@ const lostLetters = (source: string, text: string) =>
  * never clear an existing translation, and nothing changes before the plan is
  * applied.
  */
-export function planImport(g: Game, file: Incoming): TranslationPlan {
+export function planImport(
+  g: Game,
+  file: Incoming,
+  say: Say = english,
+): TranslationPlan {
   // Programs trim cells and drop signs that a file can't hold.
   const name = (id: string) => plain(id).trim();
   const items = new Map(units(g).map((u) => [name(u.id), u]));
@@ -243,16 +247,19 @@ export function planImport(g: Game, file: Incoming): TranslationPlan {
         after,
         source,
         outdated,
-        label: unitLabel(unit),
+        label: unitLabel(unit, say),
       };
       const problems = signProblems(
           source.trim() ? source : item.text,
           after,
           language,
+          say,
         ),
         over = row.limit ? [...after].length - row.limit : 0;
       if (lostLetters(item.text, after))
-        problems.unshift("Letters were lost when the file was saved");
+        problems.unshift(
+          say(message("Letters were lost when the file was saved")),
+        );
       if (over > 0) change.over = over;
       if (problems.length) change.problems = problems;
       if (outdated && change.kind === "changed") plan.held.push(change);

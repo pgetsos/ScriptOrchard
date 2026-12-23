@@ -4,6 +4,7 @@ import { approve, review } from "../../shared/production";
 import { speakerItem, speakerNames } from "../../shared/speakers";
 import { Virtual } from "../Virtual";
 import type { Edit } from "./edit";
+import { t } from "../i18n";
 
 /** The names of the speakers in one language. */
 export function SpeakerNames({
@@ -23,16 +24,20 @@ export function SpeakerNames({
   return (
     <details className="speaker-names">
       <summary>
-        Speaker names · {done} / {names.length} translated
+        {t("Speaker names · {done} / {n} translated", {
+          done,
+          n: names.length,
+        })}
       </summary>
       <small>
-        Games show these instead of the names in your lines. Leave a name empty
-        to keep it as it is.
+        {t(
+          "Games show these instead of the names in your lines. Leave a name empty to keep it as it is.",
+        )}
       </small>
       <Virtual
         items={names}
         itemKey={(n) => n.id}
-        label="Speaker names"
+        label={t("Speaker names")}
         estimate={56}
         gap={8}
       >
@@ -42,7 +47,10 @@ export function SpeakerNames({
               {n.text}
               <input
                 readOnly={viewer}
-                aria-label={n.text + " in " + lang}
+                aria-label={t("{name} in {language}", {
+                  name: n.text,
+                  language: lang,
+                })}
                 value={n.translations[lang] ?? ""}
                 onChange={(e) => {
                   const text = e.target.value;
@@ -54,14 +62,14 @@ export function SpeakerNames({
                 }}
               />
             </label>
-            <small>{review(n, lang)}</small>
+            <small>{t(review(n, lang))}</small>
             <button
               disabled={viewer || review(n, lang) !== "Review"}
               onClick={() =>
                 edit((game) => approve(speakerItem(game, n.text), lang))
               }
             >
-              Approve name
+              {t("Approve name")}
             </button>
           </div>
         )}

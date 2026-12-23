@@ -1,5 +1,21 @@
 import type { Game, Line } from "./model.ts";
 import type { Book } from "./storyboard.ts";
+/** How a shot and its line differ. The interface translates these. */
+// i18n
+const state = {
+  external: "External edit",
+  conflict: "Conflict",
+  unversioned: "Unversioned",
+  repeated: "Repeated line",
+  ambiguous: "Ambiguous key",
+  removed: "Removed or missing source",
+  added: "New line",
+  unmatched: "Unmatched",
+  visual: "Visual beat",
+  same: "In sync",
+  wordless: "Missing storyboard wording",
+  project: "Project edit",
+} as const;
 export function baseline(row: { speaker?: string; text?: string }) {
   return JSON.stringify([row.speaker || "", row.text || ""]);
 }
@@ -33,8 +49,7 @@ export function decisionKey(c: Incoming) {
 // A speaker change can detach a Codex character. Review these individually.
 export function safeChanges(list: Incoming[]) {
   return list.filter(
-    (c) =>
-      c.status === "External edit" && JSON.parse(c.before)[0] === c.speaker,
+    (c) => c.status === state.external && JSON.parse(c.before)[0] === c.speaker,
   );
 }
 export function changes(book: Book, g: Game) {
@@ -69,14 +84,14 @@ export function changes(book: Book, g: Game) {
       text: shot.text,
       shot: i + 1,
       status: !validRevision(shot.orchardBase)
-        ? "Unversioned"
+        ? state.unversioned
         : shot.orchardBase === before
-          ? "External edit"
-          : "Conflict",
+          ? state.external
+          : state.conflict,
     });
   }
   for (const c of candidates)
-    if (variants.get(c.id)!.size > 1) c.status = "Repeated line";
+    if (variants.get(c.id)!.size > 1) c.status = state.repeated;
   return candidates;
 }
 
@@ -97,20 +112,17 @@ export function reviewShots(
     const l = shot.orchardLine
       ? lines.get(shot.orchardLine)
       : keys.get(shot.key || "");
-    if (l === null) return "Ambiguous key";
+    if (l === null) return state.ambiguous;
     if (!l) {
-      if (shot.orchardLine) return "Removed or missing source";
+      if (shot.orchardLine) return state.removed;
       if (shot.key?.trim() && shot.key.trim() === shot.key && shot.text?.trim())
-        return "New line";
-      return shot.key || shot.text?.trim() ? "Unmatched" : "Visual beat";
+        return state.added;
+      return shot.key || shot.text?.trim() ? state.unmatched : state.visual;
     }
     if (edits.has(i + 1)) return edits.get(i + 1)!;
-    if (baseline(shot) === baseline(l)) return "In sync";
-    if (!shot.text?.trim() && l.text.trim())
-      return "Missing storyboard wording";
-    return shot.orchardBase === baseline(shot)
-      ? "Project edit"
-      : "Repeated line";
+    if (baseline(shot) === baseline(l)) return state.same;
+    if (!shot.text?.trim() && l.text.trim()) return state.wordless;
+    return shot.orchardBase === baseline(shot) ? state.project : state.repeated;
   });
 }
 

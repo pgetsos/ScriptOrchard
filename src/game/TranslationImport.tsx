@@ -3,10 +3,10 @@ import type {
   TranslationChange,
   TranslationPlan,
 } from "../../shared/localization";
+import { number, plural, t } from "../i18n";
 
 const shownRows = 200;
-const count = (n: number, one: string, many: string) =>
-  n + " " + (n === 1 ? one : many);
+
 function Rows({
   list,
   children,
@@ -20,7 +20,12 @@ function Rows({
         <div key={c.id + "/" + c.language}>{children(c)}</div>
       ))}
       {list.length > shownRows && (
-        <small>{list.length - shownRows} more not shown.</small>
+        <small>
+          {plural(list.length - shownRows, {
+            one: "{n} more not shown.",
+            other: "{n} more not shown.",
+          })}
+        </small>
       )}
     </div>
   );
@@ -45,47 +50,78 @@ export function TranslationImport({
   const long = plan.changes.filter((c) => c.over).length;
   const changes = broken ? [...plan.changes, ...plan.broken] : plan.changes;
   return (
-    <section className="translation-import" aria-label="Translation import">
-      <h3>Review {name}</h3>
+    <section
+      className="translation-import"
+      aria-label={t("Translation import")}
+    >
+      <h3>{t("Review {name}", { name })}</h3>
       <p role="status">
-        {added} new · {plan.changes.length - added} changed · {plan.unchanged}{" "}
-        unchanged · {count(plan.unknown.length, "unknown ID", "unknown IDs")}
-        {plan.skipped > 0 &&
-          " · " + count(plan.skipped, "handoff", "handoffs") + " skipped"}
+        {[
+          t("{n} new", { n: added }),
+          t("{n} changed", { n: plan.changes.length - added }),
+          t("{n} unchanged", { n: plan.unchanged }),
+          plural(plan.unknown.length, {
+            one: "{n} unknown ID",
+            other: "{n} unknown IDs",
+          }),
+          plan.skipped > 0 &&
+            plural(plan.skipped, {
+              one: "{n} handoff skipped",
+              other: "{n} handoffs skipped",
+            }),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
-      <small>Languages: {plan.languages.join(", ")}</small>
+      <small>
+        {t("Languages: {names}", { names: plan.languages.join(", ") })}
+      </small>
       {plan.notes.map((note) => (
         <small key={note}>{note}</small>
       ))}
       {outdated > 0 && (
         <small>
-          {outdated} {outdated === 1 ? "translation was" : "translations were"}{" "}
-          made from older source wording. Localization marks them for review.
+          {plural(outdated, {
+            one: "{n} translation was made from older source wording. Localization marks it for review.",
+            other:
+              "{n} translations were made from older source wording. Localization marks them for review.",
+          })}
         </small>
       )}
       {long > 0 && (
         <small>
-          {count(long, "translation is", "translations are")} longer than the
-          file allows. The list says which.
+          {plural(long, {
+            one: "{n} translation is longer than the file allows. The list says which.",
+            other:
+              "{n} translations are longer than the file allows. The list says which.",
+          })}
         </small>
       )}
       {plan.ignored.length > 0 && (
-        <small>Ignored columns: {plan.ignored.slice(0, 20).join(", ")}</small>
+        <small>
+          {t("Ignored columns: {names}", {
+            names: plan.ignored.slice(0, 20).join(", "),
+          })}
+        </small>
       )}
       {plan.duplicates.length > 0 && (
         <small>
-          Ignored repeated rows for {count(plan.duplicates.length, "ID", "IDs")}
-          .
+          {plural(plan.duplicates.length, {
+            one: "Ignored repeated rows for {n} ID.",
+            other: "Ignored repeated rows for {n} IDs.",
+          })}
         </small>
       )}
       {plan.held.length > 0 && (
         <details open>
           <summary>
-            Kept as they are, because the source changed ({plan.held.length})
+            {t("Kept as they are, because the source changed")} (
+            {number(plan.held.length)})
           </summary>
           <small>
-            These lines got new wording after the file was made. Your
-            translations stay. Copy what you need from here.
+            {t(
+              "These lines got new wording after the file was made. Your translations stay. Copy what you need from here.",
+            )}
           </small>
           <Rows list={plan.held}>
             {(c) => (
@@ -93,9 +129,11 @@ export function TranslationImport({
                 <small>
                   {c.language} · {c.label}
                 </small>
-                <small>Translated from: {c.source}</small>
-                <span>In your project: {c.before}</span>
-                <span>In the file: {c.after}</span>
+                <small>
+                  {t("Translated from: {text}", { text: c.source })}
+                </small>
+                <span>{t("In your project: {text}", { text: c.before })}</span>
+                <span>{t("In the file: {text}", { text: c.after })}</span>
               </>
             )}
           </Rows>
@@ -104,11 +142,13 @@ export function TranslationImport({
       {plan.broken.length > 0 && (
         <details open>
           <summary>
-            Variables or formatting are broken ({plan.broken.length})
+            {t("Variables or formatting are broken")} (
+            {number(plan.broken.length)})
           </summary>
           <small>
-            These are left out unless you decide otherwise. The game could show
-            them wrong.
+            {t(
+              "These are left out unless you decide otherwise. The game could show them wrong.",
+            )}
           </small>
           <Rows list={plan.broken}>
             {(c) => (
@@ -129,16 +169,19 @@ export function TranslationImport({
               checked={broken}
               onChange={(e) => takeBroken(e.target.checked)}
             />
-            Import these too
+            {t("Import these too")}
           </label>
         </details>
       )}
       {plan.unknown.length > 0 && (
         <details>
-          <summary>Unknown IDs ({plan.unknown.length})</summary>
+          <summary>
+            {t("Unknown IDs")} ({number(plan.unknown.length)})
+          </summary>
           <small>
-            These rows match no line, player choice or speaker name and will be
-            skipped.
+            {t(
+              "These rows match no line, player choice or speaker name and will be skipped.",
+            )}
           </small>
           <ul>
             {plan.unknown.slice(0, 50).map((x, i) => (
@@ -151,18 +194,28 @@ export function TranslationImport({
       )}
       {plan.changes.length > 0 ? (
         <details open>
-          <summary>Changes ({plan.changes.length})</summary>
+          <summary>
+            {t("Changes")} ({number(plan.changes.length)})
+          </summary>
           <Rows list={plan.changes}>
             {(c) => (
               <>
                 <small>
-                  {c.language} · {c.kind === "new" ? "New" : "Changed"}
-                  {c.outdated && " · older source"}
-                  {c.over &&
-                    " · " +
-                      count(c.over, "character", "characters") +
-                      " too long"}{" "}
-                  · {c.label}
+                  {[
+                    c.language,
+                    c.kind === "new"
+                      ? t("New", {}, "translation")
+                      : t("Changed", {}, "translation"),
+                    c.outdated && t("older source"),
+                    c.over &&
+                      plural(c.over, {
+                        one: "{n} character too long",
+                        other: "{n} characters too long",
+                      }),
+                    c.label,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
                 {c.before && <del>{c.before}</del>}
                 <ins>{c.after}</ins>
@@ -173,8 +226,10 @@ export function TranslationImport({
       ) : (
         <p>
           {plan.held.length || plan.broken.length
-            ? "There is nothing else to import."
-            : "Nothing to import. Every translation in the file already matches."}
+            ? t("There is nothing else to import.")
+            : t(
+                "Nothing to import. Every translation in the file already matches.",
+              )}
         </p>
       )}
       <div className="flow">
@@ -183,9 +238,12 @@ export function TranslationImport({
           disabled={readOnly || !changes.length}
           onClick={() => apply(changes)}
         >
-          Apply {count(changes.length, "translation", "translations")}
+          {plural(changes.length, {
+            one: "Apply {n} translation",
+            other: "Apply {n} translations",
+          })}
         </button>
-        <button onClick={cancel}>Cancel import</button>
+        <button onClick={cancel}>{t("Cancel import")}</button>
       </div>
     </section>
   );

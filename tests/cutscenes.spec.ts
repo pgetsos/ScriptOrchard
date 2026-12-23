@@ -345,7 +345,7 @@ test("scene, dialogue and staged cutscene round trip", async ({
     await append.selectOption({ index: 1 });
     await append.selectOption({ index: 1 });
     await btn("Run checks").click();
-    await expect(page.getByText(/1 \/ 1 tests/)).toBeVisible();
+    await expect(page.getByText(/1 \/ 1 test/)).toBeVisible();
     await shot("checks");
     await page.setViewportSize({ width: 390, height: 844 });
     await shot("checks-phone");

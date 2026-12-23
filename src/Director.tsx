@@ -26,6 +26,7 @@ import { Virtual } from "./Virtual";
 import { Square, Mic, Volume2 } from "lucide-react";
 import { listProblems, type VoiceProblem } from "../shared/voice";
 import type { Edit } from "./game/edit";
+import { plural, T, t } from "./i18n";
 /**
  * The name game code uses to start a conversation, e.g. "Tavern door".
  * Spaces inside the name are kept; surrounding spaces go when leaving the
@@ -45,19 +46,23 @@ function StartName({
   const other =
     name && g.lines.find((l) => l.id !== line.id && l.entry?.trim() === name);
   const problem = other
-    ? "Another line already uses this start name (" +
-      (other.speaker || "Narration") +
-      " · " +
-      (other.text.slice(0, 40) || other.id) +
-      "). Godot rejects repeated start names."
+    ? t(
+        "Another line already uses this start name ({line}). Godot rejects repeated start names.",
+        {
+          line:
+            (other.speaker || t("Narration")) +
+            " · " +
+            (other.text.slice(0, 40) || other.id),
+        },
+      )
     : "";
   const help = "entry-error-" + line.id;
   return (
     <>
       <label>
-        Start name
+        {t("Start name")}
         <input
-          placeholder="Optional, e.g. Tavern"
+          placeholder={t("Optional, e.g. Tavern")}
           value={value}
           aria-invalid={!!problem || undefined}
           aria-describedby={problem ? help : undefined}
@@ -108,38 +113,40 @@ export function Director({
     try {
       await startTake(
         line.id,
-        (line.speaker || "Narration") +
+        (line.speaker || t("Narration")) +
           " · “" +
-          (line.text.slice(0, 40) || "Empty line") +
+          (line.text.slice(0, 40) || t("Empty line")) +
           "”",
         (audio) =>
           patch(
             { audio, recording: "Recorded" },
-            line.audio ? "Take replaced" : undefined,
+            line.audio ? t("Take replaced") : undefined,
           ),
         () => live.current,
       );
     } catch {
       fail(
         window.orchard
-          ? "Allow microphone access or attach a file."
-          : "Use HTTPS or the Desktop Bridge workspace and allow microphone access. You can also attach a file.",
+          ? t("Allow microphone access or attach a file.")
+          : t(
+              "Use HTTPS or the Desktop Bridge workspace and allow microphone access. You can also attach a file.",
+            ),
       );
     }
   }
   return (
     <details>
-      <summary>Direction and entry point</summary>
+      <summary>{t("Direction and entry point")}</summary>
       <StartName g={g} line={line} patch={patch} />
       <label>
-        Camera or stage cue
+        {t("Camera or stage cue")}
         <input
           value={line.cue || ""}
           onChange={(e) => patch({ cue: e.target.value })}
         />
       </label>
       <label>
-        Animation trigger
+        {t("Animation trigger")}
         <input
           value={line.animation || ""}
           onChange={(e) => patch({ animation: e.target.value })}
@@ -153,9 +160,11 @@ export function Director({
               record ||
               !line.audio ||
               (await ask({
-                title: "Replace this take?",
-                body: "The current recording for this line will be replaced.",
-                confirm: "Replace take",
+                title: t("Replace this take?"),
+                body: t(
+                  "The current recording for this line will be replaced.",
+                ),
+                confirm: t("Replace take"),
                 danger: true,
               }))
             )
@@ -165,12 +174,12 @@ export function Director({
           {record ? (
             <>
               <Square />
-              Stop recording
+              {t("Stop recording")}
             </>
           ) : (
             <>
               <Mic />
-              Record take
+              {t("Record take")}
             </>
           )}
         </button>
@@ -179,30 +188,32 @@ export function Director({
           onClick={() => {
             speechSynthesis.cancel();
             const v = speechSynthesis.getVoices().find((v) => v.localService);
-            if (!v) return fail("No local system voice is installed.");
+            if (!v) return fail(t("No local system voice is installed."));
             const u = new SpeechSynthesisUtterance(line.text);
             u.voice = v;
             speechSynthesis.speak(u);
           }}
         >
           <Volume2 />
-          Read aloud
+          {t("Read aloud")}
         </button>
       </div>
       {take?.phase === "storing" && (
         <small role="status">
-          Storing the take{here ? "" : " for " + take.label}…
+          {here
+            ? t("Storing the take…")
+            : t("Storing the take for {name}…", { name: take.label })}
         </small>
       )}
       {take?.phase === "failed" && (
         <div className="flow">
           <small role="alert" className="grow">
             {here ? "" : take.label + " · "}
-            {take.error}
+            {take.error && t(take.error)}
           </small>
-          {canRetry() && <button onClick={retryTake}>Try again</button>}
+          {canRetry() && <button onClick={retryTake}>{t("Try again")}</button>}
           <button onClick={discardTake}>
-            {canRetry() ? "Discard take" : "Dismiss"}
+            {canRetry() ? t("Discard take") : t("Dismiss")}
           </button>
         </div>
       )}
@@ -250,73 +261,120 @@ export function Audit({ g, s, open }: Props) {
   const find = (id: string) => g.lines.find((l) => l.id === id)!;
   const missing = (certain: boolean) => (
     <Results
-      title={certain ? "Unreachable" : "Not decided"}
+      title={certain ? t("Unreachable") : t("Not decided")}
       items={report!.missing.filter((x) => x.certain === certain)}
     >
       {(x) => <button onClick={() => open(find(x.id))}>{x.label}</button>}
     </Results>
   );
   const unsure = report?.starts.filter((x) => !x.settled) || [];
+  let places = starts.length
+    ? starts
+        .slice(0, 12)
+        .map((l) => l.entry)
+        .join(", ")
+    : t("the first line");
+  if (starts.length > 12)
+    places +=
+      ", " +
+      plural(starts.length - 12, {
+        one: "{n} more named start",
+        other: "{n} more named starts",
+      });
+  if (others)
+    places = plural(
+      others,
+      {
+        one: "{places} and {n} line started by an event or a schedule",
+        other: "{places} and {n} lines started by an event or a schedule",
+      },
+      { places },
+    );
   return (
     <section className="stack">
       <NarrativeTests g={g} s={s} open={open} />
-      <h2>Route explorer</h2>
+      <h2>{t("Route explorer")}</h2>
       <p>
-        Starts from{" "}
-        {starts.length
-          ? starts
-              .slice(0, 12)
-              .map((l) => l.entry)
-              .join(", ")
-          : "the first line"}
-        {starts.length > 12 && `, ${starts.length - 12} more named starts`}
-        {others > 0 &&
-          ` and ${others} ${others === 1 ? "line" : "lines"} started by an event or a schedule`}
-        . A conversation can begin as soon as its requirements hold, with what
-        the earlier ones left behind.
+        {t(
+          "Starts from {places}. A conversation can begin as soon as its requirements hold, with what the earlier ones left behind.",
+          { places },
+        )}
       </p>
       <button
         disabled={!g.lines.length}
         className="primary"
-        onClick={() => set({ g, data: simulate(g) })}
+        onClick={() => set({ g, data: simulate(g, undefined, undefined, t) })}
       >
-        Simulate routes
+        {t("Simulate routes")}
       </button>
       {report && (
         <>
           <strong>
-            {report.states} states · {report.endings.length} endings ·{" "}
-            {report.dead} trapped states
+            {[
+              plural(report.states, {
+                one: "{n} state",
+                other: "{n} states",
+              }),
+              plural(report.endings.length, {
+                one: "{n} ending",
+                other: "{n} endings",
+              }),
+              plural(report.dead, {
+                one: "{n} trapped state",
+                other: "{n} trapped states",
+              }),
+            ].join(" · ")}
           </strong>
           {report.repeated > 0 && (
             <p>
-              {report.repeated} more trapped{" "}
-              {report.repeated === 1 ? "state" : "states"} when a conversation
-              is played again. If your game never repeats it, give its first
-              line a requirement that says so.
+              {plural(report.repeated, {
+                one: "{n} more trapped state when a conversation is played again. If your game never repeats it, give its first line a requirement that says so.",
+                other:
+                  "{n} more trapped states when a conversation is played again. If your game never repeats it, give its first line a requirement that says so.",
+              })}
             </p>
           )}
 
           {report.truncated && (
             <p role="alert">
-              This story has too many combinations to try them all.{" "}
+              {t("This story has too many combinations to try them all.")}{" "}
               {unsure.length > 0 &&
-                `Traps may remain in ${unsure.length === 1 ? "the conversation that starts" : `${unsure.length} conversations, such as the one that starts`} with “${(find(unsure[0].id).text || "Untitled line").slice(0, 60)}”.`}
+                plural(
+                  unsure.length,
+                  {
+                    one: "Traps may remain in the conversation that starts with “{text}”.",
+                    other:
+                      "Traps may remain in {n} conversations, such as the one that starts with “{text}”.",
+                  },
+                  {
+                    text: (find(unsure[0].id).text || t("Untitled line")).slice(
+                      0,
+                      60,
+                    ),
+                  },
+                )}
             </p>
           )}
           {report.outside.length > 0 && (
             <p>
-              No choice changes {report.outside.slice(0, 20).join(", ")}
-              {report.outside.length > 20 && " and others"}, so the search keeps
-              the initial value. If your game code sets it, more routes are
-              open.
+              {t(
+                "No choice changes {names}, so the search keeps the initial value. If your game code sets it, more routes are open.",
+                {
+                  names:
+                    report.outside.length > 20
+                      ? t("{names} and others", {
+                          names: report.outside.slice(0, 20).join(", "),
+                        })
+                      : report.outside.join(", "),
+                },
+              )}
             </p>
           )}
           {report.locks.map((x, i) => (
             <div key={i}>
               <button onClick={() => open(find(x.at))}>
                 {x.kind}
-                {x.again && " · when played again"}
+                {x.again && " · " + t("when played again")}
               </button>
               <p>{x.path}</p>
               <small>
@@ -329,9 +387,14 @@ export function Audit({ g, s, open }: Props) {
           {missing(true)}
           {missing(false)}
           {report.quests.map((q, i) => (
-            <p key={i}>Quest · {q}</p>
+            <p key={i}>
+              {t("Quest")} · {q}
+            </p>
           ))}
-          <Results title="Shortest route to each ending" items={report.endings}>
+          <Results
+            title={t("Shortest route to each ending")}
+            items={report.endings}
+          >
             {(x) => <p>{x}</p>}
           </Results>
         </>
@@ -358,33 +421,33 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
     ...s.rows.map((r) => ({
       id: r.scene.id,
       name: sceneLabel(r),
-      chapter: r.chapter.title || "Chapter " + r.n,
+      chapter: r.chapter.title || t("Chapter {n}", { n: String(r.n) }),
     })),
-    { id: "", name: "Unlinked", chapter: "" },
+    { id: "", name: t("Unlinked"), chapter: "" },
   ];
   return (
     <div className="stack">
       <div className="flow">
-        <h2>Story map</h2>
+        <h2>{t("Story map")}</h2>
         {source && (
           <>
-            <span>Choose a destination</span>
+            <span>{t("Choose a destination")}</span>
             <select
-              aria-label="Complete quest on arrival"
+              aria-label={t("Complete quest on arrival")}
               value={quest}
               onChange={(e) => reward(e.target.value)}
             >
-              <option value="">No quest</option>
+              <option value="">{t("No quest")}</option>
               {g.quests.map((q) => (
                 <option key={q.id} value={q.id}>
                   {q.title}
                 </option>
               ))}
             </select>
-            <button onClick={() => link("")}>Cancel link</button>
+            <button onClick={() => link("")}>{t("Cancel link")}</button>
           </>
         )}
-        <button onClick={() => set("")}>All chapters</button>
+        <button onClick={() => set("")}>{t("All chapters")}</button>
       </div>
       {groups.map((group) => {
         const here = linesIn.get(group.id) ?? [];
@@ -417,34 +480,34 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                       open(l);
                     }}
                   >
-                    + {kind}
+                    + {t(kind)}
                   </button>
                 ))}
               {(viewer ? [] : (s.p.events ?? []))
-                .filter((t) => group.id && t.scene === group.id)
-                .map((t) => (
+                .filter((event) => group.id && event.scene === group.id)
+                .map((event) => (
                   <button
-                    key={t.id}
-                    title="Add event trigger here"
+                    key={event.id}
+                    title={t("Add event trigger here")}
                     onClick={() => {
                       const l = {
                         ...line(group.id),
                         kind: "Event",
-                        trigger: t.title,
-                        text: t.body,
+                        trigger: event.title,
+                        text: event.body,
                       };
                       edit((g) => g.lines.push(l));
                       open(l);
                     }}
                   >
-                    ◇ {t.title}
+                    ◇ {event.title}
                   </button>
                 ))}
             </div>
             <Virtual
               items={here}
               itemKey={(l) => l.id}
-              label={"Lines · " + group.name}
+              label={t("Lines") + " · " + group.name}
               estimate={90}
               gap={14}
               whole={g.lines.length > 300 ? 0 : Infinity}
@@ -457,10 +520,10 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                       onClick={() => set(l.id === focus ? "" : l.id)}
                     >
                       {l.entry && "★ "}
-                      {l.speaker || l.kind} · {l.text.slice(0, 55)}
+                      {l.speaker || t(l.kind)} · {l.text.slice(0, 55)}
                     </button>
                     <button onClick={() => open(l)}>
-                      {viewer ? "Inspect line" : "Edit line"}
+                      {viewer ? t("Inspect line") : t("Edit line")}
                     </button>
                     {viewer ? null : !source ? (
                       <button
@@ -470,7 +533,7 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                           reward("");
                         }}
                       >
-                        Link from here
+                        {t("Link from here")}
                       </button>
                     ) : (
                       <button
@@ -491,7 +554,7 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                           link("");
                         }}
                       >
-                        Connect here
+                        {t("Connect here")}
                       </button>
                     )}
                   </div>
@@ -502,7 +565,7 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                         r = scenes.get(dest?.scene || "");
                       return (
                         <div key={c.id}>
-                          <small>{c.text || "Continue"} → </small>
+                          <small>{c.text || t("Continue")} → </small>
                           <button
                             disabled={!dest}
                             onClick={() => dest && set(dest.id)}
@@ -511,8 +574,8 @@ export function Atlas({ s, g, open, edit }: Props & { edit: Edit }) {
                               ? (r ? r.n + "." + (r.si + 1) + " " : "") +
                                 dest.text.slice(0, 50)
                               : c.target
-                                ? "Missing"
-                                : "End"}
+                                ? t("Missing")
+                                : t("End")}
                           </button>
                           {q && <strong> ◆ {q.title}</strong>}
                         </div>
@@ -547,7 +610,7 @@ function GodotFolder({
       set(await window.orchard!.godot(action));
       changed();
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Could not use this folder.");
+      fail(e instanceof Error ? t(e) : t("Could not use this folder."));
     }
   }
   // SCRIPT_ORCHARD_GODOT_DIR is set on this computer and comes first.
@@ -556,18 +619,18 @@ function GodotFolder({
     <div className="flow">
       <small>
         {folder ? (
-          <>
-            Godot project: <code>{folder}</code>
-          </>
+          <T text="Godot project: <1/>" parts={{ 1: <code>{folder}</code> }} />
         ) : (
-          "Choose the folder that contains project.godot. Script Orchard writes only to its own subfolder there."
+          t(
+            "Choose the folder that contains project.godot. Script Orchard writes only to its own subfolder there.",
+          )
         )}
       </small>
       <button onClick={() => void pick("choose")}>
-        {folder ? "Change folder…" : "Choose Godot project…"}
+        {folder ? t("Change folder…") : t("Choose Godot project…")}
       </button>
       {folder && (
-        <button onClick={() => void pick("forget")}>Disconnect</button>
+        <button onClick={() => void pick("forget")}>{t("Disconnect")}</button>
       )}
       {error && <small role="alert">{error}</small>}
     </div>
@@ -591,7 +654,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
       .then(set)
       .catch(() => {
         if (!ctl.signal.aborted)
-          show("Could not check the connection. Reopen Export to retry.");
+          show(t("Could not check the connection. Reopen Export to retry."));
       });
     return () => ctl.abort();
   }, [owner, checked]);
@@ -599,40 +662,47 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
   async function sync() {
     if (
       !(await ask({
-        title: "Update the Godot project?",
-        body: "game.json, storyboard.gd, script_orchard.gd, SCRIPT_ORCHARD-LICENSE.txt and the recordings in the configured project’s script_orchard_generated folder will be replaced. The export includes all dialogue, translations and any attached audio. If a recording cannot be read, nothing changes.",
-        confirm: "Replace files",
+        title: t("Update the Godot project?"),
+        body: t(
+          "game.json, storyboard.gd, script_orchard.gd, SCRIPT_ORCHARD-LICENSE.txt and the recordings in the configured project’s script_orchard_generated folder will be replaced. The export includes all dialogue, translations and any attached audio. If a recording cannot be read, nothing changes.",
+        ),
+        confirm: t("Replace files"),
       }))
     )
       return;
     wait(true);
     list([]);
-    show("Saving changes…");
+    show(t("Saving changes…"));
     try {
       const rev = await s.save();
       const r = await api("sync-game", "POST", { rev });
       show(
-        "Synced " +
-          r.count +
-          (r.count === 1 ? " line" : " lines") +
-          " to " +
-          r.path +
-          (r.recordings
-            ? " · " +
-              r.recordings +
-              (r.recordings === 1 ? " recording" : " recordings")
-            : "") +
-          (r.kept
-            ? " · Kept " +
-              r.kept +
-              (r.kept === 1
-                ? " unused recording that was changed in Godot"
-                : " unused recordings that were changed in Godot")
-            : ""),
+        [
+          plural(
+            r.count,
+            {
+              one: "Synced {n} line to {path}",
+              other: "Synced {n} lines to {path}",
+            },
+            { path: r.path },
+          ),
+          r.recordings &&
+            plural(r.recordings, {
+              one: "{n} recording",
+              other: "{n} recordings",
+            }),
+          r.kept &&
+            plural(r.kept, {
+              one: "Kept {n} unused recording that was changed in Godot",
+              other: "Kept {n} unused recordings that were changed in Godot",
+            }),
+        ]
+          .filter(Boolean)
+          .join(" · "),
       );
       list(r.unplayable || []);
     } catch (e: any) {
-      show(e.message);
+      show(t(e));
     } finally {
       wait(false);
     }
@@ -640,7 +710,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
   /** Replaces takes Godot cannot play with WAV copies. */
   async function convert() {
     wait(true);
-    show("Converting recordings…");
+    show(t("Converting recordings…"));
     const failed: VoiceProblem[] = [];
     let count = 0;
     for (const problem of unplayable) {
@@ -655,6 +725,7 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
         if (!/wav/.test(mime)) throw Error();
         const audio = await uploadMedia(
           new Blob([new Uint8Array(bytes)], { type: mime }),
+          // not translated: the name of a file in the project
           "Take " + problem.line + ".wav",
         );
         if (audioOf(s.latest.current.game) !== before) continue;
@@ -670,53 +741,60 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
     }
     list(failed);
     show(
-      "Converted " +
-        count +
-        (count === 1 ? " recording" : " recordings") +
-        " to WAV." +
-        (count ? " Sync again to update Godot." : "") +
-        (failed.length
-          ? " This browser cannot read the rest. Attach them again as WAV, OGG or MP3."
-          : ""),
+      [
+        plural(count, {
+          one: "Converted {n} recording to WAV.",
+          other: "Converted {n} recordings to WAV.",
+        }),
+        count && t("Sync again to update Godot."),
+        failed.length &&
+          t(
+            "This browser cannot read the rest. Attach them again as WAV, OGG or MP3.",
+          ),
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     wait(false);
   }
   return (
     <div className="game-sync">
-      <h3>Direct sync</h3>
+      <h3>{t("Direct sync")}</h3>
       {connection?.configured ? (
         <>
           <p>
-            Update the generated story and runtime in the connected Godot
-            project.
+            {t(
+              "Update the generated story and runtime in the connected Godot project.",
+            )}
           </p>
           <button
             disabled={busy || blocked || !s.p.game?.lines.length}
             onClick={sync}
           >
-            Sync to Godot
+            {t("Sync to Godot")}
           </button>
           {blocked && (
-            <small>Fix the start names listed above before syncing.</small>
+            <small>
+              {t("Fix the start names listed above before syncing.")}
+            </small>
           )}
         </>
       ) : connection && window.orchard ? null : connection ? (
         <details>
           <summary>
             {connection.bridge
-              ? "Connect a Godot project"
-              : "Set up direct sync"}
+              ? t("Connect a Godot project")
+              : t("Set up direct sync")}
           </summary>
           <p>
-            On the computer running the bridge, put the path to the folder
-            containing <code>project.godot</code> in{" "}
-            <code>private/godot-path.txt</code>. Open Export again through the
-            bridge as the workspace owner. Only the Desktop Bridge writes to
-            your game folder.
+            <T
+              text="On the computer running the bridge, put the path to the folder containing <1>project.godot</1> in <2>private/godot-path.txt</2>. Open Export again through the bridge as the workspace owner. Only the Desktop Bridge writes to your game folder."
+              parts={{ 1: <code />, 2: <code /> }}
+            />
           </p>
         </details>
       ) : (
-        !status && <small>Checking connection…</small>
+        !status && <small>{t("Checking connection…")}</small>
       )}
       {connection && window.orchard && (
         <GodotFolder
@@ -728,11 +806,12 @@ export function SyncGame({ s, blocked }: { s: Studio; blocked?: boolean }) {
       {unplayable.length > 0 && (
         <div role="alert">
           <p>
-            Godot plays WAV, Ogg Vorbis and MP3. It cannot play{" "}
-            {listProblems(unplayable)}.
+            {t("Godot plays WAV, Ogg Vorbis and MP3. It cannot play {names}.", {
+              names: listProblems(unplayable, undefined, t),
+            })}
           </p>
           <button disabled={busy} onClick={() => void convert()}>
-            Convert to WAV
+            {t("Convert to WAV")}
           </button>
         </div>
       )}

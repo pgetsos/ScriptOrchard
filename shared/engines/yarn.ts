@@ -1,3 +1,4 @@
+import { message } from "../message.ts";
 import type { Plan, Part, Step } from "./plan.ts";
 import {
   digits,
@@ -62,23 +63,31 @@ function part({ name, line, text, needs, options, notes }: Part, plan: Plan) {
   const said = speaker.replaceAll(":", "\u2236");
   if (said !== speaker)
     losses.add(
-      "Speaker names with a colon get another sign for it, because Yarn ends the name there",
+      message(
+        "Speaker names with a colon get another sign for it, because Yarn ends the name there",
+      ),
       speaker,
     );
   if (!speaker && text.some((x) => x.includes(":")))
     losses.add(
-      "Narration with a colon. Yarn takes the words before it for a speaker",
-      lineLabel(line),
+      message(
+        "Narration with a colon. Yarn takes the words before it for a speaker",
+      ),
+      lineLabel(line, losses.say),
     );
   if (/\\[[\]\\]/.test(speaker + text.join("\n")))
     losses.add(
-      "Check the backslashes after import. Versions of Yarn read them differently",
-      lineLabel(line),
+      message(
+        "Check the backslashes after import. Versions of Yarn read them differently",
+      ),
+      lineLabel(line, losses.say),
     );
   if (notes.length)
     losses.add(
-      "Kept as comments that the game can’t read: emotions, directions, cues and animations",
-      lineLabel(line),
+      message(
+        "Kept as comments that the game can’t read: emotions, directions, cues and animations",
+      ),
+      lineLabel(line, losses.say),
     );
   text.forEach((x, i) =>
     body.push(
@@ -126,8 +135,10 @@ export function writeYarn(plan: Plan) {
   for (const p of plan.parts)
     if (p.text.length > 1)
       plan.losses.add(
-        "Shown one paragraph at a time, because a line of Yarn has no line breaks",
-        lineLabel(p.line),
+        message(
+          "Shown one paragraph at a time, because a line of Yarn has no line breaks",
+        ),
+        lineLabel(p.line, plan.losses.say),
       );
   return [
     // Comments stand inside a node, where every version allows them.

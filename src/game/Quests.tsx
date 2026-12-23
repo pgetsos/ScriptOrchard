@@ -6,6 +6,7 @@ import { Canvas } from "./Canvas";
 import { CodeKey, type CodeKeys } from "./CodeKey";
 import { Logic } from "./Logic";
 import type { Edit } from "./edit";
+import { t } from "../i18n";
 export function Quests({
   s,
   g,
@@ -23,27 +24,27 @@ export function Quests({
     <div className="stack">
       {!g.quests.length ? (
         <div className="empty-state">
-          <h3>No quests yet</h3>
+          <h3>{t("No quests yet")}</h3>
           <p>
-            Quests track what the player is working toward. Give each one
-            objectives and steps, prerequisites and rewards, rules that make it
-            fail, and choose which player choices complete it.
+            {t(
+              "Quests track what the player is working toward. Give each one objectives and steps, prerequisites and rewards, rules that make it fail, and choose which player choices complete it.",
+            )}
           </p>
           <button className="primary" onClick={newQuest} disabled={viewer}>
             <Plus />
-            New quest
+            {t("New quest")}
           </button>
         </div>
       ) : (
         <>
           <details>
-            <summary>Quest dependency graph</summary>
+            <summary>{t("Quest dependency graph")}</summary>
             <Canvas quests edit={edit} g={g} readOnly={viewer} />
           </details>
           {!viewer && (
             <button onClick={newQuest}>
               <Plus />
-              New quest
+              {t("New quest")}
             </button>
           )}
         </>
@@ -63,9 +64,9 @@ export function Quests({
             g.lines.some((l) => l.choices.some((c) => c.quest === q.id));
           return (
             <section key={q.id} id={"record-" + q.id}>
-              <h2 className="sr-only">{q.title || "Untitled quest"}</h2>
+              <h2 className="sr-only">{q.title || t("Untitled quest")}</h2>
               <label>
-                Quest title
+                {t("Quest title")}
                 <input
                   value={q.title}
                   onChange={(e) =>
@@ -78,7 +79,7 @@ export function Quests({
               <CodeKey
                 list={g.quests}
                 item={q}
-                label="Quest code key"
+                label={t("Quest code key")}
                 prefix="quest"
                 save={(key) => own((live) => setKey(live, key))}
               />
@@ -86,9 +87,9 @@ export function Quests({
                 <label key={k}>
                   {
                     {
-                      objectives: "Objectives",
-                      requirements: "Prerequisites",
-                      rewards: "Rewards",
+                      objectives: t("Objectives"),
+                      requirements: t("Prerequisites"),
+                      rewards: t("Rewards"),
                     }[k]
                   }
                   <textarea
@@ -98,7 +99,7 @@ export function Quests({
                 </label>
               ))}
               <Objectives g={g} q={q} set={change} />
-              <h3>Required quests</h3>
+              <h3>{t("Required quests")}</h3>
               {g.quests
                 .filter((x) => x !== q)
                 .map((x) => (
@@ -114,7 +115,7 @@ export function Quests({
                         })
                       }
                     />
-                    {x.title || "Untitled quest"}
+                    {x.title || t("Untitled quest")}
                   </label>
                 ))}
               <Logic g={g} data={q} change={change} />
@@ -123,11 +124,13 @@ export function Quests({
                 disabled={used}
                 title={
                   used
-                    ? "Another quest requires this one or a choice completes it."
+                    ? t(
+                        "Another quest requires this one or a choice completes it.",
+                      )
                     : undefined
                 }
                 onClick={() =>
-                  s.undoable("Quest deleted", (p) => {
+                  s.undoable(t("Quest deleted"), (p) => {
                     if (p.game)
                       p.game.quests = p.game.quests.filter(
                         (x) => x.id !== q.id,
@@ -136,7 +139,7 @@ export function Quests({
                 }
               >
                 <Trash2 />
-                Delete quest
+                {t("Delete quest")}
               </button>
             </section>
           );

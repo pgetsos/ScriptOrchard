@@ -1,3 +1,4 @@
+import { message } from "../message.ts";
 import type { Plan, Part, Step } from "./plan.ts";
 import { digits, lineLabel, print, type Style } from "./plan.ts";
 import { sha256 } from "../sha256.ts";
@@ -128,8 +129,10 @@ function prepare(plan: Plan) {
   for (const p of plan.parts)
     if (p.notes.length)
       plan.losses.add(
-        "Kept as comments that the game can’t read: emotions, directions, cues and animations",
-        lineLabel(p.line),
+        message(
+          "Kept as comments that the game can’t read: emotions, directions, cues and animations",
+        ),
+        lineLabel(p.line, plan.losses.say),
       );
   return {
     title: plan.title.replace(/\s+/g, " ").trim() || "Dialogue",

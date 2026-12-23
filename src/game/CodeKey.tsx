@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { id, type Game } from "../../shared/model";
 import { keyProblem, suggestKey } from "../../shared/game";
 import type { Edit } from "./edit";
+import { t } from "../i18n";
 /**
  * An optional stable name for game code, e.g. values["trust"] instead of a
  * generated ID. Only valid, unique keys are saved.
@@ -21,10 +22,12 @@ export function CodeKey({
 }) {
   const [draft, setDraft] = useState(item.key ?? "");
   useEffect(() => setDraft(item.key ?? ""), [item.key]);
-  const problem = keyProblem(list, item.id, draft);
+  const problem = keyProblem(list, item.id, draft, t);
   const suggestion = item.key
     ? ""
     : suggestKey(item.title, list, item.id, prefix);
+  // not translated: code
+  const example = prefix + "_name";
   const help = "key-help-" + item.id;
   return (
     <div className="code-key flow">
@@ -34,7 +37,7 @@ export function CodeKey({
           value={draft}
           spellCheck={false}
           autoComplete="off"
-          placeholder={suggestion || "e.g. " + prefix + "_name"}
+          placeholder={suggestion || t("e.g. {name}", { name: example })}
           aria-invalid={!!problem || undefined}
           aria-describedby={help}
           onChange={(e) => {
@@ -45,12 +48,16 @@ export function CodeKey({
         />
       </label>
       {suggestion && !draft && (
-        <button onClick={() => save(suggestion)}>Use “{suggestion}”</button>
+        <button onClick={() => save(suggestion)}>
+          {t("Use “{name}”", { name: suggestion })}
+        </button>
       )}
       <small id={help} className={problem ? "rule-missing" : undefined}>
         {problem
-          ? problem + " Not saved yet."
-          : "Optional. Game code can use this name instead of the ID. Keep it stable once your game uses it."}
+          ? problem + " " + t("Not saved yet.")
+          : t(
+              "Optional. Game code can use this name instead of the ID. Keep it stable once your game uses it.",
+            )}
       </small>
     </div>
   );

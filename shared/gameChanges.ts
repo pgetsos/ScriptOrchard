@@ -1,3 +1,4 @@
+import { english, message, type Say } from "./message.ts";
 import type { Game, Project } from "./model.ts";
 import { blank, newAct, newScene } from "./model.ts";
 import { schema } from "./schema.ts";
@@ -12,8 +13,8 @@ const clip = (text: string, most = 60) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > most ? line.slice(0, most).trimEnd() + "…" : line;
 };
-const lineLabel = (l: Game["lines"][number]) =>
-  clip(l.speaker || "Narration") + " · " + (clip(l.text) || l.id);
+const lineLabel = (l: Game["lines"][number], say: Say) =>
+  clip(l.speaker || say(message("Narration"))) + " · " + (clip(l.text) || l.id);
 /** The same content gives the same text. Which file a recording is in is not part of it. */
 const content = (value: unknown) =>
   JSON.stringify(value, (key, part) => {
@@ -52,34 +53,43 @@ const recordings = (g: Game) =>
     0,
   );
 /** What changes in a project when `after` takes the place of its game. */
-export function gameChanges(before: Game, after: Game) {
+export function gameChanges(before: Game, after: Game, say: Say = english) {
   const parts = [
-    compare("Lines", before.lines, after.lines, lineLabel),
+    compare(say(message("Lines")), before.lines, after.lines, (l) =>
+      lineLabel(l, say),
+    ),
     compare(
-      "Variables",
+      say(message("Variables")),
       before.variables,
       after.variables,
       (v) => clip(v.title) || v.id,
     ),
     compare(
-      "Quests",
+      say(message("Quests")),
       before.quests,
       after.quests,
       (q) => clip(q.title) || q.id,
     ),
-    compare("Schedule", before.schedule, after.schedule, (x) =>
-      [clip(x.npc), clip(x.place), `${x.from} to ${x.until}`]
+    compare(say(message("Schedule")), before.schedule, after.schedule, (x) =>
+      [
+        clip(x.npc),
+        clip(x.place),
+        say(message("{from} to {until}", { from: x.from, until: x.until })),
+      ]
         .filter(Boolean)
         .join(" · "),
     ),
     compare(
-      "Saved tests",
+      say(message("Saved tests")),
       before.scenarios,
       after.scenarios,
       (x) => clip(x.title) || x.id,
     ),
-    compare("Translated speaker names", before.speakers, after.speakers, (x) =>
-      clip(x.text),
+    compare(
+      say(message("Translated speaker names")),
+      before.speakers,
+      after.speakers,
+      (x) => clip(x.text),
     ),
   ].filter((p) => p.added.length || p.changed.length || p.removed.length);
   const ids = (g: Game) =>
@@ -93,7 +103,7 @@ export function gameChanges(before: Game, after: Game) {
 }
 
 /** What a game names that a project doesn't have. */
-export function looseEnds(p: Project, g: Game) {
+export function looseEnds(p: Project, g: Game, say: Say = english) {
   const scenes = new Set(
       p.acts.flatMap((a) =>
         a.chapters.flatMap((c) => c.scenes.map((s) => s.id)),
@@ -103,17 +113,24 @@ export function looseEnds(p: Project, g: Game) {
   return {
     scenes: g.lines
       .filter((l) => l.scene && !scenes.has(l.scene))
-      .map(lineLabel),
+      .map((l) => lineLabel(l, say)),
     characters: g.lines
       .filter((l) => l.character && !names.has(l.character))
-      .map(lineLabel),
+      .map((l) => lineLabel(l, say)),
     /** Lines of a character carry the name of its Codex entry. */
     renamed: [
       ...new Set(
         g.lines.flatMap((l) => {
           const name = l.character && names.get(l.character);
           return name?.trim() && name !== l.speaker
-            ? [`${clip(l.speaker || "Narration")} becomes ${clip(name)}`]
+            ? [
+                say(
+                  message("{name} becomes {now}", {
+                    name: clip(l.speaker || say(message("Narration"))),
+                    now: clip(name),
+                  }),
+                ),
+              ]
             : [];
         }),
       ),
@@ -126,6 +143,8 @@ export function looseEnds(p: Project, g: Game) {
  * the lines get empty ones to belong to.
  */
 export function projectAround(title: string, game: Game): Project {
+  // The project keeps these names, so they are in English.
+  // not translated: saved
   const p = { ...blank(), title: title.trim() ? title : "Restored game", game };
   const wanted = [...new Set(game.lines.map((l) => l.scene).filter(Boolean))];
   const act = newAct();

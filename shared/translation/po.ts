@@ -2,7 +2,13 @@ import type { Incoming } from "../localization.ts";
 import type { Options } from "./files.ts";
 import { signs, hasRules } from "./placeholders.ts";
 import { notesOf, olderSource, plain, statusOf, type Unit } from "./units.ts";
-import { problem } from "../message.ts";
+import {
+  english,
+  message,
+  problem,
+  type Message,
+  type Say,
+} from "../message.ts";
 
 const names: Record<string, string> = {
   "\\": "\\\\",
@@ -123,7 +129,11 @@ type Entry = {
   fields: Map<string, string[]>;
 };
 /** Reads a gettext file. `language` is used if the file names none. */
-export function readPo(text: string, language: string): Incoming {
+export function readPo(
+  text: string,
+  language: string,
+  say: Say = english,
+): Incoming {
   const rows: Incoming["rows"] = [];
   let header = "",
     entry: Entry | undefined,
@@ -210,8 +220,7 @@ export function readPo(text: string, language: string): Incoming {
   const code = named || language;
   if (!code)
     throw Error("The file does not say which language it is translated into.");
-  const say = (count: number, one: string, many: string) =>
-    count ? [count === 1 ? "1 " + one : count + " " + many] : [];
+  const counted = (note: Message) => (note.values.n ? [say(note)] : []);
   return {
     languages: [code],
     rows: rows.map((r) => ({
@@ -219,26 +228,49 @@ export function readPo(text: string, language: string): Incoming {
       texts: new Map([[code, r.texts.get("")!]]),
     })),
     notes: [
-      ...(named ? [] : ["The file names no language. " + code + " is used."]),
-      ...say(
-        empty,
-        "text is not translated yet.",
-        "texts are not translated yet.",
+      ...(named
+        ? []
+        : [
+            say(
+              message("The file names no language. {code} is used.", { code }),
+            ),
+          ]),
+      ...counted(
+        message(
+          {
+            one: "{n} text is not translated yet.",
+            other: "{n} texts are not translated yet.",
+          },
+          { n: empty },
+        ),
       ),
-      ...say(
-        fuzzy,
-        "text is marked as fuzzy and was left out. Check it and remove the mark.",
-        "texts are marked as fuzzy and were left out. Check them and remove the mark.",
+      ...counted(
+        message(
+          {
+            one: "{n} text is marked as fuzzy and was left out. Check it and remove the mark.",
+            other:
+              "{n} texts are marked as fuzzy and were left out. Check them and remove the mark.",
+          },
+          { n: fuzzy },
+        ),
       ),
-      ...say(
-        contexts,
-        "text has no line ID (msgctxt) and was left out.",
-        "texts have no line ID (msgctxt) and were left out.",
+      ...counted(
+        message(
+          {
+            one: "{n} text has no line ID (msgctxt) and was left out.",
+            other: "{n} texts have no line ID (msgctxt) and were left out.",
+          },
+          { n: contexts },
+        ),
       ),
-      ...say(
-        plurals,
-        "text with gettext plural forms was left out.",
-        "texts with gettext plural forms were left out.",
+      ...counted(
+        message(
+          {
+            one: "{n} text with gettext plural forms was left out.",
+            other: "{n} texts with gettext plural forms were left out.",
+          },
+          { n: plurals },
+        ),
       ),
     ],
   };

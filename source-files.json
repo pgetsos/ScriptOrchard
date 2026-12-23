@@ -786,6 +786,7 @@
   "tests/golden/export-paperback.txt",
   "tests/golden/export-screenplay.txt",
   "tests/greek-assistant.spec.ts",
+  "tests/greek-game.spec.ts",
   "tests/greek-world.spec.ts",
   "tests/greek.spec.ts",
   "tests/headers.test.ts",
