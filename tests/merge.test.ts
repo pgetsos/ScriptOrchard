@@ -123,6 +123,22 @@ test("changes to different sentences and paragraphs fit together", () => {
   );
 });
 
+test("a paragraph that was continued isn't taken for the new one before it", () => {
+  const p = (...all: string[]) => all.map((x) => `<p>${x}</p>`).join("");
+  const mine = "Anna left. She took the last train to the coast.";
+  const { text, passages } = mergeText(
+    p("Rain fell.", "Anna left."),
+    p("Rain fell.", "Bo left.", mine),
+    p("Rain fell.", "Anna left. It rained."),
+    true,
+  );
+  assert.equal(text, p("Rain fell.", "Bo left.", "Anna left. It rained."));
+  assert.deepEqual(
+    passages.map((x) => [x.mine, x.theirs]),
+    [[p(mine), p("Anna left. It rained.")]],
+  );
+});
+
 test("abbreviations, quotes and other scripts don't cut a sentence", () => {
   const cut = (text: string) => {
     let at = 0;

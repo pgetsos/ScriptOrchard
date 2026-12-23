@@ -75,6 +75,7 @@
 - Backups no longer stop when a picture or recording is missing. Settings name what is missing.
 - New backups are kept when older ones carry a date in the future.
 - An interrupted upgrade no longer leaves an incomplete copy under the name of a complete one.
+- When two people edit at once, a paragraph that one of them continued is no longer mistaken for the one before it.
 - Saves that failed when a linked project had a private copy of a shared Codex entry work again.
 
 **Upgrading** — Back up your workspace before updating. The first start changes the database, and older releases can’t open it afterwards. See the [server upgrade guide](OPERATIONS.md#storage-and-access). Delete backups from before the upgrade once you no longer need them, because they hold authenticator secrets without encryption. Behind a proxy, set [`TRUST_PROXY` and `PUBLIC_URL`](OPERATIONS.md#storage-and-access).

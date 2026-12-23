@@ -301,22 +301,33 @@ function mergeSentences(
 
 // Paragraphs
 
-const wordsOf = (block: string, html: boolean) =>
-  new Set(
+/** The words of a paragraph, and all of them in a row. */
+type Words = Set<string> & { row: string };
+function wordsOf(block: string, html: boolean): Words {
+  const list =
     plainOf(block, html)
       .slice(0, 20000)
       .toLowerCase()
-      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [],
-  );
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return Object.assign(new Set(list), { row: ` ${list.join(" ")} ` });
+}
 function shared(a: Set<string>, b: Set<string>) {
   if (a.size > b.size) [a, b] = [b, a];
   let n = 0;
   for (const w of a) if (b.has(w)) n++;
   return n;
 }
+/** Whether one paragraph begins or ends with all of the other. */
+function continued(a: Words, b: Words) {
+  const [short, long] = [a.row, b.row].sort((x, y) => x.length - y.length);
+  return long.startsWith(short) || long.endsWith(short);
+}
 /** How much one paragraph looks like an edited version of the other, or 0. */
-function likeness(a: Set<string>, b: Set<string>) {
-  const score = a.size && b.size ? (2 * shared(a, b)) / (a.size + b.size) : 0;
+function likeness(a: Words, b: Words) {
+  if (!a.size || !b.size) return 0;
+  const score = (2 * shared(a, b)) / (a.size + b.size);
+  // Somebody wrote on. It counts more than some words in common.
+  if (score < 0.8 && continued(a, b)) return 0.8;
   return score >= 0.4 ? score : 0;
 }
 /** Pairs paragraphs that are equal, and edited ones with their original. */
@@ -341,12 +352,7 @@ function pair(base: readonly string[], side: readonly string[], html: boolean) {
     );
   }
   /** Pairs edited paragraphs so that, together, they are as alike as can be. */
-  function nearest(
-    a: Set<string>[],
-    b: Set<string>[],
-    from: number,
-    start: number,
-  ) {
+  function nearest(a: Words[], b: Words[], from: number, start: number) {
     const n = a.length,
       m = b.length;
     if (n * m > 2500) {
