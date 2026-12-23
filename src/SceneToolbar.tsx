@@ -142,7 +142,7 @@ export function SceneToolbar({
         aria-expanded={tools}
         onClick={() => showTools(!tools)}
       >
-        {tools ? t("Hide tools") : t("Format")}
+        {tools ? t("Hide tools") : t("Format", {}, "phone")}
         <ChevronDown />
       </button>
       {s.preset === "screen" && editable && (

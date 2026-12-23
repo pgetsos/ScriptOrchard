@@ -97,6 +97,10 @@
   :root [type="range"] {
     min-height: 44px;
   }
+  /* Its second line is out of sight, so the first has to be in the middle. */
+  :root .paper footer .goals .goal-meter {
+    padding-block: calc((44px - 1lh) / 2);
+  }
   /* A summary keeps its triangle on the line of its text. */
   :root summary:not(.node *) {
     align-content: center;

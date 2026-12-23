@@ -401,6 +401,10 @@ nav button {
 .docstrip button:last-child {
   flex-shrink: 0;
 }
+/* Only a block can shorten its text with dots. */
+.docstrip > div button:first-child {
+  display: block;
+}
 .docstrip > .drafts {
   margin-inline-start: auto;
   color: var(--accent);
