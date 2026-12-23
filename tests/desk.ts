@@ -9,6 +9,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import type { GivenRole } from "../server/access.ts";
 import { newScene, type Project, type Scene } from "../shared/model.ts";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePort } from "./ports";
@@ -31,7 +32,7 @@ export type Desk = {
   /** Waits until everything is stored. */
   saved: () => Promise<void>;
   /** The same project in the browser of somebody else. */
-  join: (name: string, role: "editor" | "viewer") => Promise<Page>;
+  join: (name: string, role: GivenRole) => Promise<Page>;
 };
 export const test = base.extend<{ desk: Desk }>({
   desk: async ({ page, browser }, use) => {
@@ -107,6 +108,9 @@ export const test = base.extend<{ desk: Desk }>({
         const other = await context.newPage();
         await other.goto(url);
         await chooseWritingAndGames(other);
+        await expect(
+          other.getByRole("textbox", { name: "Scene text", exact: true }),
+        ).toBeVisible();
         return other;
       },
     };

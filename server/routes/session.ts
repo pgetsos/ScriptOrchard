@@ -15,12 +15,15 @@ import { log, logEvery } from "../log.ts";
 import { audit } from "../migrate.ts";
 import {
   clearSession,
+  isLinkId,
   readDevice,
+  readLink,
   readSession,
   setDevice,
   setSession,
 } from "../cookies.ts";
 import { deviceName } from "../device.ts";
+import { refuseLink } from "./links.ts";
 
 /** Signs a person in on this device, once everything about them is checked. */
 export function welcome(
@@ -141,8 +144,20 @@ export const rightPassword = async (
     : !!(await users.verify(name, String(password ?? "")));
 
 /** Everything under /api from here on needs a session. */
-export function authenticate({ sessions }: Services): RequestHandler {
+export function authenticate({ links, sessions }: Services): RequestHandler {
   return (req, res, next) => {
+    // The reading page names its link. Then only the link counts, whoever is
+    // signed in to this browser.
+    const link = req.get("X-Link") ?? req.query.link;
+    if (link !== undefined) {
+      const guest = isLinkId(link)
+        ? links.find(link, readLink(req, link))
+        : undefined;
+      if (!guest?.user) return refuseLink(res, guest?.state ?? "unknown");
+      res.locals.user = guest.user;
+      res.locals.session = guest.session;
+      return next();
+    }
     const device = deviceName(req.get("user-agent"));
     const found = readSession(req, res, (token) =>
       sessions.find(token, device),

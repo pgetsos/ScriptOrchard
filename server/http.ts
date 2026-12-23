@@ -113,6 +113,8 @@ export const headers: RequestHandler = (req, res, next) => {
     "Cross-Origin-Opener-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    // Nothing here is for search engines, least of all what a link shows.
+    "X-Robots-Tag": "noindex, nofollow",
     "Permissions-Policy": "camera=(),geolocation=(),payment=(),usb=()",
     "Cross-Origin-Resource-Policy": "same-origin",
   });

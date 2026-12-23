@@ -22,6 +22,7 @@ export const settingsSections = [
   "Appearance",
   "Project",
   "AI",
+  "Team",
   "Workspace",
   "Server",
 ];

@@ -22,7 +22,7 @@ test("a request without a JSON object is refused, never an error", async () => {
     assert.ok(routes.length > 25, "found " + routes.length);
     // These have a body that is not JSON, or none.
     const other =
-      /^\/api\/(?:compute\/|media$|preview$|sessions(?:\/|$)|login$)/;
+      /^\/api\/(?:compute\/|media$|preview$|sessions(?:\/|$)|login$|(?:links|invitations)\/)/;
     const optional = /^\/api\/(?:jobs|ai-endpoint\/test)$/;
     for (const { path, method } of routes) {
       const url = path

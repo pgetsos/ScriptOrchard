@@ -16,9 +16,10 @@ import { Install } from "./Mobile";
 import { Preferences, Trash } from "./Workspace";
 import { Controls } from "./Controls";
 import { Account as PasswordAndDevices } from "./Account";
+import { may } from "./access";
 import { AiAccess } from "./AiAccess";
 import { ServerNotes } from "./ServerNotes";
-import { LocalCopy, Team } from "./Team";
+import { LocalCopy } from "./Team";
 import { Connections } from "./Connections";
 import {
   api,
@@ -34,6 +35,9 @@ import { Group, leaveDraft } from "./ui";
 
 const Passkeys = lazy(() => import("./Passkeys"));
 const Server = lazy(() => import("./Server"));
+const TeamPage = lazy(() =>
+  import("./TeamPage").then((m) => ({ default: m.TeamPage })),
+);
 const Tokens = lazy(() => import("./Tokens"));
 
 // Search can open one item. Collapsible settings are found by their summary.
@@ -45,13 +49,14 @@ function reveal(key: string, label?: string) {
   const item =
     summary?.parentElement ||
     page?.querySelector<HTMLElement>('[data-setting="' + key + '"]');
-  if (!item) return;
+  if (!item) return false;
   if (item instanceof HTMLDetailsElement) item.open = true;
   item.scrollIntoView({ block: "start" });
   (
     summary ||
     item.querySelector<HTMLElement>("input,select,button,a,[tabindex]")
   )?.focus({ preventScroll: true });
+  return true;
 }
 
 function Item({ name, children }: { name: string; children: ReactNode }) {
@@ -71,7 +76,11 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 export function SettingsPage({ s }: { s: Studio }) {
   const desktop = !!window.orchard;
   const owner = s.user.role === "owner";
-  const { sections, label, items } = settingsNavigation(owner, desktop);
+  const { sections, label, items } = settingsNavigation(
+    owner,
+    desktop,
+    may(s, "people"),
+  );
   const chosen = s.view("Settings", "Account");
   const section = sections.includes(chosen) ? chosen : "Account";
   const focus = s.view("Settings:focus", "");
@@ -87,7 +96,11 @@ export function SettingsPage({ s }: { s: Studio }) {
   useEffect(() => {
     if (!focus) return;
     setView("Settings:focus", "");
-    requestAnimationFrame(() => reveal(focus, focusedLabel));
+    // A section may still be on its way.
+    const find = (left: number) =>
+      reveal(focus, focusedLabel) ||
+      (left && setTimeout(() => find(left - 1), 100));
+    requestAnimationFrame(() => find(20));
   }, [focus, setView, focusedLabel]);
   return (
     <div className="game scroll settings-page" ref={page}>
@@ -138,6 +151,10 @@ export function SettingsPage({ s }: { s: Studio }) {
           {!desktop && s.user.role !== "viewer" && <AiAccess owner={owner} />}
           {s.user.role !== "viewer" && <PromptSettings s={s} />}
         </Panel>
+      ) : section === "Team" ? (
+        <Suspense fallback={<p role="status">Opening your team…</p>}>
+          <TeamPage s={s} />
+        </Suspense>
       ) : section === "Server" ? (
         <Panel title="Server">
           <Suspense fallback={<small>Loading…</small>}>
@@ -151,11 +168,10 @@ export function SettingsPage({ s }: { s: Studio }) {
           ) : (
             <>
               <p>
-                Accounts, backups and the audit log cover every project on this
-                server.
+                Backups and the audit log cover every project on this server.
+                Writer accounts are under Team.
               </p>
               <ServerNotes s={s} />
-              <Team />
             </>
           )}
           <Controls s={s} section="owner" />

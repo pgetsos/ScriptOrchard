@@ -71,6 +71,7 @@ export const leftAlone: Record<string, string[]> = {
     "acts.chapters.scenes.cast",
     "acts.chapters.scenes.dependsOn",
     "acts.chapters.scenes.comments.id",
+    "acts.chapters.scenes.comments.replies.id",
     "acts.chapters.scenes.drafts.id",
     "entries.id",
     "entries.parent",
@@ -158,6 +159,9 @@ export const leftAlone: Record<string, string[]> = {
   ],
   "names of commenters, dates and models": [
     "acts.chapters.scenes.comments.author",
+    "acts.chapters.scenes.comments.at",
+    "acts.chapters.scenes.comments.replies.author",
+    "acts.chapters.scenes.comments.replies.at",
     "acts.chapters.scenes.tracking.author",
     "acts.chapters.scenes.tracking.date",
     "entries.edited",
@@ -326,11 +330,20 @@ export function fields(p: Project): Field[] {
         name + " · Location",
         where,
       );
-    for (const n of x.comments || [])
-      add(n, "body", k + "comment:" + n.id, "Comments", name + " · Comment", {
-        type: "comment",
-        id: x.id,
-      });
+    for (const n of x.comments || []) {
+      const at: Target = { type: "comment", id: x.id },
+        key = k + "comment:" + n.id;
+      add(n, "body", key, "Comments", name + " · Comment", at);
+      for (const r of n.replies || [])
+        add(
+          r,
+          "body",
+          key + ":" + r.id,
+          "Comments",
+          name + " · Reply to a comment",
+          at,
+        );
+    }
     const drafts: Target = { type: "drafts", id: x.id };
     if (x.tracking)
       add(

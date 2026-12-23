@@ -1,7 +1,6 @@
 // Webhooks belong to the owner, because they report about every project.
 import type { Express, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
-import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { audit } from "../migrate.ts";
@@ -9,7 +8,6 @@ import { audit } from "../migrate.ts";
 export function webhookRoutes(app: Express, tools: Services) {
   const { db, webhooks } = tools;
   const path = "/api/server/webhooks",
-    owner = allow("manage"),
     few = rateLimit({ windowMs: 60000, limit: 20 }),
     body = json("16kb");
   const note = (res: Response, id: string, what: string) => {
@@ -45,11 +43,11 @@ export function webhookRoutes(app: Express, tools: Services) {
     if (webhooks.find(id)) return id;
     res.status(404).json({ error: "This webhook was removed before." });
   };
-  app.get(path, owner, (_req, res) => res.json(webhooks.list()));
-  app.post(path, owner, few, body, (req, res) =>
+  app.get(path, (_req, res) => res.json(webhooks.list()));
+  app.post(path, few, body, (req, res) =>
     save(req, res, "Added", () => webhooks.create(req.body)),
   );
-  app.put(path, owner, few, body, (req, res) => {
+  app.put(path, few, body, (req, res) => {
     const id = existing(req, res);
     if (id)
       return save(
@@ -59,14 +57,14 @@ export function webhookRoutes(app: Express, tools: Services) {
         () => webhooks.change(id, req.body),
       );
   });
-  app.delete(path, owner, few, body, (req, res) => {
+  app.delete(path, few, body, (req, res) => {
     const id = existing(req, res);
     if (!id) return;
     note(res, id, "Removed");
     webhooks.remove(id);
     res.json({ ok: true });
   });
-  app.post(path + "/test", owner, few, body, async (req, res) => {
+  app.post(path + "/test", few, body, async (req, res) => {
     const id = existing(req, res);
     if (!id) return;
     const { signal } = tools.controller(res);

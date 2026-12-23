@@ -17,6 +17,10 @@ const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
 );
 
+const CommentList = lazy(() =>
+  import("./CommentList").then((m) => ({ default: m.CommentList })),
+);
+
 export function Dialogs({ s }: { s: Studio }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { modal, show } = s;
@@ -69,6 +73,10 @@ export function Dialogs({ s }: { s: Studio }) {
       ) : modal === "Co-write" ? (
         <Suspense fallback={<p role="status">Joining shared draft…</p>}>
           <Shared s={s} />
+        </Suspense>
+      ) : modal === "Comments" ? (
+        <Suspense fallback={<p role="status">Opening comments…</p>}>
+          <CommentList s={s} />
         </Suspense>
       ) : modal === "Drafts" ? (
         <Drafts s={s} />

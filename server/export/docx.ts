@@ -695,28 +695,35 @@ class Writer {
             if (from >= 0 && (!best || far < best.far))
               best = { inline, from, far };
           }
-      const id = this.comments.length;
       const { inline, from } = best ?? { inline: texts[0].inline, from: 0 };
       const to = best ? from + quote.length : texts[0].text.length;
       if (to <= from) continue;
-      const author = cleanText(note.author).trim();
-      const body = lines(note.body);
-      this.comments.push({
-        id,
-        author: author || "Reader",
-        initials: Array.from(author || "R")[0],
-        // Comments don't store when they were made. Word wants a date.
-        date: this.e.date,
-        children: [
-          // The words are gone from the text, so the comment quotes them.
-          ...(quote && !best ? ["“" + quote.replace(/\s+/g, " ") + "”"] : []),
-          ...(body.length ? body : [""]),
-        ].map((text) => this.plain(text, { style: "CommentText" })),
-      });
-      this.marks.set(inline, [
-        ...(this.marks.get(inline) ?? []),
-        { id, from, to },
-      ]);
+      // The words are gone from the text, so the comment quotes them.
+      const gone =
+        quote && !best ? ["“" + quote.replace(/\s+/g, " ") + "”"] : [];
+      const first = this.comments.length;
+      for (const x of [note, ...(note.replies ?? [])]) {
+        const id = this.comments.length,
+          author = cleanText(x.author).trim(),
+          body = lines(x.body),
+          written = Date.parse(x.at ?? "");
+        this.comments.push({
+          id,
+          ...(id > first ? { parentId: first } : {}),
+          author: author || "Reader",
+          initials: Array.from(author || "R")[0],
+          // Older comments have no date. Word wants one.
+          date: written ? new Date(written) : this.e.date,
+          children: [
+            ...(id === first ? gone : []),
+            ...(body.length ? body : [""]),
+          ].map((text) => this.plain(text, { style: "CommentText" })),
+        });
+        this.marks.set(inline, [
+          ...(this.marks.get(inline) ?? []),
+          { id, from, to },
+        ]);
+      }
     }
   }
 

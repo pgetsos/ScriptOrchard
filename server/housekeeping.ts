@@ -147,11 +147,14 @@ export function compact(db: DatabaseSync) {
 }
 
 export function housekeeping({
+  expiring = [],
   store,
   queue,
   media,
   days = auditDays(),
 }: {
+  /** Links and invitations, which are forgotten some time after they ended. */
+  expiring?: { purge(now: number): unknown }[];
   store: ReturnType<typeof openStore>;
   /** Where the job queue keeps its timings. */
   queue: DatabaseSync;
@@ -167,6 +170,10 @@ export function housekeeping({
       [
         "timings",
         () => removeAll(queue, "measurements", "stamp<?", now - measured),
+      ],
+      [
+        "links and invitations",
+        () => expiring.forEach((list) => list.purge(now)),
       ],
       ["media", () => media.tidy(now)],
       [

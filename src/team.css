@@ -1,0 +1,125 @@
+/* People, invitations and reader links in Settings. */
+.team-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.team-list:empty {
+  display: none;
+}
+.team-list > li {
+  padding: 12px 0;
+  border-top: 1px solid var(--edge-soft);
+}
+.team-list > li:last-child {
+  padding-bottom: 0;
+}
+.team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.team-row > :first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team-row > select {
+  flex: 0 1 180px;
+}
+.team-row .flow {
+  gap: 8px;
+}
+.team-row div > small,
+.team-list > li > small,
+.team-list > li > div > small {
+  display: block;
+}
+.team-row div > strong + small {
+  margin-top: 2px;
+}
+.team-list strong {
+  overflow-wrap: anywhere;
+}
+.settings-page .settings-panel .team-list details {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.settings-page .settings-panel .team-list summary {
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 6px 0;
+  font-size: var(--fs-sm);
+  font-weight: 450;
+  color: var(--dim);
+}
+.team-list details .team-row {
+  padding: 6px 0;
+}
+.team-list details > .flow {
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+.settings-panel .team-list details > .flow > :first-child {
+  flex: none;
+}
+.team-form,
+.team-link {
+  padding: 16px;
+  background: var(--base);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+}
+.team-link {
+  display: grid;
+  gap: 10px;
+  border-color: var(--accent);
+}
+.team-link .flow {
+  flex-wrap: wrap;
+}
+.team-link .flow > input {
+  flex: 1 1 220px;
+  width: auto;
+  font-size: var(--fs-sm);
+}
+.team-chapters {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 8px;
+}
+.hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (pointer: coarse) {
+  /* Smaller text would make a phone zoom in. */
+  .team-link .flow > input {
+    font-size: 16px;
+  }
+  .settings-page .settings-panel .team-list summary {
+    min-height: 40px;
+  }
+}
+@container (max-width: 560px) {
+  .team-form,
+  .team-link {
+    padding: 12px;
+  }
+  .team-link .flow > input {
+    flex-basis: 100%;
+  }
+}

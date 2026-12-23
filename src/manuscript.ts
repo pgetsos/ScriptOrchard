@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import type { Scene } from "../shared/model";
-import { sceneHTML } from "./markdown";
+import { sceneHTML } from "./sceneHtml";
 
 export const manuscriptLinks = {
   openOnClick: false,

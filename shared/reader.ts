@@ -1,5 +1,6 @@
 import { cleanHtml } from "./clean.ts";
 import type { Project, Scene } from "./schema.ts";
+import { sceneText } from "./text.ts";
 
 // What people who may read a project, but not work on it, receive: the
 // manuscript, the world around it and a game they can play. Everything that
@@ -9,8 +10,8 @@ import type { Project, Scene } from "./schema.ts";
 // is missing here is not sent, and tests/reader.test.ts fails until somebody
 // decides about it.
 //
-// People who may also comment would get one more rule here. A link to some of
-// the chapters would remove the others first and then use the same table.
+// People who may also comment get one more rule. A reader link gets a page of
+// its own, see shared/reading.ts.
 
 /** Sent as it is. Only for values without fields of their own. */
 const keep = "keep";
@@ -39,6 +40,34 @@ export type Rule =
 export function accepted(scene: Scene): Scene {
   const { body, html } = scene.tracking ?? scene;
   return { ...scene, html, body: html ? cleanHtml(body) : body };
+}
+
+type Note = NonNullable<Scene["comments"]>[number];
+const squeeze = (text: string) => text.replace(/\s+/g, "");
+/**
+ * Tells whether a scene has a passage. Spaces don't count, because selecting
+ * across paragraphs can leave out what is between them.
+ */
+export function finder(scene: Scene) {
+  let text: string | undefined;
+  return (passage: string) => {
+    const wanted = squeeze(passage);
+    return !wanted || (text ??= squeeze(sceneText(scene))).includes(wanted);
+  };
+}
+/**
+ * A scene with the comments that are still open. A passage that only the
+ * writers can see, such as a suggestion, is not quoted.
+ */
+function discussed(scene: Scene): Scene {
+  const seen = accepted(scene),
+    holds = finder(seen);
+  const comments = scene.comments
+    ?.filter((note) => !note.resolved)
+    .map((note): Note =>
+      holds(note.quote) ? note : { ...note, quote: "", from: 0 },
+    );
+  return { ...seen, comments };
 }
 
 const position: Fields = { fields: { x: keep, y: keep } };
@@ -179,6 +208,20 @@ const scene: Fields = {
     comments: drop,
   },
 };
+
+/** Comments, for people who may answer them. */
+const notes = each({
+  fields: {
+    id: keep,
+    quote: keep,
+    body: keep,
+    author: keep,
+    from: keep,
+    at: keep,
+    replies: each({ fields: { id: keep, author: keep, at: keep, body: keep } }),
+    resolved: keep,
+  },
+});
 
 const entry: Fields = {
   fields: {
@@ -344,6 +387,32 @@ function read(value: unknown, rule: Rule): unknown {
   return result;
 }
 
+/** The same rules with another one for scenes. */
+const withScene = (rule: Fields): Fields => {
+  const { fields } = readerRules;
+  return {
+    fields: {
+      ...fields,
+      acts: each({
+        fields: {
+          id: keep,
+          title: keep,
+          chapters: each({
+            fields: { id: keep, title: keep, recap: drop, scenes: each(rule) },
+          }),
+        },
+      }),
+    },
+  };
+};
+export const commenterRules = withScene({
+  from: discussed,
+  fields: { ...scene.fields, comments: notes },
+});
+
 /** The reader's copy of a project. It is frozen and a valid project itself. */
 export const readerProject = (project: Project) =>
   read(project, readerRules) as Project;
+/** The same with open comments, for people who may comment. */
+export const commenterProject = (project: Project) =>
+  read(project, commenterRules) as Project;

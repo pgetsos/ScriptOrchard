@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { copyFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -131,6 +131,60 @@ async function start(t: { after: (fn: () => Promise<void>) => void }) {
   };
 }
 const first = (project: Project) => project.acts[0].chapters[0].scenes[0];
+
+test("a comment by a commenter or a guest is reported once", async (t) => {
+  const { s, owner, listener, make, run, edit } = await start(t);
+  await make({ events: ["comment.added"] });
+  await s.add(owner, "cleo", "commenter");
+  const cleo = await s.login("cleo", writerPassword);
+  const { token, id } = (await (
+    await s.call("links", owner, { name: "Rita", role: "commenter" })
+  ).json()) as { token: string; id: string };
+  const rita = (await s.call("link", "", { token })).headers
+    .getSetCookie()[0]
+    .split(";")[0];
+  const scene = first(s.store.head("main")!.project).id;
+  const say = async (
+    body: object,
+    cookie: string,
+    headers: Record<string, string> = {},
+  ) => {
+    const r = await s.call("comments", cookie, body, "POST", headers);
+    const said = (await r.json()) as { id: string; error?: string };
+    assert.equal(r.status, 200, said.error);
+    await run();
+    return said.id;
+  };
+  const remark = () => ({
+    action: "add",
+    scene,
+    body: "Private remark",
+    key: randomUUID(),
+  });
+  const once = remark();
+  const one = await say(once, cleo),
+    two = await say(remark(), rita, { "X-Link": id });
+  // Neither an answer, a repeated request nor the next autosave is a new one.
+  await say({ action: "reply", id: two, body: "Thanks" }, cleo);
+  assert.equal(await say(once, cleo), one);
+  edit((p) => void (p.title = "Another title"));
+  await run();
+  assert.deepEqual(
+    listener.got.map(({ body }) => [body.type, body.data.comments[0].id]),
+    [
+      ["comment.added", one],
+      ["comment.added", two],
+    ],
+  );
+  assert.deepEqual(
+    listener.got.map(({ body }) => body.data.by),
+    ["cleo", "Rita (guest)"],
+  );
+  assert.doesNotMatch(
+    listener.got.map((x) => x.raw).join(),
+    /remark|Thanks|token/,
+  );
+});
 
 test("saves, finished chapters and comments are reported with a signature", async (t) => {
   const { s, listener, make, run, pass, edit, list } = await start(t);

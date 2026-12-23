@@ -11,7 +11,7 @@ import { presence } from "../live.ts";
  */
 export function endLostStreams({ live }: Services): RequestHandler {
   const writing =
-    /^\/(?:project|room|media|proof|chat|prompt|recall|passages|preview)(?:\/|$)/;
+    /^\/(?:project|room|media|comments|proof|chat|prompt|recall|passages|preview)(?:\/|$)/;
   return (req, res, next) => {
     if (req.method !== "GET" && !writing.test(req.path))
       res.once("finish", () => live.recheck());
@@ -20,15 +20,20 @@ export function endLostStreams({ live }: Services): RequestHandler {
 }
 
 export function liveRoutes(app: Express, tools: Services) {
-  const { access, live, sessions, store, view } = tools;
+  const { access, links, live, sessions, store, view } = tools;
   const peers = presence();
   app.get("/api/changes", (_req, res) => {
     const { book, session, user } = res.locals;
     const opened = live.open(res, {
       book,
       session,
-      name: user.name,
-      role: () => (sessions.valid(session) ? access.role(user, book) : "none"),
+      name: user.guest?.person ?? user.name,
+      role: () =>
+        user.guest
+          ? links.role(session)
+          : sessions.valid(session)
+            ? access.role(user, book)
+            : "none",
     });
     if (!opened)
       res.status(429).set("Retry-After", "30").json({
@@ -54,15 +59,15 @@ export function liveRoutes(app: Express, tools: Services) {
         book,
       });
     const { rev, project } = store.head(book)!;
-    const { names, cursors } = peers.others(book, session, tab);
+    const { names, cursors } = peers.others(book, session, tab),
+      { role, access: now } = access.told(user, book);
     res.json({
       names,
       cursors: desk ? cursors : [],
       rev,
-      role: user.role,
-      ...(rev > Number(req.query.rev)
-        ? { project: view(user.role, project) }
-        : {}),
+      role,
+      access: now,
+      ...(rev > Number(req.query.rev) ? { project: view(user, project) } : {}),
     });
   });
 }

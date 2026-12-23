@@ -1,10 +1,9 @@
 // Who wrote a comment or started tracking changes. Clients send names along,
 // and the server decides which of them are true.
 import { mapScenes, scenesById } from "../shared/clean.ts";
-import type { Project, Scene } from "../shared/model.ts";
+import type { Note } from "../shared/comments.ts";
+import type { Project } from "../shared/model.ts";
 import { same } from "../shared/patch.ts";
-
-type Note = NonNullable<Scene["comments"]>[number];
 
 /**
  * A project as somebody other than the owner may store it. New comments and
@@ -23,6 +22,10 @@ export function signed(
 ): Project {
   const before = scenesById(versions[0]);
   let known: ReturnType<typeof index> | undefined;
+  const now = new Date().toISOString();
+  /** A time that a client sent, if it can be true. */
+  const past = (at = "") =>
+    Date.parse(at) <= Date.parse(now) ? new Date(at).toISOString() : undefined;
   const added = " (added by " + name + ")";
   /** A name the server knows nothing about. In a file it can be true. */
   const claimed = (author: string) =>
@@ -35,12 +38,24 @@ export function signed(
   const note = (x: Note): Note => {
     known ??= index(versions);
     const old = known.notes.get(x.id);
+    const replies = x.replies?.map((y) => {
+      const was = old?.replies?.find((z) => z.id === y.id);
+      if (was) return was.author === name ? { ...was, body: y.body } : was;
+      return y.author === name || known!.words.has(key(y.author, y.body))
+        ? { ...y, at: past(y.at) ?? now }
+        : { ...y, author: claimed(y.author), at: past(y.at) ?? now };
+    });
+    if (replies && !same(replies, x.replies)) x = { ...x, replies };
     if (old) {
-      const body = old.author === name ? x.body : old.body;
-      return x.author === old.author && x.body === body
-        ? x
-        : { ...x, author: old.author, body };
+      const { author, at } = old,
+        body = author === name ? x.body : old.body;
+      if (x.author === author && x.body === body && x.at === at) return x;
+      const next = { ...x, author, body, at };
+      if (!at) delete next.at;
+      return next;
     }
+    // One without a date is older than dates are.
+    if (x.at && !past(x.at)) x = { ...x, at: now };
     // A copied scene has copies of its comments.
     if (x.author === name || known.words.has(key(x.author, x.body))) return x;
     return { ...x, author: claimed(x.author) };
@@ -76,7 +91,8 @@ function index(versions: Project[]) {
     for (const scene of scenesById(version).values()) {
       for (const x of scene.comments ?? []) {
         if (!notes.has(x.id)) notes.set(x.id, x);
-        words.add(key(x.author, x.body));
+        for (const y of [x, ...(x.replies ?? [])])
+          words.add(key(y.author, y.body));
       }
       const { tracking: t } = scene;
       if (t && !tracking.has(key(scene.id, t.date)))

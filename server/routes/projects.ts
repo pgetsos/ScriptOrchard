@@ -1,8 +1,7 @@
 // The project list, creation (blank, universe, duplicate or sample), rename
-// and deletion. Changes are for the owner.
+// and deletion.
 import type { Express } from "express";
 import policy from "../../packaging/standalone/policy.json" with { type: "json" };
-import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { unpack } from "../portable.ts";
@@ -25,7 +24,8 @@ export function projectListRoutes(app: Express, tools: Services) {
     res.json(
       store
         .books()
-        .filter((b) => access.role(res.locals.user, b.id) !== "none")
+        .map((b) => ({ ...b, role: access.role(res.locals.user, b.id) }))
+        .filter((b) => b.role !== "none")
         .map((b) => {
           const { title, words, edited, untouched } = projectSummary(
             store,
@@ -41,30 +41,25 @@ export function projectListRoutes(app: Express, tools: Services) {
         }),
     ),
   );
-  app.post(
-    "/api/projects/portable",
-    allow("manage"),
-    json(policy.portableLimit),
-    (req, res) => {
-      try {
-        const { project, files } = unpack(req.body);
-        const id = store.create(
-          project.title || "Imported project",
-          undefined,
-          undefined,
-          project,
-          files,
-        );
-        res.json({ id });
-      } catch {
-        res.status(400).json({
-          error:
-            "Could not import this project. Check the file format, media and free space.",
-        });
-      }
-    },
-  );
-  app.post("/api/projects", allow("manage"), body, (req, res) => {
+  app.post("/api/projects/portable", json(policy.portableLimit), (req, res) => {
+    try {
+      const { project, files } = unpack(req.body);
+      const id = store.create(
+        project.title || "Imported project",
+        undefined,
+        undefined,
+        project,
+        files,
+      );
+      res.json({ id });
+    } catch {
+      res.status(400).json({
+        error:
+          "Could not import this project. Check the file format, media and free space.",
+      });
+    }
+  });
+  app.post("/api/projects", body, (req, res) => {
     const sample = req.body.sample === true;
     const name = title(req.body.title) || (sample ? "The Lantern Tide" : "");
     if (!name) return res.status(400).json({ error: "Enter a title" });
@@ -96,7 +91,7 @@ export function projectListRoutes(app: Express, tools: Services) {
     );
     res.json({ id, preset });
   });
-  app.patch("/api/projects/:id", allow("manage"), body, (req, res) => {
+  app.patch("/api/projects/:id", body, (req, res) => {
     const book = req.params.id;
     const name = title(req.body.title);
     if (!store.universe(book))
@@ -111,7 +106,7 @@ export function projectListRoutes(app: Express, tools: Services) {
     live.send(book, "message", "changed");
     res.json({ rev: next });
   });
-  app.delete("/api/projects/:id", allow("manage"), body, async (req, res) => {
+  app.delete("/api/projects/:id", body, async (req, res) => {
     const book = req.params.id;
     if (!store.universe(book))
       return res.status(404).json({ error: "Project unavailable" });

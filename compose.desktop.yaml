@@ -24,6 +24,9 @@ services:
       # Set these when people open the workspace under a name of its own.
       PUBLIC_URL: ${PUBLIC_URL:-}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      # Sends invitations by email. Needs both, and PUBLIC_URL.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-}
       SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
       MEDIA_QUOTA_MB: ${MEDIA_QUOTA_MB:-}

@@ -2,10 +2,11 @@
 import { isDeepStrictEqual } from "node:util";
 import express, { type Express, type Response } from "express";
 import { cleanProject } from "../../shared/clean.ts";
+import { keepComments } from "../../shared/comments.ts";
 import { isEncoding } from "../../shared/encodings.ts";
 import { isHeadingChoice } from "../../shared/imports.ts";
 import type { Project } from "../../shared/model.ts";
-import { allow } from "../access.ts";
+import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { signed } from "../authors.ts";
@@ -22,11 +23,13 @@ export function projectRoutes(app: Express, tools: Services) {
   /** The newest version, as the person who asks may see it. */
   function current({ book, user }: Response["locals"]) {
     const { rev, project } = store.head(book)!;
-    return { rev, project: view(user.role, project) };
+    return {
+      rev,
+      project: view(user, project),
+      user: { name: user.name, ...access.told(user, book) },
+    };
   }
-  app.get("/api/project", (_req, res) =>
-    res.json({ ...current(res.locals), user: res.locals.user }),
-  );
+  app.get("/api/project", (_req, res) => res.json(current(res.locals)));
   app.get("/api/workspace", (_req, res) => {
     const { book, user } = res.locals;
     res.json({
@@ -38,10 +41,9 @@ export function projectRoutes(app: Express, tools: Services) {
       projectPreset: preferences.preset(user.name, book),
       prompts: preferences.prompts(user.name),
       dictionary: preferences.words(user.name),
-      user,
     });
   });
-  app.get("/api/activity", allow("desk"), (_req, res) =>
+  app.get("/api/activity", (_req, res) =>
     res.json(
       db
         .prepare(
@@ -50,10 +52,10 @@ export function projectRoutes(app: Express, tools: Services) {
         .all(res.locals.book),
     ),
   );
-  app.get("/api/history", allow("desk"), (_req, res) =>
+  app.get("/api/history", (_req, res) =>
     res.json(store.history(res.locals.book)),
   );
-  app.get("/api/history/:id", allow("desk"), (req, res) => {
+  app.get("/api/history/:id", (req, res) => {
     const rev = Number(req.params.id);
     const project = store.version(res.locals.book, rev);
     if (!project) {
@@ -114,7 +116,7 @@ export function projectRoutes(app: Express, tools: Services) {
         .some(
           (b) =>
             b.universe === store.universe(book) &&
-            access.role(user, b.id) !== "editor",
+            !access.may(user, b.id, "write"),
         )
     ) {
       const shared = (p: Project) =>
@@ -134,6 +136,8 @@ export function projectRoutes(app: Express, tools: Services) {
         user.name,
         label === "Import" || label === "Restore",
       );
+    // The answer has to name comments that this client doesn't know yet.
+    project = keepComments(project, stored.project);
     // Older clients and files embed images and recordings in the project.
     const embedded = embeddedSize(project),
       full = embedded && media.full(book, embedded);
@@ -166,7 +170,7 @@ export function projectRoutes(app: Express, tools: Services) {
   });
   app.post(["/api/recall", "/api/passages"], body, async (req, res) => {
     const { book, user } = res.locals,
-      owner = user.role === "owner";
+      owner = can(user.role, "manage");
     const source = store.head(book)!;
     if (source.rev !== req.body.rev)
       return res.status(409).json({ error: conflict });

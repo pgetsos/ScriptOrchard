@@ -1,7 +1,6 @@
 // For the owner: how the server is doing, and what it lets people use.
 import type { Express, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
-import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { optional } from "../features.ts";
@@ -16,14 +15,11 @@ const names = {
 
 export function serverRoutes(app: Express, tools: Services) {
   const { db, features, offsite, sessions, users, updates } = tools;
-  const owner = allow("manage");
-  app.get("/api/server", owner, (_req, res) => {
+  app.get("/api/server", (_req, res) => {
     res.set("Cache-Control", "no-store").json(overview(tools));
   });
-  app.get("/api/server/features", owner, (_req, res) =>
-    res.json(features.all()),
-  );
-  app.put("/api/server/features", owner, json("4kb"), (req, res) => {
+  app.get("/api/server/features", (_req, res) => res.json(features.all()));
+  app.put("/api/server/features", json("4kb"), (req, res) => {
     for (const feature of optional) {
       const value = req.body[feature];
       if (typeof value !== "boolean" || value === features.on(feature))
@@ -42,7 +38,6 @@ export function serverRoutes(app: Express, tools: Services) {
   // Nothing is asked for before the owner turned the check on.
   app.post(
     "/api/server/updates",
-    owner,
     rateLimit({ windowMs: 60000, limit: 5 }),
     json("4kb"),
     async (_req, res) => {
@@ -58,10 +53,8 @@ export function serverRoutes(app: Express, tools: Services) {
     res.status(403).json({ error: "Check the owner password." });
     return false;
   };
-  app.get("/api/server/offsite", owner, (_req, res) =>
-    res.json(offsite.status()),
-  );
-  app.put("/api/server/offsite", owner, few, json("16kb"), async (req, res) => {
+  app.get("/api/server/offsite", (_req, res) => res.json(offsite.status()));
+  app.put("/api/server/offsite", few, json("16kb"), async (req, res) => {
     if (!(await allowed(req, res))) return;
     try {
       offsite.save(req.body);
@@ -78,44 +71,30 @@ export function serverRoutes(app: Express, tools: Services) {
     );
     res.json(offsite.status());
   });
-  app.delete(
-    "/api/server/offsite",
-    owner,
-    few,
-    json("4kb"),
-    async (req, res) => {
-      if (!(await allowed(req, res))) return;
-      offsite.remove();
-      audit(db, "*", res.locals.user.name, "Off-site backups", "Removed");
-      res.json(offsite.status());
-    },
-  );
-  app.post(
-    "/api/server/offsite/test",
-    owner,
-    few,
-    json("4kb"),
-    async (_req, res) => {
-      const { signal } = tools.controller(res);
-      try {
-        await offsite.test(
-          AbortSignal.any([signal, AbortSignal.timeout(90000)]),
-        );
-      } catch (error) {
-        const { name, message } = error as Error;
-        if (!signal.aborted)
-          res.status(502).json({
-            error:
-              name === "TimeoutError"
-                ? "The storage did not answer in time."
-                : message,
-          });
-        return;
-      }
-      res.json({ ok: true });
-    },
-  );
-  app.post("/api/server/offsite/send", owner, few, json("4kb"), (_req, res) => {
+  app.delete("/api/server/offsite", few, json("4kb"), async (req, res) => {
+    if (!(await allowed(req, res))) return;
+    offsite.remove();
+    audit(db, "*", res.locals.user.name, "Off-site backups", "Removed");
+    res.json(offsite.status());
+  });
+  app.post("/api/server/offsite/test", few, json("4kb"), async (_req, res) => {
+    const { signal } = tools.controller(res);
+    try {
+      await offsite.test(AbortSignal.any([signal, AbortSignal.timeout(90000)]));
+    } catch (error) {
+      const { name, message } = error as Error;
+      if (!signal.aborted)
+        res.status(502).json({
+          error:
+            name === "TimeoutError"
+              ? "The storage did not answer in time."
+              : message,
+        });
+      return;
+    }
+    res.json({ ok: true });
+  });
+  app.post("/api/server/offsite/send", few, json("4kb"), (_req, res) => {
     try {
       offsite.now(res.locals.user.name);
     } catch (error) {
@@ -123,7 +102,7 @@ export function serverRoutes(app: Express, tools: Services) {
     }
     res.status(202).json(offsite.status());
   });
-  app.post("/api/server/sign-out", owner, json("4kb"), (req, res) => {
+  app.post("/api/server/sign-out", json("4kb"), (req, res) => {
     const name = String(req.body.name || "");
     const { user, session } = res.locals;
     if (name !== "owner" && !users.exists(name))

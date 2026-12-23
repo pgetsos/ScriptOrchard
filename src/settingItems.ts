@@ -43,10 +43,12 @@ export const settingItems: {
   { key: "prompts", label: "Assistant prompts", section: "AI" },
   {
     key: "accounts",
-    label: "Writer accounts",
-    section: "Workspace",
-    owner: true,
+    label: "People and writer accounts",
+    section: "Team",
   },
+  { key: "invitations", label: "Invitations", section: "Team" },
+  { key: "reader-links", label: "Reader links", section: "Team" },
+  { key: "co-owners", label: "Co-owners", section: "Team", owner: true },
   {
     key: "backups",
     label: "Server backups",
@@ -88,9 +90,18 @@ export const settingItems: {
   },
 ];
 
-export function settingsNavigation(owner: boolean, desktop: boolean) {
+export function settingsNavigation(
+  owner: boolean,
+  desktop: boolean,
+  /** Whether this person looks after the people of the open project. */
+  people = owner,
+) {
   const sections = settingsSections.filter((x) =>
-    x === "Server" ? owner && !desktop : owner || x !== "Workspace",
+    x === "Team"
+      ? people && !desktop
+      : x === "Server"
+        ? owner && !desktop
+        : owner || x !== "Workspace",
   );
   const label = (section: string) =>
     desktop && section === "Account" ? "Desktop" : section;
@@ -102,7 +113,6 @@ export function settingsNavigation(owner: boolean, desktop: boolean) {
     "sign-out",
     "install",
     "offline",
-    "accounts",
     "ai-access",
   ]);
   const items = settingItems

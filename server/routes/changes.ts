@@ -7,23 +7,23 @@ import type { Services } from "../app.ts";
 
 /** What a person sees of a project. Someone who only reads gets less of it. */
 export type View = (project: Project, user: User) => Project;
-export type Changes =
+export type Changes<T = Project> =
   /** Apply `patch` to revision `from`. The result has the digest `sum`. */
   | { rev: number; from: number; patch: Op[]; sum: number }
   /** Replace what you have. */
-  | { rev: number; project: Project };
+  | { rev: number; project: T };
 
 /**
  * The newest version of a project for someone who has revision `from`: the
  * difference when that is worth it, otherwise all of it. Both sides go through
  * `view` first, so a patch never holds more than its reader may see.
  */
-export function changesSince(
+export function changesSince<T extends object = Project>(
   store: Services["store"],
   book: string,
   from: number,
-  view: (project: Project) => Project = (project) => project,
-): Changes | undefined {
+  view: (project: Project) => T = (project) => project as unknown as T,
+): Changes<T> | undefined {
   const head = store.head(book);
   if (!head) return;
   const { rev } = head,
@@ -38,7 +38,11 @@ export function changesSince(
   return { rev, from, patch, sum: digest(project) };
 }
 
-export function changeRoutes(app: Express, { store }: Services, view?: View) {
+export function changeRoutes(
+  app: Express,
+  { access, store }: Services,
+  view?: View,
+) {
   // /api/changes is the event stream that says when to ask here.
   app.get("/api/project/changes", (req, res) => {
     const { book, user } = res.locals;
@@ -52,7 +56,8 @@ export function changeRoutes(app: Express, { store }: Services, view?: View) {
       view && ((project) => view(project, user)),
     );
     // Readers get less. The page must not mix that with a writer's version.
-    if (changes) res.json({ ...changes, role: user.role });
+    // It knows the role by the same name that /api/project gave it.
+    if (changes) res.json({ ...changes, role: access.told(user, book).role });
     else res.status(404).json({ error: "Project unavailable" });
   });
 }

@@ -10,6 +10,7 @@ import policy from "../packaging/standalone/policy.json";
 import type { CutSource } from "./Cutscenes";
 import { change } from "../shared/change.ts";
 import type { Editor } from "@tiptap/core";
+import type { Person } from "./access";
 import { cacheDraft, cacheLastWords, isUnlocked, openCopy } from "./offline";
 import {
   useEffect,
@@ -149,7 +150,8 @@ export type Snapshot = {
   rev: number;
   project: Project;
   base?: Project;
-  user?: { name: string; role: string };
+  /** `may` lists what the server allows here, see access.ts. */
+  user?: Person;
   /** The server went back to this revision from a later one. */
   restored?: boolean;
   /** Text of shared drafts that wasn't sent yet, in an offline copy. */
@@ -213,7 +215,7 @@ function desktopJournal(desktop: NonNullable<typeof window.orchard>) {
 // live outside React state, so only the components that show them re-render:
 // the open page through <Live>, the status through useSaveStatus.
 function createDocument(initial: Snapshot) {
-  const user = initial.user || { name: "owner", role: "owner" };
+  const user: Person = initial.user || { name: "owner", role: "owner" };
   // What an offline start needs besides the project. Kept current below.
   let extras: Partial<Snapshot> = {};
   const sync = createSync(initial, {

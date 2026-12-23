@@ -2,11 +2,15 @@
 // belongs to one person and one project and does less than that person may.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { can, type permissions, type Role } from "./access.ts";
+import {
+  can,
+  scopes,
+  type permissions,
+  type Role,
+  type Scope,
+} from "./access.ts";
 
 const DAY = 86400000;
-export const scopes = ["read", "write", "export"] as const;
-export type Scope = (typeof scopes)[number];
 export const tokenLimit = 20,
   longest = 366;
 const start = "sorch_";
@@ -64,7 +68,7 @@ export function tokens(
   }
   const useful = (name: string, book: string) => {
     const role = roleOf(name, book);
-    return role !== "none" && can(role, "write");
+    return role !== "none" && can(role, "program");
   };
   const drop = (id: string) =>
     Number(db.prepare("DELETE FROM tokens WHERE id=?").run(id).changes);
@@ -114,7 +118,7 @@ export function tokens(
       const found = read(row);
       const role = roleOf(found.name, found.book);
       // It doesn't come back to life when the person gets their role again.
-      if (found.expiry <= now || role === "none" || !can(role, "write")) {
+      if (found.expiry <= now || role === "none" || !can(role, "program")) {
         drop(found.id);
         return;
       }

@@ -33,7 +33,8 @@ A message is a `POST` request with JSON:
 | `test`             | The owner chooses Test                                    | Nothing                                             |
 
 Messages have titles, account names and numbers, but never the text of a scene
-or a comment. A list names 200 things at most. Restoring or importing a
+or a comment. Somebody with a reader link appears in `by` with the name of the
+link and “(guest)”. Replies send nothing. A list names 200 things at most. Restoring or importing a
 version sends nothing. Ignore types and fields you don’t know, because new ones
 can appear.
 

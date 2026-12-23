@@ -14,7 +14,7 @@ import {
 import { log } from "./log.ts";
 import { settings } from "./settings.ts";
 export type Identity = { name: string; role: "owner" | "editor" | "viewer" };
-async function hash(password: string, salt: string) {
+export async function hash(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
     scrypt(
       password,
@@ -28,8 +28,24 @@ async function hash(password: string, salt: string) {
 // The same length rule applies to new accounts, changes and resets.
 export const strongPassword = (password: string) =>
   password.length >= 16 && password.length <= 256;
+/** What is stored of a password. */
+type Sealed = { salt: string; digest: Buffer };
+async function seal(password: string): Promise<Sealed> {
+  const salt = randomBytes(16).toString("hex");
+  return { salt, digest: await hash(password, salt) };
+}
+/** Whether a new account can have this name. */
+const fits = (name: string) =>
+  /^[a-z0-9_.-]{2,32}$/.test(name) && name !== "owner";
 export function accounts(db: DatabaseSync) {
+  const insert = (name: string, role: string, { salt, digest }: Sealed) =>
+    db
+      .prepare("INSERT INTO writers VALUES (?,?,?,?)")
+      .run(name, role, salt, digest);
   return {
+    fits,
+    seal,
+    insert,
     list: () =>
       db
         .prepare("SELECT name,role FROM writers ORDER BY name")
@@ -46,8 +62,7 @@ export function accounts(db: DatabaseSync) {
     // Keeps the role, project access and two-step sign-in of the account.
     async setPassword(name: string, password: string) {
       if (!strongPassword(password)) throw Error("Invalid password");
-      const salt = randomBytes(16).toString("hex");
-      const digest = await hash(password, salt);
+      const { salt, digest } = await seal(password);
       if (
         !db
           .prepare("UPDATE writers SET salt=?,digest=? WHERE name=?")
@@ -57,19 +72,12 @@ export function accounts(db: DatabaseSync) {
     },
     async add(name: string, password: string, role: string) {
       if (
-        !/^[a-z0-9_.-]{2,32}$/.test(name) ||
-        name === "owner" ||
+        !fits(name) ||
         !strongPassword(password) ||
         !["editor", "viewer"].includes(role)
       )
         throw Error("Invalid account");
-      const salt = randomBytes(16).toString("hex");
-      db.prepare("INSERT INTO writers VALUES (?,?,?,?)").run(
-        name,
-        role,
-        salt,
-        await hash(password, salt),
-      );
+      insert(name, role, await seal(password));
     },
     remove: (name: string) =>
       db.prepare("DELETE FROM writers WHERE name=?").run(name),

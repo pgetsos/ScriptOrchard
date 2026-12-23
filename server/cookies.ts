@@ -71,6 +71,34 @@ export function readSession(
   return found;
 }
 
+/**
+ * Each reader link has a cookie of its own, so it never takes the place of a
+ * sign-in or of another link.
+ */
+const linkName = (req: Request, id: string) =>
+  (useLocked(req) ? "__Host-" : "") + "so_link_" + id;
+const linkOptions = (req: Request) =>
+  useLocked(req) ? lockedOptions : plainOptions(req);
+/** Ids of links are part of a cookie name. */
+export const isLinkId = (id: unknown): id is string =>
+  typeof id === "string" && /^[a-f0-9]{16}$/.test(id);
+export const readLink = (req: Request, id: string) =>
+  isLinkId(id) ? read(req, linkName(req, id), "[\\w-]{43}") : undefined;
+export function setLink(
+  req: Request,
+  res: Response,
+  id: string,
+  secret: string,
+  expires: number,
+) {
+  res.cookie(linkName(req, id), secret, {
+    ...linkOptions(req),
+    maxAge: expires - Date.now(),
+  });
+}
+export const clearLink = (req: Request, res: Response, id: string) =>
+  void res.clearCookie(linkName(req, id), linkOptions(req));
+
 /** Marks a browser that has signed in before. See guesses.ts. */
 export const readDevice = (req: Request) => read(req, known, "[\\w.-]{20,200}");
 export function setDevice(req: Request, res: Response, value: string) {

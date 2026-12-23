@@ -31,6 +31,7 @@ export function freeze<T>(value: T): T {
   return Object.freeze(value);
 }
 const record = z.object({ id: text.min(1), title: text });
+const reply = z.object({ id: text, author: text, at: text, body: text });
 const note = z.object({
   id: text,
   quote: text,
@@ -38,6 +39,9 @@ const note = z.object({
   author: text,
   from: z.number(),
   resolved: z.boolean(),
+  /** When it was written. Unknown for comments from before 0.13. */
+  at: text.optional(),
+  replies: z.array(reply).optional(),
 });
 const comparison = z.object({
   variable: text,

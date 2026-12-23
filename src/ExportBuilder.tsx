@@ -17,6 +17,7 @@ import {
   type Flag,
 } from "../shared/exports";
 import type { ExportPreset, Publishing } from "../shared/schema";
+import { may } from "./access";
 import { ExportPreview } from "./ExportPreview";
 import { ExportScenes } from "./ExportScenes";
 import { CoverField, TextField, textOf, type TextName } from "./ExportTexts";
@@ -363,7 +364,7 @@ export function ExportBuilder({
               {check("titles", "Scene titles")}
               {check("numbers", "Scene numbers")}
               {check("mirror", "Margins for a bound book")}
-              {writer && check("comments", "Comments")}
+              {may(s, "comment") && check("comments", "Comments")}
             </div>
           </Part>
         )}

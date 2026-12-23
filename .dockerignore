@@ -32,11 +32,13 @@
 !index.html
 !install-godot.mjs
 !integrations
+!join.html
 !package-lock.json
 !package.json
 !packaging
 !playwright.config.ts
 !providers.mjs
+!read.html
 !server
 !setup.mjs
 !shared
@@ -47,6 +49,7 @@
 !test-narrative.mjs
 !tests
 !tsconfig.json
+!vite.config.ts
 **/node_modules
 **/dist
 **/release

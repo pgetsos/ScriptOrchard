@@ -3,9 +3,10 @@ import { closeHistory } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
 import DOMPurify from "dompurify";
 import { marked, Renderer, type Token } from "marked";
-import { decodeEntities } from "../shared/text";
 import { scriptHtml } from "../shared/script";
-import type { Scene } from "../shared/model";
+import { decodeEntities } from "../shared/text";
+
+export { sceneHTML } from "./sceneHtml";
 
 // Generated Markdown becomes sanitised rich text before it reaches the
 // manuscript, so paragraphs, emphasis and lists survive an insertion.
@@ -98,14 +99,6 @@ export function editorHTML(markdown: string) {
     .replace(/ target="_blank" rel="noopener noreferrer"/g, "");
   return html;
 }
-
-/**
- * A scene as HTML, which still has to be sanitised. Screenplays that earlier
- * releases imported are stored as plain lines. Markdown would run a name and
- * a speech together, so each line becomes a paragraph of its own.
- */
-export const sceneHTML = ({ html, body }: Pick<Scene, "body" | "html">) =>
-  html ? body : (scriptHtml(body) ?? marked.parse(body, { async: false }));
 
 /**
  * Put generated Markdown into the editor at a range, through the same parser

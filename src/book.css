@@ -1,0 +1,527 @@
+/* The page for people who came to read: the text, and little else. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.book-card {
+  box-sizing: border-box;
+  width: min(100% - 32px, 420px);
+  margin: 0 auto;
+  padding: 18vh 0 40px;
+  display: grid;
+  gap: 16px;
+}
+.book-card h1 {
+  font-size: var(--fs-2xl);
+  line-height: 1.25;
+}
+.book-card p {
+  color: var(--dim);
+}
+.book-card form,
+.book-card label {
+  display: grid;
+  gap: 6px;
+}
+.book-card form {
+  gap: 18px;
+}
+.book-card label {
+  color: var(--ink);
+}
+.book-card label input {
+  margin: 0;
+  min-height: 44px;
+}
+.book-card form [role="alert"] {
+  color: var(--danger);
+}
+.book-card a,
+.book-chapters > a {
+  color: var(--accent);
+}
+.book-card .primary {
+  min-height: 44px;
+}
+
+.book {
+  --bar: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.book-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--bar);
+  padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0
+    max(10px, env(safe-area-inset-left));
+  background: var(--base);
+  border-bottom: 1px solid var(--edge-soft);
+}
+.book-bar strong {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font: 600 var(--fs-body) var(--serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.book-bar button {
+  min-width: 44px;
+  min-height: 40px;
+  font-size: var(--fs-ui);
+}
+.book-bar button[aria-expanded="true"] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.book-look {
+  position: fixed;
+  z-index: 6;
+  top: calc(env(safe-area-inset-top) + var(--bar) + 6px);
+  inset-inline-end: 10px;
+  width: min(100vw - 20px, 250px);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px var(--shadow);
+}
+.book-look > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.book-look > div button {
+  min-width: 64px;
+  min-height: 40px;
+  border: 1px solid var(--edge);
+}
+.book-look fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.book-look label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.book-look input {
+  width: auto;
+  margin: 0;
+}
+.book-look label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.book-away {
+  grid-column: 1 / -1;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+  background: var(--card);
+}
+
+.book-chapters {
+  position: fixed;
+  z-index: 4;
+  top: calc(env(safe-area-inset-top) + var(--bar));
+  bottom: 0;
+  inset-inline: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px calc(24px + env(safe-area-inset-bottom));
+  background: var(--base);
+}
+.book-chapters[hidden] {
+  display: none;
+}
+.book-chapters ol {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.book-chapters li > small {
+  display: block;
+  padding: 16px 10px 4px;
+}
+.book-chapters li a {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.book-chapters li a > span:first-child {
+  min-width: 1.6em;
+  text-align: end;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.book-chapters li a > small {
+  margin-inline-start: auto;
+  padding: 0 7px;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+}
+.book-chapters li a:hover {
+  background: var(--hover);
+}
+.book-chapters li a[aria-current] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.book-chapters li a[aria-current] > * {
+  color: inherit;
+}
+.book-about {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 14px 10px 0;
+  border-top: 1px solid var(--edge-soft);
+}
+.book-about button {
+  padding-inline: 0;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.book-text {
+  min-width: 0;
+  padding: 8px max(20px, env(safe-area-inset-right)) 40vh
+    max(20px, env(safe-area-inset-left));
+  font-family: var(--serif);
+  line-height: 1.7;
+}
+.book-text > * {
+  max-width: 34em;
+  margin-inline: auto;
+}
+.book-title {
+  padding: 12vh 0 6vh;
+  text-align: center;
+}
+.book-title p {
+  font-size: 2em;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.book-text h1 {
+  margin: 0;
+  padding: 2.2em 0 1.4em;
+  font-size: 1.6em;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.book-text h1 small {
+  display: block;
+  font:
+    500 var(--fs-sm) / 2 "Inter Variable",
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+}
+.book-text h1 span {
+  display: block;
+}
+.book-break {
+  margin: 1.6em 0;
+  text-align: center;
+  color: var(--dim);
+}
+.book-text [data-scene] {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.book-text [data-scene] :is(p, h1, h2, h3, h4, li, blockquote, td, th) {
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+.book-text [data-scene] > * {
+  margin: 0 0 0.9em;
+  /* Clear of the bar when somebody comes back to a paragraph. */
+  scroll-margin-top: calc(env(safe-area-inset-top) + 68px);
+}
+.book-text [data-scene] :is(h1, h2, h3, h4) {
+  padding: 0;
+  margin: 1.6em 0 0.6em;
+  font-size: 1.15em;
+}
+.book-text [data-scene] blockquote {
+  margin-inline: 1.4em;
+  color: inherit;
+}
+.book-text [data-scene] table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.book-text [data-scene] :is(td, th) {
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+}
+.book-text a {
+  color: var(--accent);
+}
+.book-text figure {
+  width: min(100%, var(--picture-width, 100%));
+  margin: 1.4em auto;
+}
+.book-text figure[data-align="left"] {
+  margin-left: 0;
+}
+.book-text figure[data-align="right"] {
+  margin-right: 0;
+}
+.book-text [data-scene] img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 3px;
+}
+.book-text figure img {
+  width: 100%;
+}
+.book-text figcaption {
+  margin-top: 0.5em;
+  font-size: 0.86em;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--dim);
+}
+.book-text sup {
+  line-height: 0;
+}
+.book-text [data-note],
+.book-notes button {
+  min-height: 0;
+  padding: 0 0.3em;
+  font: inherit;
+  line-height: 1;
+  color: var(--accent);
+  border-radius: 4px;
+}
+/* The number is small, and a finger is not. */
+.book-text [data-note] {
+  position: relative;
+}
+.book-text [data-note]::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+.book-notes {
+  margin-block: 3em 0;
+  padding: 1.2em 0 0 1.8em;
+  border-top: 1px solid var(--edge);
+  font-size: 0.86em;
+  line-height: 1.55;
+  text-align: start;
+}
+.book-notes li {
+  padding: 0.25em 0;
+  overflow-wrap: anywhere;
+}
+.book-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 48px;
+  font-family: "Inter Variable", system-ui, sans-serif;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+}
+.book-turn a {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.book-turn a[rel="next"] {
+  justify-content: flex-end;
+  text-align: end;
+}
+.book-turn a:hover {
+  background: var(--hover);
+}
+.book-turn small {
+  display: block;
+}
+.book :is(a, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+::highlight(commented) {
+  background-color: #e8c85b3d;
+  text-decoration: underline;
+  text-decoration-color: #c9a02c;
+}
+::highlight(current-comment) {
+  background-color: #e8c85b80;
+}
+
+.book-comment {
+  position: fixed;
+  z-index: 7;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 44px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.book-comments .comments-head h2 {
+  flex: 1;
+  font:
+    600 var(--fs-md) / 1.3 "Inter Variable",
+    system-ui,
+    sans-serif;
+}
+/* On a phone the comments cover the lower part of the text. */
+.book .book-comments {
+  position: fixed;
+  z-index: 5;
+  inset-inline: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 58dvh;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  border-inline-start: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -8px 24px var(--shadow);
+}
+@media (max-width: 699px) {
+  .book-bar button > span:not([aria-hidden], .sr-only) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (min-width: 700px) {
+  .book-chapters {
+    inset-inline-end: auto;
+    width: 320px;
+    border-inline-end: 1px solid var(--edge-soft);
+  }
+  .book .book-comments {
+    top: calc(env(safe-area-inset-top) + var(--bar));
+    inset-inline-start: auto;
+    width: 350px;
+    max-height: none;
+    border-top: 0;
+    border-inline-start: 1px solid var(--edge);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* There is room for the panels beside the text. */
+@media (min-width: 1100px) {
+  .book[data-chapters] .book-text {
+    padding-inline-start: 340px;
+  }
+  .book[data-talking] .book-text {
+    padding-inline-end: 370px;
+  }
+}
+@media (min-width: 700px) and (max-width: 1099px) {
+  .book[data-talking] .book-text {
+    padding-inline-end: 370px;
+  }
+}
+@media print {
+  .book-bar,
+  .book-turn,
+  .book-chapters,
+  .book-comments,
+  .book-comment {
+    display: none;
+  }
+}
+/* The page behind an invitation shares the card. */
+.book-invited {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.book-invited li {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+.book-invited strong,
+.book-invited small {
+  display: block;
+}
+.book-invited strong {
+  font-family: var(--serif);
+  font-size: var(--fs-lg);
+}
+.book-secret,
+.book-card details[open] {
+  display: grid;
+  gap: 6px;
+}
+.book-card details[open] {
+  gap: 18px;
+}
+.book-card summary {
+  padding: 8px 0;
+  color: var(--accent);
+}
+.book-secret > div {
+  position: relative;
+}
+.book-secret input {
+  min-height: 44px;
+  padding-inline-end: 50px;
+}
+.book-secret button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 46px;
+  color: var(--dim);
+}

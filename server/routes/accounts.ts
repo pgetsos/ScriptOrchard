@@ -1,7 +1,7 @@
-// The owner's list of people: adding, removing, access and password resets.
+// The list of people: adding, removing, access and password resets.
 import express, { type Express } from "express";
-import { allow } from "../access.ts";
 import { strongPassword } from "../accounts.ts";
+import { accountRole, can, isGiven, refusals, type User } from "../access.ts";
 import type { Services } from "../app.ts";
 import { needsBody } from "../body.ts";
 import { log } from "../log.ts";
@@ -10,21 +10,26 @@ import { projectSummary } from "../projects.ts";
 
 export function accountRoutes(app: Express, tools: Services) {
   const { access, db, factors, preferences, sessions, store, users } = tools;
-  const list = () =>
-    users.list().map((u) => ({
-      name: u.name,
-      role: u.role,
-      projects: store.books().map((b) => ({
-        id: b.id,
-        title: projectSummary(store, b.id).title,
-        role: access.role(u, b.id),
-      })),
-    }));
-  app.get("/api/accounts", allow("manage"), (_req, res) => res.json(list()));
+  /** The people of the projects that somebody looks after. */
+  function list(user: User) {
+    const books = store
+      .books()
+      .filter((b) => access.may(user, b.id, "people"))
+      .map((b) => ({ id: b.id, title: projectSummary(store, b.id).title }));
+    const everyone = can(user.role, "manage");
+    return users
+      .list()
+      .map((u) => ({
+        name: u.name,
+        role: u.role,
+        projects: books.map((b) => ({ ...b, role: access.role(u, b.id) })),
+      }))
+      .filter((u) => everyone || u.projects.some((p) => p.role !== "none"));
+  }
+  app.get("/api/accounts", (_req, res) => res.json(list(res.locals.user)));
   // Owner reset: keeps project access and two-step sign-in, ends all sessions.
   app.post(
     "/api/accounts/password",
-    allow("manage"),
     express.json({ limit: "4kb" }),
     needsBody,
     async (req, res) => {
@@ -60,26 +65,38 @@ export function accountRoutes(app: Express, tools: Services) {
   );
   app.post(
     "/api/accounts",
-    allow("manage"),
     express.json({ limit: "4kb" }),
     needsBody,
     async (req, res) => {
-      const body = req.body ?? {};
+      const { body } = req,
+        { user } = res.locals;
       const name = String(body.name || "")
         .trim()
         .toLowerCase();
-      const target = String(body.project || req.get("X-Project") || "main");
+      const target = String(body.project || res.locals.book);
       if (!store.universe(target))
         return res.status(400).json({ error: "Unknown project." });
       if (body.permission) {
+        const from = access.role({ name, role: "viewer" }, target),
+          to = String(body.permission);
+        if (!access.mayGive(user, target, from, to))
+          return res.status(403).json({ error: refusals.people });
+        // Names of people from other projects are not theirs to try out.
+        if (from === "none" && !can(user.role, "manage"))
+          return res.status(403).json({
+            error: "Invite this person to add them to the project.",
+          });
         try {
-          access.assign(name, target, body.permission);
+          access.assign(name, target, to);
         } catch {
           return res
             .status(400)
             .json({ error: "Choose a writer and access level." });
         }
-      } else if (body.remove) {
+        // Accounts work in every project, so they are for the owner.
+      } else if (!can(user.role, "manage"))
+        return res.status(403).json({ error: refusals.manage });
+      else if (body.remove) {
         if (name === "owner") return res.sendStatus(400);
         access.forget(name);
         users.remove(name);
@@ -89,7 +106,12 @@ export function accountRoutes(app: Express, tools: Services) {
         sessions.endAll(name);
       } else
         try {
-          await users.add(name, String(body.password || ""), body.role);
+          if (!isGiven(body.role)) throw Error("Invalid role");
+          await users.add(
+            name,
+            String(body.password || ""),
+            accountRole(body.role),
+          );
           access.assign(name, target, body.role);
         } catch {
           res.status(400).json({
@@ -102,11 +124,11 @@ export function accountRoutes(app: Express, tools: Services) {
       audit(
         db,
         target,
-        "owner",
+        user.name,
         "Account",
         name + " · " + (body.remove ? "removed" : body.permission || body.role),
       );
-      res.json(list());
+      res.json(list(user));
     },
   );
 }

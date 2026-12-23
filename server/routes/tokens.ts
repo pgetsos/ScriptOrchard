@@ -2,12 +2,12 @@
 import type { Express } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { can } from "../access.ts";
+import { can, scopes } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { audit } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
-import { longest, scopes } from "../tokens.ts";
+import { longest } from "../tokens.ts";
 import { rightPassword } from "./session.ts";
 
 const wanted = z.object({
@@ -33,7 +33,7 @@ export function tokenRoutes(app: Express, tools: Services) {
         .books()
         .filter(({ id }) => {
           const role = access.role(user, id);
-          return role !== "none" && can(role, "write");
+          return role !== "none" && can(role, "program");
         })
         .map(({ id }) => ({ id, title: title(id) })),
       // The owner answers for everything that can reach the workspace.

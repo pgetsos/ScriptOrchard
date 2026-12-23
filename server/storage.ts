@@ -9,6 +9,7 @@ import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { freeze, outsize, schema, stored } from "../shared/schema.ts";
 import { apply, copy, same } from "../shared/patch.ts";
 import { cleanProject } from "../shared/clean.ts";
+import { keepComments } from "../shared/comments.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -67,7 +68,7 @@ const checked = (content: unknown): Project =>
   reading(() => freeze(stored.parse(content)));
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 const automatic = (label: string) =>
-  label === "Autosave" || label === "Universe";
+  label === "Autosave" || label === "Universe" || label === "Comment";
 const scenesOf = (p: Project) =>
   p.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes));
 
@@ -383,7 +384,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       days = new Set<string>(),
       named = new Map<string, number>(),
       drop: number[] = [];
-    let recent = 0;
+    let recent = 0,
+      discussed = 0;
     for (const row of rows) {
       const age = now - Date.parse(row.created),
         hour = row.created.slice(0, 13),
@@ -400,8 +402,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
           drop.push(row.id);
         continue;
       }
+      // Many comments in a short time must not push out what somebody wrote.
+      const newer = row.label === "Comment" ? discussed++ : recent++;
       if (
-        recent++ < 50 ||
+        newer < 50 ||
         protect.has(row.id) ||
         (age <= 7 * DAY && !hours.has(hour)) ||
         (age <= 90 * DAY && !days.has(day))
@@ -516,7 +520,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         if (!closed.changes) return null;
         audit(db, book, actor, "Closed shared draft", closeRoom.scene);
       }
-      let p = value;
+      let p = label === "Comment" ? value : keepComments(value, before);
       // Older clients and backups embed recordings and portraits.
       if (hasInlineMedia(p)) externalize(db, book, (p = copy(p)));
       const shared = (project: Project) =>

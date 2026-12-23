@@ -16,12 +16,12 @@ import {
   wordCount,
 } from "../../shared/text.ts";
 import { toMarkdown } from "../../shared/toMarkdown.ts";
+import { scopeFor } from "../access.ts";
 import type { Services } from "../app.ts";
 import { signed } from "../authors.ts";
 import { json } from "../body.ts";
 import { onError } from "../http.ts";
 import { embeddedSize } from "../mediaLibrary.ts";
-import type { Scope } from "../tokens.ts";
 import { manuscripts } from "./exports.ts";
 
 const textFormats = {
@@ -114,26 +114,30 @@ export function apiRoutes(
     res.locals.book = token.book;
     next();
   });
-  const needs =
-    (scope: Scope): RequestHandler =>
-    (_req, res, next) => {
-      if (res.locals.token.scopes.includes(scope)) return next();
-      res
-        .status(403)
-        .json({ error: `This token has no permission to ${scope}.` });
-    };
+  // The table in access.ts says which permission an address needs.
+  const allowed: RequestHandler = (req, res, next) => {
+    const scope = scopeFor(req.method, req.baseUrl + req.path);
+    if (!scope)
+      return void res
+        .status(404)
+        .json({ error: "There is nothing at this address." });
+    if (res.locals.token.scopes.includes(scope)) return next();
+    res
+      .status(403)
+      .json({ error: `This token has no permission to ${scope}.` });
+  };
   const ours: RequestHandler = (req, res, next) => {
     if (req.params.project === res.locals.book) return next();
     // Whether another project exists is not this token's business.
     res.status(404).json({ error: "This token belongs to another project." });
   };
-  const reading = perMinute(600, needs("read")),
-    writing = perMinute(120, needs("write")),
-    exporting = perMinute(30, needs("export"));
+  const reading = perMinute(600, allowed),
+    writing = perMinute(120, allowed),
+    exporting = perMinute(30, allowed);
   /** The newest version, as the person behind the token may see it. */
   function current({ book, user }: express.Response["locals"]) {
     const { rev, project } = store.head(book)!;
-    return { revision: rev, project: view(user.role, project) };
+    return { revision: rev, project: view(user, project) };
   }
   const summary = (
     { revision, project }: ReturnType<typeof current>,

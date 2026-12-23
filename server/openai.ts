@@ -1,5 +1,6 @@
 import { stripTags } from "../shared/text.ts";
 import type { DatabaseSync } from "node:sqlite";
+import { can, type Role } from "./access.ts";
 import { log, logEvery } from "./log.ts";
 import { moved, webAddress } from "./outbound.ts";
 import { sealer } from "./seal.ts";
@@ -187,13 +188,13 @@ export function openai(
     cache = { base: c.baseUrl, at: Date.now(), names };
     return names;
   }
-  // Owners always qualify. Editors need the owner's consent. Viewers never.
-  function allowed(role: string) {
+  // The owner always qualifies. People who write need the owner's consent.
+  function allowed(role: Role) {
     const c = config();
     if (!c.baseUrl) return false;
-    return role === "owner" || (role === "editor" && c.editors);
+    return can(role, "manage") || (can(role, "write") && c.editors);
   }
-  async function models(role: string) {
+  async function models(role: Role) {
     if (!allowed(role)) return [];
     try {
       return (await list()).map((m) => prefix + m);

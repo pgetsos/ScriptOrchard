@@ -63,6 +63,15 @@ export function fullProject(): Project {
         author: hidden("commenter"),
         from: 1,
         resolved: false,
+        at: "2026-01-02T03:04:05.000Z",
+        replies: [
+          {
+            id: "r1",
+            author: hidden("answering"),
+            at: "2026-01-03T03:04:05.000Z",
+            body: hidden("answer"),
+          },
+        ],
       },
     ],
   };

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import express, { type Express, type Response } from "express";
 import { z } from "zod";
-import { allow, can } from "../access.ts";
+import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { mediaIds, scenePictures, sniff } from "../media.ts";
@@ -15,7 +15,7 @@ export function mediaRoutes(
   /** Whether someone may see a file: readers only those of their copy. */
   function visible({ book, user }: Response["locals"]) {
     if (can(user.role, "desk")) return () => true;
-    const seen = view(user.role, store.head(book)!.project);
+    const seen = view(user, store.head(book)!.project);
     const ids = mediaIds(seen),
       pictures = scenePictures(seen);
     return (id: string) => ids.has(id) || pictures.has(id);
@@ -57,10 +57,10 @@ export function mediaRoutes(
     },
   );
   // What the project stores and which files nothing uses, for its owner.
-  app.get("/api/media-usage", allow("manage"), async (_req, res) => {
+  app.get("/api/media-usage", async (_req, res) => {
     res.json(await media.usage(res.locals.book));
   });
-  app.delete("/api/media", allow("manage"), json("64kb"), async (req, res) => {
+  app.delete("/api/media", json("64kb"), async (req, res) => {
     const ids = z.array(z.string().max(100)).max(1000).safeParse(req.body.ids);
     if (!ids.success)
       return res.status(400).json({ error: "Choose the files to remove." });
@@ -92,7 +92,13 @@ export function mediaRoutes(
       return res.sendStatus(404);
     // A media id (random, or a hash of the bytes) always names the same content.
     // Asking again after an hour costs little and notices lost access.
-    res.set("Cache-Control", "private, max-age=3600, must-revalidate");
+    // A link can end at any moment, so its readers ask each time.
+    res.set(
+      "Cache-Control",
+      res.locals.user.guest
+        ? "private, no-cache"
+        : "private, max-age=3600, must-revalidate",
+    );
     if (/^[\w-]{1,100}$/.test(id)) res.set("ETag", '"' + id + '"');
     if (req.fresh) return res.status(304).end();
     const item = db

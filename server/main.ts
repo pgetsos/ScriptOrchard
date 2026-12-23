@@ -4,6 +4,7 @@ import pkg from "../package.json" with { type: "json" };
 import { schedule } from "./accounts.ts";
 import { claimWorkspace, createApp, type DesktopService } from "./app.ts";
 import { log, safeUrl } from "./log.ts";
+import { mailSettings } from "./mail.ts";
 import { closeIndex, useIndex } from "./memory.ts";
 import { metricsToken } from "./metrics.ts";
 import { allowedHosts } from "./network.ts";
@@ -42,6 +43,15 @@ if (!Number.isInteger(sessionIdleDays) || sessionIdleDays < 0)
 const port = Number(process.env.PORT || 3000),
   host = process.env.HOST || "127.0.0.1";
 
+// Desktop keeps to itself.
+const mail = local
+  ? undefined
+  : mailSettings(
+      process.env.SMTP_URL,
+      process.env.MAIL_FROM,
+      process.env.PUBLIC_URL,
+    );
+
 mkdirSync(dir, { recursive: true });
 const store = openStore(dir + "/writer.sqlite", process.env.SEED_PATH);
 if (local) claimWorkspace(store.db, password);
@@ -56,6 +66,7 @@ const { app, services, stop } = createApp({
   trustProxy: process.env.TRUST_PROXY,
   hosts: allowedHosts(process.env.ALLOWED_HOSTS, process.env.PUBLIC_URL),
   publicUrl: process.env.PUBLIC_URL,
+  mail,
   backupPlan: {
     schedule:
       backupSchedule === "off"
@@ -113,6 +124,7 @@ server.once("listening", () => {
     desktopCompute: process.env.DESKTOP_COMPUTE === "1",
     bridgeOnly: !!bridgeToken,
     ollama: safeUrl(process.env.OLLAMA_URL || "http://127.0.0.1:11434"),
+    email: mail ? "on" : "off",
     aiEndpoint: services.endpoint.summary() || "none",
     logLevel: process.env.LOG_LEVEL || "info",
   });

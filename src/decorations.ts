@@ -2,8 +2,11 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { locator, type Block } from "../shared/anchor";
+import type { Note } from "../shared/comments";
 import type { Entry, Scene } from "../shared/model";
 import { cue, type Cue } from "../shared/scriptLayout";
+import { pointed } from "./comments";
 import { textDirection, type Direction } from "./direction";
 import { nameMatcher } from "./names";
 import type { Cursor } from "./store";
@@ -110,45 +113,79 @@ export function presence(get: () => Cursor[]) {
     },
   });
 }
+const finders = new WeakMap<PMNode, ReturnType<typeof locator>>();
+/** Where the passage of a comment is now. */
+export function placeOf(doc: PMNode, { quote, from }: Note) {
+  let find = finders.get(doc);
+  if (!find) {
+    const blocks: Block[] = [];
+    doc.descendants((node, at) => {
+      if (node.isText) blocks.push({ text: node.text!, at });
+    });
+    finders.set(doc, (find = locator(blocks)));
+  }
+  return find(quote, from);
+}
 /** The passages that open comments are about. */
 export function annotations(notes: () => Scene["comments"]) {
+  let last: {
+    doc?: PMNode;
+    notes?: Scene["comments"];
+    point?: string;
+    set?: DecorationSet;
+  } = {};
   return Extension.create({
     name: "annotations",
     addProseMirrorPlugins() {
       return [
         new Plugin({
           props: {
-            decorations(state) {
+            decorations({ doc }) {
+              const list = notes(),
+                point = pointed.get()?.id;
+              if (!list?.length) return;
+              if (
+                last.doc === doc &&
+                last.notes === list &&
+                last.point === point
+              )
+                return last.set;
               const marks: Decoration[] = [];
-              for (const n of notes() || []) {
-                if (n.resolved || !n.quote) continue;
-                let nearest = -1;
-                state.doc.descendants((node, pos) => {
-                  if (!node.isTextblock) return;
-                  const body = node.textContent;
-                  for (
-                    let at = body.indexOf(n.quote);
-                    at >= 0;
-                    at = body.indexOf(n.quote, at + 1)
-                  ) {
-                    const start = pos + 1 + at;
-                    if (
-                      nearest < 0 ||
-                      Math.abs(n.from - start) < Math.abs(n.from - nearest)
-                    )
-                      nearest = start;
-                  }
-                });
-                if (nearest >= 0)
+              for (const n of list) {
+                const place = !n.resolved && n.quote && placeOf(doc, n);
+                if (place)
                   marks.push(
-                    Decoration.inline(nearest, nearest + n.quote.length, {
+                    Decoration.inline(place.from, place.to, {
                       class: "annotation",
                       title: n.author + " · " + n.body,
+                      "data-comment": n.id,
+                      ...(point === n.id ? { "data-current": "" } : {}),
                     }),
                   );
               }
-              return DecorationSet.create(state.doc, marks);
+              last = {
+                doc,
+                notes: list,
+                point,
+                set: DecorationSet.create(doc, marks),
+              };
+              return last.set;
             },
+            handleClick(_view, _at, { target }) {
+              const mark =
+                target instanceof Element &&
+                target.closest<HTMLElement>("[data-comment]");
+              if (mark && mark.dataset.comment)
+                pointed.set({ id: mark.dataset.comment, from: "text" });
+              return false;
+            },
+          },
+          view(view) {
+            // Drawn again when somebody chooses a comment in a list.
+            const stop = pointed.subscribe(() =>
+              view.dispatch(view.state.tr.setMeta("addToHistory", false)),
+            );
+            return { destroy: () => void stop() };
           },
         }),
       ];

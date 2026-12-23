@@ -22,7 +22,7 @@ import {
 } from "../../shared/exports.ts";
 import type { Project } from "../../shared/model.ts";
 import { copy } from "../../shared/patch.ts";
-import { allow, can } from "../access.ts";
+import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { manuscriptOf } from "../export/edition.ts";
 import { loadPictures } from "../export/pictures.ts";
@@ -84,16 +84,27 @@ export function manuscripts({ db, store, view, exports }: Services) {
     const { book, user } = res.locals,
       { format } = options;
     const { rev, project: whole } = store.head(book)!;
-    const seen = view(user.role, whole);
+    const seen = view(user, whole);
     const chosen = parts && chosenIn(seen.acts, parts);
     if (chosen && !chosen.size)
       return void res
         .status(400)
         .json({ error: "Choose at least one chapter or scene." });
-    const desk = can(user.role, "desk");
+    // People who see different copies must not get each other's files.
+    const seenAs = (["desk", "comment", "read"] as const).find((x) =>
+      can(user.role, x),
+    );
     const key = createHash("sha256")
       .update(
-        JSON.stringify([pkg.version, book, rev, desk, options, parts, preview]),
+        JSON.stringify([
+          pkg.version,
+          book,
+          rev,
+          seenAs,
+          options,
+          parts,
+          preview,
+        ]),
       )
       .digest("base64url");
     // Weak, as a file made again can differ in ways nobody sees.
@@ -186,7 +197,7 @@ export function exportRoutes(app: Express, tools: Services) {
   const { db, store, view } = tools;
   /** The newest version, as the person who asks may see it. */
   const project = ({ book, user }: Response["locals"]) =>
-    view(user.role, store.head(book)!.project);
+    view(user, store.head(book)!.project);
   const { link, ask } = manuscripts(tools);
   const body = express.json({ limit: "2mb" });
   app.post("/api/export", body, ask(false));
@@ -201,13 +212,13 @@ export function exportRoutes(app: Express, tools: Services) {
 
   // These two hold the whole project. A reader's copy would look like a backup
   // and lose everything else when somebody restored it.
-  app.get("/api/backup", allow("desk"), (_req, res) => {
+  app.get("/api/backup", (_req, res) => {
     const { book } = res.locals;
     res
       .attachment("script-orchard.json")
       .json(internalize(db, book, copy(project(res.locals))));
   });
-  app.get("/api/portable", allow("desk"), (_req, res) => {
+  app.get("/api/portable", (_req, res) => {
     const { book } = res.locals;
     try {
       const data = pack(

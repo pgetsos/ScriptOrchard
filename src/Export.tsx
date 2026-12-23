@@ -16,6 +16,7 @@ import {
   type Style,
 } from "../shared/exports";
 import { fountain } from "../shared/fountain";
+import { may } from "./access";
 import {
   rememberedFormat,
   rememberedOptions,
@@ -176,6 +177,7 @@ export function ExportManuscript({
     look(options);
     forget();
   }
+  const discusses = may(s, "comment");
   const check = (
     name: "titles" | "contents" | "numbers" | "comments",
     label: string,
@@ -231,7 +233,7 @@ export function ExportManuscript({
         {check("titles", "Scene titles")}
         {check("contents", "Contents page")}
         {check("numbers", "Scene numbers")}
-        {s.user.role !== "viewer" && check("comments", "Comments")}
+        {discusses && check("comments", "Comments")}
       </div>
       <div className="export-others">
         <button
@@ -239,7 +241,7 @@ export function ExportManuscript({
           disabled={busy}
           onClick={() => {
             rememberOptions(options);
-            void save(options);
+            void save(discusses ? options : { ...options, comments: false });
           }}
         >
           <Download />

@@ -18,6 +18,8 @@ type Presence = {
   names: string[];
   cursors: Cursor[];
   role?: string;
+  /** The role in this project, which says more than `role`. */
+  access?: string;
 };
 type Stream = {
   opened: () => void;
@@ -39,7 +41,7 @@ export type LiveEnv = {
     readonly rev: number;
     hear: (rev: number) => Promise<void>;
     /** False when this person may now do more or less than before. */
-    sameAccess: (role?: string) => boolean;
+    sameAccess: (role?: string, access?: string) => boolean;
     verify: () => Promise<void>;
     wake: (sure?: boolean) => void;
   };
@@ -108,7 +110,7 @@ export function createLive(env: LiveEnv) {
       failures = 0;
       company = data.names.length > 0;
       env.seen(data.names, data.cursors);
-      if (!sync.sameAccess(data.role)) return;
+      if (!sync.sameAccess(data.role, data.access)) return;
       if (back) sync.wake();
       // A save that finished meanwhile makes an older number old news.
       if (data.rev > sync.rev || (data.rev < sync.rev && sync.rev === at))

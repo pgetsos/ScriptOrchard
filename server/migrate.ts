@@ -239,7 +239,8 @@ export function auditSave(
   changed: string[],
   now = Date.now(),
 ) {
-  const automatic = label === "Autosave" || label === "Universe";
+  const automatic =
+    label === "Autosave" || label === "Universe" || label === "Comment";
   if (automatic && !changed.length) return;
   const open = automatic
     ? db
@@ -268,15 +269,24 @@ export function auditSave(
 /** Entries about writing rather than accounts, sign-ins and backups. */
 export const edits =
   "(action LIKE '% #%' OR action IN ('Universe','Uploaded','Removed media','Shared draft','Closed shared draft'))";
+/** Entries about the people of one project, for its co-owners. */
+const people = "action IN ('Created','Account','Reader link','Invitation')";
+/**
+ * `lead` leaves out what is about the workspace: sign-ins, backups and the
+ * owner's connections. That is only for the owner, whichever project is open.
+ */
 export function auditLog(
   db: DatabaseSync,
   book: string,
   show = "",
   before = Number.MAX_SAFE_INTEGER,
+  lead = false,
 ) {
   return db
     .prepare(
-      "SELECT rowid AS id,* FROM audit WHERE book IN (?, '*') AND rowid<?" +
+      "SELECT rowid AS id,* FROM audit WHERE " +
+        (lead ? `book=? AND (${edits} OR ${people})` : "book IN (?, '*')") +
+        " AND rowid<?" +
         (show === "edits"
           ? " AND " + edits
           : show === "account"

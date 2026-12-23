@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import express, { type Express } from "express";
 import pkg from "../../package.json" with { type: "json" };
 import { outline } from "../../shared/model.ts";
-import { allow, can } from "../access.ts";
+import { can } from "../access.ts";
 import { answer, completeLocal, context, models, request } from "../ai.ts";
 import type { DesktopService, Services } from "../app.ts";
 import { needsBody } from "../body.ts";
@@ -53,7 +53,7 @@ export function aiRoutes(app: Express, tools: Services) {
   const { ai, db, endpoint, jobs, local, preferences, relay, store } = tools;
   const json = express.json({ limit: "32mb" });
   const ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
-  app.all("/api/jobs", allow("manage"), json, (req, res) => {
+  app.all("/api/jobs", json, (req, res) => {
     const { book, user } = res.locals;
     if (req.body?.rev && req.body.rev !== store.latest(book))
       return res
@@ -125,7 +125,7 @@ export function aiRoutes(app: Express, tools: Services) {
         : { allowed: ai.allowed(user.role), daily, used: ai.used(user.name) },
     );
   });
-  app.put("/api/ai-access", allow("manage"), json, needsBody, (req, res) => {
+  app.put("/api/ai-access", json, needsBody, (req, res) => {
     try {
       const { roles, daily } = ai.save(req.body);
       audit(
@@ -142,10 +142,8 @@ export function aiRoutes(app: Express, tools: Services) {
     }
   });
   // Owner settings for an OpenAI-compatible endpoint. The key is write-only.
-  app.get("/api/ai-endpoint", allow("manage"), (_req, res) =>
-    res.json(endpoint.describe()),
-  );
-  app.put("/api/ai-endpoint", allow("manage"), json, needsBody, (req, res) => {
+  app.get("/api/ai-endpoint", (_req, res) => res.json(endpoint.describe()));
+  app.put("/api/ai-endpoint", json, needsBody, (req, res) => {
     const { user, book } = res.locals;
     try {
       const result = endpoint.save(req.body || {});
@@ -172,7 +170,7 @@ export function aiRoutes(app: Express, tools: Services) {
       });
     }
   });
-  app.post("/api/ai-endpoint/test", allow("manage"), async (_req, res) => {
+  app.post("/api/ai-endpoint/test", async (_req, res) => {
     try {
       res.json({ models: (await endpoint.list(true)).map((m) => prefix + m) });
     } catch (error) {

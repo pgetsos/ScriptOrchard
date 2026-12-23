@@ -8,7 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { outline } from "../../shared/model.ts";
 import { leftOut, lossText } from "../../shared/newer.ts";
 import { stored } from "../../shared/schema.ts";
-import { allow } from "../access.ts";
+import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { backupFiles, backupNames } from "../backupFiles.ts";
 import { json } from "../body.ts";
@@ -25,7 +25,7 @@ import {
 export function adminRoutes(app: Express, tools: Services) {
   const { backupDir, confirm, db, live, store } = tools;
   // What the owner should know about how the server is set up.
-  app.get("/api/notices", allow("manage"), (_req, res) =>
+  app.get("/api/notices", (_req, res) =>
     res.json({
       proxy: tools.unnamedProxy() || null,
       // Only named when something is wrong.
@@ -33,13 +33,14 @@ export function adminRoutes(app: Express, tools: Services) {
       offsite: tools.offsite.problem(),
     }),
   );
-  app.get("/api/audit", allow("manage"), (req, res) =>
+  app.get("/api/audit", (req, res) =>
     res.json(
       auditLog(
         db,
         res.locals.book,
         String(req.query.show || ""),
         Number(req.query.before) || undefined,
+        !can(res.locals.user.role, "manage"),
       ),
     ),
   );
@@ -53,10 +54,9 @@ export function adminRoutes(app: Express, tools: Services) {
       .slice(manualKeep))
       unlinkSync(join(backupDir, name));
   }
-  app.get("/api/copies", allow("manage"), (_req, res) => res.json(copies()));
+  app.get("/api/copies", (_req, res) => res.json(copies()));
   app.get(
     "/api/backup-health",
-    allow("manage"),
     rateLimit({ limit: 30, windowMs: 60000 }),
     async (req, res) => {
       const files = backupFiles(backupDir);
@@ -96,7 +96,6 @@ export function adminRoutes(app: Express, tools: Services) {
   }
   app.post(
     "/api/copies/preview",
-    allow("manage"),
     rateLimit({ limit: 30, windowMs: 60000 }),
     json("4kb"),
     async (req, res) => {
@@ -120,7 +119,6 @@ export function adminRoutes(app: Express, tools: Services) {
   );
   app.delete(
     "/api/copies/:name",
-    allow("manage"),
     rateLimit({ limit: 20, windowMs: 60000 }),
     json("4kb"),
     async (req, res) => {
@@ -142,7 +140,6 @@ export function adminRoutes(app: Express, tools: Services) {
   );
   app.post(
     "/api/copies",
-    allow("manage"),
     rateLimit({ limit: 8, windowMs: 60000 }),
     json("4kb"),
     async (req, res) => {

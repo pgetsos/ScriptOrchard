@@ -5,7 +5,10 @@ import { settings } from "./settings.ts";
 
 const DAY = 86400000,
   keepDays = 90;
-/** The owner always may and viewers never can, so neither is a choice. */
+/**
+ * The owner always may and people who can't write never can, so neither is a
+ * choice. Co-owners count as editors here: the models are the owner's.
+ */
 const choices = ["editor"] as const satisfies Role[];
 type Choice = (typeof choices)[number];
 export type AiRules = {
@@ -30,8 +33,7 @@ export function aiAccess(db: DatabaseSync) {
     };
   }
   const allowed = (role: Role) =>
-    can(role, "manage") ||
-    (can(role, "write") && rules().roles[role as Choice] === true);
+    can(role, "manage") || (can(role, "write") && rules().roles.editor);
   const used = (name: string) =>
     Number(
       db

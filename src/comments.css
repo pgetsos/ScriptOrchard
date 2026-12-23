@@ -1,0 +1,244 @@
+/* The text of a scene with its comments beside it, or below on small screens. */
+.beside {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+.beside > .canvas {
+  min-width: 0;
+}
+.scene-comments {
+  flex: none;
+  width: 340px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 60px;
+  background: var(--card);
+  border-inline-start: 1px solid var(--edge);
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.comments-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.comments-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.new-comment,
+.write-comment {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.write-comment textarea {
+  width: 100%;
+  min-height: 0;
+  resize: vertical;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+/* The button waits until there is something to send. */
+.write-comment[data-idle]:not(:focus-within) .flow {
+  display: none;
+}
+.about-passage {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.about-passage span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.about-passage svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.about-passage button {
+  padding: 2px;
+}
+.comment-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.comment-filters button {
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: var(--fs-sm);
+}
+.comment-filters button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--active-ink, var(--ink));
+}
+.talk {
+  /* Undoes the page layout of articles in the editor. */
+  width: auto;
+  margin: 0;
+  text-align: start;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--base);
+}
+.talk[data-current] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.talk[data-resolved] {
+  background: none;
+}
+.talk-place {
+  color: var(--dim);
+}
+.talk-quote {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border: 0;
+  border-inline-start: 3px solid #e2c36e;
+  border-radius: 0;
+  text-align: start;
+  justify-content: flex-start;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.talk-quote span,
+blockquote.talk-quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: var(--fs-sm);
+}
+.comment-head strong {
+  overflow-wrap: anywhere;
+}
+.comment-head time {
+  color: var(--dim);
+}
+.new-mark {
+  color: var(--accent);
+}
+.comment-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.talk-replies {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0 0 0 12px;
+  border-inline-start: 1px solid var(--edge);
+  display: grid;
+  gap: 10px;
+}
+.talk-replies li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.talk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline-start: -8px;
+}
+.comment-head .talk-tools {
+  margin: -4px -8px -4px auto;
+}
+.talk-tools button {
+  padding: 4px 8px;
+  font-size: var(--fs-sm);
+  color: var(--accent);
+}
+.comment-list {
+  display: grid;
+  gap: 18px;
+}
+.comment-list section {
+  display: grid;
+  gap: 10px;
+}
+.comment-list h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+.annotation {
+  cursor: pointer;
+}
+.annotation[data-current] {
+  background: #e8c85b66;
+  border-bottom-style: solid;
+}
+button[data-new]::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (max-width: 1199px) {
+  .beside {
+    flex-direction: column;
+  }
+  .scene-comments {
+    width: auto;
+    max-height: 46%;
+    border-inline-start: 0;
+    border-top: 1px solid var(--edge);
+    padding-bottom: 20px;
+  }
+}
+@media (min-width: 1200px) {
+  .papers.split .beside {
+    flex-direction: column;
+  }
+  .papers.split .scene-comments {
+    width: auto;
+    max-height: 46%;
+    border-inline-start: 0;
+    border-top: 1px solid var(--edge);
+  }
+}
+@media (max-width: 700px) {
+  .scene-comments {
+    max-height: 62%;
+    gap: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .talk-tools button,
+  .comment-filters button {
+    min-height: 40px;
+  }
+}

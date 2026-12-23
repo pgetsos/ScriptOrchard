@@ -4,7 +4,6 @@ import type { Express } from "express";
 import * as Y from "yjs";
 import { outline } from "../../shared/model.ts";
 import { schema } from "../../shared/schema.ts";
-import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { keepsVersion } from "../labels.ts";
@@ -20,7 +19,7 @@ export function roomRoutes(app: Express, tools: Services) {
         "SELECT rowid AS revision,base,state FROM rooms WHERE book=? AND scene=?",
       )
       .get(book, scene);
-  app.get("/api/room/:scene", allow("desk"), (req, res) => {
+  app.get("/api/room/:scene", (req, res) => {
     const record = room(res.locals.book, req.params.scene);
     if (!record) return res.json(null);
     const state = Buffer.from(record.state as Uint8Array);

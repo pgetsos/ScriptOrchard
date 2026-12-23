@@ -2,13 +2,14 @@ import { EditorContent } from "@tiptap/react";
 import { Ellipsis, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { pageEstimate } from "../shared/scriptLayout";
+import { may } from "./access";
 import { Inline } from "./Autocomplete";
 import { textLanguage } from "./direction";
 import { SceneFind, useSceneFind } from "./EditorFind";
 import { insertMarkdown } from "./markdown";
 import { CodexPicker } from "./Mentions";
 import { Proofread } from "./Proofread";
-import { SceneComments } from "./SceneComments";
+import { SceneComments, useSceneComments } from "./SceneComments";
 import { SceneFooter } from "./SceneFooter";
 import { openOverview, previewScene } from "./SceneOverview";
 import { SceneSummary, useSummary } from "./SceneSummary";
@@ -29,8 +30,9 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const { editor, dirty } = useSceneEditor(s, scene, second);
   const finding = useSceneFind(editor, !second);
   const summary = useSummary(s, scene, dirty);
-  const [comments, discuss] = useState(false),
-    [inline, enableInline] = useState(false),
+  const comments = useSceneComments(s, scene, editor),
+    writes = may(s, "write");
+  const [inline, enableInline] = useState(false),
     [typewriter, center] = useState(
       () => localStorage.getItem("typewriter") === "on",
     );
@@ -93,8 +95,6 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         typewriter={typewriter}
         toggleTypewriter={toggleTypewriter}
         comments={comments}
-        toggleComments={() => discuss(!comments)}
-        openComments={scene.comments?.filter((n) => !n.resolved).length ?? 0}
         find={() => finding.open(true)}
         compose={(continuation) => compose({ continuation })}
       />
@@ -114,95 +114,107 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             ))}
         </select>
       )}
-      {original.trim() && (
+      {original.trim() && (writes || comments.allowed) && (
         <div className="selection-bar" onMouseDown={(e) => e.preventDefault()}>
-          <button onClick={() => compose()}>
-            <Sparkles />
-            Edit selection
-          </button>
-          <button onClick={() => discuss(true)}>Comment</button>
+          {writes && (
+            <button onClick={() => compose()}>
+              <Sparkles />
+              Edit selection
+            </button>
+          )}
+          {comments.allowed && <button onClick={comments.ask}>Comment</button>}
         </div>
-      )}
-      {comments && (
-        <SceneComments s={s} scene={scene} from={from} quote={original} />
       )}
       {summary.proposal && !summary.shown && (
         <button onClick={() => summary.show(true)}>Review local summary</button>
       )}
-      <div
-        className={
-          "canvas " +
-          (s.preset === "screen" ? "screenwriter " : "") +
-          (typewriter && focus ? "typewriter" : "")
-        }
-      >
-        <article>
-          {s.preset === "screen" && <ScreenLength s={s} />}
-          <div className="chapter">
-            {s.preset === "screen" ? "Sequence" : "Chapter"} {n}
-          </div>
-          <h1 lang={language.lang} dir="auto">
-            <button onClick={() => open("Chapter", chapter.id)}>
-              {chapter.title || "Untitled chapter"}
-            </button>
-          </h1>
-          <div className="ornament">
-            <b />
-          </div>
-          <button
-            lang={language.lang}
-            dir="auto"
-            className="scene-title"
-            onClick={() => summary.show(!summary.shown)}
-            aria-expanded={summary.shown}
-            title="Toggle scene summary"
-          >
-            {sceneTitle(scene)}
-          </button>
-          <button
-            className="more"
-            title="Scene options"
-            onClick={() => open("Scene", scene.id)}
-          >
-            <Ellipsis />
-          </button>
-          {summary.shown && (
-            <SceneSummary
-              s={s}
-              scene={scene}
-              summary={summary}
-              summarize={() => compose({ summarize: true })}
-            />
-          )}
-          {!focus && s.gameTools && (
-            <div className="scene-links">
-              <button onClick={() => openOverview(s, scene.id)}>
-                Scene overview
-              </button>
-              {s.p.game?.lines.some((l) => l.scene === scene.id) && (
-                <button
-                  onClick={() => {
-                    const first = s.p.game?.lines.find(
-                      (l) => l.scene === scene.id,
-                    );
-                    if (first) s.showLine(first.id);
-                  }}
-                >
-                  Scene dialogue
-                </button>
-              )}
-              <button onClick={() => previewScene(s, scene.id)}>
-                Scene storyboard
-              </button>
+      <div className="beside">
+        <div
+          className={
+            "canvas " +
+            (s.preset === "screen" ? "screenwriter " : "") +
+            (typewriter && focus ? "typewriter" : "")
+          }
+        >
+          <article>
+            {s.preset === "screen" && <ScreenLength s={s} />}
+            <div className="chapter">
+              {s.preset === "screen" ? "Sequence" : "Chapter"} {n}
             </div>
-          )}
-          <div className="prose" {...language} style={{ fontSize: s.size }}>
-            <EditorContent editor={editor} />
-            <CodexPicker editor={editor} entries={s.p.entries} />
-          </div>
-        </article>
+            <h1 lang={language.lang} dir="auto">
+              <button onClick={() => open("Chapter", chapter.id)}>
+                {chapter.title || "Untitled chapter"}
+              </button>
+            </h1>
+            <div className="ornament">
+              <b />
+            </div>
+            <button
+              lang={language.lang}
+              dir="auto"
+              className="scene-title"
+              onClick={() => summary.show(!summary.shown)}
+              aria-expanded={summary.shown}
+              title="Toggle scene summary"
+            >
+              {sceneTitle(scene)}
+            </button>
+            <button
+              className="more"
+              title="Scene options"
+              onClick={() => open("Scene", scene.id)}
+            >
+              <Ellipsis />
+            </button>
+            {summary.shown && (
+              <SceneSummary
+                s={s}
+                scene={scene}
+                summary={summary}
+                summarize={() => compose({ summarize: true })}
+              />
+            )}
+            {!focus && s.gameTools && (
+              <div className="scene-links">
+                <button onClick={() => openOverview(s, scene.id)}>
+                  Scene overview
+                </button>
+                {s.p.game?.lines.some((l) => l.scene === scene.id) && (
+                  <button
+                    onClick={() => {
+                      const first = s.p.game?.lines.find(
+                        (l) => l.scene === scene.id,
+                      );
+                      if (first) s.showLine(first.id);
+                    }}
+                  >
+                    Scene dialogue
+                  </button>
+                )}
+                <button onClick={() => previewScene(s, scene.id)}>
+                  Scene storyboard
+                </button>
+              </div>
+            )}
+            <div className="prose" {...language} style={{ fontSize: s.size }}>
+              <EditorContent editor={editor} />
+              <CodexPicker editor={editor} entries={s.p.entries} />
+            </div>
+          </article>
+        </div>
+        {comments.shown && (
+          <SceneComments
+            s={s}
+            scene={scene}
+            from={from}
+            quote={original}
+            asked={comments.asked}
+            sent={comments.sent}
+            close={comments.close}
+          />
+        )}
       </div>
-      {s.user.role !== "viewer" && (
+      {writes && (
         <Proofread
           s={s}
           editor={editor}

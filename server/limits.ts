@@ -24,6 +24,7 @@ export const rules: Rule[] = [
     method: "GET",
     path: /^\/(?:pdf|epub|word|final-draft|manuscript|chapters|text|backup|portable)\/?$/,
   },
+  { what: "comments", limit: 120, method: "POST", path: /^\/comments\/?$/ },
   { what: "exports", limit: 40, method: "POST", path: /^\/export\/?$/ },
   // One for every pause while somebody tries out the options.
   {
@@ -63,7 +64,11 @@ export function limitRequests(table = rules): RequestHandler[] {
       windowMs: 60000,
       standardHeaders: false,
       legacyHeaders: false,
-      keyGenerator: (_req, res) => res.locals.user.name,
+      // Everybody who came with the same link counts as one.
+      keyGenerator: (_req, res) => {
+        const { guest, name } = res.locals.user;
+        return guest ? "link:" + guest.link : name;
+      },
       handler: (req, res) => {
         const { resetTime } = (req as any).rateLimit as { resetTime?: Date };
         const wait = (resetTime?.getTime() ?? Date.now() + 60000) - Date.now();

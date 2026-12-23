@@ -48,7 +48,7 @@ export type Env = {
    */
   api: Request;
   clock: Clock;
-  user: { name: string; role: string };
+  user: { name: string; role: string; access?: string };
   online: () => boolean;
   /** How long after a change to save, in milliseconds. */
   interval: () => number;
@@ -353,8 +353,12 @@ export function createSync(
    * Readers get a smaller copy. In a tab that was opened for writing, or the
    * other way round, it would look like deletions.
    */
-  function sameAccess(role?: string) {
-    if (!role || role === env.user.role) return true;
+  function sameAccess(role?: string, access?: string) {
+    const { user } = env;
+    // Commenters get more than viewers, although both only read.
+    const other =
+      role === "viewer" && access && user.access && access !== user.access;
+    if (!role || (role === user.role && !other)) return true;
     error.set(accessChanged);
     return false;
   }

@@ -19,6 +19,7 @@ import {
 import { useEffect, useState } from "react";
 import { useShortcut } from "./desk";
 import { ProofreadButton } from "./Proofread";
+import type { useSceneComments } from "./SceneComments";
 import type { Studio } from "./store";
 import { Menu } from "./ui";
 import { SidebarToggle } from "./Workspace";
@@ -33,8 +34,6 @@ export function SceneToolbar({
   typewriter,
   toggleTypewriter,
   comments,
-  toggleComments,
-  openComments,
   find,
   compose,
 }: {
@@ -46,10 +45,7 @@ export function SceneToolbar({
   toggleInline: () => void;
   typewriter: boolean;
   toggleTypewriter: () => void;
-  /** Whether the comments are shown, and how many are open. */
-  comments: boolean;
-  toggleComments: () => void;
-  openComments: number;
+  comments: ReturnType<typeof useSceneComments>;
   find: () => void;
   compose: (continuation?: boolean) => void;
 }) {
@@ -252,7 +248,7 @@ export function SceneToolbar({
             ))
         }
       </Menu>
-      {/* The server keeps comments, drafts and history from readers. */}
+      {/* The server keeps drafts and history from readers. */}
       {editable && (
         <button
           title="Writing assistant"
@@ -262,17 +258,20 @@ export function SceneToolbar({
           <Sparkles />
         </button>
       )}
-      {editable && (
+      {comments.allowed && (
         <button
           title="Scene comments"
           aria-label={
-            "Scene comments" + (openComments ? `, ${openComments} open` : "")
+            "Scene comments" +
+            (comments.open ? `, ${comments.open} open` : "") +
+            (comments.fresh ? `, ${comments.fresh} new` : "")
           }
-          aria-pressed={comments}
-          onClick={toggleComments}
+          aria-pressed={comments.shown}
+          data-new={comments.fresh > 0 || undefined}
+          onClick={comments.toggle}
         >
           <MessageSquare />
-          {openComments || ""}
+          {comments.open || ""}
         </button>
       )}
       {!second && editable && <ProofreadButton s={s} editor={editor} />}

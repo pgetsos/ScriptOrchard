@@ -1,6 +1,7 @@
+import { may } from "./access";
 import { composing } from "./keys";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Studio } from "./store";
+import { book, type Studio } from "./store";
 import { leaveDraft, sceneLabel } from "./ui";
 import { settingsNavigation } from "./settingItems";
 
@@ -141,6 +142,24 @@ function items(s: Studio): Item[] {
       label: "Read full manuscript",
       run: () => s.open("Full manuscript"),
     },
+    ...(window.orchard
+      ? []
+      : [
+          {
+            group: "Actions",
+            label: "Open the reading page",
+            run: () => open("/read?book=" + encodeURIComponent(book)),
+          },
+        ]),
+    ...(may(s, "comment")
+      ? [
+          {
+            group: "Actions",
+            label: "Comments",
+            run: () => s.open("Comments"),
+          },
+        ]
+      : []),
     {
       group: "Actions",
       label: "Revision history",
@@ -158,7 +177,7 @@ function items(s: Studio): Item[] {
     sections: settingSections,
     label: sectionLabel,
     items: settingActions,
-  } = settingsNavigation(owner, !!window.orchard);
+  } = settingsNavigation(owner, !!window.orchard, may(s, "people"));
   for (const section of settingSections)
     list.push({
       group: "Go to",

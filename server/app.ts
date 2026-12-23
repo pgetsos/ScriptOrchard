@@ -5,9 +5,11 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import express, { type Response } from "express";
 import type { Project } from "../shared/model.ts";
-import { readerProject } from "../shared/reader.ts";
+import { commenterProject, readerProject } from "../shared/reader.ts";
+import { linkProject } from "../shared/reading.ts";
 import pkg from "../package.json" with { type: "json" };
-import { can, permissions, type Role } from "./access.ts";
+import { comments } from "./comments.ts";
+import { can, guard, permissions, type User } from "./access.ts";
 import { accounts, ownerPassword, same } from "./accounts.ts";
 import { exporter } from "./export/worker.ts";
 import { factors } from "./factors.ts";
@@ -20,7 +22,10 @@ import { housekeeping } from "./housekeeping.ts";
 import { importer } from "./imports/worker.ts";
 import { desktopKey, workspaceKey } from "./keys.ts";
 import { exportPaths, limitRequests, takeTurns } from "./limits.ts";
+import { invitations } from "./invitations.ts";
+import { links } from "./links.ts";
 import { liveHub } from "./live.ts";
+import { mailer, type MailSettings } from "./mail.ts";
 import { mediaLibrary } from "./mediaLibrary.ts";
 import { meter, metricsRoute } from "./metrics.ts";
 import { checkHost, fromHere, watchProxy } from "./network.ts";
@@ -36,7 +41,10 @@ import { apiRoutes } from "./routes/api.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes, jobQueue } from "./routes/ai.ts";
 import { changeRoutes } from "./routes/changes.ts";
+import { commentRoutes } from "./routes/comments.ts";
 import { exportRoutes } from "./routes/exports.ts";
+import { invitationEntry, invitationRoutes } from "./routes/invitations.ts";
+import { linkEntry, linkRoutes } from "./routes/links.ts";
 import { endLostStreams, liveRoutes } from "./routes/live.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { passkeyLogin, passkeyRoutes } from "./routes/passkeys.ts";
@@ -44,6 +52,7 @@ import { preferenceRoutes } from "./routes/preferences.ts";
 import { projectRoutes } from "./routes/project.ts";
 import { projectListRoutes } from "./routes/projects.ts";
 import { proofRoutes } from "./routes/proof.ts";
+import { readingRoutes } from "./routes/reading.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { authenticate, loginRoute, sessionRoutes } from "./routes/session.ts";
 import { reportRoutes } from "./routes/reports.ts";
@@ -90,8 +99,9 @@ export type Options = {
   trustProxy?: string;
   /** Host names this server answers to, from `allowedHosts`. */
   hosts?: string[];
-  /** PUBLIC_URL, which passkeys belong to. */
+  /** PUBLIC_URL, for passkeys and for links in emails. */
   publicUrl?: string;
+  mail?: MailSettings;
   /** When main.ts copies the database, for the Server page. */
   backupPlan?: BackupPlan;
   /** Lets a monitor read GET /api/metrics. See metrics.ts. */
@@ -136,6 +146,14 @@ function createServices(
   // Open AI requests, aborted when the client leaves or the server stops.
   const inflight = new Set<AbortController>();
   const owner = ownerPassword(db, password);
+  /** The part of a project that this person may see. Frozen. */
+  const view = ({ role, guest }: User, project: Project) => {
+    if (can(role, "desk") && !guest) return project;
+    const copy = can(role, "comment")
+      ? commenterProject(project)
+      : readerProject(project);
+    return guest ? linkProject(copy, guest.chapters) : copy;
+  };
   const access = permissions(db);
   const optional = features(db),
     web = outbound(options.lookup);
@@ -206,6 +224,11 @@ function createServices(
     unnamedProxy,
     access,
     tokens: tokens(db, access),
+    links: links(db),
+    invitations: invitations(db),
+    /** Sends an email, if the server has been set up for it. */
+    send: mailer(options.mail),
+    publicUrl: options.publicUrl,
     preferences: preferences(db),
     ai: aiAccess(db),
     live: liveHub(store.universe),
@@ -217,9 +240,8 @@ function createServices(
     relay,
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
     owner,
-    /** The part of a project that someone with this role may see. Frozen. */
-    view: (role: Role, project: Project) =>
-      can(role, "desk") ? project : readerProject(project),
+    view,
+    comments: comments(store, view),
     /** Asks for the owner password again. The Desktop window has none. */
     confirm: async (value: string) => !!local || owner.verify(value),
     inflight,
@@ -296,7 +318,8 @@ export function createApp(options: Options) {
       redirect: false,
     }),
   );
-  app.use(express.static("dist"));
+  // Also /read, the page for people with a reader link.
+  app.use(express.static("dist", { extensions: ["html"] }));
   if (numbers)
     metricsRoute(app, options.metricsToken!, () => numbers.write(services));
   app.use("/api", (req, res, next) => {
@@ -317,6 +340,7 @@ export function createApp(options: Options) {
   // The paired computer's routes have a key of their own, not a session.
   const services = createServices(app, options, proxy.address);
   const house = housekeeping({
+    expiring: [services.links, services.invitations],
     store,
     queue: local?.queue || store.db,
     media: services.media,
@@ -327,8 +351,16 @@ export function createApp(options: Options) {
   if (!local) apiRoutes(app, services, turns);
   loginRoute(app, services);
   if (!local) passkeyLogin(app, services);
-  app.use("/api", authenticate(services));
-  app.use("/api", endLostStreams(services));
+  linkEntry(app, services);
+  invitationEntry(app, services);
+  // Nothing below answers anybody that the table in access.ts does not name.
+  app.use(
+    "/api",
+    authenticate(services),
+    guard(services),
+    endLostStreams(services),
+    ...limitRequests(),
+  );
   sessionRoutes(app, services);
   if (!local) passkeyRoutes(app, services);
   // The archive is generated at build time from reviewed source inputs only.
@@ -342,7 +374,6 @@ export function createApp(options: Options) {
     webhookRoutes(app, services);
   }
   preferenceRoutes(app, services);
-  app.use("/api", openProject(services), ...limitRequests());
   app.use(exportPaths, turns);
   adminRoutes(app, services);
   mediaRoutes(app, services);
@@ -350,10 +381,12 @@ export function createApp(options: Options) {
   roomRoutes(app, services);
   projectListRoutes(app, services);
   liveRoutes(app, services);
-  changeRoutes(app, services, (project, user) =>
-    services.view(user.role, project),
-  );
+  linkRoutes(app, services);
+  invitationRoutes(app, services);
+  readingRoutes(app, services);
+  changeRoutes(app, services, (project, user) => services.view(user, project));
   exportRoutes(app, services);
+  commentRoutes(app, services);
   projectRoutes(app, services);
   if (local) {
     app.use("/api", express.json({ limit: "32mb" }));
@@ -379,35 +412,5 @@ export function createApp(options: Options) {
         services.jobs.close(),
       ]);
     },
-  };
-}
-
-/** Requests that only read, but say so much that they need a body. */
-const asks: ReadonlySet<string> = new Set(["/export", "/export/preview"]);
-/** Finds the project a request is about and the person's role in it. */
-function openProject({ access, store }: Services): express.RequestHandler {
-  return (req, res, next) => {
-    const book = String(req.get("X-Project") || req.query.book || "main");
-    const { user } = res.locals;
-    const role = store.universe(book) ? access.role(user, book) : undefined;
-    if (!role || role === "none") {
-      // A deleted or mistyped project opens the first one the writer can use.
-      if (req.path === "/workspace" && req.method === "GET") {
-        const first = store
-          .books()
-          .find((b) => access.role(user, b.id) !== "none");
-        return res.json(first ? { redirectBook: first.id } : null);
-      }
-      return role
-        ? res
-            .status(403)
-            .json({ error: "Your account has no access to this project." })
-        : res.status(404).json({ error: "Project unavailable" });
-    }
-    if (role === "viewer" && req.method !== "GET" && !asks.has(req.path))
-      return res.status(403).json({ error: "This project is read only." });
-    res.locals.user = { ...user, role };
-    res.locals.book = book;
-    next();
   };
 }

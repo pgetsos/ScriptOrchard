@@ -397,8 +397,11 @@ test("readers can export what they may read, and change nothing", async () => {
   // The address of the writer takes more letters than the name alone.
   assert.ok((await preview(owner)) > (await preview(viewer)));
   // Every other request with a body is still refused.
-  for (const path of ["/api/media", "/api/project", "/api/export/other"])
-    assert.equal((await ask({}, viewer, path)).status, 403, path);
+  assert.equal((await ask({}, viewer, "/api/media")).status, 403);
+  assert.equal((await app.call("/api/project", viewer, {}, "PUT")).status, 403);
+  // These don't exist, for nobody.
+  for (const path of ["/api/project", "/api/export/other"])
+    assert.equal((await ask({}, viewer, path)).status, 404, path);
 });
 
 test("a preview shows the pages of the real file", async () => {
