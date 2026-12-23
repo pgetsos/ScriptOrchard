@@ -86,6 +86,9 @@ export function Thesaurus({
 
   useLayoutEffect(() => {
     card.current?.showPopover?.();
+    // The words take a moment. Escape has to work, and letters must not land
+    // in the text until then.
+    card.current?.focus({ preventScroll: true });
     mark(editor, word);
     return () => mark(editor, null);
   }, [editor, word]);
@@ -112,8 +115,9 @@ export function Thesaurus({
     );
     return () => ctl.abort();
   }, [asked]);
-  // The first word can be taken with Enter, and the arrows go on from it.
-  useEffect(() => {
+  // The first word can be taken with Enter, and the arrows go on from it. At
+  // once: after an Escape, this must not take the focus back from the text.
+  useLayoutEffect(() => {
     if (!ready) return;
     const first = list.current?.querySelector<HTMLElement>("button");
     (first ?? box.current)?.focus({ preventScroll: true });

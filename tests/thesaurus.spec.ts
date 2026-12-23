@@ -209,3 +209,28 @@ test("the menu of a finding offers synonyms too", async ({ desk }) => {
   await page.keyboard.press("Escape");
   await expect(text).toBeFocused();
 });
+
+test.describe("while the words are on their way", () => {
+  test.use({ serviceWorkers: "block" });
+  test("Escape closes the card, and letters don't land in the text", async ({
+    desk,
+  }) => {
+    const { page, text } = desk;
+    await desk.scenes({ body: "<p>The lantern went out.</p>" });
+    let answer = () => {};
+    const asked = new Promise<void>((done) => (answer = done));
+    await page.route("**/api/thesaurus", async (route) => {
+      await asked;
+      await route.continue().catch(() => {});
+    });
+    await into(page, "lantern");
+    await page.keyboard.press("ControlOrMeta+Alt+y");
+    await expect(card(page)).toContainText("Looking up…");
+    await page.keyboard.type("xy");
+    await page.keyboard.press("Escape");
+    await expect(card(page)).toHaveCount(0);
+    await expect(text).toBeFocused();
+    await expect(text).toHaveText("The lantern went out.");
+    answer();
+  });
+});
