@@ -325,17 +325,6 @@ function Workspace({ initial }: { initial: Snapshot }) {
             </button>
             {s.conflict ? (
               <>
-                <Suspense fallback={<Loading />}>
-                  <Live s={s}>
-                    {(live) => (
-                      <Compare
-                        gameTools={s.gameTools}
-                        before={s.conflict!.project}
-                        after={live.p}
-                      />
-                    )}
-                  </Live>
-                </Suspense>
                 <button
                   onClick={async () => {
                     if (
@@ -366,6 +355,18 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 >
                   Keep my draft
                 </button>
+                {/* Last, so that the buttons stay where they are once it's there. */}
+                <Suspense fallback={<div>Loading…</div>}>
+                  <Live s={s}>
+                    {(live) => (
+                      <Compare
+                        gameTools={s.gameTools}
+                        before={s.conflict!.project}
+                        after={live.p}
+                      />
+                    )}
+                  </Live>
+                </Suspense>
               </>
             ) : (
               <button onClick={() => s.save().catch(() => {})}>Retry</button>

@@ -47,8 +47,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** Far fewer elements than the 40 or so that each line needs. */
-const small = async (page: Page) =>
-  expect(await page.locator("*").count()).toBeLessThan(6000);
+const small = (page: Page) =>
+  // What left the view goes a moment later.
+  expect.poll(() => page.locator("*").count()).toBeLessThan(6000);
 const place = (l: Locator) =>
   l.evaluate((el) => {
     const row = el.closest("[aria-posinset]")!;

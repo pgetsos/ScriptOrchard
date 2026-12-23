@@ -166,8 +166,9 @@ test("a field keeps its focus and text while its row is far away", async ({
   await field.fill("Kept");
   await page.mouse.move(300, 300);
   await page.mouse.wheel(0, 200000);
-  await frames(page);
-  expect((await visible(page)).rows[0].n).toBeGreaterThan(500);
+  await expect
+    .poll(async () => (await visible(page)).rows[0].n)
+    .toBeGreaterThan(500);
   await expect(field).toBeFocused();
   // Typing brings the reader back, as in any page.
   await page.keyboard.press("End");

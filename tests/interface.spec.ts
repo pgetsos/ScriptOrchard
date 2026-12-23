@@ -216,6 +216,7 @@ test("Escape never throws away suggestions without asking", async ({
   await button(page, "Writing assistant").click();
 
   // Nothing to lose yet. Focus mode stays on behind the dialog.
+  await expect(composer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(composer).toHaveCount(0);
   await expect(focused).toHaveCount(1);
@@ -458,9 +459,23 @@ test("an open tab reports that the server went back to an earlier version", asyn
   }
   let saves = 0;
   page.on("request", (r) => (saves += r.method() === "PUT" ? 1 : 0));
+  // Where the button to keep the draft stands, in every frame.
+  const places = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    (function look() {
+      const at = [...document.querySelectorAll("[role=alert] button")]
+        .find((x) => x.textContent === "Keep my draft")
+        ?.getBoundingClientRect();
+      if (at) seen.push(at.x + " " + at.y);
+      requestAnimationFrame(look);
+    })();
+    return seen;
+  });
   await scene(page).fill("Third.");
   const warning = page.getByRole("alert");
   await expect(warning).toContainText("restored to an earlier version");
+  await expect(warning.getByText("Compare manuscript")).toBeVisible();
+  expect(new Set(await places.jsonValue()).size).toBe(1);
   expect(saves).toBeLessThan(4);
   await warning.getByRole("button", { name: "Keep my draft" }).click();
   await button(page, "Replace server version").click();

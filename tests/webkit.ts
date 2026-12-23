@@ -4,6 +4,11 @@
  */
 export const isolationHint = (browserName: string, message: string) =>
   browserName === "webkit" &&
-  message.startsWith(
+  (message.startsWith(
     "This document is not cross-origin isolated because the Cross-Origin-Embedder-Policy header is missing",
-  );
+  ) ||
+    // Parts that share code with the first script name it as well. It has run
+    // by then.
+    /^The resource \S+\/assets\/index-\S+\.js was preloaded using link preload but not used within a few seconds/.test(
+      message,
+    ));
