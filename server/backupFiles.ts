@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** The copies in the backup folder, the last name first. */
@@ -37,3 +37,19 @@ export function backupFiles(dir: string, now = Date.now()) {
 /** Copies from the schedule. The others were asked for. */
 export const isScheduled = ({ name }: { name: string }) =>
   !name.startsWith("writer-manual-");
+/**
+ * Removes copies that were not finished because the server was stopped. Each
+ * takes as much room as the workspace. A new one can be another server's.
+ */
+export function removeUnfinished(dir: string, now = Date.now()) {
+  if (!existsSync(dir)) return;
+  const left = readdirSync(dir).filter((name) =>
+    /^(?:writer-.+\.sqlite\.partial(?:-journal)?|\.verify-\w{6})$/.test(name),
+  );
+  for (const name of left) {
+    const path = join(dir, name),
+      age = now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now);
+    if (Math.abs(age) > 86400000)
+      rmSync(path, { force: true, recursive: true });
+  }
+}

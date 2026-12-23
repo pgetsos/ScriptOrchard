@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeUnfinished } from "../server/backupFiles.ts";
 import {
   auditDays,
   auditFailure,
@@ -190,6 +198,34 @@ test("the daily round removes old timings and search data of deleted text", asyn
   } finally {
     closeIndex();
     await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("backups that were never finished are removed after a day", () => {
+  const dir = mkdtempSync(join(tmpdir(), "orchard-unfinished-"));
+  try {
+    const old = [
+      "writer-2026-12-20.sqlite",
+      "writer-2026-12-21.sqlite.partial",
+      "writer-manual-1797580800000.sqlite.partial",
+      "writer-manual-1797580800000.sqlite.partial-journal",
+      "my notes.sqlite.partial",
+    ];
+    for (const name of [...old, "writer-2026-12-23.sqlite.partial"])
+      writeFileSync(join(dir, name), "x");
+    mkdirSync(join(dir, ".verify-aB3dE6"));
+    writeFileSync(join(dir, ".verify-aB3dE6", "workspace.sqlite"), "x");
+    for (const name of [...old, ".verify-aB3dE6"])
+      utimesSync(join(dir, name), new Date(), Date.now() / 1000 - 2 * 86400);
+    removeUnfinished(dir);
+    assert.deepEqual(readdirSync(dir).sort(), [
+      "my notes.sqlite.partial",
+      "writer-2026-12-20.sqlite",
+      "writer-2026-12-23.sqlite.partial",
+    ]);
+    removeUnfinished(join(dir, "missing"));
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

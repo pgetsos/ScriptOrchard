@@ -370,6 +370,7 @@ export function createApp(options: Options) {
     store,
     queue: local?.queue || store.db,
     media: services.media,
+    backupDir: options.backupDir,
   });
   house.start();
   services.background.start();

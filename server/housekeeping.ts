@@ -3,6 +3,7 @@
 // day in small steps, so nobody waits for it.
 import type { DatabaseSync } from "node:sqlite";
 import { ipKeyGenerator } from "express-rate-limit";
+import { removeUnfinished } from "./backupFiles.ts";
 import { log } from "./log.ts";
 import { pruneIndex } from "./memory.ts";
 import { audit, edits } from "./migrate.ts";
@@ -152,6 +153,7 @@ export function housekeeping({
   store,
   queue,
   media,
+  backupDir,
   days = auditDays(),
 }: {
   /** Links and invitations, which are forgotten some time after they ended. */
@@ -160,6 +162,7 @@ export function housekeeping({
   /** Where the job queue keeps its timings. */
   queue: DatabaseSync;
   media: ReturnType<typeof mediaLibrary>;
+  backupDir?: string;
   days?: number;
 }) {
   const { db } = store;
@@ -177,6 +180,7 @@ export function housekeeping({
         () => expiring.forEach((list) => list.purge(now)),
       ],
       ["media", () => media.tidy(now)],
+      ["backups", () => backupDir && removeUnfinished(backupDir, now)],
       [
         "search data",
         () =>
