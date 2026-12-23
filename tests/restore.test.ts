@@ -8,9 +8,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { encrypt } from "../server/encrypt.ts";
 import { decrypt, restore } from "../server/restore.mjs";
@@ -112,6 +113,16 @@ test("a wrong passphrase, a cut file and a changed byte leave everything as it w
   writeFileSync(bad, good);
   const done = await restore(bad, folder, passphrase);
   assert.deepEqual(readFileSync(done.target), readFileSync(plain));
+  // Nothing else stays behind, and only the owner of the files reads them.
+  assert.deepEqual(
+    readdirSync(dirname(done.aside!))
+      .filter((name) => name.startsWith("writer.sqlite"))
+      .toSorted(),
+    ["writer.sqlite", basename(done.aside!)],
+  );
+  if (process.platform !== "win32")
+    for (const file of [done.target, done.aside!])
+      assert.equal(statSync(file).mode & 0o777, 0o600);
   const aside = new DatabaseSync(done.aside!, { readOnly: true });
   assert.equal(aside.prepare("SELECT count(*) AS n FROM books").get()!.n, 1);
   aside.close();

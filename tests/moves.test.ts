@@ -209,6 +209,20 @@ test("an event follows its date after others were moved by hand", () => {
   assert.equal(ids(p), "acdb");
   assert.equal(outOfDateOrder(p.events!), false);
 });
+test("only dates of one kind can be out of order", () => {
+  const placed = (...when: string[]) =>
+    outOfDateOrder(
+      when.map((when, order) => ({ ...event("e" + order, when), order })),
+    );
+  // The events of the sample project, as they were written.
+  assert.equal(
+    placed("Three years ago", "Day 1, dusk", "Day 1, night", "Day 2, dawn"),
+    false,
+  );
+  assert.equal(placed("Day 2", "Three years ago", "Day 1"), true);
+  assert.equal(placed("1999-05-02", "Day 3", "1998-01-01"), true);
+  assert.equal(placed("Winter", "Autumn", ""), false);
+});
 test("events that were never moved sort by date alone", () => {
   const p = events(event("a", "Day 10"), event("b", "Day 9"));
   placeByDate(p, "a");

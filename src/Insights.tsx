@@ -30,7 +30,7 @@ export function Insights({ s }: { s: Studio }) {
           />
           <small>
             {written.toLocaleString()} net words today
-            {goal ? " of " + goal.toLocaleString() : ""} · UTC ·{" "}
+            {goal ? " of " + goal.toLocaleString() : ""} ·{" "}
             {signed(activity.session)} this session
           </small>
           {plan && (

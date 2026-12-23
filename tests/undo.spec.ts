@@ -15,6 +15,9 @@ import {
 const undo = (page: Page) => page.locator(".toast-undo").last();
 const start = "Dusk,Dawn / Noon | Night";
 
+// WebKit doesn't show requests to page.route once a service worker answers.
+test.use({ serviceWorkers: "block" });
+
 test("moves in the outline and on the board can be undone", async ({
   writer: page,
 }) => {
@@ -240,7 +243,7 @@ test("offline set-up shows the real reason and can be tried again", async ({
   browser,
   server: _,
 }) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ serviceWorkers: "allow" });
   const page = await context.newPage();
   await page.addInitScript(() => {
     if (!navigator.serviceWorker) return;

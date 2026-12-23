@@ -34,7 +34,7 @@
 // another file does not open.
 import { createDecipheriv, createHash, createHmac, scrypt } from "node:crypto";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { mkdir, open, rename, rm } from "node:fs/promises";
+import { chmod, mkdir, open, rename, rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
@@ -244,6 +244,9 @@ export async function restore(file, folder, passphrase) {
       await out.close();
     }
     const found = inspect(partial);
+    // Reading leaves these behind. They are empty, as nothing was written.
+    for (const end of ["-wal", "-shm"])
+      await rm(partial + end, { force: true });
     let aside;
     if (existsSync(target)) {
       release(target);
@@ -251,7 +254,10 @@ export async function restore(file, folder, passphrase) {
       aside = `${target}.before-${stamp}`;
       // Changes that were not folded in stay next to the database they are of.
       for (const end of ["-wal", "-shm", ""])
-        if (existsSync(target + end)) await rename(target + end, aside + end);
+        if (existsSync(target + end)) {
+          await rename(target + end, aside + end);
+          await chmod(aside + end, 0o600);
+        }
     } else
       for (const end of ["-wal", "-shm"])
         await rm(target + end, { force: true });

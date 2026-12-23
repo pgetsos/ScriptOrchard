@@ -21,13 +21,24 @@ export function sortEvents(events: Event[]) {
     manual ? a.order! - b.order! : compareWhen(a.when, b.when),
   );
 }
+/** What a date can be compared with. "Three years ago" only has its place. */
+function dateKind(when: string) {
+  if (!/\d/.test(when)) return undefined;
+  return /\d{3,4}/.test(when) && !isNaN(Date.parse(when))
+    ? "date"
+    : when.match(/^\D*/)![0].trim().toLowerCase();
+}
 /** Whether events were moved to places their dates would not give them. */
 export function outOfDateOrder(events: Event[]) {
   if (!byHand(events)) return false;
-  const list = sortEvents(events);
-  return list.some(
-    (e, i) => i > 0 && compareWhen(list[i - 1].when, e.when) > 0,
-  );
+  const latest = new Map<string, string>();
+  return sortEvents(events).some(({ when }) => {
+    const kind = dateKind(when);
+    if (kind === undefined) return false;
+    const before = latest.get(kind);
+    latest.set(kind, when);
+    return before !== undefined && compareWhen(before, when) > 0;
+  });
 }
 export function sortByDate(p: Project) {
   for (const e of p.events || []) delete e.order;

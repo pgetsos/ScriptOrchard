@@ -240,7 +240,7 @@ function Account({ s }: { s: Studio }) {
         </label>
         <small>
           Other writers see this name in shared drafts. The owner assigns access
-          to each project under Workspace.
+          to each project under Team.
         </small>
       </Group>
       <PasswordAndDevices s={s} />

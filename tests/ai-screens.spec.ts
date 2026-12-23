@@ -5,6 +5,8 @@ import { chooseWritingAndGames } from "./onboarding";
 
 /** Checks the part of the page that is on screen in every theme. */
 async function look(page: Page, name: string, part: string) {
+  // Colours fade into the next theme. Halfway they have too little contrast.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["Midnight", "Paper", "Forest"]) {
     await page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme;

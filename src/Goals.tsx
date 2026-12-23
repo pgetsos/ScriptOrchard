@@ -321,7 +321,9 @@ function Meter({
           </small>
           {plan && <p>{plan}</p>}
           <GoalFields s={s} scene={scene} />
-          <small>Daily totals use UTC days and count net words saved.</small>
+          <small>
+            Daily totals follow your own date and count net words saved.
+          </small>
         </div>
       )}
     </div>

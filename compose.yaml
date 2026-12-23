@@ -29,12 +29,20 @@ services:
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-}
       SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
       MEDIA_QUOTA_MB: ${MEDIA_QUOTA_MB:-}
+      # The size of one project without its media. 64 while empty.
+      PROJECT_LIMIT_MB: ${PROJECT_LIMIT_MB:-}
       AUDIT_DAYS: ${AUDIT_DAYS:-}
       # Lets a monitor read /api/metrics. Off while empty.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODELS: ${OPENAI_MODELS:-}
+      OPENAI_MAX_TOKENS: ${OPENAI_MAX_TOKENS:-}
+      OPENAI_TIMEOUT_MS: ${OPENAI_TIMEOUT_MS:-}
+      # 1 lets one paired computer answer AI requests.
+      DESKTOP_COMPUTE: ${DESKTOP_COMPUTE:-}
+      # Only for a server that people reach through Desktop Bridges alone.
+      WRITER_BRIDGE_TOKEN: ${WRITER_BRIDGE_TOKEN:-}
     volumes:
       - manuscripts:/data
       - backups:/backups

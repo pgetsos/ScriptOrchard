@@ -75,7 +75,7 @@ export function useSaving(s: Studio) {
       run(async () => {
         tell(undefined);
         await s.save();
-        const comments = options.comments && s.user.role !== "viewer";
+        const comments = options.comments && may(s, "comment");
         tell(await saveExport({ ...options, comments }, s.p.title, parts));
       }),
   };
@@ -379,8 +379,8 @@ export function SaveProject({ s }: { s: Studio }) {
       </div>
       <small>
         Project JSON includes the current text and image references. For
-        revision history and original images, use Settings →{" "}
-        {window.orchard ? "Workspace → Back up and restore" : "Server backups"}.
+        revision history and original images, use Settings → Workspace →{" "}
+        {window.orchard ? "Back up and restore" : "Server backups"}.
       </small>
     </section>
   );
