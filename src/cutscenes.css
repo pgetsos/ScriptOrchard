@@ -44,7 +44,7 @@
 .cut-work .cut-history time {
   font-variant-numeric: tabular-nums;
 }
-.game .cut-work .review-lines {
+.game-workspace .cut-work .review-lines {
   margin-bottom: 1.75rem;
   padding: clamp(12px, 2cqi, 24px);
 }
@@ -147,7 +147,7 @@
 .desk-paper {
   position: relative;
 }
-.game .desk-paper textarea,
+.game-workspace .desk-paper textarea,
 .desk-paper .desk-mirror {
   box-sizing: border-box;
   width: 100%;
@@ -179,7 +179,7 @@
   border: 1px solid var(--edge);
   overflow: hidden;
 }
-.game .desk-preview h3 {
+.game-workspace .desk-preview h3 {
   font-size: var(--fs-body);
   padding: 0.65rem 1rem;
   border-bottom: 1px solid var(--edge);
@@ -289,7 +289,7 @@
     display: none;
   }
   .screenplay-desk .insert-tools :is(input, select),
-  .game .desk-paper textarea {
+  .game-workspace .desk-paper textarea {
     font-size: max(16px, var(--fs-md));
   }
   .desk-paper .desk-mirror {

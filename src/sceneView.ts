@@ -82,7 +82,9 @@ const counted = new WeakMap<object, number>();
 export function docWords(doc: PMNode) {
   let n = counted.get(doc);
   if (n === undefined) {
-    n = countWords(doc.textBetween(0, doc.content.size, "\n", " "));
+    // A footnote doesn't end the word it follows, and has no words that count.
+    const leaf = (node: PMNode) => (node.type.name === "footnote" ? "" : " ");
+    n = countWords(doc.textBetween(0, doc.content.size, "\n", leaf));
     counted.set(doc, n);
   }
   return n;

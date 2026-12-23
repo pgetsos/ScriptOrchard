@@ -91,7 +91,8 @@ const policy = [
   "style-src 'self' 'unsafe-inline'",
   "style-src-elem 'self'",
   "style-src-attr 'unsafe-inline'",
-  "img-src 'self' data:",
+  // Pictures of an offline copy are opened in the page, which gives a blob.
+  "img-src 'self' data: blob:",
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "frame-ancestors 'none'",

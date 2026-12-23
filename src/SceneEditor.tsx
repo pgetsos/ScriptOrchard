@@ -1,6 +1,7 @@
+import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent } from "@tiptap/react";
 import { Ellipsis, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { pageEstimate } from "../shared/scriptLayout";
 import { may } from "./access";
 import { Inline } from "./Autocomplete";
@@ -17,8 +18,15 @@ import { findScene } from "./sceneText";
 import { SceneToolbar } from "./SceneToolbar";
 import { docWords, useSavedPlace, useTypewriter } from "./sceneView";
 import type { Studio } from "./store";
+import { TextTools } from "./TextTools";
 import { sceneLabel, sceneTitle } from "./ui";
+import { useReadAloud } from "./useReadAloud";
 import { useSceneEditor } from "./useSceneEditor";
+import { openSynonyms, wordAt } from "./wordAt";
+
+const ReadAloud = lazy(() =>
+  import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
+);
 
 /** One scene to write in, with its tools. `second` is the one beside it. */
 export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
@@ -29,6 +37,7 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const { scene, chapter, n } = rows[index];
   const { editor, dirty } = useSceneEditor(s, scene, second);
   const finding = useSceneFind(editor, !second);
+  const aloud = useReadAloud(editor, scene.id, second);
   const summary = useSummary(s, scene, dirty);
   const comments = useSceneComments(s, scene, editor),
     writes = may(s, "write");
@@ -39,8 +48,13 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   useSavedPlace(editor, scene.id, s.user.name);
   useTypewriter(editor, typewriter && focus);
   if (!editor) return null;
-  const { from, to } = editor.state.selection;
-  const original = editor.state.doc.textBetween(from, to, "\n");
+  const { selection } = editor.state,
+    { from, to } = selection;
+  // A picture or footnote that is selected is not a passage to rewrite.
+  const original =
+    selection instanceof NodeSelection
+      ? ""
+      : editor.state.doc.textBetween(from, to, "\n");
   const words = docWords(editor.state.doc),
     language = textLanguage(s.p);
   const compose = ({ summarize = false, continuation = false } = {}) => {
@@ -96,9 +110,22 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
         toggleTypewriter={toggleTypewriter}
         comments={comments}
         find={() => finding.open(true)}
+        readAloud={aloud.ask}
         compose={(continuation) => compose({ continuation })}
       />
       <SceneFind editor={editor} {...finding.bar} />
+      {aloud.bar.open && (
+        <Suspense fallback={null}>
+          <ReadAloud
+            s={s}
+            editor={editor}
+            scene={scene.id}
+            second={second}
+            asked={aloud.bar.asked}
+            close={aloud.bar.close}
+          />
+        </Suspense>
+      )}
       {second && (
         <select
           aria-label="Second scene"
@@ -123,8 +150,12 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             </button>
           )}
           {comments.allowed && <button onClick={comments.ask}>Comment</button>}
+          {editor.isEditable && wordAt(editor.state) && (
+            <button onClick={() => openSynonyms(editor)}>Synonyms</button>
+          )}
         </div>
       )}
+      <TextTools editor={editor} language={language.lang} />
       {summary.proposal && !summary.shown && (
         <button onClick={() => summary.show(true)}>Review local summary</button>
       )}

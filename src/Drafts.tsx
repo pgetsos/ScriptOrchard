@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { id, outline, type Scene } from "../shared/model";
-import { sceneText } from "../shared/text";
+import { separateNotes } from "../shared/noteParts";
+import { sceneNotes, sceneText } from "../shared/text";
 import { day } from "./dates";
+import { ownText } from "./direction";
 import { safeBody } from "./manuscript";
 import { today, type Studio } from "./store";
 import { assemble, compareVersions } from "./tracked";
@@ -97,7 +99,20 @@ export function Drafts({ s }: { s: Studio }) {
       {scene.drafts?.map((d) => (
         <details key={d.id}>
           <summary>{d.title}</summary>
-          <p className="preserve">{sceneText(d)}</p>
+          <p className="preserve" {...ownText(s.p)}>
+            {sceneText(d)}
+          </p>
+          {sceneNotes(d).length > 0 && (
+            <ol
+              className="draft-notes"
+              aria-label="Footnotes"
+              {...ownText(s.p)}
+            >
+              {sceneNotes(d).map((note) => (
+                <li key={note.id}>{note.text}</li>
+              ))}
+            </ol>
+          )}
           <button
             onClick={() =>
               edit((x) => {
@@ -179,9 +194,12 @@ function Changes({
       at: Math.min(...some),
       button: accept ? "accept" : "reject",
     };
-    const result = accept
-      ? assemble(nodes, (i) => some.has(i), false)
-      : assemble(nodes, (i) => !some.has(i), true);
+    // Text that moved can be in both versions, with its footnotes.
+    const result = separateNotes(
+      accept
+        ? assemble(nodes, (i) => some.has(i), false)
+        : assemble(nodes, (i) => !some.has(i), true),
+    );
     const what =
       some.size === 1 ? "Change " : some.size.toLocaleString() + " changes ";
     s.undoable(what + (accept ? "accepted" : "rejected"), (p) => {

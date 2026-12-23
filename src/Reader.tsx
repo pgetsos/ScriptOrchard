@@ -2,7 +2,8 @@ import "./text.css";
 import { useState } from "react";
 import { manuscriptWords } from "../shared/text";
 import { textLanguage } from "./direction";
-import { safeBody } from "./manuscript";
+import { ChapterNotes, SceneReading } from "./SceneReading";
+import { notesBefore } from "./sceneText";
 import type { Studio } from "./store";
 import { sceneLabel } from "./ui";
 
@@ -103,11 +104,13 @@ export function Reader({ s, close }: { s: Studio; close: () => void }) {
             >
               {sceneLabel(r)}
             </button>
-            <div
-              dangerouslySetInnerHTML={{
-                __html: safeBody(r.scene),
-              }}
+            <SceneReading
+              scene={r.scene}
+              first={notesBefore(p, r.scene.id) + 1}
             />
+            {r.scene === r.chapter.scenes.at(-1) && (
+              <ChapterNotes scenes={r.chapter.scenes} />
+            )}
           </section>
         ))}
       </div>

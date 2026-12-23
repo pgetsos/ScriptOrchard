@@ -20,7 +20,12 @@ type Rule = {
   path: RegExp;
 };
 export const rules: Rule[] = [
-  { what: "uploads", limit: 240, method: "POST", path: /^\/media\/?$/ },
+  {
+    what: "uploads",
+    limit: 240,
+    method: "POST",
+    path: /^\/media(?:\/copy)?\/?$/,
+  },
   // A file is read again when somebody tries another encoding for it.
   { what: "imports", limit: 40, method: "POST", path: /^\/preview\/?$/ },
   {

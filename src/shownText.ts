@@ -27,7 +27,11 @@ export function shownText(root: Element) {
         at++;
       } else if (node instanceof Element) {
         const own = blocks.has(node.tagName);
-        if (own || single.has(node.tagName)) {
+        // To the editor, a picture is its figure, which always has a caption.
+        const picture = node.tagName === "IMG" && !!node.closest("figure");
+        if (node.tagName === "FIGURE" && !node.querySelector("figcaption"))
+          at += 2;
+        if (own || (single.has(node.tagName) && !picture)) {
           at++;
           block++;
         }

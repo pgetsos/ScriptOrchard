@@ -106,6 +106,7 @@ export function accountRoutes(app: Express, tools: Services) {
         factors.remove(name);
         preferences.forget(name);
         tools.ai.forget(name);
+        tools.writing.forget(name);
         sessions.endAll(name);
       } else
         try {

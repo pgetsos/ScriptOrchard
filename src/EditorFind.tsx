@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import {
+  NodeSelection,
   Plugin,
   PluginKey,
   TextSelection,
@@ -20,13 +21,15 @@ import { createFinder, Superseded } from "./finder";
 import type { Hit as PatternHit } from "./find.worker";
 import { pressed } from "./desk";
 import { composing } from "./keys";
+import { replaceSpot, spotOf, textPlaces, type Spot } from "./textPlaces";
 
 // Ctrl+F / Ctrl+H in the scene editor. Matches are highlighted with
 // decorations and replaced through editor transactions, so Undo works.
 // Plain text is found at once. Patterns people write are tried in a worker,
 // where one that never ends can be stopped.
 
-type Hit = { from: number; to: number; m?: RegExpExecArray };
+/** A match, and the text it is in, which a pattern can use. */
+type Hit = Spot & { m?: RegExpExecArray; text: string };
 type FindState = {
   re: RegExp | null;
   current: number;
@@ -38,28 +41,15 @@ type FindState = {
 type Change = { re?: RegExp | null; hits?: Hit[]; current?: number };
 export const findKey = new PluginKey<FindState>("sceneFind");
 
-/** Every paragraph with its place. One sign per inline leaf keeps offsets
- * equal to positions. */
-function paragraphs(doc: PMNode) {
-  const list: { pos: number; text: string }[] = [];
-  doc.descendants((node, pos) => {
-    if (!node.isTextblock) return;
-    if (node.content.size)
-      list.push({
-        pos: pos + 1,
-        text: node.textBetween(0, node.content.size, undefined, "\ufffc"),
-      });
-    return false;
-  });
-  return list;
-}
 function collect(doc: PMNode, re: RegExp | null) {
   const hits: Hit[] = [];
   if (re)
-    for (const { pos, text } of paragraphs(doc))
-      eachMatch(text, re, (m) => {
-        const from = pos + m.index;
-        hits.push({ from, to: from + m[0].length });
+    for (const place of textPlaces(doc))
+      eachMatch(place.text, re, (m) => {
+        hits.push({
+          ...spotOf(place, m.index, m[0].length),
+          text: place.text,
+        });
       });
   return hits;
 }
@@ -69,13 +59,20 @@ function decorate(doc: PMNode, hits: Hit[], current: number) {
   const first = Math.max(0, current - drawn);
   return DecorationSet.create(
     doc,
-    hits.slice(first, current + drawn).map((h, i) =>
-      Decoration.inline(h.from, h.to, {
+    hits.slice(first, current + drawn).map((h, i) => {
+      const look = {
         class: first + i === current ? "find-match find-current" : "find-match",
-      }),
-    ),
+      };
+      return h.inner?.kind === "description"
+        ? Decoration.node(h.from, h.from + sizeAt(doc, h.from), look)
+        : Decoration.inline(h.from, h.to, look);
+    }),
   );
 }
+const sizeAt = (doc: PMNode, pos: number) => doc.nodeAt(pos)?.nodeSize ?? 1;
+/** Selects the words, or the footnote or picture that holds them. */
+const selectionOf = (doc: PMNode, { from, to, inner }: Hit) =>
+  inner ? NodeSelection.create(doc, from) : TextSelection.create(doc, from, to);
 export function findPlugin() {
   return new Plugin<FindState>({
     key: findKey,
@@ -235,10 +232,7 @@ export function SceneFind({
     if (!s?.hits.length) return;
     const i = ((index % s.hits.length) + s.hits.length) % s.hits.length;
     let tr = editor.state.tr.setMeta(findKey, { current: i });
-    if (select)
-      tr = tr.setSelection(
-        TextSelection.create(editor.state.doc, s.hits[i].from, s.hits[i].to),
-      );
+    if (select) tr = tr.setSelection(selectionOf(editor.state.doc, s.hits[i]));
     editor.view.dispatch(tr);
     requestAnimationFrame(() => {
       if (!editor.isDestroyed)
@@ -251,7 +245,7 @@ export function SceneFind({
     editor.view.dispatch(editor.state.tr.setMeta(findKey, meta));
   async function tryPattern(show: boolean) {
     const { doc } = editor.state,
-      list = paragraphs(doc);
+      list = textPlaces(doc);
     setSearching(true);
     try {
       const found: PatternHit[] = await finder.ask({
@@ -264,13 +258,13 @@ export function SceneFind({
       // The text changed meanwhile, which starts another search.
       if (editor.isDestroyed || !editor.state.doc.eq(doc)) return;
       const hits = found.map(({ text, at, groups, names }) => {
-        const from = list[text].pos + at;
         const m = Object.assign(groups as string[], {
           index: at,
           input: list[text].text,
           groups: names,
         }) as RegExpExecArray;
-        return { from, to: from + m[0].length, m };
+        const place = list[text];
+        return { ...spotOf(place, at, m[0].length), text: place.text, m };
       });
       change({ hits, ...(show ? { current: 0 } : {}) });
       if (show) reveal(0, false);
@@ -311,8 +305,8 @@ export function SceneFind({
   /** Enter selects the highlighted match first, then moves on. */
   function step(back: boolean) {
     const hit = hits[current],
-      { from, to } = editor.state.selection;
-    const onHit = hit && hit.from === from && hit.to === to;
+      { doc, selection } = editor.state;
+    const onHit = hit && selection.eq(selectionOf(doc, hit));
     reveal(onHit ? current + (back ? -1 : 1) : current);
   }
   const written = ({ m }: Hit) =>
@@ -321,10 +315,8 @@ export function SceneFind({
     const s = findState(editor.state);
     const hit = s?.hits[s.current];
     if (!hit || s?.stale || !editor.isEditable) return;
-    const text = written(hit);
     const tr = editor.state.tr;
-    if (text) tr.insertText(text, hit.from, hit.to);
-    else tr.delete(hit.from, hit.to);
+    replaceSpot(tr, hit, written(hit));
     editor.view.dispatch(tr.setMeta(findKey, { current: s!.current }));
     reveal(findState(editor.state)!.current, false);
   }
@@ -332,13 +324,11 @@ export function SceneFind({
     const s = findState(editor.state);
     if (!s?.hits.length || s.stale || !editor.isEditable) return;
     const tr = editor.state.tr;
-    for (const hit of [...s.hits].reverse()) {
-      const text = written(hit);
-      if (text) tr.insertText(text, hit.from, hit.to);
-      else tr.delete(hit.from, hit.to);
-    }
+    for (const hit of [...s.hits].reverse()) replaceSpot(tr, hit, written(hit));
     editor.view.dispatch(tr);
   }
+  const inside = hits[current]?.inner,
+    aside = inside && hits[current].text;
   const toggle = (k: keyof FindOptions, label: string, text: string) => (
     <button
       type="button"
@@ -421,6 +411,16 @@ export function SceneFind({
           <X />
         </button>
       </div>
+      {inside && (
+        <p className="find-aside">
+          {inside.kind === "note"
+            ? "In a footnote: "
+            : "In the description of a picture: "}
+          {aside!.slice(Math.max(0, inside.from - 40), inside.from)}
+          <mark>{aside!.slice(inside.from, inside.to)}</mark>
+          {aside!.slice(inside.to, inside.to + 60)}
+        </p>
+      )}
       {replace && editor.isEditable && (
         <div className="find-row">
           <input

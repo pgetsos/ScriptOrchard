@@ -74,7 +74,8 @@ for (const name of listed) {
 }
 cpSync("dist", join(root, "dist"), { recursive: true });
 cpSync("release/source.zip", join(root, "release/source.zip"));
-cpSync("release/fonts", join(root, "release/fonts"), { recursive: true });
+for (const folder of ["release/fonts", "release/thesaurus"])
+  cpSync(folder, join(root, folder), { recursive: true });
 execFileSync(
   process.execPath,
   [

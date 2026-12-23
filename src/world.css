@@ -115,6 +115,9 @@ button.link-entry:hover:not(:disabled) {
   text-align: center;
   z-index: 1;
 }
+.rel-graph .edge-label span {
+  display: block;
+}
 .graph-empty {
   position: absolute;
   left: 50%;

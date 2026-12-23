@@ -15,6 +15,12 @@
   display: block;
   margin-block: 6px;
 }
+.game .inline-label {
+  display: inline-flex;
+}
+.game .inline-check {
+  display: flex;
+}
 .game strong {
   color: var(--accent);
 }

@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { id, outline, type Project } from "../shared/model";
 import { visibleJob } from "./AutoTeam";
-import { RevisionChanges } from "./Changes";
 import { useKept } from "./kept";
-import { editorHTML, sceneHTML } from "./markdown";
 import { ask } from "./ui";
 import { today, type Studio } from "./store";
 import type { useWorkshop } from "./useWorkshop";
 import { note, preview, run } from "./workQueue";
 import { chapterSource, type Job } from "./workTasks";
 
+const RevisionChanges = lazy(() =>
+  import("./RevisionChanges").then((m) => ({ default: m.RevisionChanges })),
+);
+const nothing = { html: true, body: "" };
 function rows(p: Project) {
   return (p.game?.lines || []).flatMap((l) => [l, ...l.choices]);
 }
@@ -222,17 +224,17 @@ export function WorkshopQueue({
                   </button>
                 ))}
               {reviewing === j.id && (
-                <RevisionChanges
-                  original={sceneHTML(
-                    s.rows.find((r) => r.scene.id === j.scene)?.scene ?? {
-                      html: true,
-                      body: "",
-                    },
-                  )}
-                  revised={editorHTML(value(j))}
-                  apply={(html) => applyRevision(j, html)}
-                  cancel={() => review("")}
-                />
+                <Suspense fallback={null}>
+                  <RevisionChanges
+                    scene={
+                      s.rows.find((r) => r.scene.id === j.scene)?.scene ??
+                      nothing
+                    }
+                    answer={value(j)}
+                    apply={(html) => applyRevision(j, html)}
+                    cancel={() => review("")}
+                  />
+                </Suspense>
               )}
               <button
                 hidden={reviewing === j.id}

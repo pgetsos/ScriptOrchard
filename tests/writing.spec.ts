@@ -365,7 +365,10 @@ test("readers see the tools they can use", async ({ desk }) => {
   ])
     await expect(button(name)).toHaveCount(0);
   await button("More writing tools").click();
-  await expect(view.getByRole("menuitem")).toHaveText([/^Find and replace/]);
+  await expect(view.getByRole("menuitem")).toHaveText([
+    /^Find and replace/,
+    /^Read aloud/,
+  ]);
   await view.keyboard.press("Escape");
   await expect(view.getByText("Which one?")).toHaveCount(0);
 });

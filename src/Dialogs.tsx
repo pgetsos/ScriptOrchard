@@ -17,6 +17,9 @@ const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
 );
 
+const Statistics = lazy(() =>
+  import("./Statistics").then((m) => ({ default: m.Statistics })),
+);
 const CommentList = lazy(() =>
   import("./CommentList").then((m) => ({ default: m.CommentList })),
 );
@@ -55,6 +58,7 @@ export function Dialogs({ s }: { s: Studio }) {
         modal === "Co-write" ||
         modal === decisions ||
         modal === "Full manuscript" ||
+        modal === "Writing statistics" ||
         (modal === "Codex entry" && !!s.target)
           ? "wide"
           : ""
@@ -73,6 +77,10 @@ export function Dialogs({ s }: { s: Studio }) {
       ) : modal === "Co-write" ? (
         <Suspense fallback={<p role="status">Joining shared draft…</p>}>
           <Shared s={s} />
+        </Suspense>
+      ) : modal === "Writing statistics" ? (
+        <Suspense fallback={<p role="status">Loading statistics…</p>}>
+          <Statistics s={s} />
         </Suspense>
       ) : modal === "Comments" ? (
         <Suspense fallback={<p role="status">Opening comments…</p>}>

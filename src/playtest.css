@@ -1,4 +1,4 @@
-.game .playtest {
+.game-workspace .playtest {
   min-width: 0;
   padding-bottom: 30px;
 }
@@ -78,7 +78,7 @@
 .play-stage[data-art] {
   min-height: clamp(250px, 40vh, 530px);
 }
-.game .playtest .play-stage .play-art {
+.game-workspace .playtest .play-stage .play-art {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -87,7 +87,7 @@
   object-fit: cover;
   z-index: -1;
 }
-.game .play-stage .play-portrait {
+.game-workspace .play-stage .play-portrait {
   width: min(27%, 160px);
   object-fit: cover;
   aspect-ratio: 3/4;
@@ -198,7 +198,7 @@
     padding: 14px;
     min-height: 160px;
   }
-  .game .play-stage .play-portrait {
+  .game-workspace .play-stage .play-portrait {
     width: 62px;
     aspect-ratio: 1;
   }

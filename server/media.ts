@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { pictureIds } from "../shared/doc.ts";
 import type { Project, Scene } from "../shared/model.ts";
+import { pictureKind } from "../shared/pictures.ts";
 
 export const MEDIA_KEYS = new Set(["portrait", "audio", "cover"]);
 const reference = /^media:([A-Za-z0-9-]{8,64})$/;
@@ -178,10 +179,8 @@ export function copyMedia(
 /** Detects accepted media from magic bytes. Audio is limited to formats Godot plays. */
 export function sniff(data: Buffer) {
   const ascii = (from: number, to: number) => data.toString("ascii", from, to);
-  if (data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
-    return "image/png";
-  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  const picture = pictureKind(data);
+  if (picture) return picture;
   if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return "audio/wav";
   if (ascii(0, 4) === "OggS") return "audio/ogg";
   if (ascii(0, 3) === "ID3" || (data[0] === 0xff && (data[1] & 0xe6) === 0xe2))

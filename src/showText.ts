@@ -33,8 +33,19 @@ function hunks(
   }
   return list;
 }
+const known = new Map<string, string>();
+/** Each footnote as a sign of its own, so that one with new text differs. */
+function sign(leaf: PMNode) {
+  if (leaf.type.name !== "footnote") return "\ufffc";
+  const key = JSON.stringify(leaf.attrs);
+  if (!known.has(key)) {
+    if (known.size >= 6000) known.clear();
+    known.set(key, String.fromCharCode(0xe000 + known.size));
+  }
+  return known.get(key)!;
+}
 const text = (node: PMNode) =>
-  node.textBetween(0, node.content.size, undefined, "\ufffc");
+  node.textBetween(0, node.content.size, undefined, sign);
 
 /**
  * Leaves out the letters that a changed word keeps, or a caret between them

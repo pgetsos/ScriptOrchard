@@ -10,6 +10,7 @@ import {
   type Project,
 } from "./model.ts";
 import { circular } from "./merge.ts";
+import { uniqueNotes, wordsWithNotes } from "./noteParts.ts";
 import { blocksOf, plainOf } from "./passages.ts";
 import { plain } from "./patch.ts";
 import { encodeText } from "./text.ts";
@@ -145,6 +146,7 @@ export function decide(
   if (!conflict) return;
   const failed = settle(p, conflict, choice);
   if (failed) return failed;
+  p.acts = uniqueNotes(p.acts);
   p.conflicts = p.conflicts!.filter((c) => c.id !== key);
   if (!p.conflicts.length) delete p.conflicts;
 }
@@ -407,7 +409,7 @@ export function describe(p: Project, conflict: Conflict): Question {
       if (/^(media:|data:)/.test(text.body)) return "A file";
       return typeof value === "string"
         ? (nameOf(value) ?? value)
-        : plainOf(text.body, text.html).trim();
+        : (text.html ? wordsWithNotes(text.body) : text.body).trim();
     }
     if (typeof value === "boolean") return value ? "Yes" : "No";
     if (Array.isArray(value) && value.every((x) => typeof x === "string"))
@@ -462,7 +464,12 @@ export function describe(p: Project, conflict: Conflict): Question {
       mine === theirs,
     moved:
       conflict.kind === "passage" && !!place && !passage(place, conflict).found,
-    editable: texts,
+    // Plain text would leave out the footnotes and pictures of a passage.
+    editable:
+      texts &&
+      ![conflict.mine, conflict.theirs].some(
+        (x) => x && /data-footnote|<figure/.test(x),
+      ),
     both: texts && last !== "title" && !!mine && !!theirs,
     author: conflict.author,
     date: conflict.date,

@@ -1,5 +1,11 @@
 import { diffArrays } from "diff";
-import { decodeEntities, htmlText, scanHtml } from "../shared/text.ts";
+import {
+  decodeEntities,
+  htmlNotes,
+  htmlText,
+  noteScan,
+  scanHtml,
+} from "../shared/text.ts";
 import { blocksOf, voidTags, type Block } from "./blocks.ts";
 
 // Compares two versions of a scene and lists the changes, each of which can be
@@ -20,6 +26,8 @@ type Token = {
   block?: Block;
   /** A block that is only compared as a whole, such as a divider. */
   whole?: boolean;
+  /** A footnote, which is kept or undone in one piece. */
+  note?: boolean;
 };
 type Part = { change: number; a: Token[]; b: Token[] };
 type Node =
@@ -76,9 +84,25 @@ function inline(html: string): Token[] | undefined {
   let marks: { name: string; tag: string }[] = [],
     stack: string[] = [],
     covered = 0,
-    broken = false;
+    broken = false,
+    note = "";
+  const open = noteScan();
   for (const part of tagsAndText(html)) {
     covered += part.source.length;
+    if (part.name) open.see(part.name, part.closing, part.source);
+    if (open.id || note) {
+      note += part.source;
+      if (open.id) continue;
+      tokens.push({
+        key: stack.join("") + "\u0006" + note,
+        raw: note,
+        text: noteLabel(note),
+        marks: stack,
+        note: true,
+      });
+      note = "";
+      continue;
+    }
     if (!part.name) {
       for (const token of words(part.source, stack)) tokens.push(token);
       continue;
@@ -99,8 +123,15 @@ function inline(html: string): Token[] | undefined {
     if (broken) return;
     stack = marks.map((x) => x.tag);
   }
-  return marks.length || covered !== html.length ? undefined : tokens;
+  return marks.length || note || covered !== html.length ? undefined : tokens;
 }
+/** How a list of changes shows a footnote inside its sentence. */
+const noteLabel = (html: string) =>
+  " [" +
+  ("Footnote: " + (htmlNotes(html)[0]?.text ?? ""))
+    .replace(/\s+/g, " ")
+    .trim() +
+  "]";
 function tagsAndText(html: string) {
   const parts: { name: string; closing: boolean; source: string }[] = [];
   scanHtml(
@@ -132,7 +163,8 @@ function stream(blocks: Block[], plain: boolean): Token[][] {
     ];
   });
 }
-const isWord = (t: Token) => !t.block && /[\p{L}\p{N}]/u.test(t.text);
+const isWord = (t: Token) =>
+  !t.block && !t.note && /[\p{L}\p{N}]/u.test(t.text);
 
 /** Differences between two lists of tokens, as runs of same and changed. */
 function differences(a: Token[], b: Token[], timeout: number): Part[] {
@@ -335,6 +367,7 @@ const blockNames: Record<string, string> = {
   td: "Table cell",
   th: "Table cell",
   img: "Image",
+  figure: "Picture",
 };
 const lower = (text: string) => text[0].toLowerCase() + text.slice(1);
 function blockName(token: Token) {
@@ -382,6 +415,18 @@ function describe(part: Part, next: Token | undefined, plain: boolean) {
   const text = plainText(a),
     now = plainText(b);
   if (!from.length && !to.length) {
+    // Spaces beside a footnote come and go with it.
+    const only = (tokens: Token[]) =>
+      tokens.every((t) => t.note || !t.text.trim());
+    if ((a.some((t) => t.note) || b.some((t) => t.note)) && only(a) && only(b))
+      return (
+        "Footnote " +
+        (!b.some((t) => t.note)
+          ? "removed"
+          : a.some((t) => t.note)
+            ? "changed"
+            : "added")
+      );
     if (a.map((t) => t.text).join("") === b.map((t) => t.text).join("")) {
       const had = looks(a),
         has = looks(b);
@@ -420,6 +465,7 @@ function describe(part: Part, next: Token | undefined, plain: boolean) {
     if (k < 0) return "Formatting changed";
     const old = blockName(from[k]),
       name = blockName(to[k]);
+    if (old === name && name === "Picture") return "Picture changed";
     return old === name
       ? old + " formatting changed"
       : old + " → " + lower(name);

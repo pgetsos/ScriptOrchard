@@ -1,0 +1,254 @@
+/* Sprints below a scene. */
+.sprint-clock {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sprint-clock > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.sprint-clock button.icon svg {
+  width: 13px;
+  height: 13px;
+}
+/* The line below a scene has no room for everything. */
+.paper
+  footer:has(.sprint-clock)
+  :is(.read, .read + i, .goals .goal-meter small) {
+  display: none;
+}
+@media (width <= 700px) {
+  .sprint-clock .sprint-unit,
+  .paper footer:has(.sprint-clock) .goals :is(.goal-meter span, progress) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.sprint-start {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge-soft);
+}
+.sprint-start .flow {
+  align-items: end;
+  gap: 10px;
+}
+.sprint-start label {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-xs);
+}
+.sprint-start input {
+  width: 90px;
+}
+.sprint-start .sprint-more {
+  justify-self: start;
+  padding-inline: 0;
+  color: var(--accent);
+}
+
+/* Writing statistics. */
+.statistics {
+  gap: 22px;
+}
+.statistics section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.statistics :is(h3, p, dl, dd) {
+  margin: 0;
+}
+.statistics .dim {
+  color: var(--dim);
+}
+.statistics .figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.statistics .figures > div {
+  padding: 10px 12px;
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-lg);
+  background: var(--field);
+}
+.statistics dt {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.statistics dd {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar-head h3 {
+  flex: 1;
+}
+.calendar-head select {
+  width: auto;
+}
+.statistics table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.statistics .calendar {
+  max-width: 560px;
+  table-layout: fixed;
+  border-spacing: 3px;
+}
+.calendar th {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.calendar td {
+  padding: 0;
+}
+.calendar button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 100%;
+  min-height: 46px;
+  padding: 3px 0;
+  border: 1px solid var(--edge-soft);
+  border-radius: 7px;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.calendar button small {
+  min-height: 1.2em;
+  color: inherit;
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.calendar button:not([data-level]) {
+  color: var(--dim);
+}
+.calendar button[data-level] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) var(--shade), var(--card));
+}
+.calendar button[data-level="1"] {
+  --shade: 8%;
+}
+.calendar button[data-level="2"] {
+  --shade: 18%;
+}
+.calendar button[data-level="3"] {
+  --shade: 28%;
+}
+.calendar button[data-level="4"] {
+  --shade: 38%;
+}
+.calendar button[data-today] span {
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.calendar button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.calendar-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 560px;
+}
+.statistics .rest-days {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rest-days legend {
+  padding: 0;
+  font-weight: 650;
+}
+.rest-days > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.rest-days label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.bars :is(th, td),
+.sprints :is(th, td) {
+  padding: 4px 0;
+  text-align: start;
+  vertical-align: middle;
+  font-weight: 400;
+}
+.statistics .earlier {
+  justify-self: start;
+  align-self: start;
+  padding-inline: 0;
+  background: none;
+  color: var(--accent);
+}
+.bars th {
+  width: 7.5em;
+  padding-inline-end: 10px;
+  overflow-wrap: anywhere;
+}
+.bars td:last-child {
+  width: 5.5em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.bars .amount {
+  display: block;
+  min-width: 1px;
+  height: 14px;
+  border: 1px solid var(--accent);
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+  background: var(--accent);
+}
+/* More was removed than added. */
+.bars .amount[data-less] {
+  background: none;
+  border-style: dashed;
+}
+.sprints :is(th, td):not(:first-child) {
+  width: 5.5em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.sprints thead th {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.sprints tbody :is(th, td) {
+  border-top: 1px solid var(--edge-soft);
+}
+@media (forced-colors: active) {
+  .bars .amount {
+    background: CanvasText;
+  }
+  .bars .amount[data-less] {
+    background: Canvas;
+  }
+}

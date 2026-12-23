@@ -186,6 +186,17 @@ export function createDrafts<T extends Copy>(
   }
   return {
     unlocked: () => !!secret,
+    /** Encrypts a file with the key of the copy, or gives nothing without. */
+    async seal(bytes: ArrayBuffer) {
+      if (!secret) return;
+      const iv = crypto.getRandomValues(new Uint8Array(12)),
+        how = { name: "AES-GCM", iv };
+      return { iv, bytes: await crypto.subtle.encrypt(how, secret, bytes) };
+    },
+    async unseal(iv: BufferSource, bytes: ArrayBuffer) {
+      if (!secret) throw Error("The offline copy is locked.");
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv }, secret, bytes);
+    },
     /** Starts a copy with a new passphrase, or the one of another open tab. */
     async activate(phrase: string) {
       const items = await shelf.all(),

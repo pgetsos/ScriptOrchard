@@ -1,10 +1,24 @@
 import { reconcile } from "../shared/merge.ts";
 import { id, outline, type Project, type Scene } from "../shared/model.ts";
+import { sceneNotes } from "../shared/text.ts";
 
 // How text from the editor gets into the project.
 
 export const findScene = (p: Project, key: string): Scene | undefined =>
   outline(p).find((r) => r.scene.id === key)?.scene;
+
+/** How many footnotes the chapter has before this scene. */
+export function notesBefore(p: Project, key: string) {
+  for (const { chapters } of p.acts)
+    for (const { scenes } of chapters) {
+      const at = scenes.findIndex((x) => x.id === key);
+      if (at >= 0)
+        return scenes
+          .slice(0, at)
+          .reduce((n, scene) => n + sceneNotes(scene).length, 0);
+    }
+  return 0;
+}
 
 /** The project with another text in one scene. */
 const withText = (p: Project, key: string, body: string): Project => ({

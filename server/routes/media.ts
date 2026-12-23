@@ -2,11 +2,12 @@
 import { randomUUID } from "node:crypto";
 import express, { type Express, type Response } from "express";
 import { z } from "zod";
+import { readPicture } from "../../shared/pictures.ts";
 import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { filesInTransit } from "../limits.ts";
-import { mediaIds, scenePictures, sniff } from "../media.ts";
+import { copyMedia, mediaIds, scenePictures, sniff } from "../media.ts";
 import { audit } from "../migrate.ts";
 
 /** The largest file, in bytes. */
@@ -14,11 +15,12 @@ const largest = 64 * 1024 * 1024;
 
 export function mediaRoutes(
   app: Express,
-  { db, media, store, view }: Services,
+  { access, db, media, store, view }: Services,
 ) {
   const inTransit = filesInTransit();
+  type Reader = { book: string; user: Response["locals"]["user"] };
   /** Whether someone may see a file: readers only those of their copy. */
-  function visible({ book, user }: Response["locals"]) {
+  function visible({ book, user }: Reader) {
     if (can(user.role, "desk")) return () => true;
     const seen = view(user, store.head(book)!.project);
     const ids = mediaIds(seen),
@@ -32,18 +34,20 @@ export function mediaRoutes(
       const size = Number(req.get("content-length")) || 0,
         error = media.full(res.locals.book, size);
       if (error) return res.status(413).json({ error });
-      inTransit(res, Math.min(size, largest), next);
+      // Without a size it could be any.
+      inTransit(res, Math.min(size || largest, largest), next);
     },
     express.raw({ type: "application/octet-stream", limit: largest }),
     (req, res) => {
-      const data = req.body;
-      if (!Buffer.isBuffer(data) || data.length < 12)
+      if (!Buffer.isBuffer(req.body) || req.body.length < 12)
         return res.sendStatus(400);
-      const mime = sniff(data);
+      const mime = sniff(req.body);
       if (!mime)
         return res.status(400).json({
-          error: "Use PNG, JPEG or WebP images, or WAV, OGG or MP3 audio.",
+          error: "Use PNG, JPEG, GIF or WebP images, or WAV, OGG or MP3 audio.",
         });
+      // Photos say where and when they were taken. That is nobody's business.
+      const data = readPicture(req.body)?.clean ?? req.body;
       const error = media.full(res.locals.book, data.length);
       if (error) return res.status(413).json({ error });
       const id = randomUUID(),
@@ -59,6 +63,44 @@ export function mediaRoutes(
       res.json({ id, title });
     },
   );
+  // Text that was copied from another project keeps its pictures.
+  app.post("/api/media/copy", json("64kb"), (req, res) => {
+    const { book, user } = res.locals;
+    const asked = z
+      .object({
+        from: z.string().max(100),
+        ids: z.array(z.string().regex(/^[A-Za-z0-9-]{8,64}$/)).max(100),
+      })
+      .safeParse(req.body);
+    if (!asked.success)
+      return res.status(400).json({ error: "Choose the pictures to copy." });
+    const { from } = asked.data,
+      ids = [...new Set(asked.data.ids)];
+    const role = store.universe(from) ? access.role(user, from) : "none";
+    if (role === "none")
+      return res
+        .status(404)
+        .json({ error: "You can’t open the project these pictures are from." });
+    const seen = visible({ book: from, user: { ...user, role } });
+    const sizes = db.prepare(
+      "SELECT length(body) AS size,mime FROM media WHERE book=? AND id=?",
+    );
+    const found = ids.filter((id) => {
+      const item = seen(id) && sizes.get(from, id);
+      return !!item && String(item.mime).startsWith("image/");
+    });
+    const fresh = found.filter((id) => !sizes.get(book, id));
+    const more = fresh.reduce(
+      (n, id) => n + Number(sizes.get(from, id)!.size),
+      0,
+    );
+    const error = media.full(book, more);
+    if (error) return res.status(413).json({ error });
+    copyMedia(db, from, book, fresh);
+    if (fresh.length)
+      audit(db, book, user.name, "Uploaded", "Pictures of another project");
+    res.json({ copied: found });
+  });
   // What the project stores and which files nothing uses, for its owner.
   app.get("/api/media-usage", async (_req, res) => {
     res.json(await media.usage(res.locals.book));

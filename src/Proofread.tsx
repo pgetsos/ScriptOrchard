@@ -18,7 +18,9 @@ import {
 import { ProofMenu } from "./ProofMenu";
 import { proofLanguage } from "../shared/languages";
 import type { Studio } from "./store";
+import { replaceSpot } from "./textPlaces";
 import { useCheck } from "./useCheck";
+import { wordAt } from "./wordAt";
 
 // Proofreading marks findings in the scene once the cursor leaves them. A menu
 // on each mark corrects it, and a card above the footer steps through them all.
@@ -171,7 +173,7 @@ export function Proofread({
     for (const x of places.toReversed()) {
       const word =
         x.kind === "grammar" ? text : matchCase(text, issue.word, x.word);
-      tr.insertText(curly ? word.replace(/'/g, "’") : word, x.from, x.to);
+      replaceSpot(tr, x, curly ? word.replace(/'/g, "’") : word);
     }
     if (asked)
       tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(issue.to)));
@@ -193,12 +195,20 @@ export function Proofread({
     send(editor, { menu: null });
     if (back) editor.view.focus();
   }
+  // The thesaurus is English, and has no misspelled words and few names.
+  const word =
+    asked?.kind === "grammar" &&
+    !asked.inner &&
+    (!s.p.language || /^en\b/i.test(s.p.language))
+      ? wordAt(editor.state, state.menu!.pos)
+      : undefined;
   const menu = asked && (
     <ProofMenu
       editor={editor}
       issue={asked}
       fixes={fixes}
       touch={state.menu!.touch}
+      word={word}
       fix={fix}
       ignore={ignore}
       accept={accept}

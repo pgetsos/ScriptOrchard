@@ -13,7 +13,9 @@ type Place = {
   game?: boolean;
 };
 export const places = {
-  Scenes: { covers: "Text, titles and summaries" },
+  Scenes: {
+    covers: "Text, footnotes, picture descriptions, titles and summaries",
+  },
   Planning: {
     covers:
       "Project, act and chapter titles, recaps, beats, plot threads, labels, locations, setups and outline templates",

@@ -1,5 +1,5 @@
 import type { Studio } from "./store";
-import { sceneText } from "../shared/text.ts";
+import { everyWord } from "../shared/text.ts";
 
 // The plot check reads the manuscript one passage at a time and keeps a record
 // of the facts in it. Writing goes on meanwhile, so it looks up every passage
@@ -26,7 +26,7 @@ type Reply = { content: string; stopped?: string; truncated?: boolean };
 
 export const passages = (rows: Studio["rows"]): Passage[] =>
   rows.flatMap(({ scene, n, si }) => {
-    const text = [scene.summary, scene.threads, scene.beats, sceneText(scene)]
+    const text = [scene.summary, scene.threads, scene.beats, everyWord(scene)]
       .filter(Boolean)
       .join("\n");
     return (text.match(/[\s\S]{1,9500}/gu) ?? []).map((text, i) => ({

@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import type { Issue } from "./proofMarks";
 import { MenuPanel } from "./ui";
+import { openSynonyms, type WordAt } from "./wordAt";
 
 /** Corrections for one marked word, next to it. */
 export function ProofMenu({
@@ -8,6 +9,7 @@ export function ProofMenu({
   issue,
   fixes,
   touch,
+  word,
   fix,
   ignore,
   accept,
@@ -19,6 +21,8 @@ export function ProofMenu({
   /** Undefined while they load. */
   fixes?: string[];
   touch: boolean;
+  /** The word to offer synonyms for. */
+  word?: WordAt;
   fix: (issue: Issue, text: string) => void;
   ignore: (issue: Issue) => void;
   accept: (issue: Issue, where: "project" | "general") => void;
@@ -103,6 +107,17 @@ export function ProofMenu({
             {ignoreWord}
             {addWord}
           </>
+        )}
+        {word && (
+          <button
+            role="menuitem"
+            onClick={() => {
+              leaveMenu(false);
+              openSynonyms(editor, word);
+            }}
+          >
+            Synonyms
+          </button>
         )}
         {review && (
           <button

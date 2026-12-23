@@ -1,10 +1,12 @@
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 import DOMPurify from "dompurify";
 import { marked, Renderer, type Token } from "marked";
 import { scriptHtml } from "../shared/script";
 import { decodeEntities } from "../shared/text";
+import { notify } from "./Notices";
 
 export { sceneHTML } from "./sceneHtml";
 
@@ -120,10 +122,48 @@ export function insertMarkdown(
       ),
     ),
   );
+  const kept = keepsakes(view.state.doc, from, to);
+  const { doc } = view.state;
   if (!view.pasteHTML(replyHTML(markdown, true)))
     throw Error("Could not insert the text here. Choose a position again.");
+  if (kept.length)
+    putBack(view, kept, to + view.state.doc.content.size - doc.content.size);
   view.dispatch(closeHistory(view.state.tr));
   editor.commands.focus(undefined, { scrollIntoView: true });
+}
+
+/** The footnotes and pictures in a passage, which new text can't contain. */
+function keepsakes(doc: PMNode, from: number, to: number) {
+  const found: PMNode[] = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    const whole = pos >= from && pos + node.nodeSize <= to;
+    if (whole && /^(?:footnote|figure)$/.test(node.type.name)) found.push(node);
+    return node.type.name !== "figure";
+  });
+  return found;
+}
+/** Puts them after the text that replaced their passage. */
+function putBack(view: Editor["view"], kept: PMNode[], end: number) {
+  const { tr, doc } = view.state;
+  const { $from } = Selection.near(
+    doc.resolve(Math.max(0, Math.min(end, doc.content.size))),
+    -1,
+  );
+  const notes = kept.filter((x) => x.isInline),
+    pictures = kept.filter((x) => !x.isInline);
+  const index = $from.index();
+  if (notes.length && !$from.parent.canReplaceWith(index, index, notes[0].type))
+    pictures.unshift(doc.type.schema.nodes.paragraph.create(null, notes));
+  else tr.insert($from.pos, notes);
+  if (pictures.length) {
+    // Below the outermost block, where a picture always fits.
+    const below = $from.depth ? $from.after(1) : $from.pos;
+    tr.insert(tr.mapping.map(below), pictures);
+  }
+  view.dispatch(tr);
+  notify(
+    "The footnotes and pictures of that passage are kept at the end of the new text.",
+  );
 }
 
 type Inline = {

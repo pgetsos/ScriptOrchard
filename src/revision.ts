@@ -1,7 +1,9 @@
 import { diffArrays } from "diff";
-import { htmlText } from "../shared/text.ts";
+import { separateNotes } from "../shared/noteParts.ts";
+import { htmlText, tagAttributes } from "../shared/text.ts";
 import { blocksOf } from "./blocks.ts";
 import { wrapPhrases } from "./find.ts";
+import { withDropped } from "./originals.ts";
 
 // Applies an AI revision of a whole scene paragraph by paragraph. Unchanged
 // paragraphs keep their original markup (Codex links, highlights, alignment),
@@ -29,7 +31,13 @@ export function splitBlocks(html: string): Block[] {
     let piece = raw.trim();
     if (!piece) continue;
     if (!name) piece = "<p>" + piece + "</p>";
-    const text = normal(htmlText(piece));
+    let text = normal(htmlText(piece));
+    if (name === "figure") {
+      const alt = tagAttributes(/<img\b[^>]*>/i.exec(piece)?.[0] ?? "").get(
+        "alt",
+      );
+      text = (alt ? `[Picture: ${alt}] ` : "[Picture] ") + text;
+    }
     if (text || /<(hr|img|table)\b/i.test(piece)) {
       blocks.push({ html: leading + piece, text });
       leading = "";
@@ -102,13 +110,21 @@ export function mergeRevision(
   original = "",
 ) {
   const restore = phrases(original);
-  return hunks
-    .map((h, i) =>
-      !h.changed
-        ? h.before.map((x) => x.html).join("")
-        : accept(i)
-          ? h.after.map((x) => wrapPhrases(x.html, restore)).join("")
-          : h.before.map((x) => x.html).join(""),
-    )
-    .join("");
+  const old = (h: Hunk) => h.before.map((x) => x.html).join("");
+  const parts = hunks.map((h, i) =>
+    h.changed && accept(i)
+      ? h.after.map((x) => wrapPhrases(x.html, restore)).join("")
+      : old(h),
+  );
+  // Footnotes and pictures that a model left out stay with their passage.
+  const kept = parts.join("");
+  return separateNotes(
+    parts
+      .map((html, i) =>
+        hunks[i].changed && accept(i)
+          ? withDropped(html, old(hunks[i]), kept)
+          : html,
+      )
+      .join(""),
+  );
 }

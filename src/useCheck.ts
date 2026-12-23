@@ -65,7 +65,9 @@ export function useCheck(
       const here = old.issues[old.current]?.from ?? 0;
       ignored.current = readIgnored();
       const kept = old.issues.filter((x) =>
-        within?.every((r) => x.to <= r.from || x.from >= r.to),
+        within?.every(
+          (r) => !r.inner !== !x.inner || x.to <= r.from || x.from >= r.to,
+        ),
       );
       const list = [
         ...(within ? kept : []),
@@ -130,11 +132,16 @@ export function useCheck(
         for (const { node } of blocks) seen.add(node);
         // Someone may have typed meanwhile, so follow the words to their place.
         const found = result.findings
-          .map((x) => ({
-            ...x,
-            from: since.map(place(x.at), 1),
-            to: since.map(place(x.at) + x.word.length, -1),
-          }))
+          .map((x) => {
+            const spot = place(x.at, x.word.length);
+            return {
+              ...x,
+              ...spot,
+              hint: (spot.inner ? "In a footnote. " : "") + x.hint,
+              from: since.map(spot.from, 1),
+              to: since.map(spot.to, -1),
+            };
+          })
           .filter((x) => stands(editor.state.doc, x));
         if (whole) {
           before = result.languages;
@@ -147,9 +154,10 @@ export function useCheck(
           publish(
             found,
             {},
-            blocks.map(({ node, pos }) => ({
+            blocks.map(({ node, pos, inner }) => ({
+              inner,
               from: since.map(pos, -1),
-              to: since.map(pos + node.content.size, 1),
+              to: since.map(pos + (inner ? 1 : node.content.size), 1),
             })),
           );
       } catch (e: any) {

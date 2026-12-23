@@ -146,6 +146,7 @@ if (others)
     lockedCopy.set("");
   };
 export const isUnlocked = drafts.unlocked;
+export const { seal, unseal } = drafts;
 export async function findLockedCopy() {
   if (window.orchardTemporarySession || isUnlocked()) return;
   const found = await drafts.stored();
@@ -157,6 +158,8 @@ export async function activate(phrase: string) {
 }
 export async function forget() {
   await drafts.forget();
+  const { forgetPictures } = await import("./pictureSource");
+  await forgetPictures();
   lockedCopy.set("");
   others?.postMessage("removed");
 }

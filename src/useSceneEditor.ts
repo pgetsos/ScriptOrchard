@@ -18,7 +18,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Entry, Scene } from "../shared/model";
+import { outline, type Entry, type Scene } from "../shared/model";
+import { htmlText } from "../shared/text";
 import {
   annotations,
   directions,
@@ -27,13 +28,17 @@ import {
   writingGuides,
 } from "./decorations";
 import { languageDirection } from "./direction";
+import { Figure, FigureCaption } from "./figure";
+import { footnote, FootnoteText, isComposing } from "./footnote";
 import { manuscriptLinks, safeBody } from "./manuscript";
 import { CodexLink } from "./Mentions";
 import { wikiLinked } from "./names";
 import { acceptedWords, ownWords, type Accepted } from "./ownWords";
+import { keepPictures } from "./pictureSource";
 import { nativeSpelling } from "./proofMarks";
-import { findScene, writeScene } from "./sceneText";
+import { findScene, notesBefore, writeScene } from "./sceneText";
 import { changeTo } from "./showText";
+import { wroteWords } from "./sprintState";
 import { useCursors, type Cursor, type Studio } from "./store";
 import { notify } from "./ui";
 
@@ -46,6 +51,8 @@ type Live = {
   accepted: Accepted;
   terms: Entry[];
   entries: Entry[];
+  /** Footnotes in earlier scenes of the chapter. */
+  footnotes: number;
 };
 /** The kinds of text and tools a scene can have. */
 const extensions = (live: { current: Live }, open: (entry: string) => void) => [
@@ -57,6 +64,10 @@ const extensions = (live: { current: Live }, open: (entry: string) => void) => [
   Superscript,
   Subscript,
   Typography,
+  Figure,
+  FigureCaption,
+  footnote(() => live.current.footnotes),
+  FootnoteText,
   directions(() => (live.current.rtl ? "rtl" : "ltr")),
   writingGuides(() => live.current.screenplay),
   presence(() => live.current.cursors),
@@ -111,6 +122,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
   const peers = useCursors(s);
   const screenplay = s.preset === "screen",
     rtl = languageDirection(p.language) === "rtl";
+  const footnotes = useMemo(() => notesBefore(p, scene.id), [p, scene.id]);
   const live = useRef<Live>(null!);
   live.current = {
     screenplay: live.current?.screenplay ?? screenplay,
@@ -120,6 +132,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
     accepted,
     terms: linked,
     entries: p.entries,
+    footnotes,
   };
   useLayoutEffect(() => {
     live.current.screenplay = screenplay;
@@ -177,6 +190,10 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
       const { body: from, doc: before } = shown.current,
         body = html(doc);
       shown.current = { body, doc };
+      wroteWords(
+        () => htmlText(from),
+        () => htmlText(body),
+      );
       let fits = true;
       update((p) => {
         fits = writeScene(p, key, {
@@ -246,11 +263,11 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
   });
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (!editor.view.composing) return refresh(editor);
+    if (!isComposing(editor)) return refresh(editor);
     // Changing the text under an input method breaks off the word someone is
     // choosing. What they write meanwhile is merged, see writeScene().
     const timer = setInterval(() => {
-      if (editor.isDestroyed || !editor.view.composing) settle((n) => n + 1);
+      if (editor.isDestroyed || !isComposing(editor)) settle((n) => n + 1);
     }, 80);
     return () => clearInterval(timer);
   }, [
@@ -261,9 +278,18 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
     linked,
     vocabulary,
     rtl,
+    footnotes,
     s.modal,
     settled,
   ]);
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => keepPictures(outline(p).map((r) => r.scene)),
+      3000,
+    );
+    return () => clearTimeout(timer);
+  }, [p]);
 
   const { setReplyTarget } = s;
   useEffect(() => {

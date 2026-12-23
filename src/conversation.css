@@ -1,4 +1,4 @@
-.game .author {
+.game-workspace .author {
   container: author / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -40,7 +40,7 @@
 .author-summary summary {
   color: var(--accent);
 }
-.game .author .author-turn {
+.game-workspace .author .author-turn {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -53,7 +53,7 @@
   padding: var(--author-space);
   scroll-margin-block: 70px;
 }
-.game .author-turn[aria-current="true"] {
+.game-workspace .author-turn[aria-current="true"] {
   border-inline-start-color: var(--voice);
   background: color-mix(in srgb, var(--voice) 5%, var(--base));
 }
@@ -70,12 +70,12 @@
   border-radius: 50%;
   object-fit: cover;
 }
-.game .author-speaker .speaker-field {
+.game-workspace .author-speaker .speaker-field {
   min-width: min(100%, 125px);
   flex: 1 1 145px;
   max-width: 280px;
 }
-.game .author .speaker-field input {
+.game-workspace .author .speaker-field input {
   border-color: transparent;
   background: transparent;
   color: var(--ink);
@@ -91,7 +91,7 @@
 .author-time {
   margin-inline-start: auto;
 }
-.game
+.game-workspace
   .author
   :is(
     .author-join,
@@ -110,7 +110,7 @@
   color: var(--accent);
   font-size: var(--fs-sm);
 }
-.game .author .author-speaker .author-mood {
+.game-workspace .author .author-speaker .author-mood {
   color: var(--dim);
   font-style: italic;
 }
@@ -129,7 +129,7 @@
   margin-inline-end: 7px;
   font-style: normal;
 }
-.game .author .author-turn > textarea {
+.game-workspace .author .author-turn > textarea {
   field-sizing: content;
   font: var(--fs-lg)/1.55 var(--serif);
   min-height: 46px;
@@ -143,60 +143,65 @@
   overflow-wrap: anywhere;
   scroll-margin-block: 80px;
 }
-.game .author[data-script="true"] .author-turn {
+.game-workspace .author[data-script="true"] .author-turn {
   border-block-start-color: transparent;
   padding-block: 8px;
 }
-.game .author[data-script="true"] .author-speaker input:not(:focus) {
+.game-workspace .author[data-script="true"] .author-speaker input:not(:focus) {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-size: var(--fs-sm);
 }
-.game
+.game-workspace
   .author[data-script="true"]
   .author-turn:not([aria-current])
   .author-link {
   display: none;
 }
-.game .author[data-script="true"] .author-turn:focus-within .author-link {
+.game-workspace
+  .author[data-script="true"]
+  .author-turn:focus-within
+  .author-link {
   display: flex;
 }
 @container author (width > 740px) {
-  .game .author[data-script="true"] .author-turn {
+  .game-workspace .author[data-script="true"] .author-turn {
     padding-inline: clamp(24px, 9cqi, 132px);
   }
 }
 
-.game .author[data-script="true"] .author-turn > textarea,
-.game .author[data-script="true"] .author-answer > input {
+.game-workspace .author[data-script="true"] .author-turn > textarea,
+.game-workspace .author[data-script="true"] .author-answer > input {
   background: transparent;
   border-color: transparent;
 }
-.game .author[data-script="true"] .author-answer {
+.game-workspace .author[data-script="true"] .author-answer {
   padding-inline-start: var(--author-space);
   border-inline-start: 2px solid var(--link-line);
 }
-.game .author[data-script="true"] .author-link {
+.game-workspace .author[data-script="true"] .author-link {
   justify-self: end;
   margin-top: -5px;
 }
-.game .author :is(input, textarea):not([readonly]):is(:hover, :focus) {
+.game-workspace
+  .author
+  :is(input, textarea):not([readonly]):is(:hover, :focus) {
   border-color: var(--control-edge);
   background: var(--field);
 }
-.game .author :is(input, textarea, button, summary):focus-visible {
+.game-workspace .author :is(input, textarea, button, summary):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.game .author-answer > input,
-.game .author-command > label {
+.game-workspace .author-answer > input,
+.game-workspace .author-command > label {
   flex: 1 1 150px;
   min-width: 0;
 }
-.game .author-answer > input {
+.game-workspace .author-answer > input {
   font-size: var(--fs-ui);
 }
-.game .author .author-answer .author-error {
+.game-workspace .author .author-answer .author-error {
   color: var(--danger);
 }
 .author-menu {
@@ -222,16 +227,16 @@
   display: none;
 }
 @container author (width <= 480px) {
-  .game .author-turn .author-speaker {
+  .game-workspace .author-turn .author-speaker {
     gap: 3px;
   }
-  .game .author-turn .author-speaker .author-mood {
+  .game-workspace .author-turn .author-speaker .author-mood {
     order: 2;
   }
   .author-speaker .author-time {
     display: none;
   }
-  .game
+  .game-workspace
     .author
     :is(
       .author-join,
@@ -244,7 +249,7 @@
     > button {
     min-height: 40px;
   }
-  .game .author .author-turn > textarea {
+  .game-workspace .author .author-turn > textarea {
     font-size: var(--fs-md);
   }
   .author-answer,
@@ -252,12 +257,12 @@
   .author-actions {
     gap: 2px 4px;
   }
-  .game .author .author-speaker .speaker-field {
+  .game-workspace .author .author-speaker .speaker-field {
     flex-basis: 100px;
   }
 }
 @media (pointer: coarse) {
-  .game
+  .game-workspace
     .author
     :is(
       .author-join,

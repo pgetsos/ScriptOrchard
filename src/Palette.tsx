@@ -5,6 +5,7 @@ import { book, type Studio } from "./store";
 import { leaveDraft, sceneLabel, showNotices } from "./ui";
 import { settingsNavigation } from "./settingItems";
 import { boardViews, gameTabs, offers, sections, worldTabs } from "./pages";
+import { typedAhead } from "./typedAhead";
 
 type Item = { group: string; label: string; hint?: string; run: () => void };
 
@@ -116,6 +117,11 @@ function items(s: Studio): Item[] {
       group: "Actions",
       label: "Read full manuscript",
       run: () => s.open("Full manuscript"),
+    },
+    {
+      group: "Actions",
+      label: "Writing statistics",
+      run: () => s.open("Writing statistics"),
     },
     ...(window.orchard
       ? []
@@ -248,6 +254,7 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
     const dialog = ref.current;
     const trigger = document.activeElement;
     dialog?.showModal();
+    setQuery((old) => old + typedAhead());
     return () => {
       dialog?.close();
       if (trigger instanceof HTMLElement && trigger.isConnected)

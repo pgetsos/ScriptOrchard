@@ -38,7 +38,13 @@ import {
 } from "lucide-react";
 import { openDesktopFile } from "./desktopMenu";
 import { nameMatcher } from "./names";
-import { excerpt, lowerText, sceneText, wordCount } from "../shared/text";
+import {
+  everyWord,
+  excerpt,
+  lowerText,
+  sceneText,
+  wordCount,
+} from "../shared/text";
 import { FindReplace } from "./FindReplace";
 import { modelList, preference } from "./generation";
 import { assess, requestParts, scopeText } from "./tokens";
@@ -75,7 +81,7 @@ export function Board({ s }: { s: Studio }) {
     () =>
       s.rows.map((r) => {
         const x = r.scene;
-        const hit = new Set([...(x.cast || []), ...matcher.find(sceneText(x))]);
+        const hit = new Set([...(x.cast || []), ...matcher.find(everyWord(x))]);
         const cast = hit.size ? s.p.entries.filter((e) => hit.has(e.id)) : [];
         const status = x.status || "Planned";
         return {
@@ -598,7 +604,7 @@ export function Compare({
           r.chapter.title,
           r.scene.title,
           r.scene.summary,
-          plain(r.scene),
+          everyWord(r.scene),
         ].join("\n"),
       ),
       ...[...p.entries, ...p.snippets].map((x) => x.title + "\n" + x.body),

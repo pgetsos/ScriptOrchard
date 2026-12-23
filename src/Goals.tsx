@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Target, X } from "lucide-react";
 import { outline, type Scene } from "../shared/model";
 import { api, book, useSaveStatus, type Studio } from "./store";
@@ -13,6 +21,10 @@ import {
   type Activity,
 } from "./wordGoals";
 import { composing } from "./keys";
+
+const SprintStart = lazy(() =>
+  import("./Sprint").then((m) => ({ default: m.SprintStart })),
+);
 
 // Manuscript words when this browser tab first showed a goal, per project.
 const started = Date.now();
@@ -321,6 +333,9 @@ function Meter({
           </small>
           {plan && <p>{plan}</p>}
           <GoalFields s={s} scene={scene} />
+          <Suspense fallback={null}>
+            <SprintStart s={s} close={() => setOpen(false)} />
+          </Suspense>
           <small>
             Daily totals follow your own date and count net words saved.
           </small>

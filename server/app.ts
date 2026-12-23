@@ -58,14 +58,18 @@ import { roomRoutes } from "./routes/rooms.ts";
 import { authenticate, loginRoute, sessionRoutes } from "./routes/session.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { serverRoutes } from "./routes/server.ts";
+import { thesaurusRoutes } from "./routes/thesaurus.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 import { webhookRoutes } from "./routes/webhooks.ts";
+import { writingRoutes } from "./routes/writing.ts";
 import { secrets } from "./secrets.ts";
 import { sessions } from "./sessions.ts";
+import { thesaurus } from "./thesaurus.ts";
 import { tokens } from "./tokens.ts";
 import { updates } from "./updates.ts";
 import { aiAccess } from "./usage.ts";
 import { webhooks } from "./webhooks.ts";
+import { writing } from "./writing.ts";
 import type { openStore } from "./storage.ts";
 
 /** What packaging/standalone/service.mjs offers inside the Desktop window. */
@@ -242,6 +246,8 @@ function createServices(
     publicUrl: options.publicUrl,
     preferences: preferences(db),
     ai: aiAccess(db),
+    writing: writing(db),
+    thesaurus: thesaurus(),
     live: liveHub(store.universe),
     media: mediaLibrary(store),
     proofs: proofreader(),
@@ -392,6 +398,8 @@ export function createApp(options: Options) {
     webhookRoutes(app, services);
   }
   preferenceRoutes(app, services);
+  writingRoutes(app, services);
+  thesaurusRoutes(app, services);
   app.use(exportPaths, turns);
   adminRoutes(app, services);
   mediaRoutes(app, services);
@@ -429,6 +437,7 @@ export function createApp(options: Options) {
         services.imports.close(),
         services.jobs.close(),
       ]);
+      services.thesaurus.close();
     },
   };
 }

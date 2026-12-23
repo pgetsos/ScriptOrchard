@@ -18,10 +18,13 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useShortcut } from "./desk";
+import { chooseFiles } from "./figurePaste";
+import { addFootnote } from "./footnote";
 import { ProofreadButton } from "./Proofread";
 import type { useSceneComments } from "./SceneComments";
 import type { Studio } from "./store";
 import { Menu } from "./ui";
+import { openSynonyms } from "./wordAt";
 import { SidebarToggle } from "./Workspace";
 
 /** Formatting, and everything else someone can do with a scene. */
@@ -35,6 +38,7 @@ export function SceneToolbar({
   toggleTypewriter,
   comments,
   find,
+  readAloud,
   compose,
 }: {
   s: Studio;
@@ -47,6 +51,7 @@ export function SceneToolbar({
   toggleTypewriter: () => void;
   comments: ReturnType<typeof useSceneComments>;
   find: () => void;
+  readAloud: () => void;
   compose: (continuation?: boolean) => void;
 }) {
   const { rows, open, focus, setFocus } = s;
@@ -57,13 +62,20 @@ export function SceneToolbar({
     () => localStorage.setItem("writing-tools", String(tools)),
     [tools],
   );
-  const replaceKeys = useShortcut("replace");
-  // Someone who can only read finds text, and nothing that would change it.
+  const replaceKeys = useShortcut("replace"),
+    noteKeys = useShortcut("footnote"),
+    wordKeys = useShortcut("synonyms"),
+    aloudKeys = useShortcut("readAloud");
+  // Someone who can only read finds and hears text, and changes nothing.
   const editable = editor.isEditable;
   function format(k: string) {
     // Making the chain already moves the focus to the text a moment later.
     if (k === "find") return find();
+    if (k === "aloud") return readAloud();
     if (k === "drafts") return s.open("Drafts");
+    if (k === "picture") return chooseFiles(editor.view);
+    if (k === "footnote") return addFootnote(editor);
+    if (k === "synonyms") return openSynonyms(editor);
     const c = editor.chain().focus();
     if (["left", "center", "right", "justify"].includes(k))
       c.setTextAlign(k).run();
@@ -216,6 +228,7 @@ export function SceneToolbar({
           Object.entries({
             continue: "Continue at cursor",
             find: "Find and replace" + replaceKeys.hint,
+            aloud: "Read aloud" + aloudKeys.hint,
             drafts: "Track edits and drafts",
             inline: inline
               ? "Disable autocomplete"
@@ -230,9 +243,12 @@ export function SceneToolbar({
             super: "Superscript",
             sub: "Subscript",
             rule: "Scene break",
+            picture: "Insert picture…",
+            footnote: "Footnote" + noteKeys.hint,
+            synonyms: "Synonyms" + wordKeys.hint,
             clear: "Clear formatting",
           })
-            .filter(([k]) => editable || k === "find")
+            .filter(([k]) => editable || k === "find" || k === "aloud")
             .map(([k, title]) => (
               <button
                 key={k}

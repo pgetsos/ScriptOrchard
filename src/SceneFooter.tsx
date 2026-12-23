@@ -1,6 +1,7 @@
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Scene } from "../shared/model";
 import { GoalMeter } from "./Goals";
+import { SprintInFooter } from "./SprintWatch";
 import type { Studio } from "./store";
 
 /** Word count, goals and the way to the scenes around this one. */
@@ -35,6 +36,7 @@ export function SceneFooter({
       <span className="read">~{Math.ceil(words / 210)} min read</span>
       <i />
       <GoalMeter s={s} scene={scene} words={words} />
+      <SprintInFooter s={s} />
       <div className="grow" />
       <button
         aria-label="Previous Scene"

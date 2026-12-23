@@ -43,6 +43,12 @@ export function Insights({ s }: { s: Studio }) {
               <small>{plan}</small>
             </>
           )}
+          <button
+            className="secondary"
+            onClick={() => s.open("Writing statistics")}
+          >
+            Your writing days, streaks and sprints
+          </button>
           <details>
             <summary>Daily totals</summary>
             {stats.map((row) => (

@@ -1,0 +1,93 @@
+/* Synonyms, in the same kind of card as a footnote. */
+.thesaurus {
+  width: min(480px, calc(100vw - 16px));
+  max-height: min(460px, var(--room, calc(100dvh - 16px)));
+  overflow: hidden;
+}
+.thesaurus:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.thesaurus-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.thesaurus-head input {
+  flex: 1;
+  min-width: 0;
+}
+.thesaurus-head .icon {
+  min-width: 36px;
+  min-height: 36px;
+}
+.thesaurus-note {
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.thesaurus-note:empty {
+  display: none;
+}
+.thesaurus-note[data-problem] {
+  color: var(--danger);
+}
+.thesaurus-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.thesaurus-list:empty {
+  display: none;
+}
+.thesaurus-list h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.thesaurus-list h3 i {
+  color: var(--accent);
+}
+.thesaurus-words {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.thesaurus-words small {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.thesaurus-words button {
+  min-height: 32px;
+}
+.thesaurus-words .thesaurus-more {
+  border-style: dashed;
+  color: var(--dim);
+}
+.thesaurus-about {
+  flex: none;
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.thesaurus-about summary {
+  cursor: pointer;
+}
+.thesaurus-about pre {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.tiptap .looked-up {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+@media (pointer: coarse) {
+  .thesaurus-words button {
+    min-height: 40px;
+  }
+}

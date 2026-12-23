@@ -1,8 +1,8 @@
-.game .story-chart {
+.game-workspace .story-chart {
   min-width: 0;
   gap: 10px;
 }
-.game .story-chart[data-full] {
+.game-workspace .story-chart[data-full] {
   position: fixed;
   inset: 0;
   z-index: 99;
@@ -29,7 +29,7 @@
 .chart-tools button {
   min-height: 36px;
 }
-.game .chart-tools select {
+.game-workspace .chart-tools select {
   width: auto;
   min-width: 0;
   max-width: min(250px, 100%);
@@ -49,42 +49,42 @@
   min-height: 0;
   position: relative;
 }
-.game .story-chart .flow-viewport {
+.game-workspace .story-chart .flow-viewport {
   max-height: none;
   overflow: auto;
   overscroll-behavior: contain;
   cursor: grab;
 }
-.game .story-chart .flow-viewport:active {
+.game-workspace .story-chart .flow-viewport:active {
   cursor: grabbing;
 }
-.game .story-chart .node {
+.game-workspace .story-chart .node {
   cursor: auto;
   width: 270px;
   padding: 0;
 }
-.game .story-chart .node[data-trace="active"] {
+.game-workspace .story-chart .node[data-trace="active"] {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.game .story-chart .node[data-played] {
+.game-workspace .story-chart .node[data-played] {
   box-shadow: 0 0 0 2px var(--series-2);
 }
-.game .story-chart .node[data-pick] {
+.game-workspace .story-chart .node[data-pick] {
   outline: 3px dashed var(--accent);
   outline-offset: 3px;
 }
-.game .story-chart .node[data-target] {
+.game-workspace .story-chart .node[data-target] {
   outline: 4px solid var(--series-2);
 }
-.game .story-chart .node[data-alert] .chart-grip {
+.game-workspace .story-chart .node[data-alert] .chart-grip {
   color: var(--danger);
   background: var(--field);
 }
-.game .story-chart .node button:focus-visible {
+.game-workspace .story-chart .node button:focus-visible {
   outline-offset: -3px;
 }
-.game .story-chart .node .chart-grip {
+.game-workspace .story-chart .node .chart-grip {
   height: 40px;
   min-height: 0;
   padding: 2px 6px;
@@ -95,15 +95,15 @@
   font-size: var(--fs-xs);
   font-weight: 600;
 }
-.game .story-chart .node .chart-grip:not(:disabled) {
+.game-workspace .story-chart .node .chart-grip:not(:disabled) {
   padding-inline-end: 108px;
 }
-.game .story-chart .node .chart-grip:disabled {
+.game-workspace .story-chart .node .chart-grip:disabled {
   opacity: 1;
   cursor: default;
   padding-inline-end: 42px;
 }
-.game .story-chart .node .chart-controls {
+.game-workspace .story-chart .node .chart-controls {
   position: absolute;
   top: 0;
   inset-inline-end: 3px;
@@ -112,7 +112,7 @@
   align-items: center;
   gap: 2px;
 }
-.game .story-chart .node .chart-controls button {
+.game-workspace .story-chart .node .chart-controls button {
   height: 36px;
   width: 33px;
   min-height: 0;
@@ -121,52 +121,52 @@
   border: 0;
   background: transparent;
 }
-.game .story-chart .node .chart-controls button:hover {
+.game-workspace .story-chart .node .chart-controls button:hover {
   background: var(--hover);
 }
-.game .story-chart .node .chart-controls input {
+.game-workspace .story-chart .node .chart-controls input {
   height: 19px;
   width: 19px;
   margin: 0 6px;
   cursor: pointer;
   accent-color: var(--accent);
 }
-.game .story-chart .node .chart-grip svg,
+.game-workspace .story-chart .node .chart-grip svg,
 .story-chart .node .chart-controls svg {
   width: 17px;
   height: 17px;
   flex-shrink: 0;
 }
-.game .story-chart .node .chart-title,
-.game .story-chart .node .chart-edge,
-.game .story-chart .node textarea {
+.game-workspace .story-chart .node .chart-title,
+.game-workspace .story-chart .node .chart-edge,
+.game-workspace .story-chart .node textarea {
   height: 72px;
   min-height: 0;
   max-height: 72px;
   margin: 0;
   padding: 8px 12px;
 }
-.game .story-chart .node textarea {
+.game-workspace .story-chart .node textarea {
   resize: none;
   display: block;
   font-family: var(--serif);
   font-size: var(--fs-md);
 }
-.game .story-chart .node .chart-edge {
+.game-workspace .story-chart .node .chart-edge {
   touch-action: none;
 }
-.game .story-chart .node .chart-edge[aria-pressed="true"] {
+.game-workspace .story-chart .node .chart-edge[aria-pressed="true"] {
   background: var(--active);
   color: var(--active-ink);
 }
-.game .story-chart .node .chart-title span {
+.game-workspace .story-chart .node .chart-title span {
   text-align: start;
 }
-.game .story-chart .node small {
+.game-workspace .story-chart .node small {
   max-width: 100%;
   font-size: var(--fs-sm);
 }
-.game .story-chart .chart-minimap {
+.game-workspace .story-chart .chart-minimap {
   position: absolute;
   bottom: 15px;
   inset-inline-end: 15px;
@@ -179,7 +179,7 @@
   cursor: crosshair;
   box-shadow: 0 2px 16px var(--shadow);
 }
-.game .story-chart .chart-minimap svg {
+.game-workspace .story-chart .chart-minimap svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -187,7 +187,7 @@
   max-height: none;
 }
 @media (width <= 700px) {
-  .game .story-chart .chart-minimap {
+  .game-workspace .story-chart .chart-minimap {
     width: 95px;
     height: 60px;
     inset-inline-end: 10px;
@@ -204,7 +204,7 @@
     padding: 5px 8px;
     min-height: 40px;
   }
-  .game .chart-tools select {
+  .game-workspace .chart-tools select {
     max-width: 100%;
   }
   .story-chart[data-full] .chart-tools {

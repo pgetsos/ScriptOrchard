@@ -258,6 +258,13 @@ export function sceneNotes(scene: Pick<Scene, "body" | "html">) {
   if (!scene.html || !scene.body.includes("data-footnote")) return [];
   return notes.get(scene.body) ?? notes.set(scene.body, htmlNotes(scene.body));
 }
+/** The text of a scene with its footnotes below it, for names and searches. */
+export function everyWord(scene: Pick<Scene, "body" | "html">) {
+  const list = sceneNotes(scene);
+  return list.length
+    ? [sceneText(scene), ...list.map((x) => x.text)].join("\n")
+    : sceneText(scene);
+}
 // These scripts are written without spaces between words.
 const unspaced =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
@@ -283,9 +290,9 @@ export function wordCount(scene: Pick<Scene, "body" | "html">) {
   const text = sceneText(scene);
   return counts.get(text) ?? counts.set(text, countWords(text));
 }
-/** Lower-cased scene text for case-insensitive filters, cached by body. */
+/** All words of a scene in lower case for filters, cached by body. */
 export function lowerText(scene: Pick<Scene, "body" | "html">) {
-  const text = sceneText(scene);
+  const text = everyWord(scene);
   return lowered.get(text) ?? lowered.set(text, text.toLowerCase());
 }
 export function manuscriptWords(

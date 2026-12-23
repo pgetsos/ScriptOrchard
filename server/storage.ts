@@ -30,6 +30,7 @@ import {
 } from "./revisions.ts";
 import { externalize, copyMedia, hasInlineMedia, referenced } from "./media.ts";
 import { log } from "./log.ts";
+import { writing } from "./writing.ts";
 import type { Saved } from "./webhooks.ts";
 
 export { readRevision, readStored };
@@ -121,6 +122,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
   /** The newest readable revision of a project, 0 without one. */
   const latest = (book = "main") => Number(newest.get(book)?.id ?? 0);
 
+  const people = writing(db);
   const versions = new Map<string, Version>();
   const changedElsewhere = db.prepare("PRAGMA data_version");
   let dataVersion = 0;
@@ -550,10 +552,13 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       } else {
         publish(book, actor, shared(before), shared(p));
         const words = wordChange(before, p);
-        if (words)
+        if (words) {
+          const date = activityDay(day);
           db.prepare(
             "INSERT INTO activity VALUES(?,?,?) ON CONFLICT(book,day) DO UPDATE SET words=words+excluded.words",
-          ).run(book, activityDay(day), words);
+          ).run(book, date, words);
+          people.wrote(actor, book, date, words);
+        }
       }
       const kept = keep ? label : "Autosave";
       const next = insert(p, kept, book);
@@ -698,6 +703,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         "holds",
       ])
         db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
+      people.leaveProject(book);
       const suffix = bookPresetSuffix(book);
       db.prepare(
         "DELETE FROM settings WHERE instr(key,?)=1 AND substr(key,-length(?))=?",

@@ -18,6 +18,7 @@ import {
   type Conflict,
   type Project,
 } from "./model.ts";
+import { uniqueNotes } from "./noteParts.ts";
 import { mergeText } from "./passages.ts";
 import { digest, keyed, plain, same } from "./patch.ts";
 
@@ -698,6 +699,7 @@ export function merge3(
     updateCast(project);
   }
   repair(project, mine, theirs, ctx);
+  project.acts = uniqueNotes(project.acts);
   // Decided on either side means decided. Records themselves never change.
   const [old, a, b] = [base, mine, theirs].map(
     (p) => new Map(p.conflicts?.map((c) => [c.id, c])),

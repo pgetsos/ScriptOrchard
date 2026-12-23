@@ -147,21 +147,24 @@ export function Graph({
           );
         })}
       </svg>
-      {edges
-        .filter((l) => l.source === center || l.target === center)
-        .map((l) => {
-          const a = pos.get(l.source)!,
-            b = pos.get(l.target)!;
-          return (
-            <small
-              key={"label" + l.key}
-              className="edge-label"
-              style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
-            >
-              {l.store === "relation" && l.note ? l.note : phrase(l.kind)}
-            </small>
-          );
-        })}
+      {first.map((k) => {
+        const at = pos.get(k)!;
+        return (
+          <small
+            key={"label" + k}
+            className="edge-label"
+            style={{ left: (cx + at.x) / 2, top: (cy + at.y) / 2 }}
+          >
+            {touching(center)
+              .filter((l) => other(l, center) === k)
+              .map((l) => (
+                <span key={l.key}>
+                  {l.store === "relation" && l.note ? l.note : phrase(l.kind)}
+                </span>
+              ))}
+          </small>
+        );
+      })}
       {[...pos].map(([key, at]) => (
         <button
           key={key}

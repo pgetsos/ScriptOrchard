@@ -3,6 +3,7 @@ import {
   blockTags,
   decodeEntities,
   encodeText,
+  noteScan,
   scanHtml,
 } from "../shared/text.ts";
 import {
@@ -134,13 +135,28 @@ export function replaceText(
   return { text: count ? out + text.slice(last) : text, count };
 }
 
-type Segment = { raw: string; text?: string; at: number };
+type Segment = {
+  raw: string;
+  text?: string;
+  at: number;
+  /** Beside the running text: in a footnote, or the description of a picture. */
+  aside?: "note" | "alt";
+};
 /**
  * Split HTML into runs of text that read continuously. Inline tags stay inside
- * a run; block tags and line breaks end it. Comments are kept as they are.
+ * a run; block tags and line breaks end it. Comments are kept as they are. The
+ * text of a footnote is a run of its own, and so is that of a description,
+ * while the sentence around a footnote goes on.
  */
 function runs(html: string) {
-  const list: Segment[][] = [[]];
+  let main: Segment[] = [],
+    current = main;
+  const list = [main];
+  const start = () => {
+    list.push((current = []));
+    return current;
+  };
+  const note = noteScan();
   const segments: Segment[] = [];
   let last = 0;
   // About where the editor would say this text is: letters count once, and so
@@ -153,24 +169,50 @@ function runs(html: string) {
     html,
     (raw, from) => {
       skipTo(from);
-      const s = { raw, text: decodeEntities(raw), at };
+      const s: Segment = { raw, text: decodeEntities(raw), at };
+      if (note.id) s.aside = "note";
       segments.push(s);
-      list.at(-1)!.push(s);
+      current.push(s);
       last = from + raw.length;
-      at += s.text.length;
+      if (!note.id) at += s.text!.length;
     },
-    (name, _closing, raw, from) => {
+    (name, closing, raw, from) => {
       skipTo(from);
-      segments.push({ raw, at });
       last = from + raw.length;
+      const inNote = !!note.id;
+      note.see(name, closing, raw);
+      const alt = name === "img" ? /\salt="([^"]+)"/.exec(raw) : null;
+      if (alt) {
+        const to = alt.index + alt[0].length - 1,
+          text = decodeEntities(alt[1]);
+        const s: Segment = { raw: alt[1], text, at, aside: "alt" };
+        segments.push({ raw: raw.slice(0, to - alt[1].length), at }, s);
+        segments.push({ raw: raw.slice(to), at });
+        start().push(s);
+        main = start();
+        return;
+      }
+      segments.push({ raw, at });
+      if (inNote !== !!note.id) {
+        // A note is one sign for the editor.
+        if (inNote) at++;
+        current = inNote ? main : start();
+      }
       if (!blockTags.has(name)) return;
+      if (note.id) return void start();
       if (!/^(thead|tbody|tfoot)$/.test(name)) at++;
-      if (list.at(-1)!.length) list.push([]);
+      if (main.length) main = start();
     },
   );
   skipTo(html.length);
   return { segments, runs: list.filter((r) => r.length) };
 }
+/** A description as the cleaner takes it, which allows no < and >. */
+const encodeAlt = (text: string) =>
+  encodeText(text.replaceAll("<", "‹").replaceAll(">", "›")).replaceAll(
+    '"',
+    "&quot;",
+  );
 const textOf = (run: Segment[]) => run.map((s) => s.text).join("");
 
 export type TextMatch = {
@@ -247,7 +289,8 @@ export function replaceInHTML(
           end = start + m[0].length,
           value = measured(expand(replacement, m, o.regex));
         edits.push({ start, end, value });
-        moved?.({ from: run[0].at + start, to: run[0].at + end, value });
+        if (!run[0].aside)
+          moved?.({ from: run[0].at + start, to: run[0].at + end, value });
       }
       ordinal++;
     });
@@ -273,7 +316,8 @@ export function replaceInHTML(
         at = Math.min(e.end, to);
       }
       if (!changed) continue;
-      s.raw = encodeText(next.join("") + s.text!.slice(at - from));
+      const text = next.join("") + s.text!.slice(at - from);
+      s.raw = s.aside === "alt" ? encodeAlt(text) : encodeText(text);
     }
   }
   return { html: count ? segments.map((s) => s.raw).join("") : html, count };
@@ -325,7 +369,7 @@ export function wrapPhrases(
       out.push(s.raw);
       continue;
     }
-    if (stack.includes(true)) {
+    if (s.aside === "alt" || stack.includes(true)) {
       out.push(s.raw);
       continue;
     }

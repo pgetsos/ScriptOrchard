@@ -26,7 +26,7 @@ import { categoriesOf, categoryOrder } from "../shared/categories";
 import { Categories, CategoryField } from "./Categories";
 import { nameMatcher, namesKey } from "./names";
 import { sameName } from "./entryNames";
-import { sceneText } from "../shared/text";
+import { everyWord } from "../shared/text";
 import { RenameEverywhere } from "./FindReplace";
 
 const split = (v: string) =>
@@ -55,7 +55,7 @@ export function useAppearances(s: Studio) {
       const { scene } = r;
       const hits = new Set([
         ...(scene.cast || []),
-        ...matcher.find(sceneText(scene)),
+        ...matcher.find(everyWord(scene)),
         ...matcher.find(scene.summary),
       ]);
       for (const key of hits) map.get(key)?.push(r);

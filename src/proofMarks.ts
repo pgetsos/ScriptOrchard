@@ -10,12 +10,15 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { useEffect, useState } from "react";
 import type { Finding } from "../server/proof";
 import { wordKey } from "../shared/dictionary";
+import { footnoteOf, isFootnote, noteText } from "./footnote";
+import type { Spot } from "./textPlaces";
 
 // The findings in a scene, as marks that move along with the text. Corrections
 // are editor transactions, so Undo works.
 
-export type Issue = Finding & { from: number; to: number };
-export type Range = { from: number; to: number };
+/** A finding with its place. One in a footnote is found by its number. */
+export type Issue = Finding & Spot;
+export type Range = { from: number; to: number; inner?: boolean };
 export type ProofState = {
   /** The card is open. */
   open: boolean;
@@ -25,8 +28,8 @@ export type ProofState = {
   current: number;
   /** The word being typed. It is not marked until the cursor leaves it. */
   typing: Range | null;
-  /** Where a menu of corrections was asked for. */
-  menu: { at: number; touch: boolean } | null;
+  /** The finding that a menu was asked for, and the place in it. */
+  menu: { at: number; pos: number; touch: boolean } | null;
   /** Some text is in a language that only the browser may know. */
   foreign: boolean;
   set: DecorationSet;
@@ -57,13 +60,22 @@ const leaf = (node: PMNode) =>
 export const blockText = (node: PMNode) =>
   node.textBetween(0, node.content.size, undefined, leaf);
 
-type Block = { node: PMNode; pos: number };
-/** The paragraphs that can hold findings, with where their text starts. */
+/** A paragraph and where its text starts, or a footnote and where it stands. */
+type Block = { node: PMNode; pos: number; inner?: boolean };
+/** The texts that can hold findings. */
 export function textBlocks(doc: PMNode) {
   const blocks: Block[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;
     if (!node.type.spec.code) blocks.push({ node, pos: pos + 1 });
+    node.forEach((child, offset) => {
+      if (isFootnote(child))
+        blocks.push({
+          node: noteText(child.type.schema, footnoteOf(child).html),
+          pos: pos + 1 + offset,
+          inner: true,
+        });
+    });
     return false;
   });
   return blocks;
@@ -77,20 +89,34 @@ export function readText(blocks: Block[]) {
   }
   return {
     text,
-    place(at: number) {
+    place(at: number, length: number): Spot {
       const i = starts.findLastIndex((x) => x <= at);
-      return blocks[i].pos + at - starts[i];
+      const { pos, inner } = blocks[i],
+        from = at - starts[i],
+        to = from + length;
+      return inner
+        ? { from: pos, to: pos + 1, inner: { kind: "note", from, to } }
+        : { from: pos + from, to: pos + to };
     },
   };
 }
 const letter = /[\p{L}\p{M}'’]/u;
 /** Whether a finding is still there, and not part of a longer word by now. */
-export function stands(doc: PMNode, { from, to, word }: Issue) {
-  if (to <= from || doc.textBetween(from, to, undefined, leaf) !== word)
-    return false;
-  const at = doc.resolve(from),
-    text = blockText(at.parent),
+export function stands(doc: PMNode, { from, to, word, inner }: Issue) {
+  if (to <= from) return false;
+  let text: string, start: number;
+  if (inner) {
+    const node = doc.nodeAt(from);
+    if (!node || !isFootnote(node)) return false;
+    text = blockText(noteText(node.type.schema, footnoteOf(node).html));
+    start = inner.from;
+  } else {
+    const at = doc.resolve(from);
+    text = blockText(at.parent);
     start = at.parentOffset;
+  }
+  if (text.slice(start, start + word.length) !== word) return false;
+  if (!inner && to - from !== word.length) return false;
   const joined = (i: number) => /[\p{L}\p{M}]/u.test(text[i] ?? "");
   return !(
     (joined(start) && joined(start - 1)) ||
@@ -193,7 +219,7 @@ export function proofPlugin() {
           view.state.tr.setMeta(proofKey, {
             current: s.issues.indexOf(issue),
             // As phones do: a tap on a marked word offers corrections.
-            menu: s.open ? null : { at: issue.from, touch: true },
+            menu: s.open ? null : { at: issue.from, pos, touch: true },
           }),
         );
         return false;
@@ -227,7 +253,7 @@ export function proofPlugin() {
           event.preventDefault();
           view.dispatch(
             view.state.tr.setMeta(proofKey, {
-              menu: { at: issue.from, touch: false },
+              menu: { at: issue.from, pos: pos!, touch: false },
               current: s.issues.indexOf(issue),
             }),
           );

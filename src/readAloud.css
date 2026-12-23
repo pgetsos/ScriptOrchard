@@ -1,0 +1,81 @@
+/* The bar that reads a scene aloud, and the sentence being read. */
+.read-aloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--card);
+}
+.read-aloud:focus {
+  outline: none;
+}
+.read-aloud:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.read-aloud > div {
+  display: flex;
+  gap: 2px;
+}
+.read-aloud button {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+}
+.read-aloud svg {
+  width: 17px;
+  height: 17px;
+}
+.read-aloud select {
+  min-width: 0;
+  max-width: 230px;
+}
+.read-aloud > select:first-of-type {
+  flex: 0 1 auto;
+}
+.read-aloud > button {
+  margin-inline-start: auto;
+}
+.read-aloud small {
+  flex-basis: 100%;
+  color: var(--dim);
+}
+.read-aloud small:empty {
+  display: none;
+}
+.tiptap .read-now {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  scroll-margin-block: 22vh;
+}
+@media (width <= 480px) {
+  .read-aloud {
+    padding: 6px 8px;
+  }
+  .read-aloud > div {
+    flex: 1 1 70%;
+  }
+  .read-aloud > button {
+    order: 1;
+  }
+  .read-aloud > select {
+    order: 2;
+    flex: 1 1 60px;
+    max-width: none;
+  }
+  .read-aloud > select:first-of-type {
+    flex: 3 1 140px;
+  }
+  .read-aloud small {
+    order: 3;
+  }
+}
+@media (pointer: coarse) {
+  .read-aloud :is(button, select) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

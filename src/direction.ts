@@ -36,3 +36,4 @@ export const ownText = ({ language }: { language?: string }) => ({
   // Names and notes can be in another script than the manuscript.
   dir: "auto" as const,
 });
+export type OwnText = ReturnType<typeof ownText>;

@@ -7,6 +7,9 @@ export const actions = {
   find: ["Find in scene", "mod+f"],
   // ⌘H hides the window on a Mac.
   replace: ["Find and replace in scene", isMac ? "mod+shift+f" : "mod+h"],
+  footnote: ["Insert or open a footnote", "mod+alt+n"],
+  synonyms: ["Synonyms for a word", "mod+alt+y"],
+  readAloud: ["Read aloud, or pause", "mod+alt+a"],
   shortcut: ["Open review", "mod+alt+k"],
   focus: ["Focus mode", "mod+alt+f"],
   projects: ["Projects", "mod+alt+p"],

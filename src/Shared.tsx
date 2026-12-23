@@ -1,20 +1,38 @@
 import { TableKit } from "@tiptap/extension-table";
 import { ask, sceneTitle } from "./ui";
 import { CodexLink, CodexPicker } from "./Mentions";
-import { useEffect, useRef, useState, useEffectEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { createRoom, type RoomState } from "./room";
 import { api, clock, request, rescueText, type Studio } from "./store";
 import { roomPath } from "./unsent";
+import { useReadAloud } from "./useReadAloud";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import Collaboration from "@tiptap/extension-collaboration";
+import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import type { Transaction } from "@tiptap/pm/state";
 import * as Y from "yjs";
+import { Figure, FigureCaption } from "./figure";
+import { footnote, FootnoteText } from "./footnote";
+import { notesBefore } from "./sceneText";
+import { wroteWords } from "./sprintState";
+import { TextTools } from "./TextTools";
 import { safeBody, manuscriptLinks } from "./Writing";
 import { outline } from "../shared/model";
+const ReadAloud = lazy(() =>
+  import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
+);
 const deleted = "This scene was deleted. Copy your text before closing.";
 export function Shared({ s }: { s: Studio }) {
   // The draft belongs to one scene, even if that is deleted meanwhile.
@@ -51,6 +69,11 @@ function SharedDraft({
   const canWrite = useRef(false);
   const room = useRef<ReturnType<typeof createRoom>>(undefined);
   const scene = s.rows.find((r) => r.scene.id === sceneId)?.scene;
+  /** Footnotes of earlier scenes, which the numbers go on from. */
+  const before = useRef(0);
+  useEffect(() => {
+    before.current = notesBefore(s.p, sceneId);
+  }, [s.p, sceneId]);
   // Kept for every render: new options would put back an earlier selection.
   const [options] = useState(() => ({
     // Create the view after React commits the lazy-loaded screen.
@@ -68,9 +91,21 @@ function SharedDraft({
       CodexLink,
       Superscript,
       Subscript,
+      Figure,
+      FigureCaption,
+      footnote(() => before.current),
+      FootnoteText,
       Collaboration.configure({ document: doc }),
     ],
     editable: false,
+    onTransaction({ transaction }: { transaction: Transaction }) {
+      if (!transaction.docChanged || isChangeOrigin(transaction)) return;
+      const text = (doc: PMNode) => doc.textBetween(0, doc.content.size, " ");
+      wroteWords(
+        () => text(transaction.before),
+        () => text(transaction.doc),
+      );
+    },
     editorProps: {
       // Until the draft is open, a screen reader says that it is read-only.
       attributes: () => ({
@@ -81,6 +116,8 @@ function SharedDraft({
     },
   }));
   const editor = useEditor(options);
+  // On its own like a second scene, so reading ends with it.
+  const aloud = useReadAloud(editor, sceneId, true);
   function allow(ed: Editor, writing: boolean) {
     canWrite.current = writing;
     ed.setEditable(writing);
@@ -189,6 +226,9 @@ function SharedDraft({
             {mark}
           </button>
         ))}
+        <button disabled={!ready} onClick={aloud.ask}>
+          Read aloud
+        </button>
         <button disabled={busy} className="primary" onClick={apply}>
           Publish draft
         </button>
@@ -198,8 +238,21 @@ function SharedDraft({
           </button>
         )}
       </div>
+      {editor && aloud.bar.open && (
+        <Suspense fallback={null}>
+          <ReadAloud
+            s={s}
+            editor={editor}
+            scene={sceneId}
+            second
+            asked={aloud.bar.asked}
+            close={aloud.bar.close}
+          />
+        </Suspense>
+      )}
       <EditorContent editor={editor} className="prose shared" />
       <CodexPicker editor={editor} entries={s.p.entries} />
+      {editor && <TextTools editor={editor} language={s.p.language} />}
     </div>
   );
 }

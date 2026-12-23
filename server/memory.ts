@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Response } from "express";
 import { outline, type Project, type Scene } from "../shared/model.ts";
-import { sceneText } from "../shared/text.ts";
+import { everyWord } from "../shared/text.ts";
 
 const endpoint = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(
   /\/$/,
@@ -36,7 +36,7 @@ const cuts = new WeakMap<Scene, string[]>();
 function cut(scene: Scene) {
   const known = Object.isFrozen(scene) && cuts.get(scene);
   if (known) return known;
-  const text = [scene.summary, scene.threads, scene.beats, sceneText(scene)]
+  const text = [scene.summary, scene.threads, scene.beats, everyWord(scene)]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")

@@ -60,6 +60,8 @@ import { ask, AskHost, notify, Toasts } from "./ui";
 import { SampleOffer, WritingChoice } from "./Welcome";
 import { Tabs } from "./Tabs";
 import { SidebarToggle } from "./Workspace";
+import { SprintWatch } from "./SprintWatch";
+import { holdTyping } from "./typedAhead";
 
 class WorkspaceRecovery extends Component<
   { children: ReactNode; project: { current: Snapshot["project"] } },
@@ -161,6 +163,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  useLayoutEffect(() => (palette ? holdTyping() : undefined), [palette]);
   const drawer = compact && side && !focus;
   useEffect(() => {
     if (!drawer) return;
@@ -456,6 +459,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         )}
         {!s.modal && <Toasts />}
         <AskHost />
+        <SprintWatch s={s} />
         {s.modal && (
           <Part
             key={s.modal + s.target}
