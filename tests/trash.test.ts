@@ -6,6 +6,7 @@ import { merge3 } from "../shared/merge.ts";
 import { blank, outline, type Project, type Scene } from "../shared/model.ts";
 import { noteParts } from "../shared/noteParts.ts";
 import { schema } from "../shared/schema.ts";
+import { accepted } from "../shared/reader.ts";
 import { recover, restoreWords } from "../shared/recover.ts";
 import { discard } from "../shared/trash.ts";
 import { read } from "../server/imports/read.ts";
@@ -195,6 +196,21 @@ test("an earlier version of a scene brings back its words and nothing else", () 
     title: "Then",
   });
   assert.throws(() => restoreWords(p, scene("gone")), /was removed/);
+});
+
+test("a version with undecided changes comes back with them", () => {
+  const p = book();
+  const before = { body: "<p>Rain.</p>", html: true };
+  const old = {
+    ...scene("s1", "Rain. More."),
+    tracking: { ...before, author: "ann", date: "2026-12-01" },
+  };
+  restoreWords(p, old);
+  schema.parse(p);
+  // Readers get the text from before the suggestions, as they did then.
+  assert.equal(accepted(scenes(p)[0]).body, before.body);
+  restoreWords(p, scene("s1", "Sun."));
+  assert.equal(accepted(scenes(p)[0]).body, "<p>Sun.</p>");
 });
 
 test("a scene that comes back never repeats the id of a footnote", () => {

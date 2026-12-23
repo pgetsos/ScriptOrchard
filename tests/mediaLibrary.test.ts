@@ -84,6 +84,14 @@ test("uploads and embedded files stop at the quota, saves go on", async () => {
     app.services.access.assign("ann", other, "editor");
     const there = await app.call("/api/media?book=" + other, editor, png(half));
     assert.equal(there.status, 200);
+    // Pictures that come along with pasted text count too, and it says why.
+    const { id } = await there.json();
+    const copied = await app.call("/api/media/copy", editor, {
+      from: other,
+      ids: [id],
+    });
+    assert.equal(copied.status, 413);
+    assert.match((await copied.json()).error, /limit of 1 MB/);
   } finally {
     await app.stop();
   }

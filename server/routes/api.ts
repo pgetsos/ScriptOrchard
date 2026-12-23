@@ -291,6 +291,7 @@ export function apiRoutes(
         undefined,
         undefined,
         false,
+        user.name,
       )!;
       live.changed(book);
       const saved = sceneOf(store.head(book)!.project, id)!;

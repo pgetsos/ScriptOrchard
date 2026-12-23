@@ -94,8 +94,8 @@ export function mediaRoutes(
       (n, id) => n + Number(sizes.get(from, id)!.size),
       0,
     );
-    const error = media.full(book, more);
-    if (error) return res.status(413).json({ error });
+    const full = media.full(book, more);
+    if (full) return res.status(413).json(full);
     copyMedia(db, from, book, fresh);
     if (fresh.length)
       audit(db, book, user.name, "Uploaded", "Pictures of another project");

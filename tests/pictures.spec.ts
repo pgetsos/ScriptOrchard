@@ -400,6 +400,13 @@ test("pictures and notes move between scenes and projects", async ({
   });
   expect((await list.json()).map((x: { id: string }) => x.id)).toEqual([id]);
 
+  // Without a connection, the ones that are here already stay.
+  await there.context().setOffline(true);
+  await there.keyboard.press("ControlOrMeta+v");
+  await there.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  await expect(target.locator("figure")).toHaveCount(4);
+  await there.context().setOffline(false);
+
   // One that is gone there is left out, with a message.
   const lost = await there.evaluate(() => {
     const data = new DataTransfer();
@@ -418,7 +425,7 @@ test("pictures and notes move between scenes and projects", async ({
   expect(lost).toBe(true);
   await expect(there.getByText(/A picture was left out/).last()).toBeVisible();
   await expect(target).toContainText("Words");
-  await expect(target.locator("figure")).toHaveCount(2);
+  await expect(target.locator("figure")).toHaveCount(4);
   // So are pictures of other sites.
   await there.evaluate(() => {
     const data = new DataTransfer();
@@ -437,5 +444,5 @@ test("pictures and notes move between scenes and projects", async ({
     there.getByText(/2 pictures were left out/).last(),
   ).toBeVisible();
   await expect(target).toContainText("From the web");
-  await expect(target.locator("figure")).toHaveCount(2);
+  await expect(target.locator("figure")).toHaveCount(4);
 });

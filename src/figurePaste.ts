@@ -67,8 +67,27 @@ class CopySerializer extends DOMSerializer {
   }
 }
 
-/** Copies pictures of another project, or takes them out of the text again. */
-async function fetchPictures(view: EditorView, from: string, ids: string[]) {
+/** The ids of the pictures in a text, with their places. */
+function placed(view: EditorView) {
+  const places: { pos: number; size: number; id: string }[] = [];
+  view.state.doc.descendants((node, pos) => {
+    const id =
+      node.type.name === "figure" ? pictureId(node.attrs.src) : undefined;
+    if (id) places.push({ pos, size: node.nodeSize, id });
+    return !node.isTextblock;
+  });
+  return places;
+}
+/**
+ * Copies pictures of another project, or takes them out of the text again.
+ * Those in `here` were in it before, so they stay in any case.
+ */
+async function fetchPictures(
+  view: EditorView,
+  from: string,
+  ids: string[],
+  here: ReadonlySet<string>,
+) {
   let copied: string[] = [],
     reason = "Pictures of another project need a connection.";
   if (navigator.onLine)
@@ -81,15 +100,11 @@ async function fetchPictures(view: EditorView, from: string, ids: string[]) {
     } catch (e: any) {
       reason = e.message;
     }
-  const lost = new Set(ids.filter((id) => !copied.includes(id)));
+  const lost = new Set(
+    ids.filter((id) => !copied.includes(id) && !here.has(id)),
+  );
   if (!view.isDestroyed) {
-    const places: { pos: number; size: number; id: string }[] = [];
-    view.state.doc.descendants((node, pos) => {
-      const id =
-        node.type.name === "figure" ? pictureId(node.attrs.src) : undefined;
-      if (id && ids.includes(id)) places.push({ pos, size: node.nodeSize, id });
-      return !node.isTextblock;
-    });
+    const places = placed(view).filter(({ id }) => ids.includes(id));
     const { tr } = view.state;
     for (const { pos, size, id } of places.reverse())
       if (lost.has(id)) tr.delete(pos, pos + size);
@@ -155,9 +170,10 @@ export const figurePaste = (schema: Schema) =>
       transformPastedHTML(html, view) {
         if (!/<img/i.test(html)) return html;
         const { wanted, foreign } = readPasted(html);
+        const here = new Set(placed(view).map(({ id }) => id));
         for (const [from, ids] of wanted)
           // Once the text is in place.
-          setTimeout(() => void fetchPictures(view, from, [...ids]));
+          setTimeout(() => void fetchPictures(view, from, [...ids], here));
         if (foreign)
           notify(
             (foreign === 1 ? "A picture was" : foreign + " pictures were") +

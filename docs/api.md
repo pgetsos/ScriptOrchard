@@ -73,10 +73,10 @@ Changes to other scenes don’t matter. A scene with an open shared draft can’
 be replaced either.
 
 `html` returns exactly what the editor stores, so use it to keep all
-formatting. `markdown` keeps headings, lists, tables, emphasis and links.
-`text` has only words, and each line becomes a paragraph. Both leave out
-pictures, alignment, underlining and links to the Codex, so sending them back
-removes these from the scene. The server removes HTML that the editor doesn’t
+formatting. `markdown` keeps headings, lists, tables, emphasis, links and
+pictures. `text` has only words, and each line becomes a paragraph. Both lose
+alignment, underlining, links to the Codex and the size of pictures. Footnotes
+and captions become ordinary text of the scene when you send them back. The server removes HTML that the editor doesn’t
 know. While changes are tracked in a scene, what a program sends is a suggestion
 like any other edit.
 

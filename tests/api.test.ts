@@ -252,6 +252,15 @@ test("a program reads, writes and exports one project", async (t) => {
     log.some((x) => x.actor === "owner · Script"),
     JSON.stringify(log),
   );
+  // The words count for the person, who can see and delete them.
+  const { db } = s.store;
+  assert.deepEqual(
+    db
+      .prepare("SELECT DISTINCT name FROM writing_days")
+      .all()
+      .map((row) => row.name),
+    ["owner"],
+  );
   assert.equal(
     outline(s.store.version("main", html.revision)!).find(
       (r) => r.scene.id === scene.id,

@@ -531,6 +531,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     day?: unknown,
     /** Whether a named version stays for good, or is thinned out by age. */
     keep = true,
+    /** Whose words these are. The actor can name a program too. */
+    person = actor,
   ) {
     const before = watcher && head(book)?.project;
     const rev = transaction(() => {
@@ -573,7 +575,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
           db.prepare(
             "INSERT INTO activity VALUES(?,?,?) ON CONFLICT(book,day) DO UPDATE SET words=words+excluded.words",
           ).run(book, date, words);
-          people.wrote(actor, book, date, words);
+          people.wrote(person, book, date, words);
         }
       }
       const kept = keep ? label : "Autosave";

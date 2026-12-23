@@ -119,14 +119,18 @@ export function recover(
 }
 
 /**
- * Gives a scene the words of an earlier version. What was made since stays:
- * drafts, comments, notes for planning and the scenes it waits for.
+ * Gives a scene the words of an earlier version, with the changes that nobody
+ * had decided on then. What was made since stays: drafts, comments, notes for
+ * planning and the scenes it waits for.
  */
 export function restoreWords(p: Project, old: Scene) {
   const scene = outline(p).find((r) => r.scene.id === old.id)?.scene;
   if (!scene) throw Error("The scene was removed.");
-  const { title, summary, body, html } = old;
+  const { title, summary, body, html, tracking } = old;
   Object.assign(scene, { title, summary, body, html });
+  // Without it, readers would see suggestions as part of the text.
+  if (tracking) scene.tracking = tracking;
+  else delete scene.tracking;
   // A footnote can have moved to another scene since.
   p.acts = uniqueNotes(p.acts);
 }
