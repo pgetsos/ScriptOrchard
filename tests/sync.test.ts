@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createSync, type Env, type LocalCopy } from "../src/sync.ts";
 import { cleanProject } from "../shared/clean.ts";
 import { decide } from "../shared/conflicts.ts";
+// sync.ts loads it when it is needed, and the clock here waits for no file.
+import "../shared/mend.ts";
 import { newScene, outline, type Project } from "../shared/model.ts";
 import { apply, copy, diff, digest, same } from "../shared/patch.ts";
 import { schema } from "../shared/schema.ts";
@@ -261,7 +263,12 @@ test("a refusal is shown and not repeated until the text changes", async () => {
     const tries = status === 400 ? 2 : 1;
     assert.equal(s.puts(), tries);
     assert.equal(s.sync.status.get(), "Unsaved");
-    assert.equal(s.sync.error.get(), "No " + status);
+    assert.match(
+      s.sync.error.get(),
+      status === 400
+        ? /can’t store your last change.* download a copy/
+        : RegExp("^No " + status),
+    );
     s.sync.wake();
     await s.clock.pass(200_000);
     assert.equal(s.puts(), tries);
@@ -271,6 +278,47 @@ test("a refusal is shown and not repeated until the text changes", async () => {
     assert.equal(s.stored(), p("Two."));
     assert.equal(s.sync.error.get(), "");
   }
+});
+
+test("words typed after a change that can't be stored are kept", async () => {
+  // One id twice, however that happened: it is put right by itself.
+  let s = setup();
+  const twice = copy(s.sync.project.get());
+  twice.acts[1].chapters[0].scenes.push({
+    ...copy(s.scene(twice)),
+    body: p("Second."),
+  });
+  s.sync.change(twice);
+  await s.clock.pass(1000);
+  s.write(p("Typed after."));
+  await s.clock.pass(1000);
+  assert.equal(s.sync.status.get(), "Saved");
+  assert.equal(s.sync.error.get(), "");
+  assert.equal(s.stored(), p("Typed after."));
+  assert.equal(
+    outline(s.server.head().project).filter(
+      (r) => r.scene.body === p("Second."),
+    ).length,
+    1,
+  );
+
+  // Anything else is said at once, and goes to the copy on this device.
+  s = setup({
+    copy: { on: () => true, write: async (c) => void s.copies.push(c) },
+  });
+  const before = s.sync.project.get();
+  s.sync.change({ ...before, deadline: "tomorrow" });
+  await s.clock.pass(1000);
+  assert.match(s.sync.error.get(), /can’t store your last change/);
+  s.write(p("Typed after."));
+  await s.clock.pass(5000);
+  assert.equal(s.sync.status.get(), "Unsaved");
+  assert.equal(s.scene(s.copies.at(-1)!.project).body, p("Typed after."));
+  // Undo of the change is enough.
+  s.sync.change({ ...s.sync.project.get(), deadline: undefined });
+  await s.clock.pass(1000);
+  assert.equal(s.stored(), p("Typed after."));
+  assert.equal(s.sync.error.get(), "");
 });
 
 test("an expired session keeps the text and saves after signing in", async () => {

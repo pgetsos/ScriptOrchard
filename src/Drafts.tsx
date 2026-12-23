@@ -11,6 +11,7 @@ import { notify } from "./ui";
 import "./desk.css";
 
 const page = 100;
+type Body = Pick<Scene, "body" | "html">;
 
 /** Tracked changes and alternative drafts of the current scene. */
 export function Drafts({ s }: { s: Studio }) {
@@ -20,11 +21,12 @@ export function Drafts({ s }: { s: Studio }) {
   const find = (p: Parameters<typeof outline>[0]) =>
     outline(p).find((r) => r.scene.id === scene.id)!.scene;
   const edit = (fn: (scene: Scene) => void) => s.update((p) => fn(find(p)));
-  const copy = (title: string) => ({
+  // Of the scene as it is when somebody decides, with the last words typed.
+  const copy = (title: string, { body, html }: Body) => ({
     id: id(),
     title,
-    body: scene.body,
-    html: scene.html,
+    body,
+    html,
   });
   return (
     <div className="stack">
@@ -40,11 +42,7 @@ export function Drafts({ s }: { s: Studio }) {
             onClick={() =>
               s.undoable("Changes accepted", (p) => {
                 const x = find(p);
-                (x.drafts ??= []).push({
-                  ...copy("Before review"),
-                  body: t.body,
-                  html: t.html,
-                });
+                (x.drafts ??= []).push(copy("Before review", t));
                 delete x.tracking;
               })
             }
@@ -55,7 +53,7 @@ export function Drafts({ s }: { s: Studio }) {
             onClick={() =>
               s.undoable("Changes rejected", (p) => {
                 const x = find(p);
-                (x.drafts ??= []).push(copy("Rejected edits"));
+                (x.drafts ??= []).push(copy("Rejected edits", x));
                 x.body = t.body;
                 x.html = t.html;
                 delete x.tracking;
@@ -90,7 +88,7 @@ export function Drafts({ s }: { s: Studio }) {
       <button
         disabled={!name.trim()}
         onClick={() => {
-          edit((x) => (x.drafts ??= []).push(copy(name)));
+          edit((x) => (x.drafts ??= []).push(copy(name, x)));
           type("");
         }}
       >
@@ -116,7 +114,7 @@ export function Drafts({ s }: { s: Studio }) {
           <button
             onClick={() =>
               edit((x) => {
-                x.drafts!.push(copy("Before switching drafts"));
+                x.drafts!.push(copy("Before switching drafts", x));
                 x.body = d.body;
                 x.html = d.html;
               })

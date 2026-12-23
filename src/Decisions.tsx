@@ -104,8 +104,9 @@ function Decision({
           )}
           {q.moved && (
             <p>
-              This passage was changed again since. The other version can only
-              be added, so nothing newer is lost.
+              {q.adds
+                ? "This was changed again since. The other version can only be added, so nothing newer is lost."
+                : "This was changed again since. If you use the other version, it replaces what is there now."}
             </p>
           )}
           <div className="decision-versions">
@@ -136,19 +137,23 @@ function Decision({
                 )}
               </h4>
               <Text base={q.base} text={q.mine} />
-              <button
-                className="secondary"
-                aria-describedby={heading}
-                onClick={() =>
-                  answer(
-                    q,
-                    "mine",
-                    q.moved ? "Added the version" : "Used the other version",
-                  )
-                }
-              >
-                {q.moved ? "Add this" : "Use this instead"}
-              </button>
+              {(q.mine || !q.adds) && (
+                <button
+                  className="secondary"
+                  aria-describedby={heading}
+                  onClick={() =>
+                    answer(
+                      q,
+                      "mine",
+                      q.adds
+                        ? "Added the other version"
+                        : "Used the other version",
+                    )
+                  }
+                >
+                  {q.adds ? "Add this" : "Use this instead"}
+                </button>
+              )}
             </div>
           </div>
           {q.base !== undefined && !q.formatting && (
@@ -238,6 +243,14 @@ export function Decisions({ s }: { s: Studio }) {
     next.current = questions[at + 1]?.id ?? questions[at - 1]?.id ?? "none";
     let problem: string | undefined;
     s.modalDirty.current = false;
+    // Words are added to newer ones. Anything else would replace them, which
+    // nobody should do without looking.
+    if (list.length > 1 && choice === "mine") {
+      const safe = list.filter((q) => !q.moved || q.adds);
+      if (safe.length < list.length)
+        problem = "Decide the rest one by one. They were changed again since.";
+      list = safe;
+    }
     s.undoable(message, (copy) => {
       for (const q of list) problem = decide(copy, q.id, choice) ?? problem;
     });

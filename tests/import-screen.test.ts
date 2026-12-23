@@ -17,10 +17,22 @@ import {
   Paragraph,
   TextRun,
 } from "docx";
-import { addProject, gamesClash, takeOut } from "../shared/addProject.ts";
+import {
+  addProject,
+  changedParts,
+  gamesClash,
+  takeOut,
+} from "../shared/addProject.ts";
 import { freshGame, line } from "../shared/game.ts";
 import { contentsOf, isEmpty, type Found } from "../shared/imports.ts";
-import { blank, id, newAct, newChapter, newScene } from "../shared/model.ts";
+import {
+  blank,
+  id,
+  newAct,
+  newChapter,
+  newScene,
+  type Project,
+} from "../shared/model.ts";
 import { schema } from "../shared/schema.ts";
 import { ImportError } from "../server/imports/problem.ts";
 import { read } from "../server/imports/read.ts";
@@ -378,6 +390,95 @@ test("a file is added after the last chapter, and taken out again", () => {
   const expected = structuredClone(open);
   expected.acts[0].chapters[0].title = "First";
   assert.deepEqual(p, expected);
+});
+
+test("Undo of an added file never takes work with it", () => {
+  const file = book("File", chapter("New", "<p>From the file.</p>"));
+  file.acts[0].chapters[0].scenes[0].comments = [
+    { id: "c", quote: "", body: "?", author: "Nell", from: 0, resolved: false },
+  ];
+  file.acts[0].chapters.push(chapter("Last", "<p>Also.</p>"));
+  file.entries = [
+    {
+      id: "sam",
+      title: "Sam",
+      category: "Characters",
+      tags: [],
+      aliases: [],
+      body: "",
+      always: false,
+      manual: false,
+    },
+  ];
+  file.events = [{ id: "ev", title: "Flood", when: "", scene: "", body: "" }];
+  file.game = { ...freshGame(), lines: [{ ...line(""), text: "Hello" }] };
+  /** What Undo says and does after some more work in the project. */
+  const undo = (work: (p: Project) => unknown) => {
+    const p = book("Open", chapter("Own", "<p>Mine.</p>"));
+    const added = addProject(p, file);
+    work(p);
+    const { changed, stay } = changedParts(p, added);
+    takeOut(p, added);
+    schema.parse(p);
+    return {
+      p,
+      changed: [...changed.values()],
+      stay,
+      titles: p.acts[0].chapters.map((c) => c.title),
+      trash: p.trash?.map((t) => t.item.title) ?? [],
+    };
+  };
+  // Saving tidies a file, which is nobody's work.
+  const saved = undo((p) => {
+    p.entries[0].shared = false;
+    p.acts[0].chapters[1].scenes[0].comments![0].author = "Nell (added by me)";
+    p.acts[0].chapters[0].title = "Mine";
+  });
+  assert.deepEqual(
+    [saved.changed, saved.titles, saved.trash],
+    [[], ["Mine"], []],
+  );
+  assert.equal(saved.p.game, undefined);
+
+  // Something was written in the file's text: all of it goes to the trash.
+  const written = undo((p) => {
+    p.acts[0].chapters[1].scenes[0].body += "<p>Since.</p>";
+    p.entries[0].body = "Since.";
+  });
+  assert.deepEqual(written.changed, ["Scene 2.1", "“Sam”"]);
+  assert.deepEqual(written.titles, ["Own"]);
+  assert.deepEqual(written.trash.toSorted(), ["Last", "New", "Sam"]);
+  assert.match(JSON.stringify(written.p.trash), /Since.*Since/);
+
+  // Own scenes in an added chapter stay there, and own chapters keep one.
+  const moved = undo((p) => {
+    const [own, added, last] = p.acts[0].chapters;
+    added.scenes.push(own.scenes.pop()!);
+    own.scenes.push(last.scenes.pop()!);
+    last.scenes.push({ ...newScene(), title: "Written here" });
+  });
+  assert.deepEqual(moved.changed, ["“New”", "“Last”"]);
+  assert.deepEqual(moved.titles, ["Own", "New", "Last"]);
+  const [own, kept, last] = moved.p.acts[0].chapters;
+  assert.deepEqual(
+    [own.scenes[0].body, kept.scenes.length, kept.scenes[0].body],
+    ["", 1, "<p>Mine.</p>"],
+  );
+  assert.deepEqual(
+    last.scenes.map((x) => x.title),
+    ["Written here"],
+  );
+  assert.deepEqual(moved.trash, ["Sam", "", ""]);
+
+  // The trash can't hold a game or an event.
+  const played = undo((p) => {
+    p.game!.lines.push({ ...line(""), text: "Since" });
+    p.events![0].body = "Since";
+  });
+  assert.deepEqual(played.stay.toSorted(), ["the game", "“Flood”"]);
+  assert.equal(played.p.game!.lines.length, 2);
+  assert.equal(played.p.events!.length, 1);
+  assert.deepEqual(played.titles, ["Own"]);
 });
 
 test("acts stay acts, and an empty project gets no leftover chapter", () => {

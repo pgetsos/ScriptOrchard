@@ -13,6 +13,7 @@ import type { Services } from "../app.ts";
 import { backupFiles, backupNames, isScheduled } from "../backupFiles.ts";
 import { json } from "../body.ts";
 import { log } from "../log.ts";
+import { picturesIn } from "../media.ts";
 import { audit, auditLog } from "../migrate.ts";
 import { readStored } from "../revisions.ts";
 import {
@@ -202,13 +203,25 @@ export function adminRoutes(app: Express, tools: Services) {
         if (old && project) {
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });
+          const source = outline(project).find(
+            (r) => r.scene.id === req.body.scene,
+          )?.scene;
+          // One scene brings only the pictures in its text, which can be gone.
+          const only =
+            req.body.scene === undefined
+              ? null
+              : JSON.stringify(
+                  source ? picturesIn({ ...source, drafts: [] }) : [],
+                );
           if (
-            req.body.scene === undefined &&
             old.prepare("SELECT 1 FROM sqlite_master WHERE name='media'").get()
           )
             for (const item of old
-              .prepare("SELECT * FROM media WHERE book=?")
-              .iterate(book))
+              .prepare(
+                `SELECT * FROM media WHERE book=?
+                 AND (? IS NULL OR id IN (SELECT value FROM json_each(?)))`,
+              )
+              .iterate(book, only, only))
               db.prepare(
                 `INSERT INTO media VALUES(?,?,?,?,?)
                ON CONFLICT(book,id) DO UPDATE SET body=excluded.body, mime=excluded.mime
@@ -216,9 +229,6 @@ export function adminRoutes(app: Express, tools: Services) {
               ).run(book, item.id, item.title, item.mime, item.body);
           let target = project;
           if (req.body.scene !== undefined) {
-            const source = outline(project).find(
-              (r) => r.scene.id === req.body.scene,
-            )?.scene;
             target = store.load(undefined, book)!.project;
             let dest = outline(target).find(
               (r) => r.scene.id === req.body.scene,
@@ -231,7 +241,7 @@ export function adminRoutes(app: Express, tools: Services) {
               dest = {
                 id: randomUUID(),
                 title: source.title,
-                summary: "",
+                summary: source.summary,
                 body: "",
                 html: false,
               };

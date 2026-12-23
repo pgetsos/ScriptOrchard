@@ -368,15 +368,19 @@ export function useDocument(
   /**
    * Apply a removal and offer Undo. Undo restores the exact earlier project
    * when nothing else changed, otherwise it re-applies only the removed parts.
+   * The message can depend on what the recipe did.
    */
-  function undoable(message: string, recipe: (copy: Project) => void) {
+  function undoable(
+    message: string | (() => string),
+    recipe: (copy: Project) => void,
+  ) {
     if (user.role === "viewer") return update(recipe);
     sync.flushEdits();
     const before = latest.current;
     update(recipe);
     const after = latest.current;
     if (after === before) return;
-    notify(message, {
+    notify(typeof message === "string" ? message : message(), {
       undo: () => {
         sync.flushEdits();
         const now = latest.current;
@@ -555,8 +559,14 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
     lists: promptLists,
   });
   /** Save the prompts of this workspace preset, or null for the defaults. */
-  async function savePrompts(prompts: Prompt[] | null) {
+  async function savePrompts(
+    change: Prompt[] | null | ((now: Prompt[]) => Prompt[] | null),
+  ) {
     const queue = promptQueue.current;
+    const prompts =
+      typeof change === "function"
+        ? change(promptList(queue.lists, preset))
+        : change;
     const next = { ...queue.lists };
     if (prompts) next[preset] = prompts;
     else delete next[preset];

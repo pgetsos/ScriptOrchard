@@ -11,6 +11,8 @@ import {
   type Kind,
   type Reading,
 } from "../../shared/imports.ts";
+import { isRepairable, mend } from "../../shared/mend.ts";
+import type { Project } from "../../shared/model.ts";
 import { isNewer, leftOut, newerFile } from "../../shared/newer.ts";
 import { schema } from "../../shared/schema.ts";
 import { isSystemFile, zipNames } from "../unzip.ts";
@@ -170,7 +172,11 @@ function readJson(file: Buffer): Found {
   } catch {
     throw new ImportError("Invalid file. " + choose);
   }
-  const checked = schema.safeParse(raw);
+  let checked = schema.safeParse(raw);
+  // Somebody downloads a copy when the server refuses to save. That one has to
+  // open again.
+  if (checked.error?.issues.every(isRepairable))
+    checked = schema.safeParse(mend(raw as Project));
   const { lines, variables } = Object(raw);
   if (!checked.success && Array.isArray(lines) && Array.isArray(variables))
     throw new ImportError(gameFile);

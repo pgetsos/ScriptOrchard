@@ -1,4 +1,6 @@
-import { id, type Project } from "./model.ts";
+import { id, newAct, newChapter, newScene, type Project } from "./model.ts";
+
+type Trashed = NonNullable<Project["trash"]>[number]["item"];
 
 /** Move an outline item, entry, chat or snippet to the trash. */
 export function discard(p: Project, target: string) {
@@ -21,9 +23,18 @@ export function discard(p: Project, target: string) {
       kind,
       parent,
       index,
-      item: item as NonNullable<Project["trash"]>[number]["item"],
+      item: item as Trashed,
     });
     return true;
   }
   return false;
+}
+
+/** A chapter always has a scene, and an act a chapter. */
+export function fill(p: Project) {
+  for (const a of p.acts) {
+    for (const c of a.chapters) if (!c.scenes.length) c.scenes.push(newScene());
+    if (!a.chapters.length) a.chapters.push(newChapter());
+  }
+  if (!p.acts.length) p.acts.push(newAct());
 }

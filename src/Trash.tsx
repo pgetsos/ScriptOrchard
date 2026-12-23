@@ -1,7 +1,24 @@
+import { recover, type Recovered } from "../shared/recover";
 import type { Studio } from "./store";
-import { ask, notify } from "./ui";
+import { ask, inOneLine, notify } from "./ui";
 
 export { discard } from "../shared/trash";
+/** What Recover did, in words. */
+function outcome({ name, back, still, second, untied }: Recovered) {
+  if (!back)
+    return `${name} is still in the project, so there is nothing to recover. Use Purge to remove it from the trash.`;
+  return [
+    `Recovered ${name}.`,
+    still.length > 0 &&
+      `The project still has ${inOneLine(still)}, so that was not added again.`,
+    second.length > 0 &&
+      `Compare ${inOneLine(second)}: the text in the project changed since, so both versions are there now.`,
+    untied &&
+      "Check the scene prerequisites. Some were left out, because scenes would have waited for each other.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 export function Trash({ s }: { s: Studio }) {
   return (
     <details>
@@ -16,33 +33,20 @@ export function Trash({ s }: { s: Studio }) {
             {t.kind} · {t.item.title || "Untitled"}
           </strong>
           <button
-            onClick={() =>
-              s.update((p) => {
-                const group = (
-                  {
-                    Chat: p.chats,
-                    Snippet: p.snippets,
-                    "Codex entry": p.entries,
-                    Act: p.acts,
-                    Chapter: (
-                      p.acts.find((a) => a.id === t.parent) || p.acts[s.row.ai]
-                    ).chapters,
-                    Scene: (
-                      p.acts
-                        .flatMap((a) => a.chapters)
-                        .find((c) => c.id === t.parent) ||
-                      p.acts[s.row.ai].chapters[s.row.ci]
-                    ).scenes,
-                  } as Record<string, { id: string }[]>
-                )[t.kind];
-                if (!group || group.some((x) => x.id === t.item.id)) {
-                  notify("This item already exists.", { tone: "error" });
-                  return;
-                }
-                group.splice(t.index, 0, t.item);
-                p.trash = p.trash!.filter((x) => x.id !== t.id);
-              })
-            }
+            onClick={() => {
+              let done: Recovered | undefined;
+              s.undoable(
+                () => outcome(done!),
+                (p) => {
+                  done = recover(p, t.id, s.row.scene.id);
+                },
+              );
+              if (!done?.back)
+                notify(
+                  done ? outcome(done) : "This item can’t be recovered here.",
+                  { tone: "error" },
+                );
+            }}
           >
             Recover
           </button>

@@ -2,7 +2,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { id } from "../shared/model";
 import { presets } from "../shared/presets";
-import { promptLimits, type Prompt } from "../shared/prompts";
+import { same } from "../shared/patch";
+import {
+  defaultPrompts,
+  promptLimits,
+  putBack,
+  type Prompt,
+} from "../shared/prompts";
 import type { Studio } from "./store";
 import { ask, Group, notify, Reorder } from "./ui";
 
@@ -252,9 +258,17 @@ export function PromptSettings({ s }: { s: Studio }) {
   const own = s.prompts;
   const shared = s.p.prompts || [];
   function save(list: Prompt[] | null, message?: string) {
-    const before = s.customPrompts ? own : null;
+    const before = s.customPrompts ? own : null,
+      after = list ?? defaultPrompts[s.preset];
     void s.savePrompts(list).catch(() => {});
-    if (message) notify(message, { undo: () => save(before) });
+    if (!message) return;
+    const undo = () =>
+      void s
+        .savePrompts((now) =>
+          same(now, after) ? before : putBack(own, after, now),
+        )
+        .catch(() => {});
+    notify(message, { undo });
   }
   return (
     <>

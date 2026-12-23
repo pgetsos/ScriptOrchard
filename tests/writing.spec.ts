@@ -332,6 +332,60 @@ test("opening a scene changes nothing", async ({ desk }) => {
   await expect.poll(() => body(desk)).toContain("<p>One!</p>");
 });
 
+test("opening a scene from a wrapped file changes nothing", async ({
+  desk,
+}) => {
+  const { page } = desk;
+  const file = "<p>The  tide\nturned. </p>\n<ul>\n  <li><p>One</p></li>\n</ul>";
+  await desk.scenes(
+    { title: "One", body: file },
+    { title: "Two", body: "<p>Anna slept.</p>" },
+  );
+  const stored = await body(desk);
+  await desk.text.click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Next Scene" }).click();
+  await expect(desk.text).toHaveText("Anna slept.");
+  await desk.saved();
+  expect(await body(desk)).toBe(stored);
+});
+
+test("spaces stay as somebody typed them", async ({ desk }) => {
+  const { page } = desk;
+  // The second paragraph comes from a file that was wrapped.
+  const wrapped = "<p>One\n  line.\n</p>\n<ul>\n  <li><p>Item</p></li>\n</ul>";
+  await desk.scenes({ title: "One", body: "<p>Anna</p>" + wrapped });
+  await expect(
+    desk.text.locator("br:not(.ProseMirror-trailingBreak)"),
+  ).toHaveCount(0);
+  const paragraph = desk.text.locator("p").first();
+  await caretAfter(page, 0);
+  await page.keyboard.type(" said  hello ");
+  await desk.saved();
+  // Somebody else writes in the pause after a word.
+  const other = await desk.join("friend", "editor");
+  await other
+    .getByRole("textbox", { name: "Scene text", exact: true })
+    .locator("li")
+    .click();
+  await other.keyboard.press("End");
+  await other.keyboard.type(" two");
+  await expect(desk.text.locator("li")).toHaveText("Item two");
+  await page.keyboard.type("again");
+  await desk.saved();
+  const text = () => paragraph.evaluate((p) => p.textContent);
+  expect(await text()).toBe("Anna said  hello again");
+  const stored = await body(desk);
+  expect(stored).toContain("<p>Anna said  hello again</p><p>One line.</p>");
+  await page.reload();
+  await expect(paragraph).toContainText("again");
+  expect(await text()).toBe("Anna said  hello again");
+  await desk.text.locator("li").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await expect.poll(() => body(desk)).toBe(stored.replace("two", "two!"));
+});
+
 test("readers see the tools they can use", async ({ desk }) => {
   await desk.scenes({
     title: "One",

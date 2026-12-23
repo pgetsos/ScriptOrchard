@@ -6,8 +6,6 @@ import { Resizer, useWindowWidth } from "./Resizer";
 import { SceneEditor } from "./SceneEditor";
 import { book, type Studio } from "./store";
 
-export { manuscriptLinks, safeBody } from "./manuscript";
-
 /** The manuscript page: one scene, or two of them next to each other. */
 export function Writing({ s }: { s: Studio }) {
   const other = s.rows.find((r) => r.scene.id === s.split && r !== s.row);

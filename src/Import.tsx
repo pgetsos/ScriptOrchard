@@ -2,6 +2,7 @@ import policy from "../packaging/standalone/policy.json";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   addProject,
+  changedParts,
   gamesClash,
   takeOut,
   type Added,
@@ -17,6 +18,7 @@ import {
 } from "../shared/imports";
 import { encodings, type Encoding } from "../shared/encodings";
 import { itemsText } from "../shared/mediaItems";
+import type { Project } from "../shared/model";
 import { lossText } from "../shared/newer";
 import { actName, chapterName } from "../shared/scenes";
 import { desktopFile } from "./desktopMenu";
@@ -31,7 +33,7 @@ import { Compare } from "./Planning";
 import { count, replaceNote } from "./ProjectPreview";
 import { projectAddress } from "./route";
 import { api, type Snapshot, type Studio } from "./store";
-import { FilePicker, notify } from "./ui";
+import { ask, FilePicker, inOneLine, notify } from "./ui";
 import { useTask } from "./useTask";
 
 /** Chooses a file. The dialogue shows what it holds before anything changes. */
@@ -163,29 +165,60 @@ export function ImportPreview({
       added = addProject(copy, project);
     });
     if (!added) return;
-    const mine = added;
+    const mine = added,
+      title = "“" + project.title + "”";
     s.go(mine.scene);
     s.show("");
     await s.save("Import").catch(() => {});
-    notify("Added “" + project.title + "”", {
-      seconds: 30,
-      undo: () => {
-        s.update((copy) => takeOut(copy, mine));
-        void s.save("Restore").catch(() => {});
-      },
-    });
+    // The notice stays under Recent messages, so this can come much later.
+    async function undo() {
+      s.flushEdits();
+      const { changed, stay } = changedParts(s.latest.current, mine);
+      const some = inOneLine([...changed.values()]);
+      if (
+        changed.size &&
+        !(await ask({
+          title: "Move what you added to the trash?",
+          body:
+            `${title} is not as you added it: ${some} changed since. All of it goes to the trash, where you can recover it. What was not in the file stays in the project.` +
+            (stay.length
+              ? ` The trash can’t hold ${inOneLine(stay)}, so that stays too.`
+              : ""),
+          confirm: "Move to trash",
+        }))
+      )
+        return notify(title + " stays in the project", { undo });
+      const out = (copy: Project) => takeOut(copy, mine);
+      if (changed.size) s.undoable("Moved " + title + " to the trash", out);
+      else s.update(out);
+      void s.save("Restore").catch(() => {});
+    }
+    notify("Added " + title, { seconds: 30, undo });
   }
   async function replace() {
     const before = await s.save();
-    const project = await storePictures(file);
+    const project = await storePictures(file),
+      title = "“" + project.title + "”";
     s.replace(project, "Import");
-    notify("Replaced the project with “" + project.title + "”", {
-      seconds: 30,
-      undo: () =>
-        void api<Snapshot>("history/" + before)
-          .then((old) => s.replace(old.project, "Restore"))
-          .catch((e) => notify(e.message, { tone: "error" })),
-    });
+    const imported = s.save().catch(() => 0);
+    async function undo() {
+      try {
+        if (
+          (await s.save()) !== (await imported) &&
+          !(await ask({
+            title: "Go back to the project before the import?",
+            body: `The project changed since you imported ${title}. Those changes stay in Revision history.`,
+            confirm: "Go back",
+          }))
+        )
+          return notify(title + " stays", { undo });
+        const old = await api<Snapshot>("history/" + before);
+        s.replace(old.project, "Restore");
+      } catch (e) {
+        notify((e as Error).message, { tone: "error", undo });
+      }
+    }
+    notify("Replaced the project with " + title, { seconds: 30, undo });
   }
   const option = (value: Place, title: string, detail: string) => (
     <label className="import-place">

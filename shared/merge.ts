@@ -14,9 +14,9 @@ import {
   newChapter,
   newScene,
   type Act,
-  type Chapter,
   type Conflict,
   type Project,
+  type Scene,
 } from "./model.ts";
 import { uniqueNotes } from "./noteParts.ts";
 import { mergeText } from "./passages.ts";
@@ -600,9 +600,9 @@ function repair(
     for (const x of project[list]) used.add(x.id);
   }
 }
-/** Whether scenes wait for each other in a circle, which a project can't have. */
-export function circular(scenes: readonly Chapter["scenes"][number][]) {
-  if (!scenes.some((s) => s.dependsOn?.length)) return false;
+/** The scenes that wait for each other in a circle, or for a scene in one. */
+function stuck(scenes: readonly Scene[]) {
+  if (!scenes.some((s) => s.dependsOn?.length)) return new Set<string>();
   const waits = new Map(scenes.map((s) => [s.id, 0])),
     next = new Map<string, string[]>();
   for (const s of scenes)
@@ -618,7 +618,30 @@ export function circular(scenes: readonly Chapter["scenes"][number][]) {
       waits.set(other, left);
       if (!left) ready.push(other);
     }
-  return ready.length !== scenes.length;
+  for (const key of ready) waits.delete(key);
+  return new Set(waits.keys());
+}
+/** Whether scenes wait for each other in a circle, which a project can't have. */
+export const circular = (scenes: readonly Scene[]) => stuck(scenes).size > 0;
+/**
+ * Takes prerequisites away from the scenes in `from` that would close a circle.
+ * Changes them, and answers whether it took any.
+ */
+export function untangle(scenes: Scene[], from: ReadonlySet<string>) {
+  const bad = stuck(scenes);
+  const some = scenes.flatMap((s) =>
+    from.has(s.id) && bad.has(s.id) && s.dependsOn ? [[s, s.dependsOn]] : [],
+  ) as [Scene, string[]][];
+  for (const [s] of some) s.dependsOn = [];
+  let taken = false;
+  for (const [s, keys] of some)
+    for (const key of keys) {
+      s.dependsOn!.push(key);
+      if (!circular(scenes)) continue;
+      s.dependsOn!.pop();
+      taken = true;
+    }
+  return taken;
 }
 /** Gives snapshots of the same scene the same id, so they merge. */
 function alignHistory(mine: Project, theirs: Project): Project {

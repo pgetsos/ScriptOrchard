@@ -30,7 +30,7 @@ import {
 import { languageDirection } from "./direction";
 import { Figure, FigureCaption } from "./figure";
 import { footnote, FootnoteText, isComposing } from "./footnote";
-import { manuscriptLinks, safeBody } from "./manuscript";
+import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
 import { CodexLink } from "./Mentions";
 import { wikiLinked } from "./names";
 import { acceptedWords, ownWords, type Accepted } from "./ownWords";
@@ -97,7 +97,7 @@ function redraw(editor: Editor) {
  */
 function showText(editor: Editor, html: string, others: boolean) {
   const { state, view } = editor;
-  const tr = changeTo(state, createDocument(html, state.schema));
+  const tr = changeTo(state, createDocument(html, state.schema, keepSpaces));
   if (!tr.docChanged) return;
   closeHistory(tr).setMeta("preventUpdate", true);
   view.dispatch(others ? tr.setMeta("addToHistory", false) : tr);
@@ -200,7 +200,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
           from,
           fromHtml: () => (before ? html(before) : from),
           html: body,
-          open: safeBody,
+          open: editorBody,
         });
       });
       if (!fits)
@@ -219,7 +219,8 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
   // changes is read through refs.
   const [options] = useState(() => ({
     extensions: extensions(live, (entry) => open("Codex entry", entry)),
-    content: safeBody(scene),
+    content: editorBody(scene),
+    parseOptions: keepSpaces,
     editorProps: {
       attributes: (state: EditorState) => ({
         "aria-label": second ? "Second scene text" : "Scene text",
@@ -254,7 +255,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
       const now = findScene(s.latest.current, scene.id);
       const count = s.arrivals(scene.id);
       if (now && now.body !== shown.current.body) {
-        showText(editor, safeBody(now), count !== arrived.current);
+        showText(editor, editorBody(now), count !== arrived.current);
         shown.current = { body: now.body, doc: editor.state.doc };
       }
       arrived.current = count;

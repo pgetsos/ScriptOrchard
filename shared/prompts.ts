@@ -1,3 +1,5 @@
+import { id } from "./model.ts";
+import { same } from "./patch.ts";
 import { isPreset, type Preset } from "./presets.ts";
 
 /** An instruction for the assistant. Chat prompts start a conversation. */
@@ -210,6 +212,21 @@ export const promptBody = (
     ...defaultPrompts[preset],
     ...defaultPrompts.all,
   ].find((p) => p.id === id)?.body ?? "";
+
+/**
+ * Undo of a change to a list, which can come late: brings back what `before`
+ * had and keeps what was written since. An edited prompt becomes a second one.
+ */
+export function putBack(before: Prompt[], after: Prompt[], now: Prompt[]) {
+  const next = [...now];
+  before.forEach((old, i) => {
+    if (after.some((x) => same(x, old)) || now.some((x) => same(x, old)))
+      return;
+    const taken = now.some((x) => x.id === old.id);
+    next.splice(i, 0, taken ? { ...old, id: id() } : old);
+  });
+  return next;
+}
 
 export const promptLimits = { count: 60, title: 100, body: 8000, history: 10 };
 /** Accept a list from the browser, or explain what is wrong with it. */

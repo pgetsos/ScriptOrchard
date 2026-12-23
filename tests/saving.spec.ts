@@ -5,6 +5,8 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { merge3 } from "../shared/merge.ts";
+import { outline } from "../shared/model.ts";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
 
@@ -206,6 +208,49 @@ test("two versions of one sentence are both kept until a writer chooses", async 
   } finally {
     await second.close();
   }
+});
+
+test("versions of a place that changed since are added, or wait to be looked at", async ({
+  writer: page,
+}) => {
+  const { rev, project: base } = await stored(page);
+  Object.assign(outline(base)[0].scene, {
+    title: "Old",
+    summary: "Old.",
+    status: "Draft",
+  });
+  const version = (title: string, summary: string, status: string) => {
+    const p = structuredClone(base);
+    Object.assign(outline(p)[0].scene, { title, summary, status });
+    return p;
+  };
+  const { project: merged } = merge3(
+    base,
+    version("Mine", "My summary.", "Outline"),
+    version("Theirs", "Their summary.", "Edited"),
+    { author: "", date: new Date().toISOString() },
+  );
+  expect(merged.conflicts).toHaveLength(3);
+  Object.assign(outline(merged)[0].scene, { title: "Newer", status: "Done" });
+  const saved = await page.request.put(url + "api/project", {
+    headers: { "X-Writer": "1" },
+    data: { rev, project: merged },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await page.reload();
+
+  await button(page, "Compare versions").click();
+  const dialog = page.getByRole("dialog", { name: "Choose a version" });
+  await expect(dialog).toContainText("The other version can only be added");
+  await expect(dialog).toContainText("it replaces what is there now");
+  await button(page, "Use all the other versions").click();
+  await expect(dialog).toContainText("Decide the rest one by one.");
+  const now = async () => outline((await stored(page)).project)[0].scene;
+  await expect.poll(async () => (await now()).title).toBe("Newer / Mine");
+  expect(await now()).toMatchObject({ summary: "My summary.", status: "Done" });
+  await button(page, "Use this instead").click();
+  await expect(dialog).toContainText("Everything is decided");
+  await expect.poll(async () => (await now()).status).toBe("Outline");
 });
 
 // In WebKit a test can't stop requests of a page with a service worker.

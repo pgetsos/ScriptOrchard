@@ -20,6 +20,7 @@ import {
   defaultPrompts,
   promptBody,
   promptList,
+  putBack,
   readPromptLists,
   readPrompts,
 } from "../shared/prompts.ts";
@@ -68,6 +69,22 @@ test("novelists get prompts for prose, and features keep theirs when a list chan
   );
   assert.deepEqual(promptList({ writing: [] }, "writing"), []);
   assert.equal(promptList({ writing: mine }, "all"), defaultPrompts.all);
+});
+
+test("a late Undo in the prompt list keeps what was written since", () => {
+  const prompt = (id: string, body = id) => ({ id, title: id, body });
+  const [a, b, c] = ["a", "b", "c"].map((x) => prompt(x));
+  // Deleted "b", then wrote "c" and changed "a".
+  const newer = prompt("a", "newer");
+  assert.deepEqual(putBack([a, b], [a], [newer, c]), [newer, b, c]);
+  // Went back to the defaults, then changed one that has an own version too.
+  const edited = prompt("a", "default, edited");
+  const list = putBack([a, b], [prompt("a", "default")], [edited, c]);
+  assert.deepEqual(
+    list.map((x) => x.body),
+    ["a", "b", "default, edited", "c"],
+  );
+  assert.equal(readPrompts(list).length, 4);
 });
 
 test("saved prompts are checked, and damaged ones never block the workspace", () => {

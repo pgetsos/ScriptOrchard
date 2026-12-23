@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { outline, type Project } from "../shared/model";
+import { restoreWords } from "../shared/recover";
 import { ProjectPreview, replaceNote } from "./ProjectPreview";
 import { api, type Snapshot, type Studio } from "./store";
 import { useTask } from "./useTask";
@@ -23,11 +24,9 @@ export function History({ s }: { s: Studio }) {
       (r) => r.scene.id === s.row.scene.id,
     )!.scene;
     await s.save("Snapshot");
-    s.update((p) => {
-      const dest = outline(p).find((r) => r.scene.id === old.id);
-      if (!dest) throw Error("The scene was removed.");
-      dest.chapter.scenes[dest.si] = structuredClone(old);
-    });
+    s.undoable("Restored " + (old.title.trim() || "the scene"), (p) =>
+      restoreWords(p, old),
+    );
     await s.save("Snapshot");
     s.show("");
   }

@@ -1,3 +1,4 @@
+import { png } from "./manuscripts.ts";
 import { freePort } from "./ports.ts";
 import { openStore } from "../server/storage.ts";
 import test from "node:test";
@@ -757,7 +758,21 @@ test("preview and selective backup recovery preserve other scenes and reject sta
   const get = async () => await (await s.call("/api/project", owner)).json();
   const initial = await get();
   const scene = outline(initial.project)[0].scene;
-  scene.body = "old text";
+  // A picture that is only in the backup by the time the scene comes back.
+  const upload = await fetch(s.base + "/api/media?title=Pier", {
+    method: "POST",
+    headers: {
+      cookie: owner,
+      "Content-Type": "application/octet-stream",
+      "X-Writer": "1",
+    },
+    body: png,
+  });
+  const picture = ((await upload.json()) as { id: string }).id;
+  const old = `<p>old text</p><figure><img src="/api/media/${picture}" alt="Pier"></figure>`;
+  scene.html = true;
+  scene.body = old;
+  scene.summary = "old summary";
   initial.project.acts[0].chapters[0].scenes.push({
     ...scene,
     id: crypto.randomUUID(),
@@ -782,16 +797,23 @@ test("preview and selective backup recovery preserve other scenes and reject sta
   const preview = await (
     await s.call("/api/copies/preview", owner, { password, name })
   ).json();
-  assert.equal(outline(preview)[0].scene.body, "old text");
+  assert.equal(outline(preview)[0].scene.body, old);
   const restore = (rev: number) =>
     s.call("/api/copies", owner, { password, name, rev, scene: scene.id });
   assert.equal((await restore(next.rev)).status, 409);
   const current = await get();
+  {
+    using db = new DatabaseSync(join(s.data, "writer.sqlite"));
+    db.prepare("DELETE FROM media WHERE id=?").run(picture);
+  }
   assert.equal((await restore(current.rev)).status, 200);
+  const shown = await s.call(`/api/media/${picture}?book=main`, owner);
+  assert.equal(shown.status, 200);
+  assert.deepEqual(Buffer.from(await shown.arrayBuffer()), png);
   const saved = await get();
   const rows = outline(saved.project);
   assert.equal(saved.project.title, "New title");
-  assert.equal(rows[0].scene.body, "old text");
+  assert.equal(rows[0].scene.body, old);
   assert.equal(rows[0].scene.drafts?.at(-1)?.body, "before restore");
   assert.equal(rows[1].scene.body, "kept");
   saved.project.acts[0].chapters[0].scenes.shift();
@@ -799,7 +821,8 @@ test("preview and selective backup recovery preserve other scenes and reject sta
   assert.equal(removed.status, 200);
   assert.equal((await restore((await removed.json()).rev)).status, 200);
   const recovered = outline((await get()).project);
-  assert.equal(recovered[1].scene.body, "old text");
+  assert.equal(recovered[1].scene.body, old);
+  assert.equal(recovered[1].scene.summary, "old summary");
   assert.notEqual(recovered[1].scene.id, scene.id);
   const future = new DatabaseSync(join(s.data, "backups", name));
   future.exec("PRAGMA user_version=9999");

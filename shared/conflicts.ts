@@ -1,20 +1,13 @@
 // Decides the questions that merge.ts leaves in a project. The project holds
 // their version, the question holds mine.
 
-import {
-  newAct,
-  newChapter,
-  newScene,
-  outline,
-  type Conflict,
-  type Project,
-} from "./model.ts";
+import { outline, type Conflict, type Project } from "./model.ts";
 import { circular } from "./merge.ts";
 import { uniqueNotes, wordsWithNotes } from "./noteParts.ts";
 import { blocksOf, plainOf } from "./passages.ts";
-import { plain } from "./patch.ts";
+import { plain, same } from "./patch.ts";
 import { encodeText } from "./text.ts";
-import { discard } from "./trash.ts";
+import { discard, fill } from "./trash.ts";
 
 export type Choice = "mine" | "theirs" | "both" | { text: string };
 type Holder = Record<string, unknown> & { id?: string; title?: string };
@@ -109,18 +102,27 @@ function passage(place: Place, conflict: Conflict) {
   const lost = !!conflict.after && !anchor;
   let at = -1;
   if (wanted.length && theirs.html === html) {
-    for (let i = anchor; at < 0 && i + wanted.length <= blocks.length; i++)
-      if (fits(i)) at = i;
-    for (let i = 0; at < 0 && i < anchor; i++) if (fits(i)) at = i;
+    // Something can stand in between now. A short one, such as "Yes.", may be
+    // another paragraph with the same words.
+    const places = blocks.flatMap((_, i) => (fits(i) ? [i] : []));
+    const long = plainOf(theirs.body, html).length > 30;
+    if (!lost && fits(anchor)) at = anchor;
+    else if (places.length === 1 && (lost || long)) at = places[0];
   } else if (!wanted.length && !lost) at = anchor;
   return {
     html,
     blocks,
+    /** What stands there now, or the whole text if the place is lost. */
+    now:
+      at >= 0
+        ? theirs.body
+        : lost
+          ? now
+          : join(blocks.slice(anchor, anchor + (wanted.length || 1)), html),
     /** Their version is still there, unchanged. */
     found: at >= 0,
     from: at >= 0 ? at : lost || !anchor ? blocks.length : anchor,
     count: at >= 0 ? wanted.length : 0,
-    theirs,
   };
 }
 function join(blocks: string[], html: boolean) {
@@ -128,6 +130,56 @@ function join(blocks: string[], html: boolean) {
   return blocks
     .map((b, i) => (i < blocks.length - 1 && !b.endsWith("\n") ? b + "\n" : b))
     .join("");
+}
+
+/** Fields that hold a choice, a name of something else or a date. */
+const chosen = new Set(
+  (
+    "scene status location parent category target character kind deadline " +
+    "image key language at entry npc place line other due start"
+  ).split(" "),
+);
+const notWords = /^(?:media:|data:|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$)/i;
+/** Whether a question is about words, so that both versions can be kept. */
+function aboutWords({ kind, mine, theirs }: Conflict, field: string) {
+  if (kind === "passage") return true;
+  if (kind !== "value" || chosen.has(field)) return false;
+  const texts = [mine, theirs].map(read).filter((x) => x !== undefined);
+  return (
+    texts.length > 0 &&
+    texts.every((x) =>
+      typeof x === "string"
+        ? !notWords.test(x)
+        : field === "body" && !!textOf(x),
+    )
+  );
+}
+/** What the project has now in the place of a question. */
+function current(p: Project, place: Place, conflict: Conflict): unknown {
+  const { parent, key, value } = place;
+  if (conflict.kind === "passage") {
+    const { now, html } = passage(place, conflict);
+    return { body: now, html };
+  }
+  if (conflict.kind === "order")
+    return Array.isArray(value)
+      ? value.map((x) => (x as Holder).id)
+      : (
+          p.acts.find((a) => a.chapters === parent) ??
+          p.acts.flatMap((a) => a.chapters).find((c) => c.scenes === parent)
+        )?.id;
+  // The text of a scene goes with its format.
+  return key === "body" && plain(read(conflict.theirs ?? conflict.mine))
+    ? { body: String(value ?? ""), html: !!(parent as Holder).html }
+    : value;
+}
+/** Whether somebody went on changing it since the question came up. */
+function changedSince(p: Project, place: Place, conflict: Conflict) {
+  if (conflict.kind === "passage") return !passage(place, conflict).found;
+  return (
+    conflict.kind === "value" &&
+    !same(current(p, place, conflict), read(conflict.theirs))
+  );
 }
 
 /** Whether the project still has what a question is about. */
@@ -189,6 +241,10 @@ function settle(p: Project, conflict: Conflict, choice: Choice) {
     );
     return;
   }
+  // What was written since then is nowhere else, so words are only added to it.
+  const add =
+    aboutWords(conflict, key) &&
+    (choice === "both" || changedSince(p, place, conflict));
   const whole = plain(mine) || plain(read(conflict.theirs));
   if (key === "body" && whole) {
     // The whole text of a scene, with its format.
@@ -197,17 +253,19 @@ function settle(p: Project, conflict: Conflict, choice: Choice) {
       typeof choice === "object"
         ? { body: paragraphs(choice.text), html: true }
         : (textOf(mine) ?? { body: "", html: old.html });
-    parent.body =
-      choice === "both"
-        ? inFormat(old, true) + inFormat(text, true)
-        : text.body;
-    parent.html = choice === "both" || text.html;
+    if (add && same(old, text)) return;
+    parent.body = add ? inFormat(old, true) + inFormat(text, true) : text.body;
+    parent.html = add || text.html;
     return;
   }
   const before = parent[key];
-  if (typeof choice === "object") parent[key] = choice.text;
-  else if (choice === "both" && typeof mine === "string")
-    parent[key] = [parent[key], mine].filter(Boolean).join("\n");
+  if (add) {
+    const parts = [before, typeof choice === "object" ? choice.text : mine];
+    // A title is one line.
+    parent[key] = [...new Set(parts)]
+      .filter(Boolean)
+      .join(key === "title" || key === "name" ? " / " : "\n");
+  } else if (typeof choice === "object") parent[key] = choice.text;
   else if (mine === undefined) delete parent[key];
   else parent[key] = mine;
   if (key === "dependsOn" && circular(outline(p).map((r) => r.scene))) {
@@ -226,14 +284,6 @@ function remove(p: Project, { parent, key, items }: Place) {
     if (at >= 0) parent.splice(at, 1);
   }
   fill(p);
-}
-/** A chapter always has a scene, and an act a chapter. */
-function fill(p: Project) {
-  for (const a of p.acts) {
-    for (const c of a.chapters) if (!c.scenes.length) c.scenes.push(newScene());
-    if (!a.chapters.length) a.chapters.push(newChapter());
-  }
-  if (!p.acts.length) p.acts.push(newAct());
 }
 function move(p: Project, target: string, to: string) {
   const lists = [
@@ -279,11 +329,14 @@ export type Question = {
   /** Texts to compare. Undefined means there is none. */
   base?: string;
   mine?: string;
+  /** What the project has now. */
   theirs?: string;
   /** Only the formatting differs, so the texts look the same. */
   formatting: boolean;
-  /** The passage was changed again, so mine can only be added. */
+  /** Somebody changed it again since the question came up. */
   moved: boolean;
+  /** Then words can only be added, so nothing newer is lost. */
+  adds: boolean;
   /** The text can be written anew here. */
   editable: boolean;
   both: boolean;
@@ -401,8 +454,7 @@ export function describe(p: Project, conflict: Conflict): Question {
       quoted(kinds[group] ?? words(group), inner[0].title ?? inner[0].name) +
       (last !== group ? " · " + field : "");
   }
-  const show = (json?: string): string | undefined => {
-    const value = read(json);
+  const show = (value: unknown): string | undefined => {
     if (value === undefined || value === null) return;
     const text = textOf(value);
     if (text) {
@@ -420,32 +472,14 @@ export function describe(p: Project, conflict: Conflict): Question {
       ? JSON.stringify(value, null, 1).slice(0, 4000)
       : String(value);
   };
-  const mine = show(conflict.mine),
-    theirs = show(conflict.theirs);
-  const texts =
-    conflict.kind === "passage" ||
-    (conflict.kind === "value" &&
-      [conflict.mine, conflict.theirs].every((x) => {
-        const v = read(x);
-        return v === undefined || !!textOf(v);
-      }) &&
-      !/^(media:|data:)/.test(String(read(conflict.theirs) ?? "")) &&
-      (last === "body" ||
-        last === "title" ||
-        typeof read(conflict.mine) === "string") &&
-      ![
-        "scene",
-        "status",
-        "location",
-        "parent",
-        "category",
-        "target",
-        "character",
-        "kind",
-        "deadline",
-        "image",
-        "key",
-      ].includes(last));
+  const mine = show(read(conflict.mine)),
+    theirs = show(
+      place && conflict.kind !== "deleted"
+        ? current(p, place, conflict)
+        : read(conflict.theirs),
+    );
+  const texts = aboutWords(conflict, last),
+    moved = !!place && changedSince(p, place, conflict);
   const scene =
     outlined && first && !("scenes" in first) && !("chapters" in first)
       ? first.id
@@ -455,15 +489,15 @@ export function describe(p: Project, conflict: Conflict): Question {
     kind: conflict.kind,
     item,
     field: conflict.kind === "deleted" && !inner.length ? "" : field,
-    base: show(conflict.base),
+    base: show(read(conflict.base)),
     mine,
     theirs,
     formatting:
       conflict.kind !== "deleted" &&
       conflict.kind !== "order" &&
       mine === theirs,
-    moved:
-      conflict.kind === "passage" && !!place && !passage(place, conflict).found,
+    moved,
+    adds: moved && texts,
     // Plain text would leave out the footnotes and pictures of a passage.
     editable:
       texts &&

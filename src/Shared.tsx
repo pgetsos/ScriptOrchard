@@ -28,7 +28,7 @@ import { footnote, FootnoteText } from "./footnote";
 import { notesBefore } from "./sceneText";
 import { wroteWords } from "./sprintState";
 import { TextTools } from "./TextTools";
-import { safeBody, manuscriptLinks } from "./Writing";
+import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
 import { outline } from "../shared/model";
 const ReadAloud = lazy(() =>
   import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
@@ -148,7 +148,9 @@ function SharedDraft({
     void current.join(save, () => {
       const scene = manuscript();
       if (!scene) throw Error(deleted);
-      ed.commands.setContent(safeBody(scene));
+      ed.commands.setContent(editorBody(scene), {
+        parseOptions: keepSpaces,
+      });
       doc.getMap("meta").set("original", scene.body);
     });
     return () => {

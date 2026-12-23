@@ -30,6 +30,15 @@ export const sceneLabel = (r: Pick<Position, "n" | "si" | "scene">) =>
 
 export { channel };
 
+/** "A, B and C", or "A, B and 7 more". */
+export function inOneLine(names: string[]) {
+  const [last, ...rest] =
+    names.length > 3
+      ? [names.length - 2 + " more", names[1], names[0]]
+      : [...names].reverse();
+  return rest.length ? rest.reverse().join(", ") + " and " + last : last;
+}
+
 /** A titled card of related settings. */
 export function Group({
   title,

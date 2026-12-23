@@ -467,14 +467,14 @@ test("readers open notes and see pictures, and change nothing", async ({
   expect(noteParts(await body(desk))).toHaveLength(1);
 });
 
-test("a shared draft keeps notes and pictures until it is published", async ({
+test("a shared draft keeps notes, pictures and spaces until it is published", async ({
   desk,
 }) => {
   const { page } = desk;
   const id = "00000000-missing";
   const figure = (alt: string) =>
     `<figure data-width="40"><img src="/api/media/${id}"${alt} width="9" height="9"><figcaption>Seen</figcaption></figure>`;
-  const start = `<p>The lantern${note(1, "A <em>note</em>.")} went out.</p>${figure("")}${figure(' alt=""')}<p>End.</p>`;
+  const start = `<p>The lantern${note(1, "A <em>note</em>.")} went  out.</p>${figure("")}${figure(' alt=""')}<p>End.</p>`;
   await desk.scenes({ body: start });
   await page.getByRole("button", { name: "Co-write", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /Co-write/ });

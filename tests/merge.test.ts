@@ -535,6 +535,98 @@ test("answers put the chosen text back in its place", () => {
   assert.equal(without.conflicts, undefined);
 });
 
+test("an answer never replaces words written since the question", () => {
+  const base = sampleBook(random(7)),
+    since = " Written since.";
+  const row = (p: Project) => outline(p)[0].scene;
+  Object.assign(row(base), { body: "Old.", html: false, title: "Old" });
+  const version = (change: (p: Project) => unknown) => {
+    const p = structuredClone(base);
+    change(p);
+    return p;
+  };
+  /** The project after "Use this instead", and what the panel said before. */
+  const answer = (
+    mine: (p: Project) => unknown,
+    theirs: (p: Project) => unknown,
+    later: (p: Project) => unknown,
+  ) => {
+    const merged = merge3(base, version(mine), version(theirs), by);
+    const p = structuredClone(merged.project);
+    const [question] = p.conflicts!;
+    assert.equal(p.conflicts!.length, 1);
+    assert.equal(describe(p, question).moved, false);
+    later(p);
+    const q = describe(p, question);
+    assert.equal(decide(p, question.id, "mine"), undefined);
+    schema.parse(p);
+    return { p, q };
+  };
+  const text = (body: string, html: boolean) => (p: Project) =>
+    Object.assign(row(p), { body, html });
+
+  // The first edit of an old scene turns all of it into HTML.
+  for (const html of [true, false]) {
+    const theirs = html ? "<p>Theirs.</p>" : "Theirs.";
+    const { p, q } = answer(
+      text("<p>Mine.</p>", true),
+      text(theirs, html),
+      (p) => (row(p).body = theirs.replace("Theirs.", "$&" + since)),
+    );
+    assert.deepEqual([q.theirs, q.adds], ["Theirs." + since, true]);
+    assert.equal(row(p).body, `<p>Theirs.${since}</p><p>Mine.</p>`);
+    assert.equal(row(p).html, true);
+  }
+  // The same text by hand needs no copy of it.
+  const both = answer(
+    text("<p>Mine.</p>", true),
+    text("<p>Theirs.</p>", true),
+    text("<p>Mine.</p>", true),
+  );
+  assert.equal(row(both.p).body, "<p>Mine.</p>");
+
+  const title = (words: string) => (p: Project) => (row(p).title = words);
+  const titled = answer(title("Mine"), title("Theirs"), title("Newer"));
+  assert.deepEqual([titled.q.theirs, titled.q.adds], ["Newer", true]);
+  assert.equal(row(titled.p).title, "Newer / Mine");
+
+  // A choice can't be added. The panel says what it replaces.
+  const status = (words: string) => (p: Project) => (row(p).status = words);
+  const chosen = answer(status("Draft"), status("Done"), status("Edited"));
+  assert.deepEqual(
+    [chosen.q.theirs, chosen.q.moved, chosen.q.adds, chosen.q.both],
+    ["Edited", true, false, false],
+  );
+  assert.equal(row(chosen.p).status, "Draft");
+  const language = (x: string) => (p: Project) => (p.language = x);
+  const spoken = answer(language("en"), language("de"), () => {});
+  assert.deepEqual([spoken.q.both, spoken.p.language], [false, "en"]);
+});
+
+test("an answer finds its own passage among equal ones", () => {
+  const base = sampleBook(random(8));
+  const row = (p: Project) => outline(p)[0].scene;
+  const version = (...list: string[]) => {
+    const p = structuredClone(base);
+    Object.assign(row(p), { body: paragraphs(...list), html: true });
+    return p;
+  };
+  const { project } = merge3(
+    version("One.", "Maybe.", "Two.", "Yes."),
+    version("One.", "No.", "Two.", "Yes."),
+    version("One.", "Yes.", "Two.", "Yes."),
+    by,
+  );
+  const [question] = project.conflicts!;
+  row(project).body = paragraphs("One.", "Yes, he said.", "Two.", "Yes.");
+  assert.equal(describe(project, question).theirs, "Yes, he said.");
+  decide(project, question.id, "mine");
+  assert.equal(
+    row(project).body,
+    paragraphs("One.", "No.", "Yes, he said.", "Two.", "Yes."),
+  );
+});
+
 test("an answer from one writer reaches the other", () => {
   const base = sampleBook(random(4));
   const titled = (title: string) => ({ ...structuredClone(base), title });

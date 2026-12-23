@@ -77,7 +77,9 @@ const second = 1000,
   longestPause = 30 * second;
 export const waitingToSync = "Waiting to sync";
 export const signedOut = "Sign in to continue";
-const accessChanged = "Your access to this project changed. Reload the page.";
+const accessChanged = "Your access to this project changed. Reload the page.",
+  refused =
+    "The server can’t store your last change, and nothing after it. Undo that change, or download a copy before you close this page.";
 /** Whether the same request can work later, without a change by the writer. */
 const passing = (e: Failure) =>
   e.unanswered ||
@@ -501,6 +503,7 @@ export function createSync(
   // Saving
 
   async function attempt(label: string) {
+    let mended = false;
     for (let round = 0; ; round++) {
       flushEdits();
       if (!dirty() && label === "Autosave") return;
@@ -525,6 +528,16 @@ export function createSync(
           // A connection that drops for a moment is no reason to worry anyone.
           if (round || e.late || !env.online() || failure) throw e;
           await pause(250 + 250 * clock.random());
+          continue;
+        }
+        // One id used twice would keep every later word from being stored.
+        if (e.status === 400 && !mended) {
+          const repair = await import("../shared/mend.ts").catch(() => {});
+          flushEdits();
+          const fixed = repair?.mend(project.get()) ?? project.get();
+          mended = fixed !== project.get();
+          if (!mended) throw e;
+          bring(fixed);
           continue;
         }
         if (e.status !== 409 || round > 5) throw e;
@@ -605,6 +618,7 @@ export function createSync(
       if (e.status === 413 && e.message === "Request failed")
         e.message =
           "This change is too large for the server. Download a copy and split the project.";
+      if (e.status === 400) e.message = refused;
       error.set(e.message);
       show();
       return;

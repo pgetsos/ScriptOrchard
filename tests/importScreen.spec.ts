@@ -131,13 +131,39 @@ test("a file can be added to the open project and taken out again", async ({
   await expect
     .poll(async () => chapters(await stored(page)))
     .toEqual(["", "Dawn", "Dusk"]);
-  // What somebody writes before they change their mind is not lost.
   await undo(page).click();
   await expect.poll(async () => chapters(await stored(page))).toEqual([""]);
   await expect(scene(page)).toContainText("The first words.");
   // Imported words are not words of today.
   const days = await (await page.request.get(url + "api/activity")).json();
   expect(days).toEqual([expect.objectContaining({ words: 3 })]);
+});
+
+test("Undo of an added file asks when somebody wrote in it", async ({
+  workspace: page,
+}) => {
+  await choose(page, script);
+  await page.getByRole("radio", { name: /at the end/ }).check();
+  await button(page, "Import project").click();
+  await expect(scene(page)).toContainText("Rain.");
+  await scene(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" An hour of work.");
+  await expect(button(page, "Saved")).toBeVisible();
+  await undo(page).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Move what you added to the trash?",
+  });
+  await expect(dialog).toContainText("“INT. MILL - DAY” changed since");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(scene(page)).toContainText("An hour of work.");
+  // It can still be undone.
+  await undo(page).click();
+  await dialog.getByRole("button", { name: "Move to trash" }).click();
+  await expect.poll(async () => chapters(await stored(page))).toEqual([""]);
+  expect(JSON.stringify((await stored(page)).trash)).toContain(
+    "An hour of work.",
+  );
 });
 
 test("a file can replace the open project, and Undo brings it back", async ({
@@ -148,7 +174,13 @@ test("a file can replace the open project, and Undo brings it back", async ({
   await expect(page.getByText(/^Compare manuscript/)).toBeVisible();
   await button(page, "Import project").click();
   await expect.poll(async () => (await stored(page)).title).toBe("The Mill");
+  // What was written since then is worth a question.
+  await scene(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" More.");
+  await expect(button(page, "Saved")).toBeVisible();
   await undo(page).click();
+  await button(page, "Go back").click();
   await expect(scene(page)).toContainText("The first words.");
   await expect
     .poll(async () => (await stored(page)).title)
