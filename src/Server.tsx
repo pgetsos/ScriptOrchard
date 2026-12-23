@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { bytes, Facts, moment, Outcome, Switch, useTask } from "./hosting";
+import type { MissingFiles as Missing } from "../shared/mediaItems";
+import {
+  bytes,
+  Facts,
+  MissingFiles,
+  moment,
+  Outcome,
+  Switch,
+  useTask,
+} from "./hosting";
 import { MediaLibrary } from "./MediaLibrary";
 import { Offsite } from "./Offsite";
 import { api, type Studio } from "./store";
@@ -29,6 +38,7 @@ export type Overview = {
     size: number;
     latest?: { name: string; modified: number; size: number };
     failed?: number;
+    missing: Missing[];
   };
   ai: { name: string; today: number; week: number; month: number }[];
   features: Record<Feature, boolean>;
@@ -246,6 +256,7 @@ function Backups({ info }: { info: Overview }) {
           {`The scheduled backup of ${moment(backups.failed)} failed. The log of the server names the reason. Check that the backup folder is writable and has free space.`}
         </p>
       )}
+      <MissingFiles missing={backups.missing} />
       <Facts
         rows={[
           [

@@ -14,7 +14,9 @@ import {
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { encrypt } from "../server/encrypt.ts";
+import { links } from "../server/links.ts";
 import { decrypt, restore } from "../server/restore.mjs";
+import { sessions } from "../server/sessions.ts";
 import { openStore } from "../server/storage.ts";
 import { testFolder } from "./serve.ts";
 
@@ -34,7 +36,8 @@ test("a copy opens with its passphrase, whatever its size", async (t) => {
     assert.equal(length, readFileSync(sealed).length);
     const read: Buffer[] = [];
     // The same letters typed on another computer can have other bytes.
-    await decrypt(sealed, passphrase.normalize("NFD"), async (part) => {
+    // Spaces around it get lost on paper, or come along when it is copied.
+    await decrypt(sealed, ` ${passphrase.normalize("NFD")}\n`, async (part) => {
       read.push(part);
     });
     assert.deepEqual(Buffer.concat(read), data);
@@ -128,6 +131,43 @@ test("a wrong passphrase, a cut file and a changed byte leave everything as it w
   aside.close();
 });
 
+test("nobody is signed in after a restore, and the rest is as it was", async (t) => {
+  const { dir, remove } = testFolder();
+  t.after(remove);
+  const plain = join(dir, "plain.sqlite"),
+    sealed = join(dir, "copy.sorchbk");
+  const store = openStore(plain);
+  const signedIn = sessions(store.db, "key"),
+    readers = links(store.db);
+  signedIn.start({ name: "owner", role: "owner" }, "Firefox on Linux");
+  const { token } = (await readers.create({
+    book: "main",
+    creator: "owner",
+    name: "Mara",
+    role: "viewer",
+    days: 30,
+  }))!;
+  readers.enter(readers.byToken(token)!, "Mara");
+  store.close();
+  const count = (file: string) => {
+    using db = new DatabaseSync(file, { readOnly: true });
+    return [
+      "sessions",
+      "session_details",
+      "reader_visits",
+      "reader_links",
+      "revisions",
+    ].map((table) =>
+      Number(db.prepare("SELECT count(*) AS n FROM " + table).get()!.n),
+    );
+  };
+  assert.deepEqual(count(plain), [1, 1, 1, 1, 1]);
+  await encrypt(plain, sealed, passphrase, quick);
+  const { target } = await restore(sealed, join(dir, "data"), passphrase);
+  assert.deepEqual(readdirSync(dirname(target)), ["writer.sqlite"]);
+  assert.deepEqual(count(target), [0, 0, 0, 1, 1]);
+});
+
 test("a running server is never replaced", async (t) => {
   const { dir, remove } = testFolder();
   t.after(remove);
@@ -200,6 +240,10 @@ test("the command works alone, in another folder, without the app", async (t) =>
   assert.equal(done.status, 0, done.stderr);
   assert.match(done.stdout, /It holds projects: 1, saved versions: 1/);
   assert.match(done.stdout, /WRITER_PASSWORD/);
+  assert.match(
+    done.stdout,
+    /Everyone has to sign in again\. .*reader links, invitations and access tokens/,
+  );
   assert.doesNotMatch(done.stdout + done.stderr, /Äpfel/);
   assert.deepEqual(
     readFileSync(join(dir, "new data", "writer.sqlite")),

@@ -7,13 +7,13 @@ import {
 } from "../shared/presets.ts";
 import { migrate, audit, auditSave, changes } from "./migrate.ts";
 import { freeze, outsize, schema, stored } from "../shared/schema.ts";
-import { apply, copy, same } from "../shared/patch.ts";
+import { apply, copy, digest, same } from "../shared/patch.ts";
 import { cleanProject } from "../shared/clean.ts";
 import { keepComments } from "../shared/comments.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { blank, type Project } from "../shared/model.ts";
+import { blank, type Entry, type Project } from "../shared/model.ts";
 import { importArchive } from "./import.ts";
 import {
   dropRevisions,
@@ -381,8 +381,11 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
    * imports, restores and the revision before each import or restore stay.
    * Only when there are more than 50 of them in one day, the oldest of that
    * day go after a week. The newest readable revision always stays.
+   *
+   * Age is the number of days with a revision since then. The clock has no
+   * say in it, because one that is a year ahead would make everything old.
    */
-  function prune(book: string, now = Date.now()) {
+  function prune(book: string) {
     const rows = db
       .prepare(
         "SELECT id,created,label FROM revisions WHERE book=? ORDER BY id DESC",
@@ -398,25 +401,27 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       )
         protect.add(readable[i + 1].id);
     });
-    const hours = new Set<string>(),
+    const passed = new Set<string>(),
+      hours = new Set<string>(),
       days = new Set<string>(),
       named = new Map<string, number>(),
       drop: number[] = [];
     let recent = 0,
       discussed = 0;
     for (const row of rows) {
-      const age = now - Date.parse(row.created),
-        hour = row.created.slice(0, 13),
+      const hour = row.created.slice(0, 13),
         day = row.created.slice(0, 10);
+      passed.add(day);
+      const age = passed.size - 1;
       // What can't be read must not take the place of what can.
       if (damaged.has(row.id)) {
-        if (age > 90 * DAY && automatic(row.label)) drop.push(row.id);
+        if (age > 90 && automatic(row.label)) drop.push(row.id);
         continue;
       }
       if (!automatic(row.label)) {
         const count = (named.get(day) ?? 0) + 1;
         named.set(day, count);
-        if (count > keptPerDay && age > 7 * DAY && !protect.has(row.id))
+        if (count > keptPerDay && age > 7 && !protect.has(row.id))
           drop.push(row.id);
         continue;
       }
@@ -425,8 +430,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       if (
         newer < 50 ||
         protect.has(row.id) ||
-        (age <= 7 * DAY && !hours.has(hour)) ||
-        (age <= 90 * DAY && !days.has(day))
+        (age <= 7 && !hours.has(hour)) ||
+        (age <= 90 && !days.has(day))
       ) {
         hours.add(hour);
         days.add(day);
@@ -438,7 +443,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       const full = versions.get(book)?.full;
       if (full && drop.includes(full.id)) versions.delete(book);
     }
-    pruned.set(book, now);
+    pruned.set(book, Date.now());
     return drop.length;
   }
   /** Tidies up after the reply to a save, at most every ten minutes. */
@@ -590,7 +595,29 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     }
     return rev;
   }
-  /** Copies changes to shared Codex entries to the other projects. */
+  // Entries that stayed in a project for its own notes when sharing ended,
+  // each with a digest of the rest of it.
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS parted(book TEXT,id TEXT,sum INTEGER,PRIMARY KEY(book,id))",
+  );
+  const part = db.prepare("INSERT OR REPLACE INTO parted VALUES(?,?,?)"),
+    rejoin = db.prepare("DELETE FROM parted WHERE book=? AND id=? AND sum=?"),
+    forget = db.prepare("DELETE FROM parted WHERE book=? AND id=?");
+  /** Tells whether somebody changed an entry, apart from the notes on it. */
+  const sumOf = ({
+    progression,
+    knowledge,
+    imageId,
+    shared,
+    edited,
+    ...entry
+  }: Entry) => digest(entry);
+  /**
+   * Copies changes to shared Codex entries to the other projects. What each of
+   * them wrote about an entry is its own. When sharing ends, a project with
+   * such notes keeps the entry for itself, and it is the shared one again when
+   * sharing starts again, unless somebody changed it there since.
+   */
   function publish(
     book: string,
     actor: string,
@@ -607,22 +634,33 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     const old = content(before),
       changed = content(after);
     if (same(old, changed)) return;
+    for (const e of changed) forget.run(book, e.id);
     for (const other of books().filter(
       (b) => b.id !== book && b.universe === universe(book),
     )) {
       const sibling = head(other.id)?.project;
       if (!sibling) continue;
       copyMedia(db, book, other.id, referenced(changed));
-      const entries = sibling.entries.filter(
-        (e) =>
+      const entries = sibling.entries.flatMap((e) => {
+        if (
           !e.shared ||
           !old.some((o) => o.id === e.id) ||
-          changed.some((c) => c.id === e.id),
-      );
+          changed.some((c) => c.id === e.id)
+        )
+          return [e];
+        if (!e.progression?.length && !e.knowledge?.length) return [];
+        part.run(other.id, e.id, sumOf(e));
+        return [{ ...e, shared: false }];
+      });
       for (const e of changed) {
         const at = entries.findIndex((x) => x.id === e.id);
-        if (at < 0) entries.push(e);
-        else if (entries[at].shared)
+        if (at < 0) {
+          forget.run(other.id, e.id);
+          entries.push(e);
+        } else if (
+          entries[at].shared ||
+          rejoin.run(other.id, e.id, sumOf(entries[at])).changes
+        )
           entries[at] = {
             ...e,
             progression: entries[at].progression,
@@ -654,7 +692,12 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     source?: string,
     branch?: string,
     initial?: Project,
-    media: { id: string; title: string; mime: string; body: Uint8Array }[] = [],
+    media: Iterable<{
+      id: string;
+      title: string;
+      mime: string;
+      body: Uint8Array;
+    }> = [],
     preference?: { name: string; preset: Preset },
   ) {
     const id = crypto.randomUUID();
@@ -712,6 +755,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
         "jobs",
         "measurements",
         "holds",
+        "parted",
       ])
         db.prepare("DELETE FROM " + table + " WHERE book=?").run(book);
       people.leaveProject(book);

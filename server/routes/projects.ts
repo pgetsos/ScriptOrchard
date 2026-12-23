@@ -43,13 +43,24 @@ export function projectListRoutes(app: Express, tools: Services) {
   );
   app.post("/api/projects/portable", json(policy.portableLimit), (req, res) => {
     try {
-      const { project, files } = unpack(req.body);
+      const { project, files, missing } = unpack(req.body);
+      // A copy of the open project can refer to files that are still there.
+      const found = store.db.prepare(
+        "SELECT id,title,mime,body FROM media WHERE book=? AND id=?",
+      );
+      function* media() {
+        yield* files;
+        for (const id of missing) {
+          const file = found.get(res.locals.book, id);
+          if (file) yield file as (typeof files)[number];
+        }
+      }
       const id = store.create(
         project.title || "Imported project",
         undefined,
         undefined,
         project,
-        files,
+        media(),
       );
       res.json({ id });
     } catch {

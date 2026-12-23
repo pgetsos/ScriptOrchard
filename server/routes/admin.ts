@@ -10,16 +10,17 @@ import { leftOut, lossText } from "../../shared/newer.ts";
 import { stored } from "../../shared/schema.ts";
 import { can } from "../access.ts";
 import type { Services } from "../app.ts";
-import { backupFiles, backupNames } from "../backupFiles.ts";
+import { backupFiles, backupNames, isScheduled } from "../backupFiles.ts";
 import { json } from "../body.ts";
 import { log } from "../log.ts";
 import { audit, auditLog } from "../migrate.ts";
 import { readStored } from "../revisions.ts";
 import {
   manualBackup,
+  missingFiles,
   rehearse,
   verifyDatabase,
-  verifyMedia,
+  wholeBackup,
 } from "../verification.ts";
 
 export function adminRoutes(app: Express, tools: Services) {
@@ -48,11 +49,13 @@ export function adminRoutes(app: Express, tools: Services) {
   // Manual and pre-restore copies are kept up to this count. Daily copies
   // follow BACKUP_KEEP.
   const manualKeep = 20;
-  function prune(restoring?: string) {
-    for (const name of copies()
-      .filter((n) => n.startsWith("writer-manual-") && n !== restoring)
-      .slice(manualKeep))
-      unlinkSync(join(backupDir, name));
+  function prune(made: string, restoring?: string) {
+    const whole = wholeBackup(db);
+    for (const { name } of backupFiles(backupDir)
+      .filter((file) => !isScheduled(file))
+      .filter(({ name }) => name !== made && name !== restoring)
+      .slice(manualKeep - 1))
+      if (name !== whole) unlinkSync(join(backupDir, name));
   }
   app.get("/api/copies", (_req, res) => res.json(copies()));
   app.get(
@@ -65,10 +68,10 @@ export function adminRoutes(app: Express, tools: Services) {
       const free = space.bavail * space.bsize,
         localFree = disk.bavail * disk.bsize;
       const latest = files[0];
-      let verified;
+      let verified, whole;
       if (req.query.verify === "1" && latest) {
         try {
-          await rehearse(join(backupDir, latest.name));
+          whole = !(await rehearse(join(backupDir, latest.name))).length;
           verified = true;
         } catch {
           verified = false;
@@ -83,6 +86,8 @@ export function adminRoutes(app: Express, tools: Services) {
           localFree < 256 * 1024 * 1024 ||
           free < Math.max(256 * 1024 * 1024, (latest?.size ?? 0) * 2),
         verified,
+        whole,
+        missing: missingFiles(store),
       });
     },
   );
@@ -91,7 +96,6 @@ export function adminRoutes(app: Express, tools: Services) {
     const row = readStored(old, book);
     if (!row) return;
     const project = stored.parse(row.project);
-    verifyMedia(old, book, project);
     return { project, lost: leftOut(row.project, project) };
   }
   app.post(
@@ -182,11 +186,7 @@ export function adminRoutes(app: Express, tools: Services) {
         }
         let copy;
         try {
-          copy = await manualBackup(
-            db,
-            backupDir,
-            !!project && req.body.scene === undefined,
-          );
+          copy = await manualBackup(db, backupDir);
         } catch (error) {
           log("error", "Manual backup failed", {
             requestId: res.locals.requestId,
@@ -197,14 +197,8 @@ export function adminRoutes(app: Express, tools: Services) {
             error: "Backup failed. Check the backup folder and space.",
           });
         }
-        if (copy) prune(name);
-        audit(
-          db,
-          book,
-          user.name,
-          "Backup",
-          copy ? "Manual snapshot" : "Incomplete safety copy kept separately",
-        );
+        prune(copy, name);
+        audit(db, book, user.name, "Backup", "Manual snapshot");
         if (old && project) {
           if (req.body.rev !== store.latest(book))
             return res.status(409).json({ error: "Project changed. Retry." });

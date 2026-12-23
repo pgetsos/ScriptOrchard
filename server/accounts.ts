@@ -1,16 +1,15 @@
-import { rehearse } from "./verification.ts";
+import { recordBackup, rehearse, wholeBackup } from "./verification.ts";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   mkdirSync,
   existsSync,
   renameSync,
   chmodSync,
-  readdirSync,
-  statSync,
   unlinkSync,
 } from "node:fs";
+import { backupFiles, isScheduled } from "./backupFiles.ts";
 import { log } from "./log.ts";
 import { settings } from "./settings.ts";
 export type Identity = { name: string; role: "owner" | "editor" | "viewer" };
@@ -159,25 +158,20 @@ export async function scheduledBackup(
   try {
     await backup(db, tmp);
     chmodSync(tmp, 0o600);
-    await rehearse(tmp);
+    const missing = await rehearse(tmp);
     renameSync(tmp, target);
+    recordBackup(db, dir, basename(target), missing);
   } catch (e) {
     if (existsSync(tmp)) unlinkSync(tmp);
     throw e;
   }
   // Hourly and daily filenames do not sort in creation order. Never prune the new copy.
-  const previous = readdirSync(dir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        /^writer-\d{4}-\d\d-\d\d(?:T\d\d)?\.sqlite$/.test(entry.name),
-    )
-    .map((entry) => join(dir, entry.name))
-    .filter((file) => file !== target)
-    .map((file) => ({ file, time: statSync(file).mtimeMs }))
-    .sort((a, b) => b.time - a.time || b.file.localeCompare(a.file));
-  for (const { file } of previous.slice(Math.max(0, keep - 1)))
-    unlinkSync(file);
+  const previous = backupFiles(dir)
+    .filter(isScheduled)
+    .filter(({ name }) => name !== basename(target));
+  const whole = wholeBackup(db);
+  for (const { name } of previous.slice(Math.max(0, keep - 1)))
+    if (name !== whole) unlinkSync(join(dir, name));
   return target;
 }
 // Checks for a new UTC date at startup and hourly.

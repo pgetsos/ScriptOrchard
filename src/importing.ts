@@ -1,5 +1,6 @@
 import policy from "../packaging/standalone/policy.json";
 import { contentsOf, type Found } from "../shared/imports";
+import { itemsWith, mediaItems, type MediaItem } from "../shared/mediaItems";
 import { blank, type Project } from "../shared/model";
 import { isNewer, leftOut, newerFile } from "../shared/newer";
 import { fileTokens } from "./desktopMenu";
@@ -14,6 +15,8 @@ export type Opened = Found & {
   archive?: { format: string; project: Project; media: unknown[] };
   /** Desktop can keep a portable file up to date. */
   token?: string;
+  /** What uses pictures or recordings that neither the file nor the open project has. */
+  missing?: MediaItem[];
   /** Reads the file again, the way the writer chose. */
   again?: (how: Choices) => Promise<Opened | undefined>;
 };
@@ -68,8 +71,17 @@ export async function openFile(
   return {
     ...found,
     name: file.name,
+    missing: await missingItems(found),
     again: (choices) => openFile(file, undefined, { ...how, ...choices }),
   };
+}
+/** A project saved while the server was away only names its files. */
+async function missingItems({ project, media }: Found) {
+  const files = new Set(mediaItems(project).keys());
+  for (const { id } of media) files.delete(id);
+  if (!files.size) return [];
+  for (const { id } of await api<{ id: string }[]>("media")) files.delete(id);
+  return itemsWith(project, files);
 }
 async function openPortable(
   file: File,

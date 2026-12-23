@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { scheduledBackup } from "../server/accounts.ts";
+import { backupFiles, isScheduled } from "../server/backupFiles.ts";
 import { errands } from "../server/errands.ts";
 import { newer } from "../server/updates.ts";
-import { serve, testFolder } from "./serve.ts";
+import { ownerPassword, serve, testFolder } from "./serve.ts";
 
 test("the owner sees what each project stores and who is signed in", async (t) => {
   const { dir, remove } = testFolder();
@@ -40,6 +41,7 @@ test("the owner sees what each project stores and who is signed in", async (t) =
   assert.equal(page.backups.count, 1);
   assert.ok(file!.endsWith(page.backups.latest.name));
   assert.equal(page.backups.failed, undefined);
+  assert.deepEqual(page.backups.missing, []);
   s.services.backupDone(false);
   assert.ok((await s.json("server", owner)).backups.failed > 0);
   assert.deepEqual(page.features, {
@@ -72,6 +74,46 @@ test("the owner sees what each project stores and who is signed in", async (t) =
   assert.equal(
     (await s.call("server/sign-out", owner, { name: "nobody" })).status,
     404,
+  );
+});
+
+test("backups from a clock that was ahead don't push out the ones made since", async (t) => {
+  const { dir, remove } = testFolder();
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.close();
+    remove();
+  });
+  const owner = await s.login(),
+    folder = join(dir, "backups"),
+    year = 366 * 86400;
+  const seed = (name: string, ahead: number) => {
+    writeFileSync(join(folder, name), "x");
+    const time = Date.now() / 1000 + ahead;
+    utimesSync(join(folder, name), time, time);
+  };
+  for (const n of [1, 2, 3]) {
+    seed(`writer-2027-12-0${n}.sqlite`, year + n);
+    seed(`writer-2026-12-0${n}.sqlite`, n - 100);
+  }
+  for (let n = 0; n < 20; n++) seed(`writer-manual-${1900e9 + n}.sqlite`, year);
+  const daily = () => backupFiles(folder).filter(isScheduled);
+  assert.equal(daily()[0].name, "writer-2026-12-03.sqlite");
+  await scheduledBackup(s.db, folder, new Date("2026-12-04"), 3);
+  assert.deepEqual(
+    daily().map((file) => file.name),
+    ["04", "03", "02"].map((day) => `writer-2026-12-${day}.sqlite`),
+  );
+  const before = Date.now();
+  const r = await s.call("copies", owner, { password: ownerPassword });
+  const manual = ((await r.json()) as string[]).filter((name) =>
+    name.startsWith("writer-manual-"),
+  );
+  assert.equal(manual.length, 20);
+  assert.ok(Number(/\d+/.exec(manual.at(-1)!)![0]) >= before);
+  assert.equal(
+    (await s.json("server", owner)).backups.latest.name,
+    manual.at(-1),
   );
 });
 

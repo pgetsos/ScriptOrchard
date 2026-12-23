@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { itemsText, type MissingFiles as Missing } from "../shared/mediaItems";
 
 const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
 /** "3.4 MB", in the way of the reader's language. Limits count 1024 as well. */
@@ -122,6 +123,24 @@ export function Switch({
         <label htmlFor={id}>{title}</label>
         <small id={id + "note"}>{note}</small>
       </div>
+    </div>
+  );
+}
+
+/** What projects lack. Backups lack it as well. */
+export function MissingFiles({ missing = [] }: { missing?: Missing[] }) {
+  if (!missing.length) return;
+  return (
+    <div className="stack" role="alert">
+      {missing.map(({ book, title, items, count }) => (
+        <p key={book}>
+          {`Files are missing in “${title.trim() || "Untitled project"}”: ${itemsText(items, count)}.`}
+        </p>
+      ))}
+      <p>
+        Backups are made without them. Open the project and add these files
+        again, or remove them there.
+      </p>
     </div>
   );
 }

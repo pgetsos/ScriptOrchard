@@ -1188,8 +1188,9 @@ export function CodexEditor({
               Share this entry across the universe
             </label>
             <small>
-              Shared edits and deletions affect linked projects. Turning points
-              and knowledge stay in this project.
+              Edits and deletions reach every linked project. Turning points and
+              knowledge stay in the project they were written in. When sharing
+              ends, a project that has some keeps a private copy of the entry.
             </small>
           </>
         )}

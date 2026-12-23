@@ -222,6 +222,105 @@ test("a private entry in a linked project never blocks a save", () => {
   }
 });
 
+test("what other projects wrote about a shared entry outlives the sharing", () => {
+  using dir = folder();
+  const { store } = filled(join(dir.path, "t.sqlite"), 0);
+  try {
+    const change = (book: string, edit: (p: Project) => void) => {
+      const next = store.load(undefined, book)!.project;
+      edit(next);
+      assert.ok(store.save(store.latest(book), next, "Autosave", book));
+    };
+    change("main", (p) => (p.entries[0].shared = true));
+    const shared = store.head()!.project.entries[0],
+      key = shared.id;
+    const sequel = store.create("Sequel", "main"),
+      prequel = store.create("Prequel", "main");
+    const entry = (book: string) =>
+      store.head(book)!.project.entries.find((e) => e.id === key);
+    const { scene } = outline(store.head(sequel)!.project)[0];
+    const note = (body: string) => (p: Project) => {
+      const e = p.entries.find((e) => e.id === key)!;
+      e.progression = [{ id: "turn", scene: scene.id, body }];
+      e.knowledge = [{ id: "fact", scene: scene.id, body: "Knows " + body }];
+      e.edited = body;
+    };
+    const share = (on: boolean) => (p: Project) => {
+      p.entries.find((e) => e.id === key)!.shared = on;
+    };
+    const remove = (p: Project) =>
+      void (p.entries = p.entries.filter((e) => e.id !== key));
+    const undo = (p: Project) => void p.entries.unshift(json(shared));
+    change(sequel, note("the storm"));
+
+    for (const [end, again] of [
+      [share(false), share(true)],
+      [remove, undo],
+    ]) {
+      change("main", end);
+      // Nothing was written there, so the entry goes as it did before.
+      assert.equal(entry(prequel), undefined);
+      assert.equal(entry(sequel)!.shared, false);
+      assert.equal(entry(sequel)!.body, shared.body);
+      assert.equal(entry(sequel)!.progression![0].body, "the storm");
+      assert.equal(entry(sequel)!.knowledge![0].body, "Knows the storm");
+      // Writing on in the meantime doesn't keep it from being shared again.
+      change(sequel, note("the calm"));
+      change("main", again);
+      for (const book of [sequel, prequel])
+        assert.equal(entry(book)!.shared, true);
+      assert.equal(entry(sequel)!.progression![0].body, "the calm");
+      assert.equal(entry(sequel)!.knowledge![0].body, "Knows the calm");
+      assert.equal(entry(prequel)!.progression, undefined);
+      change("main", (p) => (p.entries[0].body += " More."));
+      assert.equal(entry(sequel)!.body, entry("main")!.body);
+      change("main", (p) => (p.entries[0].body = shared.body));
+      change(sequel, note("the storm"));
+    }
+
+    // Changed where it was shared from, it arrives as it is now.
+    change("main", share(false));
+    change("main", (p) => (p.entries[0].body = "Older and wiser"));
+    assert.equal(entry(sequel)!.body, shared.body);
+    change("main", share(true));
+    assert.equal(entry(sequel)!.body, "Older and wiser");
+    assert.equal(entry(sequel)!.progression![0].body, "the storm");
+
+    // Changed in the other project, it is an entry of its own.
+    change("main", share(false));
+    change(sequel, (p) => {
+      p.entries.find((e) => e.id === key)!.body = "Only in the sequel";
+    });
+    change("main", share(true));
+    change("main", (p) => (p.entries[0].body = "For everyone"));
+    assert.equal(entry(prequel)!.body, "For everyone");
+    assert.equal(entry(sequel)!.body, "Only in the sequel");
+    assert.equal(entry(sequel)!.shared, false);
+    assert.equal(entry(sequel)!.progression![0].body, "the storm");
+
+    // Its writer shares it for a moment. After that it is private by choice.
+    change(sequel, share(true));
+    assert.equal(entry("main")!.body, "Only in the sequel");
+    change("main", share(false));
+    change(sequel, share(true));
+    change(sequel, share(false));
+    assert.equal(entry("main")!.shared, false);
+    change("main", share(true));
+    assert.equal(entry(sequel)!.shared, false);
+
+    // Nothing of this stays when a project is removed.
+    const parted = () =>
+      store.db.prepare("SELECT count(*) AS n FROM parted").get()!.n;
+    change(sequel, share(true));
+    change("main", share(false));
+    assert.equal(parted(), 1);
+    store.remove(sequel);
+    assert.equal(parted(), 0);
+  } finally {
+    store.close();
+  }
+});
+
 test("a new full copy comes after forty differences or when they are large", () => {
   using dir = folder();
   const { store, full } = filled(join(dir.path, "t.sqlite"), 45);
@@ -401,16 +500,20 @@ test("a damaged full copy takes its differences along and nothing else", (t) => 
       assert.deepEqual(json(again.load(id)!.project), expected.get(id));
     // Pruning keeps what is damaged for as long as daily copies.
     age(raw, 2 * day);
-    for (let i = 0; i < 55; i++) {
+    const write = () => {
       const next = again.load()!.project;
       next.title = marker();
       again.save(again.latest(), next, "Autosave");
-    }
+    };
+    for (let i = 0; i < 55; i++) write();
     again.prune("main");
     const left = rows(raw);
     assert.ok(left.some((r) => r.id === full));
     assert.ok(left.some((r) => r.id === full + 10 && r.damaged));
-    age(raw, 100 * day);
+    for (let i = 0; i < 90; i++) {
+      age(raw, day);
+      write();
+    }
     again.prune("main");
     assert.equal(rows(raw).filter((r) => r.damaged).length, 0);
     assert.ok(again.head());
@@ -567,12 +670,19 @@ test("snapshots stay, and more than fifty in a day thin out after a week", () =>
         .map((r) => r.id);
     const all = named();
     assert.equal(all.length, 63);
+    const write = (days: number) => {
+      for (; days; days--) {
+        age(store.db, day);
+        const next = store.load()!.project;
+        next.title = marker();
+        store.save(store.latest(), next, "Autosave");
+      }
+      store.prune("main");
+    };
     store.prune("main");
-    age(store.db, 5 * day);
-    store.prune("main");
+    write(5);
     assert.deepEqual(named(), all);
-    age(store.db, 5 * day);
-    store.prune("main");
+    write(5);
     // Fifty of that day stay for good. Midnight can fall between two saves.
     const kept = named();
     assert.ok(kept.length >= 50 && kept.length < 63 + 1, String(kept.length));
@@ -582,6 +692,49 @@ test("snapshots stay, and more than fifty in a day thin out after a week", () =>
     assert.deepEqual(named(), kept);
     assert.ok(expected.get(full));
     for (const id of kept) assert.ok(store.load(id));
+  } finally {
+    store.close();
+  }
+});
+
+test("a clock that was wrong for a moment costs no history", (t) => {
+  using dir = folder();
+  const { store, save } = filled(join(dir.path, "t.sqlite"), 0);
+  try {
+    const now = Date.now();
+    const edit = (at: number) => {
+      t.mock.timers.setTime(at);
+      const next = store.load()!.project;
+      next.title = marker();
+      return save(next);
+    };
+    t.mock.timers.enable({ apis: ["Date"], now });
+    for (let back = 80; back; back--) edit(now - back * day);
+    for (let i = 0; i < 60; i++) edit(now + i);
+    store.prune("main");
+    const days = () =>
+      new Set(
+        store.db
+          .prepare("SELECT substr(created,1,10) AS day FROM revisions")
+          .all()
+          .map((r) => String(r.day)),
+      );
+    const before = days();
+    assert.ok(before.size > 80, String(before.size));
+    for (const wrong of [now + 366 * day, 0]) {
+      edit(wrong);
+      store.prune("main");
+      edit(now + 1000);
+      store.prune("main");
+      assert.deepEqual(
+        [...before].filter((x) => !days().has(x)),
+        [],
+      );
+    }
+    for (let next = 1; next < 60; next++) edit(now + next * day);
+    store.prune("main");
+    // The newest day and the 90 with revisions before it.
+    assert.equal(days().size, 91);
   } finally {
     store.close();
   }

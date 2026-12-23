@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { DatabaseSync, backup } from "node:sqlite";
 import { join, dirname } from "node:path";
 import { mediaIds } from "./media.ts";
@@ -12,9 +11,15 @@ import {
   renameSync,
   unlinkSync,
 } from "node:fs";
+import { itemsWith, type MissingFiles } from "../shared/mediaItems.ts";
+import type { Project } from "../shared/model.ts";
 import { stored } from "../shared/schema.ts";
+import { backupFiles } from "./backupFiles.ts";
+import { log } from "./log.ts";
 import { readStored } from "./revisions.ts";
+import { settings } from "./settings.ts";
 import { version, upgrades } from "./migrate.ts";
+import type { openStore } from "./storage.ts";
 export function verifyDatabase(db: DatabaseSync) {
   if (
     db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok" ||
@@ -22,33 +27,92 @@ export function verifyDatabase(db: DatabaseSync) {
   )
     throw Error("Backup failed verification");
 }
+/**
+ * Throws if a project can't be read. A picture or recording that is missing
+ * must not cost the backup of everything else, so those are only returned.
+ */
 export function verifyContents(db: DatabaseSync) {
   verifyDatabase(db);
   const books = db.prepare("SELECT id FROM books").all();
   if (!books.length) throw Error("No projects in backup");
-  for (const { id } of books) {
+  return books.flatMap(({ id }) => {
     const row = readStored(db, String(id));
     if (!row) throw Error("Missing manuscript revision");
-    const project = stored.parse(row.project);
-    verifyMedia(db, String(id), project);
-  }
+    return missingIn(db, String(id), stored.parse(row.project));
+  });
 }
-class MissingMedia extends Error {}
-export function verifyMedia(
+function missingIn(
   db: DatabaseSync,
   book: string,
-  project: Parameters<typeof mediaIds>[0],
-) {
-  const keys = mediaIds(project);
-  if (!keys.size) return;
+  project: Project,
+): MissingFiles[] {
+  const files = mediaIds(project);
+  if (!files.size) return [];
   const media = db.prepare(
     "SELECT 1 FROM media WHERE book=? AND id=? AND length(body)>0",
   );
-  for (const key of keys)
-    if (!media.get(book, key))
-      throw new MissingMedia("Missing manuscript media");
+  const items = itemsWith(
+    project,
+    [...files].filter((id) => !media.get(book, id)),
+  );
+  return items.length
+    ? [
+        {
+          book,
+          title: project.title,
+          count: items.length,
+          items: items.slice(0, 20),
+        },
+      ]
+    : [];
 }
-// Exercise SQLite restore on an isolated copy before pruning any previous backup.
+/** The files that projects use now and the server doesn't have. */
+export const missingFiles = ({
+  db,
+  books,
+  head,
+}: Pick<ReturnType<typeof openStore>, "db" | "books" | "head">) =>
+  books().flatMap(({ id }) => {
+    const now = head(id);
+    return now ? missingIn(db, id, now.project) : [];
+  });
+
+const whole = "backup-whole";
+/**
+ * The newest backup that lacks no file. It stays while newer ones do, because
+ * the missing files may be in it.
+ */
+export const wholeBackup = (db: DatabaseSync) =>
+  settings(db).read<string>(whole);
+/** Remembers whether a new backup has every file, and logs what it lacks. */
+export function recordBackup(
+  db: DatabaseSync,
+  dir: string,
+  name: string,
+  missing: MissingFiles[],
+) {
+  const { read, write } = settings(db);
+  if (!missing.length) return write(whole, name);
+  logMissing(name, missing);
+  const last = read<string>(whole);
+  if (last && existsSync(join(dir, last))) return;
+  // Earlier releases made no backup without every file.
+  const before = backupFiles(dir).find((file) => file.name !== name);
+  if (before) write(whole, before.name);
+}
+export const logMissing = (file: string, missing: MissingFiles[]) =>
+  log("warn", "Backup written, but files of projects are missing", {
+    file,
+    // Titles are writing, which has no place in a log.
+    missing: missing.map(({ book, count, items }) => ({
+      project: book,
+      count,
+      items: items.map(({ kind, id }) => (kind + " " + id).trim()),
+    })),
+  });
+
+// Exercise SQLite restore on an isolated copy before pruning any previous
+// backup. Returns the files that are missing in it.
 export async function rehearse(file: string) {
   const tmp = mkdtempSync(join(dirname(file), ".verify-"));
   try {
@@ -58,7 +122,7 @@ export async function rehearse(file: string) {
     copyFileSync(file, restored);
     const db = new DatabaseSync(restored);
     try {
-      verifyContents(db);
+      return verifyContents(db);
     } finally {
       db.close();
     }
@@ -68,11 +132,7 @@ export async function rehearse(file: string) {
 }
 
 let last = 0;
-export async function manualBackup(
-  db: DatabaseSync,
-  folder: string,
-  restoring = false,
-) {
+export async function manualBackup(db: DatabaseSync, folder: string) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   let name, file;
   do {
@@ -84,19 +144,9 @@ export async function manualBackup(
   try {
     await backup(db, tmp);
     chmodSync(tmp, 0o600);
-    try {
-      await rehearse(tmp);
-    } catch (error) {
-      // A verified source may repair missing media. Preserve the damaged
-      // state separately and never count it toward retention.
-      if (!restoring || !(error instanceof MissingMedia)) throw error;
-      renameSync(
-        tmp,
-        join(folder, "writer-incomplete-" + randomUUID() + ".sqlite"),
-      );
-      return null;
-    }
+    const missing = await rehearse(tmp);
     renameSync(tmp, file);
+    recordBackup(db, folder, name, missing);
     return name;
   } catch (error) {
     if (existsSync(tmp)) unlinkSync(tmp);

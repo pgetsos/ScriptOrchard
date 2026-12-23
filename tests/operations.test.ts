@@ -857,17 +857,26 @@ test("restore repairs missing live media without pruning a known-good snapshot",
     update.run(null, missing);
     const changed = Buffer.concat([bytes, bytes]);
     update.run(changed, valid);
+    const health = async () =>
+      (await s.call("/api/backup-health?verify=1", owner)).json();
+    let state = await health();
+    assert.equal(state.missing[0].count, 3);
+    assert.ok(state.verified && state.whole);
     assert.equal(
       (await s.call("/api/copies", owner, { password })).status,
-      500,
+      200,
     );
+    state = await health();
+    assert.ok(state.verified && !state.whole);
     const result = await s.call("/api/copies", owner, {
       password,
       name,
       rev: (await get()).rev,
     });
     assert.equal(result.status, 200);
-    assert.deepEqual(await result.json(), names);
+    const left = await result.json();
+    assert.ok(left.includes(name));
+    assert.deepEqual((await health()).missing, []);
     for (const id of images)
       assert.deepEqual(
         db.prepare("SELECT body FROM media WHERE id=?").get(id)?.body,
@@ -877,11 +886,7 @@ test("restore repairs missing live media without pruning a known-good snapshot",
       (await s.call("/api/copies", owner, { password })).status,
       200,
     );
-    assert.ok(
-      readdirSync(join(s.data, "backups")).some((x) =>
-        x.startsWith("writer-incomplete-"),
-      ),
-    );
+    assert.ok((await health()).whole);
   } finally {
     db.close();
   }

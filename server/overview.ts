@@ -2,6 +2,7 @@
 import { statfsSync } from "node:fs";
 import type { Services } from "./app.ts";
 import { backupFiles } from "./backupFiles.ts";
+import { missingFiles } from "./verification.ts";
 import pkg from "../package.json" with { type: "json" };
 
 const started = Date.now();
@@ -63,6 +64,7 @@ export function overview(tools: Services) {
       size: backups.reduce((sum, file) => sum + file.size, 0),
       latest: backups[0],
       failed: tools.backupState.failed,
+      missing: missingFiles(store),
     },
     offsite: tools.offsite.status(),
     ai: tools.ai.usage(),

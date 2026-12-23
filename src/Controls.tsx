@@ -1,7 +1,9 @@
 import { sceneText } from "../shared/text";
 import { Compare } from "./Planning";
+import type { MissingFiles as Missing } from "../shared/mediaItems";
 import { outline, type Project } from "../shared/model";
 import { useState } from "react";
+import { MissingFiles } from "./hosting";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
 // Settings shows two-step sign-in under Account and the owner tools under
@@ -22,6 +24,8 @@ export function Controls({
     localFree: number;
     low: boolean;
     verified?: boolean;
+    whole?: boolean;
+    missing?: Missing[];
   }>();
   async function check(verify = false) {
     try {
@@ -239,6 +243,7 @@ export function Controls({
                     before continuing.
                   </p>
                 )}
+                <MissingFiles missing={health.missing} />
                 {health.latest ? (
                   <>
                     <small>
@@ -254,9 +259,11 @@ export function Controls({
                     </button>
                     {health.verified !== undefined && (
                       <p role="status">
-                        {health.verified
-                          ? "Restore test passed"
-                          : "Restore test failed. Keep earlier backups."}
+                        {!health.verified
+                          ? "Restore test failed. Keep earlier backups."
+                          : health.whole === false
+                            ? "Restore test passed, but this backup lacks files that a project uses."
+                            : "Restore test passed"}
                       </p>
                     )}
                   </>

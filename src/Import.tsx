@@ -16,6 +16,7 @@ import {
   type HeadingChoice,
 } from "../shared/imports";
 import { encodings, type Encoding } from "../shared/encodings";
+import { itemsText } from "../shared/mediaItems";
 import { lossText } from "../shared/newer";
 import { actName, chapterName } from "../shared/scenes";
 import { desktopFile } from "./desktopMenu";
@@ -26,7 +27,6 @@ import {
   type Opened,
 } from "./importing";
 import { saveAndLeave } from "./leaving";
-import { inlineMedia } from "./media";
 import { Compare } from "./Planning";
 import { count, replaceNote } from "./ProjectPreview";
 import { projectAddress } from "./route";
@@ -140,7 +140,7 @@ export function ImportPreview({
   change: (file: Opened) => void;
   back: () => void;
 }) {
-  const { project, archive, token, lost } = file;
+  const { project, archive, token, lost, missing } = file;
   const owner = s.user.role === "owner";
   const { busy, error, run } = useTask();
   const reading = useTask();
@@ -222,6 +222,11 @@ export function ImportPreview({
       {!!lost.length && (
         <p role="alert" className="import-loss">
           {lossText(lost)}
+        </p>
+      )}
+      {!!missing?.length && (
+        <p role="alert" className="import-loss">
+          {`This file names pictures or recordings that are not in it, and the open project doesn’t have them: ${itemsText(missing)}. You can import it and add them again afterwards.`}
         </p>
       )}
       {nothing ? (
@@ -311,9 +316,11 @@ export function ImportPreview({
                   if (place === "replace") return replace();
                   await create({
                     format: "ScriptOrchard/1",
-                    // Recordings and pictures of the open project go along.
-                    project: await inlineMedia(project),
+                    project,
                     media: file.media,
+                    // The server adds files that the open project has. The
+                    // writer has seen which ones are missing.
+                    incomplete: true,
                   });
                 })
               }

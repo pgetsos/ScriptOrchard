@@ -25,13 +25,13 @@
 //   64  32  SHA-256 of the 64 bytes before
 //   96      the pieces, each followed by its tag of 16 bytes
 //
-// scrypt turns the passphrase (UTF-8, normalised to NFC) into 64 bytes. The
-// first 32 are the key of AES-256-GCM. The others are the HMAC-SHA256 key that
-// makes the check, the first 16 bytes over the text "passphrase". The nonce of
-// a piece is the 7 bytes from the header, its number from 0 in 4 bytes, and 1
-// for the last piece or 0. All 96 bytes of the header are associated data of
-// every piece. So a piece that is missing, moved, changed or taken from
-// another file does not open.
+// scrypt turns the passphrase (UTF-8, normalised to NFC, without spaces around
+// it) into 64 bytes. The first 32 are the key of AES-256-GCM. The others are
+// the HMAC-SHA256 key that makes the check, the first 16 bytes over the text
+// "passphrase". The nonce of a piece is the 7 bytes from the header, its number
+// from 0 in 4 bytes, and 1 for the last piece or 0. All 96 bytes of the header
+// are associated data of every piece. So a piece that is missing, moved,
+// changed or taken from another file does not open.
 import { createDecipheriv, createHash, createHmac, scrypt } from "node:crypto";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { chmod, mkdir, open, rename, rm } from "node:fs/promises";
@@ -50,7 +50,7 @@ export function keys(passphrase, { cost, block, lanes, salt }) {
   const N = 2 ** cost;
   return new Promise((done, fail) =>
     scrypt(
-      passphrase.normalize("NFC"),
+      passphrase.normalize("NFC").trim(),
       salt,
       64,
       { N, r: block, p: lanes, maxmem: 128 * block * (N + lanes + 4) + 65536 },
@@ -203,6 +203,27 @@ function inspect(file) {
   }
 }
 
+/**
+ * Ends every sign-in and every visit through a reader link. Those that ended
+ * since the copy was made would work again.
+ */
+function signOut(file) {
+  const db = new DatabaseSync(file);
+  try {
+    for (const table of ["sessions", "session_details", "reader_visits"])
+      if (
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+          .get(table)
+      )
+        db.exec("DELETE FROM " + table);
+    // The other files next to it don't follow when it gets its name.
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    db.close();
+  }
+}
+
 /** Folds pending changes into the file, which only works when nobody has it open. */
 function release(file) {
   let db;
@@ -244,7 +265,8 @@ export async function restore(file, folder, passphrase) {
       await out.close();
     }
     const found = inspect(partial);
-    // Reading leaves these behind. They are empty, as nothing was written.
+    signOut(partial);
+    // Reading leaves these behind. They are empty now.
     for (const end of ["-wal", "-shm"])
       await rm(partial + end, { force: true });
     let aside;
@@ -315,6 +337,7 @@ async function main([first, second, extra]) {
     `Restored ${done.target}`,
     `It holds projects: ${done.projects}, saved versions: ${done.versions}, media files: ${done.files}.`,
     ...(done.aside ? [`The database that was there is now ${done.aside}`] : []),
+    "Everyone has to sign in again. People and their passwords, reader links, invitations and access tokens are as they were when the backup was made: look through Settings → Team, and Settings → Account for tokens, and remove what has ended since.",
     "Start the server with the WRITER_PASSWORD it had when the backup was made. With another one your writing opens as well, but two-step sign-in needs a recovery code and saved keys must be entered again.",
   ].join("\n");
 }

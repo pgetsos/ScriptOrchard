@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { scheduledBackup } from "../server/accounts.ts";
 import { outbound } from "../server/outbound.ts";
 import { s3, sign } from "../server/s3.ts";
+import { missingFiles } from "../server/verification.ts";
 import { ownerPassword, serve, testFolder } from "./serve.ts";
 import { davStub, davUser, s3Keys, s3Stub } from "./storage-stubs.ts";
 
@@ -280,6 +281,16 @@ test("copies follow the daily backup and old ones of this workspace go", async (
     [],
   );
 
+  // Copies from a clock that was ahead are the first to go, not the new one.
+  const future = [2098, 2099].map((year) =>
+    ("writing/copies/" + seen[2]).replace(/-\d+T/, `-${year}0101T`),
+  );
+  for (const name of future) bucket.files.set(name, Buffer.from("old"));
+  await sendNow(s, owner);
+  const sent = "writing/copies/" + offsite.status().sent!.name;
+  assert.deepEqual(mine().sort(), ["writing/copies/" + seen[2], sent]);
+  await new Promise((done) => setTimeout(done, 1050));
+
   // A list that can't be right deletes nothing.
   bucket.fault = (line) =>
     line.startsWith("GET") && line.includes("list-type") ? 403 : undefined;
@@ -293,6 +304,14 @@ test("copies follow the daily backup and old ones of this workspace go", async (
   bucket.fault = () => undefined;
   assert.equal((await sendNow(s, owner)).warning, undefined);
   assert.equal(mine().length, 2);
+
+  // A picture that is missing keeps nothing else from being sent.
+  const { store } = s.services,
+    { rev, project } = store.load()!;
+  project.publishing = { cover: "media:0123456789abcdef" } as never;
+  assert.ok(store.save(rev, project, "Edit"));
+  assert.equal(missingFiles(store)[0].items[0].kind, "cover");
+  assert.equal((await sendNow(s, owner)).failed, undefined);
 });
 
 test("failures are said clearly, tried again and leave nothing behind", async (t) => {

@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdtempSync,
   mkdtempDisposableSync,
@@ -207,7 +209,7 @@ test("revisions are compressed, legacy rows are compacted and history thins by a
         "Autosave",
         body,
       );
-    const removed = store.prune("main", now);
+    const removed = store.prune("main");
     assert(removed > 0);
     const left = store.db
       .prepare(
@@ -266,6 +268,50 @@ test("failed schema upgrades reuse the original copy and reject a changed copy",
   assert.equal(copies(1).length, 1);
   // An older release refuses the database instead of misreading it.
   assert.throws(run, /Newer database/);
+});
+
+test("a copy from before an upgrade is whole, or doesn't have the name of one", async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "so-cut-copy-"));
+  const file = join(dir.path, "test.sqlite");
+  {
+    using db = new DatabaseSync(file);
+    db.exec(`
+CREATE TABLE revisions(id INTEGER PRIMARY KEY, body BLOB);
+WITH n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<60)
+INSERT INTO revisions(body) SELECT randomblob(1000000) FROM n;`);
+  }
+  const code = `
+import { DatabaseSync } from "node:sqlite";
+import { migrate } from "./server/migrate.ts";
+migrate(new DatabaseSync(process.argv[1]), process.argv[1], ["CREATE TABLE extras(id INT)"]);`;
+  const copies = () =>
+    readdirSync(dir.path).filter((name) => name.includes(".v0-"));
+  const whole = (name: string) => {
+    using db = new DatabaseSync(join(dir.path, name), { readOnly: true });
+    assert.equal(db.prepare("PRAGMA quick_check").get()!.quick_check, "ok");
+    assert.equal(db.prepare("SELECT count(*) n FROM revisions").get()!.n, 60);
+  };
+  // Killed as soon as the copy begins.
+  const child = spawn(
+    process.execPath,
+    ["--input-type=module", "-e", code, file],
+    { stdio: ["ignore", "ignore", "inherit"] },
+  );
+  const ended = once(child, "exit");
+  while (!copies().length && child.exitCode === null)
+    await new Promise((done) => setTimeout(done, 1));
+  child.kill("SIGKILL");
+  assert.deepEqual(await ended, [null, "SIGKILL"]);
+  assert.ok(copies().length);
+  for (const name of copies()) if (name.endsWith(".sqlite")) whole(name);
+  // What is left of it goes at the next start.
+  using db = new DatabaseSync(file);
+  migrate(db, file, ["CREATE TABLE extras(id INT)"]);
+  assert.equal(version(db), 1);
+  const [name, ...others] = copies();
+  assert.match(name, /\.v0-\d+\.sqlite$/);
+  assert.deepEqual(others, []);
+  whole(name);
 });
 
 /**

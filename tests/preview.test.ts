@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../server/storage.ts";
 import { pack, unpack } from "../server/portable.ts";
-import { rehearse } from "../server/verification.ts";
+import { missingFiles, rehearse } from "../server/verification.ts";
 import { upgrades } from "../server/migrate.ts";
 import { seal, locked, unlock } from "../src/portable.ts";
 import { scheduledBackup } from "../server/accounts.ts";
@@ -73,6 +73,8 @@ test("portable files carry map images, portraits and audio and reject missing or
   assert.throws(() => unpack(damaged));
   damaged.media.shift();
   assert.throws(() => unpack(damaged));
+  // Only for a writer who knows what is missing.
+  assert.equal(unpack({ ...damaged, incomplete: true }).missing.size, 1);
   assert.throws(() => pack(store.db, imported, project, 10));
   const bytes = new TextEncoder().encode(input);
   const phrase = "An invented passphrase";
@@ -188,27 +190,71 @@ test("delete safety copies require a verified snapshot and unchanged project and
   assert.deepEqual(readdirSync(dir), prior);
   assert.ok(store.universe(book));
 });
-test("missing media or project tables stop scheduled retention from pruning the last working backup", async (t) => {
+test("backups are made without missing files, and the last whole one stays", async (t) => {
   const dir = scratch(t),
     store = openStore(":memory:");
   t.after(() => store.close());
+  const logged: string[] = [];
+  t.mock.method(process.stderr, "write", (line: string) =>
+    Boolean(logged.push(line)),
+  );
   const take = (day: number) =>
     scheduledBackup(store.db, dir, new Date(Date.UTC(2026, 1, day)), 1);
-  const copy = await take(1);
-  assert.ok(copy);
+  const names = () => readdirSync(dir).sort();
+  assert.ok(await take(1));
+  const image = crypto.randomUUID(),
+    map = crypto.randomUUID();
   const project = templateProject("blank");
-  project.maps = [
+  project.maps = [{ id: map, title: "The secret isle", image, pins: [] }];
+  assert.ok(store.save(store.latest(), project, "Edit"));
+  assert.deepEqual(logged, []);
+
+  const missing = [
     {
-      id: crypto.randomUUID(),
-      title: "Map",
-      image: crypto.randomUUID(),
-      pins: [],
+      book: "main",
+      title: project.title,
+      count: 1,
+      items: [{ kind: "map", id: map, title: "The secret isle" }],
     },
   ];
-  assert.ok(store.save(store.latest(), project, "Edit"));
-  await assert.rejects(take(2), /Missing manuscript media/);
+  const second = await take(2);
+  assert.deepEqual(await rehearse(second!), missing);
+  assert.deepEqual(missingFiles(store), missing);
+  // The file could be in the one before, so that one stays.
+  assert.deepEqual(names(), [
+    "writer-2026-02-01.sqlite",
+    "writer-2026-02-02.sqlite",
+  ]);
+  const { level, file, missing: found } = JSON.parse(logged[0]);
+  assert.deepEqual(
+    [level, file, found],
+    [
+      "warn",
+      "writer-2026-02-02.sqlite",
+      [{ project: "main", count: 1, items: ["map " + map] }],
+    ],
+  );
+  assert.doesNotMatch(logged[0], /secret isle/);
+  await take(3);
+  assert.deepEqual(names(), [
+    "writer-2026-02-01.sqlite",
+    "writer-2026-02-03.sqlite",
+  ]);
+
+  // An empty file is as good as none.
+  const add = store.db.prepare(
+    "INSERT OR REPLACE INTO media VALUES(?,?,?,?,?)",
+  );
+  add.run("main", image, "Map", "image/png", Buffer.alloc(0));
+  assert.deepEqual(missingFiles(store), missing);
+  add.run("main", image, "Map", "image/png", Buffer.from("89504e47", "hex"));
+  assert.deepEqual(missingFiles(store), []);
+  await take(4);
+  assert.deepEqual(names(), ["writer-2026-02-04.sqlite"]);
+
+  // Without its projects a database is damaged.
   store.db.exec("DROP TABLE books");
-  await assert.rejects(take(3), /books/);
-  assert.deepEqual(readdirSync(dir), ["writer-2026-02-01.sqlite"]);
-  await rehearse(copy);
+  await assert.rejects(take(5), /books/);
+  assert.deepEqual(names(), ["writer-2026-02-04.sqlite"]);
+  assert.deepEqual(await rehearse(join(dir, names()[0])), []);
 });

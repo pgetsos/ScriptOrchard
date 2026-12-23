@@ -18,6 +18,8 @@ const envelope = z.object({
   format: z.literal(format),
   project: schema,
   media: z.array(media),
+  // The writer knows that files are missing.
+  incomplete: z.boolean().optional(),
 });
 /** Why there is no file, in words for the person who asked. */
 export class PackError extends Error {}
@@ -70,7 +72,7 @@ export function pack(
   return archive;
 }
 export function unpack(input: unknown) {
-  const { project, media } = envelope.parse(input);
+  const { project, media, incomplete } = envelope.parse(input);
   const needed = new Set(mediaIds(project)),
     pictures = scenePictures(project);
   const files = media.map(({ id, title, mime, data, checksum }) => {
@@ -80,6 +82,6 @@ export function unpack(input: unknown) {
     if (!used || digest(body) !== checksum) throw Error("Invalid media.");
     return { id, title, mime, body };
   });
-  if (needed.size) throw Error("Missing media.");
-  return { project, files };
+  if (needed.size && !incomplete) throw Error("Missing media.");
+  return { project, files, missing: new Set([...needed, ...pictures]) };
 }

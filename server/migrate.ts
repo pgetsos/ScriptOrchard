@@ -1,6 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync, unlinkSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import {
   outline,
   type Entry,
@@ -109,24 +119,49 @@ export function pendingUpgrade(db: DatabaseSync, path: string) {
   };
 }
 
-function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
-  const suffix = "." + label + "-" + Date.now() + ".sqlite";
-  const copy = path + suffix;
-  closeSync(openSync(copy, "wx", 0o600));
+/** Waits until a file, or what a folder lists, is on the disk. */
+function sync(path: string, flags = "r+") {
+  const fd = openSync(path, flags);
   try {
-    db.prepare("VACUUM INTO ?").run(copy);
-    const snapshot = new DatabaseSync(copy, { readOnly: true });
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// A large database takes minutes to copy, and the server can be stopped in
+// between. So only a complete and checked copy gets the name of one.
+function saveUpgradeCopy(db: DatabaseSync, path: string, label: string) {
+  const folder = dirname(path);
+  for (const name of readdirSync(folder))
+    if (
+      name.startsWith(basename(path) + ".v") &&
+      /\.v\d+-\d+\.sqlite\.partial(?:-journal)?$/.test(name)
+    )
+      rmSync(join(folder, name), { force: true });
+  const suffix = "." + label + "-" + Date.now() + ".sqlite";
+  const copy = path + suffix,
+    partial = copy + ".partial";
+  closeSync(openSync(partial, "wx", 0o600));
+  try {
+    db.prepare("VACUUM INTO ?").run(partial);
+    const snapshot = new DatabaseSync(partial, { readOnly: true });
     try {
       if (snapshot.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
         throw Error("Pre-upgrade copy failed integrity check");
     } finally {
       snapshot.close();
     }
+    const digest = checksum(partial);
+    // SQLite leaves this to the system after VACUUM INTO.
+    sync(partial);
+    renameSync(partial, copy);
+    if (process.platform !== "win32") sync(folder, "r");
     db.prepare(
       "CREATE TABLE pending_upgrade AS SELECT ? AS suffix, ? AS digest",
-    ).run(suffix, checksum(copy));
+    ).run(suffix, digest);
   } catch (error) {
-    unlinkSync(copy);
+    for (const file of [partial, copy]) rmSync(file, { force: true });
     throw error;
   }
   log("info", "Saved a pre-upgrade copy", { copy });

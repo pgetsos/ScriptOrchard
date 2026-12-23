@@ -155,6 +155,67 @@ test("a file can replace the open project, and Undo brings it back", async ({
     .toBe("Untitled project");
 });
 
+test("a file without its pictures is named before the import, and backups say so", async ({
+  workspace: page,
+}) => {
+  const sent = await page.request.post(url + "api/media?title=Ben", {
+    headers: { "X-Writer": "1", "Content-Type": "application/octet-stream" },
+    data: png,
+  });
+  const { id: here } = await sent.json();
+  const file = blank();
+  file.title = "Saved offline";
+  file.acts[0].chapters[0].scenes[0].body = "Words.";
+  file.entries = [
+    ["Ada", "0123456789abcdef"],
+    ["Ben", here],
+  ].map(([title, picture]) => ({
+    id: title,
+    title,
+    category: "Character",
+    aliases: [],
+    tags: [],
+    always: false,
+    manual: false,
+    body: "",
+    portrait: "media:" + picture,
+  }));
+  await choose(page, {
+    name: "offline.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "This file names pictures or recordings that are not in it, and the open project doesn’t have them: the portrait of “Ada”. You can import it and add them again afterwards.",
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .include("dialog")
+    .analyze();
+  expect(violations).toEqual([]);
+  await button(page, "Import project").click();
+  await expect(page).toHaveURL(/\?book=[a-f0-9-]+/);
+  await expect(scene(page)).toContainText("Words.");
+  // What the open project has came along.
+  const book = new URL(page.url()).searchParams.get("book");
+  const copy = await page.request.get(`${url}api/media/${here}?book=${book}`);
+  expect(await copy.body()).toEqual(Buffer.from(png));
+
+  await button(page, "Settings").click();
+  await button(page, "Workspace").click();
+  await page.getByText("Server backups", { exact: true }).click();
+  const health = page.getByRole("region", { name: "Backup health" });
+  await expect(health.getByRole("alert")).toContainText(
+    "Files are missing in “Saved offline”: the portrait of “Ada”.",
+  );
+  await page.goto(url + "#/settings/server");
+  await expect(
+    page
+      .getByRole("region", { name: "Backups on this server" })
+      .getByRole("alert"),
+  ).toContainText("the portrait of “Ada”");
+});
+
 test("the import screen works from the keyboard on a phone", async ({
   workspace: page,
 }) => {

@@ -12,7 +12,8 @@ import {
 import { join } from "node:path";
 import { backup, type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { backupFiles } from "./backupFiles.ts";
+import type { MissingFiles } from "../shared/mediaItems.ts";
+import { backupFiles, isScheduled } from "./backupFiles.ts";
 import { encrypt } from "./encrypt.ts";
 import { log } from "./log.ts";
 import { audit } from "./migrate.ts";
@@ -21,7 +22,7 @@ import type { Storage } from "./remote.ts";
 import { s3 } from "./s3.ts";
 import type { Secrets } from "./secrets.ts";
 import { settings } from "./settings.ts";
-import { rehearse } from "./verification.ts";
+import { logMissing, rehearse } from "./verification.ts";
 import { webdav } from "./webdav.ts";
 
 const HOUR = 3600000;
@@ -190,11 +191,14 @@ export function offsite({
       await place.put(name, sealed, signal);
       const done: State = { sent: { name, at, size: length } };
       try {
-        const files = own(from, await place.list(signal));
+        const files = own(from, await place.list(signal)),
+          first = files.indexOf(name);
         // A list without the new copy can't be trusted with deleting others.
-        if (!files.includes(name))
-          throw Error("The storage doesn’t list the new copy.");
-        for (const old of files.slice(from.keep))
+        if (first < 0) throw Error("The storage doesn’t list the new copy.");
+        // Names before it are from a clock that was ahead. They count as the
+        // oldest, or they would stay for good and every new copy would go.
+        const byAge = [...files.slice(first), ...files.slice(0, first)];
+        for (const old of byAge.slice(from.keep))
           await place.remove(old, signal);
         done.copies = Math.min(files.length, from.keep);
       } catch (error) {
@@ -207,8 +211,7 @@ export function offsite({
     }
   }
   /** The newest scheduled backup on this server. */
-  const newest = () =>
-    backupFiles(dir).find((file) => /^writer-\d{4}-/.test(file.name));
+  const newest = () => backupFiles(dir).find(isScheduled);
 
   async function due(signal: AbortSignal, now: number) {
     const from = config(),
@@ -225,17 +228,20 @@ export function offsite({
     }
     running = true;
     const copy = actor ? temporary("sqlite") : join(dir, daily!);
+    // For a daily backup they were logged when it was made.
+    let missing: MissingFiles[] = [];
     try {
       sweep();
       if (actor) {
         await backup(db, copy);
-        await rehearse(copy);
+        missing = await rehearse(copy);
       }
       const done = await send(from, copy, signal);
       // A copy from right now includes the last daily one.
       write("offsite-state", { ...done, daily });
       if (actor) audit(db, "*", actor, "Backup", "Sent off-site");
       log("info", "Off-site backup sent", { ...done.sent });
+      if (missing.length) logMissing(done.sent!.name, missing);
       if (done.warning)
         log("warn", "Off-site backup needs attention", {
           reason: done.warning,
