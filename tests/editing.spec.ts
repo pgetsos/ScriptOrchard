@@ -1,7 +1,7 @@
 import { freePorts } from "./ports";
 import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";

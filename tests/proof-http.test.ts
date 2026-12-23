@@ -100,14 +100,19 @@ test("proofreading over HTTP never holds up other requests", async () => {
   }
   assert.ok(slowest < 1000, "another request took " + Math.round(slowest));
 
-  // Someone who goes on writing cancels the check before.
+  // Someone who goes on writing cancels the checks before. They run one by one,
+  // so the rest still waits when the first is ready.
   const ctl = new AbortController();
-  const left = [1, 2].map(() =>
+  const left = Array.from({ length: 8 }, () =>
     post("/api/proof", { text: long, languages: every }, owner, ctl.signal),
   );
-  await wait(50);
+  await Promise.race(left);
   ctl.abort();
-  for (const one of left) await assert.rejects(one, { name: "AbortError" });
+  const cancelled = (await Promise.allSettled(left)).filter(
+    (x) => x.status === "rejected",
+  );
+  assert.ok(cancelled.length);
+  for (const { reason } of cancelled) assert.equal(reason.name, "AbortError");
   assert.equal((await post("/api/proof", { text: "ok" }, leo)).status, 200);
 
   // This text is still on its way when the server stops.
@@ -124,10 +129,10 @@ test("proofreading over HTTP never holds up other requests", async () => {
   late.write(body.slice(0, 10));
 
   // Stopping the server answers the checks that still wait.
-  const last = [owner, leo, owner].map((who) =>
+  const last = [owner, leo, owner, leo, owner, leo].map((who) =>
     post("/api/proof", { text: long, languages: every }, who),
   );
-  await wait(50);
+  await Promise.race(last);
   const start = performance.now();
   await stop();
   const answers = await Promise.all(last);

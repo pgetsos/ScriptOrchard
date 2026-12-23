@@ -18,6 +18,7 @@ import {
   useDeferredValue,
   useRef,
 } from "react";
+import { flushSync } from "react-dom";
 import { api, book, recentBooks, type Studio } from "./store";
 import { Virtual } from "./Virtual";
 import { saveAndLeave } from "./leaving";
@@ -824,10 +825,9 @@ export function ProjectsPage({ s }: { s: Studio }) {
                         ? "screenplay"
                         : "novel",
                   );
-                  start(true);
-                  requestAnimationFrame(() =>
-                    document.getElementById("template-picker")?.focus(),
-                  );
+                  // At once: later, it would take the cursor out of the title.
+                  flushSync(() => start(true));
+                  document.getElementById("template-picker")?.focus();
                 }}
               />
               <StartOption

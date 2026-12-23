@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { freePort } from "./ports";
 import { button, gameApp, tab } from "./gameApp";
 import { choice, line } from "../shared/game.ts";

@@ -2,7 +2,7 @@
 
 Script Orchard is a writing studio for novels, screenplays and narrative games. Write locally with [Desktop for Windows and Linux](docs/desktop.md) or run a shared workspace in your browser. Keep characters and locations linked to the manuscript and play through branching conversations. Work alone or invite a small team. AI features are optional.
 
-[Desktop 1.0 RC2](#standalone-desktop-preview) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+[Desktop 1.0](#script-orchard-desktop) · [Install with Docker](#install-with-docker) · [Run from source](#run-from-source) · [Download a release](https://github.com/pgetsos/ScriptOrchard/releases/latest) · [Writing guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
 <details>
 <summary>Why I built Script Orchard and how I used AI to generate 100% of the app</summary>
@@ -51,13 +51,13 @@ Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line 
 - **Bring your work with you.** Import Word, Scrivener, Final Draft, Fountain, Markdown and NovelCrafter files. [Export](GUIDE.md#export-a-manuscript) an e-book, a paperback, a standard manuscript or a screenplay, or save a project backup.
 - **Run your own server.** Sign in with passkeys, send encrypted backups to S3 or WebDAV storage, and connect other programs with the [API](docs/api.md) and [webhooks](docs/webhooks.md).
 
-## Upgrading from 0.9.1
+## Upgrading
 
-Back up the workspace under **Settings → Workspace → Server backups** before updating. The first start compresses revision history and moves embedded media into separate storage. Large projects can take several minutes. Keep the [pre-upgrade database copy](OPERATIONS.md#storage-and-access) if you need to return to the previous version.
+Back up the workspace under **Settings → Workspace → Server backups** before updating. The first start changes the database, and older releases can’t open it afterwards. Coming from 0.9.1, it also compresses revision history and moves embedded media into separate storage. Large projects can take several minutes. Keep the [pre-upgrade database copy](OPERATIONS.md#storage-and-access) if you need to return to the previous version.
 
-## Standalone Desktop preview
+## Script Orchard Desktop
 
-[Download Desktop 1.0 RC2](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0-rc.2) for local writing on Windows or Linux x64. This release candidate includes the editor and a local workspace. No separate server, Bridge or Node.js installation is needed. You can also connect to a hosted server in a separate window. See the [desktop guide](docs/desktop.md) for installation, upgrades and recovery.
+[Download Desktop 1.0](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.0) for local writing on Windows or Linux x64. It includes the editor and a local workspace. No separate server, Bridge or Node.js installation is needed. You can also connect to a hosted server in a separate window. See the [desktop guide](docs/desktop.md) for installation, upgrades and recovery.
 
 ![Script Orchard Desktop with recent manuscripts and project templates](docs/desktop-projects.png)
 
@@ -67,17 +67,17 @@ Override your preset per project. Customize the writing width, margins, paragrap
 
 Desktop also adds workspace relocation, encrypted workspace archives, pinned projects, system spellchecking, recovery comparison, upgrade snapshots and verified updates. Before upgrading, close Desktop and copy the entire local workspace, including the Preview 1 owner credential if present.
 
-### Desktop 1.0 RC2 downloads
+### Desktop 1.0 downloads
 
 | Platform | Download |
 | --- | --- |
-| Windows 10/11 x64 | [Per-user installer](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/ScriptOrchard-Desktop-1.0.0-rc.2-windows-x64-Setup.exe) |
-| Debian / Ubuntu x64 | [DEB](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/script-orchard-desktop_1.0.0.rc.2_amd64.deb) |
-| openSUSE / Fedora x64 | [Signed RPM](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/ScriptOrchard-Desktop-1.0.0-rc.2-linux-x64.rpm) · [Public key](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/ScriptOrchard-Desktop-1.0.0-rc.2-linux-x64.rpm.pub.asc) |
-| Linux x64 portable | [AppImage](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/ScriptOrchard-Desktop-1.0.0-rc.2-linux-x64.AppImage) |
-| Linux x64 sandboxed | [Flatpak bundle (experimental)](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/io.github.pgetsos.ScriptOrchard.flatpak) |
+| Windows 10/11 x64 | [Per-user installer](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/ScriptOrchard-Desktop-1.0.0-windows-x64-Setup.exe) |
+| Debian / Ubuntu x64 | [DEB](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/script-orchard-desktop_1.0.0_amd64.deb) |
+| openSUSE / Fedora x64 | [Signed RPM](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/ScriptOrchard-Desktop-1.0.0-linux-x64.rpm) · [Public key](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/ScriptOrchard-Desktop-1.0.0-linux-x64.rpm.pub.asc) |
+| Linux x64 portable | [AppImage](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/ScriptOrchard-Desktop-1.0.0-linux-x64.AppImage) |
+| Linux x64 sandboxed | [Flatpak bundle (experimental)](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/io.github.pgetsos.ScriptOrchard.flatpak) |
 
-Compare your download with [SHA256SUMS](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0-rc.2/SHA256SUMS). Only the RPM is signed. Follow the [verification instructions](docs/desktop.md#install-or-upgrade) before installing. RC2 is a prerelease. Keep a separate copy of your workspace before upgrading.
+Compare your download with [SHA256SUMS](https://github.com/pgetsos/ScriptOrchard/releases/download/desktop-v1.0.0/SHA256SUMS). Only the RPM is signed. Follow the [verification instructions](docs/desktop.md#install-or-upgrade) before installing. Keep a separate copy of your workspace before upgrading.
 
 ## Install with Docker
 
@@ -94,7 +94,7 @@ Save this as `compose.yaml` beside `.env`.
 ```yaml
 services:
   writer:
-    image: pgetsos/script-orchard:0.12.0
+    image: pgetsos/script-orchard:1.0.0
     restart: unless-stopped
     init: true
     env_file: .env
@@ -124,7 +124,7 @@ To stop it and keep your projects, run `docker compose down` without `-v`.
 Run this command from the folder containing `.env`.
 
 ```sh
-docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:0.12.0
+docker run -d --init --name script-orchard --restart unless-stopped --env-file .env -p 127.0.0.1:3017:3000 -v script-orchard-data:/data --read-only --cap-drop=ALL --security-opt=no-new-privileges pgetsos/script-orchard:1.0.0
 ```
 
 ### Sign in
@@ -167,7 +167,7 @@ Open **Settings → AI** to configure a provider. The request meter estimates ho
 
 ## Code signing policy
 
-The Windows installers for Desktop 1.0 RC2 and Desktop Bridge v0.12.0 are unsigned. We have submitted our application to the SignPath Foundation and are awaiting review. See the [Code signing policy](CODE_SIGNING.md) for release responsibilities and verification, and the [Privacy policy](PRIVACY.md) for storage, update checks and optional AI connections.
+The Windows installers for Desktop 1.0 and Desktop Bridge v1.0.0 are unsigned. We have submitted our application to the SignPath Foundation and are awaiting review. See the [Code signing policy](CODE_SIGNING.md) for release responsibilities and verification, and the [Privacy policy](PRIVACY.md) for storage, update checks and optional AI connections.
 
 ## Documentation
 

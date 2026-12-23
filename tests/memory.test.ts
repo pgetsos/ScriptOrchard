@@ -89,7 +89,7 @@ test("short names are found by words, and only as words", async () => {
   });
 });
 
-test("a manuscript of seven thousand passages is searched by meaning", async () => {
+test("a manuscript of seven thousand passages is searched by meaning", async (t) => {
   using dir = mkdtempDisposableSync(join(tmpdir(), "so-memory-"));
   reset(true);
   const db = memory.useIndex(join(dir.path, "memory.sqlite"));
@@ -99,7 +99,11 @@ test("a manuscript of seven thousand passages is searched by meaning", async () 
     );
     corpus[6543] = item("Mara hides the brass key under the lighthouse", 6543);
     const query = "Mara hides brass key lighthouse";
+    const exec = t.mock.method(db, "exec");
     const found = await memory.recall(corpus, query, signal);
+    // Each write waits for the disk, which can take a tenth of a second.
+    const writes = exec.mock.calls.filter((c) => c.arguments[0] === "COMMIT");
+    assert.ok(writes.length > 0 && writes.length < 20, writes.length + "");
     assert.equal(found.mode, "semantic");
     assert.equal(found.hits[0].scene, "s6543");
     assert.deepEqual([found.indexed, found.total], [7000, 7000]);

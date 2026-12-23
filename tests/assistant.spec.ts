@@ -24,6 +24,28 @@ async function openAssistant(page: Page) {
 }
 const last = <T>(list: T[]) => list[list.length - 1];
 
+test("what is typed the moment the assistant opens stays", async ({
+  studio: { page },
+}) => {
+  await page.evaluate(() => {
+    const drawn = new MutationObserver(() => {
+      const box = document.querySelector<HTMLTextAreaElement>(
+        ".assistant textarea",
+      );
+      if (!box) return;
+      drawn.disconnect();
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!.set!.call(box, "How does");
+      box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
+  });
+  await openAssistant(page);
+  await expect(box(page)).toHaveValue("How does");
+});
+
 test("a stopped reply is kept and can be continued", async ({
   studio: { page, url },
   stub,

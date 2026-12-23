@@ -720,6 +720,7 @@
   "tests/audit.test.ts",
   "tests/author.test.ts",
   "tests/authors.test.ts",
+  "tests/axe.ts",
   "tests/backup-download.test.ts",
   "tests/backups.spec.ts",
   "tests/body.test.ts",

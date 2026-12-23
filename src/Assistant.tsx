@@ -166,7 +166,11 @@ export function Assistant({ s }: { s: Studio }) {
     if (pending) list.current?.focus({ preventScroll: true });
     else focusInput();
   }, [pending]);
+  // Only for another project. Someone may type before the first effects run.
+  const epoch = useRef(s.epoch);
   useEffect(() => {
+    if (epoch.current === s.epoch) return;
+    epoch.current = s.epoch;
     setDrafts({});
     change({ extra: [] });
   }, [s.epoch]);

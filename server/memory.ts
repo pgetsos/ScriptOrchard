@@ -12,6 +12,8 @@ const endpoint = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(
 );
 /** How long one search may spend on passages it sees for the first time. */
 const patience = 30000;
+/** The time between two writes. Nobody is served while one waits for the disk. */
+const rest = 2000;
 /** The most vectors kept, about 1.5 kB each. The oldest go first. */
 const keptVectors = 100_000;
 
@@ -209,25 +211,38 @@ export async function recall(
     });
     const queue = [...missing].sort(([, a], [, b]) => words[b] - words[a]);
     const end = Date.now() + patience;
-    for (let i = 0; i < queue.length && Date.now() < end; i += 32) {
-      const batch = queue.slice(i, i + 32);
+    let fresh: [string, Float32Array][] = [],
+      next = Date.now() + rest;
+    const keep = () => {
       try {
-        const values = await embed(
-          batch.map(([, at]) => corpus[at].text),
-          signal,
-        );
-        const fresh = batch.map(([key], j) => [key, values[j]] as const);
-        for (const [key, v] of fresh) vectors.set(key, v);
-        if (db.isOpen)
-          remember(
-            db,
-            fresh.map(([key, v]) => [key, v]),
-          );
-      } catch (e) {
-        // Continue with what is there.
-        if (signal.aborted || !vectors.size) throw e;
-        break;
+        if (fresh.length && db.isOpen) remember(db, fresh);
+      } catch {
+        // This search has them, and the next one makes them again.
       }
+      fresh = [];
+      next = Date.now() + rest;
+    };
+    try {
+      for (let i = 0; i < queue.length && Date.now() < end; i += 32) {
+        const batch = queue.slice(i, i + 32);
+        try {
+          const values = await embed(
+            batch.map(([, at]) => corpus[at].text),
+            signal,
+          );
+          batch.forEach(([key], j) => {
+            vectors.set(key, values[j]);
+            fresh.push([key, values[j]]);
+          });
+        } catch (e) {
+          // Continue with what is there.
+          if (signal.aborted || !vectors.size) throw e;
+          break;
+        }
+        if (Date.now() > next) keep();
+      }
+    } finally {
+      keep();
     }
     const scores = keys.map((key) => {
       const v = vectors.get(key);

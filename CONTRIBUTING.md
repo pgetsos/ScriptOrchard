@@ -35,7 +35,7 @@ For optional deployment checks, `node --env-file=.env tests/staging.mjs` verifie
 
 For a stability run, use `node --expose-gc tests/desktop-soak.mjs 600`. It creates a temporary million-word manuscript, repeatedly saves, checks the word count, verifies scheduled snapshots and reopens the database. The result reports retained JavaScript heap and peak sampled RSS in MiB.
 
-For the desktop release candidate, use the artifact-only workflow on staging. The Flatpak build follows the [Electron BaseApp and Zypak packaging guidance](https://docs.flatpak.org/en/latest/electron.html). Validate the generated bundle and permissions before any store submission.
+For a Desktop candidate, use the artifact-only workflow on staging. The Flatpak build follows the [Electron BaseApp and Zypak packaging guidance](https://docs.flatpak.org/en/latest/electron.html). Validate the generated bundle and permissions before any store submission.
 
 ### Texts and languages
 
@@ -68,15 +68,15 @@ Keep credentials, personal writing, backups, model caches, deployment addresses 
 
 Use plain source files and keep personal configuration outside the tracked tree. Run `npm run files` to list new source files in `source-files.json`. The build reads only those files and places the archive in `release/source.zip`. Rebuild after changing code, tests, documentation or licenses. Review the uncompressed archive, build it in a fresh directory, and check its contents against the source actually deployed. Never distribute a copy of the development database or the private repository history.
 
-## Build the standalone Desktop preview
+## Build standalone Desktop
 
 Use Node.js 24 and run `npm ci`, `npm run build` and `node --test tests/standalone.test.ts`. The integration test creates a temporary local workspace and checks that edits survive a restart and that requests from outside the window are denied.
 
-Dispatch [Build standalone Desktop candidate](.github/workflows/desktop.yml) on the intended commit. The standalone version comes from `desktopVersion` in `packaging/standalone/policy.json`. Keep the Flatpak release metadata in sync. The workflow takes Node.js from `packaging/runtime.mjs` and Electron from `packaging/standalone/electron.mjs`, both with pinned hashes, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. For RC2, run the workflow on staging and use the workflow artifacts for testing. Do not tag an artifact build as a stable release. The artifacts include the per-user Windows installer, DEB, RPM, Flatpak, AppImage and matching source ZIP.
+Dispatch [Build standalone Desktop candidate](.github/workflows/desktop.yml) on the intended commit. The standalone version comes from `desktopVersion` in `packaging/standalone/policy.json`. Keep the Flatpak release metadata in sync. The workflow takes Node.js from `packaging/runtime.mjs` and Electron from `packaging/standalone/electron.mjs`, both with pinned hashes, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. Try the artifacts of a run before you tag its commit. They include the per-user Windows installer, DEB, RPM, Flatpak, AppImage and matching source ZIP.
 
-Publish only the artifacts of a successful run. Include SHA-256 checksums, target the tested commit, and mark the GitHub release as a prerelease with a `desktop-v` tag. The stable release workflow uses `v` tags.
+Publish only the artifacts of a successful run. Desktop tags start with `desktop-v`, such as `desktop-v1.0.0` or `desktop-v1.1.0-rc.1`. The web release workflow uses `v` tags.
 
-For a Desktop RC, tag the exact tested commit after merging it into master. Dispatch [Prepare Desktop prerelease](.github/workflows/desktop-release.yml) on master with the tag and successful Desktop candidate run ID. It verifies both original archives, signs the standalone RPM in the protected environment, checks installation on openSUSE Leap and creates a draft. Review the files and replace the draft notes before publishing as a prerelease.
+Tag the exact tested commit after merging it into master. Dispatch [Prepare Desktop release](.github/workflows/desktop-release.yml) on master with the tag and ID of a Desktop candidate run whose Windows and Linux x64 builds passed. It verifies both original archives, signs the standalone RPM in the protected environment, checks installation on openSUSE Leap and creates a draft. A tag with `-rc.` makes it a prerelease. Review the files and replace the draft notes before publishing. Leave **Set as the latest release** off, because the Bridge looks for its updates in the latest release.
 
 ## Build a versioned release
 

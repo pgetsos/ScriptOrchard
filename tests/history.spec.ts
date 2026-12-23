@@ -63,10 +63,6 @@ test("history opens every version of a long scene and names a damaged one", asyn
     }
     expect(project.title).not.toContain("Version");
     const [first, second, third] = versions.keys();
-    using db = new DatabaseSync(join(dir, "writer.sqlite"));
-    db.prepare("UPDATE revisions SET body=substr(body,1,100) WHERE id=?").run(
-      third,
-    );
 
     await page.reload();
     await expect(scene).toBeVisible();
@@ -79,6 +75,11 @@ test("history opens every version of a long scene and names a damaged one", asyn
     const row = (id: number) =>
       dialog.getByRole("button", { name: new RegExp("^#" + id + " ") });
     await expect(row(third)).toBeEnabled();
+    // Only now, or the server can notice it before anyone opens it.
+    using db = new DatabaseSync(join(dir, "writer.sqlite"));
+    db.prepare("UPDATE revisions SET body=substr(body,1,100) WHERE id=?").run(
+      third,
+    );
     await row(third).click();
     await expect(dialog.getByRole("alert")).toContainText(
       "This version is damaged and can't be opened.",

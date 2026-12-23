@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -19,7 +19,6 @@ import {
 } from "docx";
 import { png } from "./manuscripts.ts";
 import { blank, newAct, newChapter, type Project } from "../shared/model.ts";
-import { faded } from "./faded";
 
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`;
@@ -288,7 +287,6 @@ test("the import screen works from the keyboard on a phone", async ({
     await page.evaluate((t) => {
       document.documentElement.dataset.theme = t;
     }, theme);
-    await faded(page);
     const { violations } = await new AxeBuilder({ page })
       .include("dialog")
       .analyze();

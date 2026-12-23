@@ -18,5 +18,5 @@
     <screenshot type="default"><caption>Write and organize a manuscript</caption><image>https://raw.githubusercontent.com/pgetsos/ScriptOrchard/staging/docs/desktop-writing.png</image></screenshot>
     <screenshot><caption>Open a recent project</caption><image>https://raw.githubusercontent.com/pgetsos/ScriptOrchard/staging/docs/desktop-projects.png</image></screenshot>
   </screenshots>
-  <releases><release version="1.0.0-rc.2" type="development" date="2026-12-21"/><release version="1.0.0-rc.1" type="development" date="2026-12-20"/></releases>
+  <releases><release version="1.0.0" type="stable" date="2026-12-23"/><release version="1.0.0-rc.2" type="development" date="2026-12-21"/><release version="1.0.0-rc.1" type="development" date="2026-12-20"/></releases>
 </component>

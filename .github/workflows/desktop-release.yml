@@ -1,4 +1,4 @@
-name: Prepare Desktop prerelease
+name: Prepare Desktop release
 on:
   workflow_dispatch:
     inputs:
@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       tag:
-        description: Existing desktop-vX.Y.Z-rc.N tag on the tested commit
+        description: Existing desktop-vX.Y.Z or desktop-vX.Y.Z-rc.N tag on the tested commit
         required: true
         type: string
 
@@ -31,13 +31,16 @@ jobs:
           RUN: ${{ inputs.run_id }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && "$RUN" =~ ^[0-9]+$ ]]
+          [[ "$TAG" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ && "$RUN" =~ ^[0-9]+$ ]]
           sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
           test "$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq .merge_base_commit.sha)" = "$sha"
           gh api "repos/$GH_REPO/actions/runs/$RUN" | jq -e --arg sha "$sha" --arg repo "$GH_REPO" '
             .head_sha == $sha and .head_repository.full_name == $repo and
             .path == ".github/workflows/desktop.yml" and .event == "workflow_dispatch" and
-            (.head_branch == "master" or .head_branch == "staging") and .conclusion == "success"' >/dev/null
+            (.head_branch == "master" or .head_branch == "staging") and .status == "completed"' >/dev/null
+          # Not the result of the whole run, which also has the experimental builds.
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" | jq -e '
+            [.jobs[] | select(.name | startswith("build (")) | .conclusion] == ["success", "success"]' >/dev/null
           version=${TAG#desktop-v}
           gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts" > artifacts.json
           mkdir files rpm
@@ -111,7 +114,7 @@ jobs:
           cd rpm
           set -- *.rpm
           [[ $# == 1 ]]
-          [[ "$1" =~ ^ScriptOrchard-Desktop-[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+-linux-x64\.rpm$ ]]
+          [[ "$1" =~ ^ScriptOrchard-Desktop-[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?-linux-x64\.rpm$ ]]
           file="$1"
           test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
           GNUPGHOME=$(mktemp -d)
@@ -238,5 +241,8 @@ jobs:
           if ((${#extra[@]})); then
             notes+=$'\n\n**Experimental and unsigned:** Desktop for macOS and for Linux on ARM. They pass an automatic start test only.'
           fi
-          gh release create "$TAG" ./* --verify-tag --draft --prerelease --latest=false \
+          kind=()
+          if [[ "$TAG" == *-rc.* ]]; then kind=(--prerelease); fi
+          # Never the latest release, where the Bridge looks for its own updates.
+          gh release create "$TAG" ./* --verify-tag --draft "${kind[@]}" --latest=false \
             --title "Script Orchard Desktop ${TAG#desktop-v}" --notes "$notes"

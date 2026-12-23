@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { expect, test as base, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -9,7 +9,6 @@ import { merge3 } from "../shared/merge.ts";
 import { outline } from "../shared/model.ts";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
-import { faded } from "./faded";
 
 const [port] = await freePorts(1);
 const url = `http://127.0.0.1:${port}/`,
@@ -166,7 +165,6 @@ test("two versions of one sentence are both kept until a writer chooses", async 
       await page.evaluate((x) => {
         document.documentElement.dataset.theme = x;
       }, theme);
-      await faded(page);
       const { violations } = await new AxeBuilder({ page })
         .include("dialog")
         .analyze();

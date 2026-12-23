@@ -2,7 +2,7 @@ import { freePorts } from "./ports";
 import { readFileSync } from "node:fs";
 import { chooseWritingAndGames } from "./onboarding";
 import { test as base, expect, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -736,7 +736,14 @@ test("a new workspace offers a first project without inventing one", async ({
   await press("Cancel");
   await expect(heading("New project")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New project" })).toBeFocused();
-  await press("New project");
+  // The cursor is there at once, so it can't jump out of the title later.
+  const at = await page
+    .getByRole("button", { name: "New project" })
+    .evaluate((button: HTMLButtonElement) => {
+      button.click();
+      return document.activeElement?.id;
+    });
+  expect(at).toBe("template-picker");
   await expect(title).toHaveValue("The salt road");
   await page.locator("#template-picker").selectOption("novel");
   await title.press("Enter");

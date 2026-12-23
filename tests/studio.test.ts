@@ -15,7 +15,7 @@ import { openStore } from "../server/storage.ts";
 import { word } from "../server/word.ts";
 import { fromWord } from "../server/read-word.ts";
 import { importer } from "../server/imports/worker.ts";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import {
   choice,
   line,
@@ -166,11 +166,8 @@ test("Word title, chapter structure and script text round trip", async () => {
   assert.equal(outline(result)[1].scene.body, "<p>Γεια</p>");
 });
 /** Reads a Word file the way the server does, in a worker. */
-async function importWord(
-  file: Uint8Array,
-  resourceLimits?: { maxOldGenerationSizeMb: number },
-): Promise<Project> {
-  const files = importer(resourceLimits && { resourceLimits });
+async function importWord(file: Uint8Array): Promise<Project> {
+  const files = importer();
   try {
     const found = await files.read(file, { type: "docx" });
     return JSON.parse(Buffer.from(found).toString()).project;
@@ -178,7 +175,7 @@ async function importWord(
     await files.close();
   }
 }
-test("crafted Word files can't exhaust the server", async () => {
+test("crafted files don't exhaust the server", async () => {
   const p = blank();
   p.title = "One";
   const parts = unzipSync(await word(p));
@@ -199,17 +196,14 @@ test("crafted Word files can't exhaust the server", async () => {
   await assert.rejects(fromWord(bomb), { code: "ERR_BUFFER_TOO_LARGE" });
   await assert.rejects(importWord(bomb));
 
-  // A small file that needs a lot of memory only ends its own worker.
-  const body = strFromU8(parts["word/document.xml"]).replace(
-    /<w:body>[^]*<\/w:body>/,
-    "<w:body>" + "<w:p/>".repeat(500_000) + "</w:body>",
+  // A file that needs too much memory only ends its own worker. It fills up in
+  // small steps, so Node can stop it in time.
+  const tight = importer({ resourceLimits: { maxOldGenerationSizeMb: 32 } });
+  await assert.rejects(
+    tight.read(Buffer.from("# a\n".repeat(400_000)), { type: "md" }),
+    { code: "ERR_WORKER_OUT_OF_MEMORY" },
   );
-  const dense = Buffer.from(
-    zipSync({ ...parts, "word/document.xml": strToU8(body) }),
-  );
-  await assert.rejects(importWord(dense, { maxOldGenerationSizeMb: 48 }), {
-    code: "ERR_WORKER_OUT_OF_MEMORY",
-  });
+  await tight.close();
   // The next import still works.
   assert.equal((await importWord(await word(p))).title, "One");
 });

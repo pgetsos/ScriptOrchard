@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import { expect, type Page } from "@playwright/test";
 import { freshGame } from "../shared/game.ts";
 import { test as shared } from "./desk";

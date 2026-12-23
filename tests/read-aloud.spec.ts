@@ -1,7 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./desk";
-import { faded } from "./faded";
 
 type Voice = { name: string; lang: string; localService: boolean };
 const english: Voice = { name: "Ada", lang: "en-GB", localService: true };
@@ -199,7 +198,6 @@ test("reading aloud fits a phone and every theme", async ({ desk }) => {
     await page.evaluate((name) => {
       document.documentElement.dataset.theme = name;
     }, theme);
-    await faded(page);
     const { violations } = await new AxeBuilder({ page })
       .include(".read-aloud")
       .include(".tiptap")

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "./axe";
 import type { Page } from "@playwright/test";
 import {
   addDays,
@@ -9,7 +9,6 @@ import {
   type Writing,
 } from "../shared/writingDays";
 import { expect, test } from "./desk";
-import { faded } from "./faded";
 
 const statistics = async (page: Page) => {
   await page.keyboard.press("ControlOrMeta+k");
@@ -205,7 +204,6 @@ test("statistics are read, changed and exported from the keyboard", async ({
     await page.evaluate((name) => {
       document.documentElement.dataset.theme = name;
     }, theme);
-    await faded(page);
     const { violations } = await new AxeBuilder({ page })
       .include("dialog[open]")
       .analyze();
