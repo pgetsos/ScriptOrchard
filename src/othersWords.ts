@@ -15,10 +15,17 @@ import { notify } from "./ui";
 // so an Undo or Redo that would remove some is not made. A shared draft needs
 // none of this: its Undo only knows what was written here.
 
-type Range = { from: number; to: number };
+type Range = {
+  from: number;
+  to: number;
+  /** Someone here deleted it, and Undo brought it back. Redo may delete it. */
+  back?: boolean;
+};
 type Others = {
   /** Where the text came from others, in order. */
   ranges: readonly Range[];
+  /** Words that were deleted here, with the parts that came from others. */
+  taken: ReadonlyMap<string, readonly Range[]>;
   /** Words that others added to a footnote, by its id. */
   notes: ReadonlyMap<string, ReadonlySet<string>>;
 };
@@ -28,21 +35,75 @@ export const byOthers = (tr: Transaction) => tr.setMeta(key, true);
 
 const letters = /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*/gu;
 const wordsOf = (text: string) => text.toLowerCase().match(letters) ?? [];
+/** Written without spaces, where each character can be a word. */
+const dense =
+  /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
 
-/** The whole words in a range, and its pictures. Not a corrected letter. */
-function inside(doc: PMNode, { from, to }: Range) {
-  const found: string[] = [];
+type Line = Range & { text: string };
+/** What a range holds of each paragraph. A picture is one sign. */
+function lines(doc: PMNode, { from, to }: Range) {
+  const found: Line[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type.name === "figure" && pos >= from) found.push("\ufffc");
+    if (node.type.name === "figure" && pos >= from)
+      found.push({ text: "\ufffc", from: pos, to: pos + node.nodeSize });
     if (!node.isTextblock) return true;
-    const text = node.textBetween(0, node.content.size, "", "\ufffc");
-    for (const { 0: word, index } of text.toLowerCase().matchAll(letters)) {
-      const at = pos + 1 + index;
-      if (at >= from && at + word.length <= to) found.push(word);
-    }
+    const start = Math.max(from, pos + 1),
+      end = Math.min(to, pos + 1 + node.content.size);
+    if (start < end)
+      found.push({
+        text: node.textBetween(start - pos - 1, end - pos - 1, "", "\ufffc"),
+        from: start,
+        to: end,
+      });
     return false;
   });
   return found;
+}
+/** A word or picture, and how far a range covers it. */
+type Piece = Line & { word: string; start: number };
+/**
+ * The words in a range, and its pictures. Of a word that is only partly in it,
+ * a letter or two are a correction, and don't make it theirs.
+ */
+function pieces(doc: PMNode, range: Range) {
+  const found: Piece[] = [];
+  for (const line of lines(doc, range)) {
+    if (line.text === "\ufffc")
+      found.push({ ...line, word: line.text, start: line.from });
+    const { parent, parentOffset } = doc.resolve(line.from);
+    const whole = parent.textBetween(0, parent.content.size, "", "\ufffc");
+    for (const { 0: word, index } of whole.matchAll(letters)) {
+      const from = Math.max(parentOffset, index),
+        to = Math.min(parentOffset + line.text.length, index + word.length),
+        text = whole.slice(from, to);
+      if (from >= to) continue;
+      if (text.length < 3 && text.length * 2 < word.length && !dense.test(text))
+        continue;
+      const at = line.from - parentOffset;
+      found.push({
+        text,
+        from: at + from,
+        to: at + to,
+        word,
+        start: at + index,
+      });
+    }
+  }
+  return found;
+}
+
+/** Finds deleted words of others in what Undo brought back. */
+function returned(doc: PMNode, now: Range, taken: Others["taken"]) {
+  if (!taken.size) return;
+  return pieces(doc, now).flatMap(({ word, start, from, to }) =>
+    (taken.get(word) ?? [])
+      .map((part) => ({
+        from: Math.max(from, start + part.from),
+        to: Math.min(to, start + part.to),
+        back: true,
+      }))
+      .filter((part) => part.from < part.to),
+  );
 }
 
 /** Goes through the changes of a transaction, one by one. */
@@ -55,7 +116,7 @@ function follow(
     old: Range;
     now: Range;
     gone: Range[];
-  }) => Range | undefined,
+  }) => Range[] | undefined,
 ) {
   tr.mapping.maps.forEach((map, i) => {
     const before = tr.docs[i],
@@ -69,34 +130,43 @@ function follow(
           // Someone can write in the middle of what others wrote.
           return from === to && r.from < from && from < r.to
             ? [
-                { from: r.from, to: from },
-                { from, to: r.to },
+                { ...r, to: from },
+                { ...r, from },
               ]
             : [r];
-        gone.push({ from: Math.max(r.from, from), to: Math.min(r.to, to) });
+        gone.push({
+          ...r,
+          from: Math.max(r.from, from),
+          to: Math.min(r.to, to),
+        });
         return [
-          { from: r.from, to: from },
-          { from: to, to: r.to },
+          { ...r, to: from },
+          { ...r, from: to },
         ].filter((x) => x.from < x.to);
       });
-      const more = visit({
+      const theirs = visit({
         before,
         after,
         old: { from, to },
         now: { from: newFrom, to: newTo },
         gone,
       });
-      if (more) added.push(more);
+      if (theirs) added.push(...theirs);
     });
     ranges = [
-      ...kept.map((r) => ({ from: map.map(r.from, 1), to: map.map(r.to, -1) })),
+      ...kept.map((r) => ({
+        ...r,
+        from: map.map(r.from, 1),
+        to: map.map(r.to, -1),
+      })),
       ...added,
     ]
       .filter((r) => r.from < r.to)
       .sort((a, b) => a.from - b.from)
       .reduce<Range[]>((list, r) => {
         const last = list.at(-1);
-        if (last && r.from <= last.to) last.to = Math.max(last.to, r.to);
+        if (last && r.from <= last.to && !last.back === !r.back)
+          last.to = Math.max(last.to, r.to);
         else list.push({ ...r });
         return list;
       }, []);
@@ -145,22 +215,24 @@ function robbed({ notes }: Others, before: PMNode, after: PMNode) {
     );
   });
 }
-/** Whether a transaction removes words of others from the text. */
+const undoing = (tr: Transaction): { redo: boolean } | undefined =>
+  tr.getMeta("history$");
+/** Whether an Undo or Redo removes words of others from the text. */
 function removes(tr: Transaction, { ranges }: Others) {
   if (!ranges.length) return false;
   const lost: string[] = [],
-    back = new Set<string>();
+    back: string[] = [];
   follow(tr, ranges, ({ before, after, now, gone }) => {
-    for (const range of gone) lost.push(...inside(before, range));
+    for (const range of gone)
+      if (!range.back || !undoing(tr)?.redo)
+        lost.push(...pieces(before, range).map((x) => x.text));
     // A paragraph that moves is removed and added.
-    for (const word of inside(after, now)) back.add(word);
+    for (const { text } of lines(after, now)) back.push(text);
     return undefined;
   });
-  return lost.some((word) => !back.has(word));
+  return lost.some((text) => !back.some((line) => line.includes(text)));
 }
 
-const undoing = (tr: Transaction): { redo: boolean } | undefined =>
-  tr.getMeta("history$");
 const refused = () =>
   notify(
     t(
@@ -175,24 +247,39 @@ export const OthersWords = Extension.create({
     new Plugin<Others>({
       key,
       state: {
-        init: () => ({ ranges: [], notes: new Map() }),
+        init: () => ({ ranges: [], taken: new Map(), notes: new Map() }),
         apply(tr, value) {
           if (!tr.docChanged) return value;
           const others = !!tr.getMeta(key);
-          if (!others && !value.ranges.length) return value;
+          if (!others && !value.ranges.length && !value.taken.size)
+            return value;
+          let taken: Map<string, readonly Range[]> | undefined;
           const ranges = follow(
             tr,
             value.ranges,
-            ({ before, after, old, now }) => {
-              if (!others) return;
+            ({ before, after, old, now, gone }) => {
+              if (!others) {
+                for (const range of gone)
+                  for (const x of pieces(before, range)) {
+                    const from = x.from - x.start,
+                      to = x.to - x.start,
+                      parts = (taken ?? value.taken).get(x.word) ?? [];
+                    if (parts.some((p) => p.from === from && p.to === to))
+                      continue;
+                    taken ??= new Map(value.taken);
+                    taken.set(x.word, [...parts, { from, to }]);
+                  }
+                return undoing(tr) && returned(after, now, value.taken);
+              }
               const text = (doc: PMNode, { from, to }: Range) =>
                 doc.textBetween(from, to, "\n", "\ufffc");
               // The same words with another format are nobody else's.
-              return text(before, old) === text(after, now) ? undefined : now;
+              return text(before, old) === text(after, now) ? undefined : [now];
             },
           );
           return {
             ranges,
+            taken: taken ?? value.taken,
             notes: others
               ? withNotes(value.notes, tr.before, tr.doc)
               : value.notes,

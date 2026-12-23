@@ -57,6 +57,18 @@ test("Undo leaves a paragraph that somebody else put between", async ({
   await expect.poll(() => words(desk)).not.toContain("Hers.");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => words(desk)).toContain("Hers.");
+  // Back in the text, they are safe from the next Undo as before.
+  await expect(refused(page)).toBeHidden({ timeout: 12_000 });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => words(desk)).toBe(both);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(refused(page)).toBeVisible();
+  expect(await words(desk)).toBe(both);
+  // Redo takes out what was deleted on purpose.
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => words(desk)).toContain("End. Later.");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => words(desk)).not.toContain("Hers.");
 });
 
 test("Undo leaves what somebody else wrote in the same footnote", async ({
