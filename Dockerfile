@@ -1,9 +1,15 @@
 # The digest fixes the exact image for every architecture. Dependabot updates it.
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS source
+WORKDIR /sent
+COPY . .
+# Leaves out what source-files.json doesn't list, such as private notes.
+RUN node ci/listed.mjs /app
+
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /app
-COPY package*.json ./
+COPY --from=source /app/package.json /app/package-lock.json ./
 RUN npm ci
-COPY . .
+COPY --from=source /app ./
 RUN npm test && npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
@@ -13,10 +19,10 @@ RUN mkdir /data /backups && chown node:node /data /backups
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/release ./release
-COPY server ./server
-COPY shared ./shared
-COPY packaging/standalone/policy.json ./packaging/standalone/policy.json
-COPY package.json ./
+COPY --from=source /app/server ./server
+COPY --from=source /app/shared ./shared
+COPY --from=source /app/packaging/standalone/policy.json ./packaging/standalone/policy.json
+COPY --from=source /app/package.json ./
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"

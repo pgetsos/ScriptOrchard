@@ -1,6 +1,7 @@
 import { stripTags } from "../shared/text.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { log, logEvery } from "./log.ts";
+import { moved, webAddress } from "./outbound.ts";
 import { sealer } from "./seal.ts";
 import { settings } from "./settings.ts";
 // Model names from the endpoint get this prefix, which no Ollama name can use.
@@ -20,16 +21,7 @@ export type Reply = {
 };
 // Accepts a base such as http://127.0.0.1:1234/v1. A bare origin gets /v1.
 export function normalizeBase(value: string) {
-  let url: URL;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw Error("Enter a full http or https address.");
-  }
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password)
-    throw Error("Use an http or https address without a user name.");
-  if (url.search || url.hash)
-    throw Error("Remove the query or fragment from the address.");
+  const url = webAddress(value);
   return url.origin + (url.pathname.replace(/\/+$/, "") || "/v1");
 }
 export function modelList(value: unknown) {
@@ -411,13 +403,12 @@ export function openai(
       const key = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
       if (key && (key.length > 4096 || /[\s\0]/.test(key)))
         throw Error("Check the API key.");
-      // A key saved for one address is never sent to another.
-      const moved =
-        !!before.baseUrl &&
-        !!next.baseUrl &&
-        new URL(before.baseUrl).origin !== new URL(next.baseUrl).origin;
       if (key) next.key = box.seal(key);
-      else if (input.clearKey === true || !next.baseUrl || moved)
+      else if (
+        input.clearKey === true ||
+        !next.baseUrl ||
+        moved(before.baseUrl, next.baseUrl)
+      )
         delete next.key;
     }
     write("openai", next);

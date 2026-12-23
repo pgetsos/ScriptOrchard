@@ -11,8 +11,11 @@ export const formats = {
     extension: "pdf",
     name: "Screenplay",
   },
+  finalDraft: { path: "final-draft", extension: "fdx", name: "Final Draft" },
   word: { path: "word", extension: "docx", name: "Word" },
   markdown: { path: "manuscript", extension: "md", name: "Markdown" },
+  chapters: { path: "chapters", extension: "zip", name: "Markdown chapters" },
+  text: { path: "text", extension: "txt", name: "Plain text" },
 } as const;
 export type Format = keyof typeof formats;
 
@@ -158,7 +161,8 @@ export function applies(
   name: Choice | Flag,
   { format, style }: Pick<ExportOptions, "format" | "style">,
 ) {
-  const paged = format === "pdf" || format === "word";
+  const paged = format === "pdf" || format === "word",
+    script = format === "screenplay" || format === "finalDraft";
   switch (name) {
     case "page":
       return paged || format === "screenplay";
@@ -170,11 +174,11 @@ export function applies(
     case "mark":
       return book.includes(format);
     case "titles":
-      return format !== "screenplay";
+      return !script;
     case "numbers":
-      return format === "screenplay";
+      return script;
     case "comments":
-      return format === "word";
+      return format === "word" || format === "finalDraft";
   }
   // What is left belongs to finished books.
   if (!book.includes(format) || (paged && style === "manuscript")) return false;

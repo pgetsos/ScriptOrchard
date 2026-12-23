@@ -3,7 +3,7 @@ import { outline, type Project } from "../shared/model";
 import { Compare } from "./Planning";
 import type { Studio } from "./store";
 
-const count = (n: number, one: string, many: string) =>
+export const count = (n: number, one: string, many: string) =>
   n.toLocaleString() + " " + (n === 1 ? one : many);
 
 /** What a file or an earlier version holds, before it replaces anything. */

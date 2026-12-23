@@ -19,8 +19,11 @@ import { resealFactors } from "./factors.ts";
 import { log } from "./log.ts";
 import { transaction } from "./migrate.ts";
 import { resealEndpoint } from "./openai.ts";
+import { passkeyTables } from "./passkeys.ts";
 import { sealer } from "./seal.ts";
+import { resealSecrets } from "./secrets.ts";
 import { settings } from "./settings.ts";
+import { tokenTables } from "./tokens.ts";
 
 /** The key locked with a password. The id tells which key it is. */
 type Locked = { id: string; salt: string; box: string };
@@ -84,12 +87,13 @@ function writeKey(path: string, key: string) {
 function reseal(db: DatabaseSync, from: string, to: string) {
   resealFactors(db, from, to);
   resealEndpoint(db, from, to);
+  resealSecrets(db, from, to);
 }
 
 /**
  * Finds or creates the key when the server starts. A changed WRITER_PASSWORD
- * is how an owner gets back in: it ends every session and replaces a password
- * the owner had chosen in the app.
+ * is how an owner gets back in: it ends every session, removes the owner's
+ * passkeys and tokens and replaces a password the owner had chosen in the app.
  */
 export function workspaceKey(db: DatabaseSync, dir: string, password: string) {
   const path = join(dir, "secret.key"),
@@ -109,7 +113,11 @@ export function workspaceKey(db: DatabaseSync, dir: string, password: string) {
   else if (!opened)
     transaction(db, () => {
       ownerPassword(db, password).forget();
-      db.exec("DELETE FROM sessions");
+      passkeyTables(db);
+      tokenTables(db);
+      db.exec(
+        "DELETE FROM sessions; DELETE FROM passkeys WHERE name='owner'; DELETE FROM tokens WHERE name='owner'",
+      );
       // Its values stay unreadable until a start with the password it needs.
       if (copy.id !== idOf(key))
         write(

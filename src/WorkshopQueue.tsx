@@ -8,6 +8,7 @@ import { ask } from "./ui";
 import type { Studio } from "./store";
 import type { useWorkshop } from "./useWorkshop";
 import { note, preview, run } from "./workQueue";
+import { localDay } from "./wordGoals";
 import { chapterSource, type Job } from "./workTasks";
 
 function rows(p: Project) {
@@ -97,7 +98,7 @@ export function WorkshopQueue({
           id: id(),
           title: j.label,
           body: text,
-          date: new Date().toISOString().slice(0, 10),
+          date: localDay(),
           pinned: false,
         }),
       );

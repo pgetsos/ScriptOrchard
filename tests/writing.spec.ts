@@ -87,7 +87,9 @@ test.describe("input methods", () => {
     // Also in the very paragraph that has the unfinished word.
     await other.keyboard.press("Control+Home");
     await page.waitForTimeout(100);
-    await other.keyboard.type("Rain fell. ");
+    // In one go: half a word next to "The" would be a change of that sentence,
+    // which both changed then, and somebody would have to choose.
+    await other.keyboard.insertText("Rain fell. ");
     await expect
       .poll(() => body(desk), { timeout: 15000 })
       .toMatch(/^<p>Rain fell\. .*Bo did not\./);
@@ -209,6 +211,41 @@ test("the caret stays at its words when somebody else writes", async ({
   for (let i = 0; i < 6; i++) await page.keyboard.press("Control+z");
   await expect(desk.text.locator("p").last()).toHaveText("Anna slept.");
   await expect(desk.text).toContainText("Rain fell for days.");
+});
+
+test.describe("before a cursor is known", () => {
+  // It would answer these requests itself.
+  test.use({ serviceWorkers: "block" });
+
+  test("undo leaves what somebody else wrote", async ({ desk }) => {
+    const { page } = desk;
+    await desk.scenes({
+      title: "One",
+      body: "<p>The tide turned.</p><p>Anna slept.</p>",
+    });
+    await page.route("**/api/live?*", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), names: [], cursors: [] },
+      });
+    });
+    const other = await desk.join("friend", "editor");
+    await caretAfter(page, 1);
+    await page.keyboard.type(" Bo woke.");
+    await desk.saved();
+    await expect(other.locator(".tiptap")).toContainText("Bo woke.");
+    await caretAfter(other, 0);
+    await other.keyboard.insertText(" Rain fell.");
+    await expect(desk.text).toContainText("Rain fell.");
+    await page.keyboard.press("Control+z");
+    await expect(desk.text.locator("p").last()).toHaveText("Anna slept.");
+    await page.keyboard.press("Control+z");
+    await expect(desk.text).toContainText("Rain fell.");
+    const left = "<p>The tide turned. Rain fell.</p><p>Anna slept.</p>";
+    await expect.poll(() => body(desk)).toBe(left);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 });
 
 test("every paragraph has its own direction", async ({ desk }) => {

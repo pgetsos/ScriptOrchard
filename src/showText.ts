@@ -36,6 +36,34 @@ function hunks(
 const text = (node: PMNode) =>
   node.textBetween(0, node.content.size, undefined, "\ufffc");
 
+/**
+ * Leaves out the letters that a changed word keeps, or a caret between them
+ * would move to the end of the word.
+ */
+function trimmed(h: Hunk, old: PMNode, next: PMNode): Hunk {
+  const a = text(old).slice(h.from, h.to),
+    b = text(next).slice(h.newFrom, h.newTo);
+  const most = Math.min(a.length, b.length);
+  let start = 0,
+    end = 0;
+  while (start < most && a[start] === b[start]) start++;
+  // Never between the two halves of one character.
+  if (/[\ud800-\udbff]/.test(a[start - 1] ?? "")) start--;
+  while (end < most - start && a.at(-1 - end) === b.at(-1 - end)) end++;
+  if (/[\udc00-\udfff]/.test(a.at(-end) ?? "") && end) end--;
+  const kept = (from: number, newFrom: number, size: number) =>
+    old.slice(from, from + size).eq(next.slice(newFrom, newFrom + size));
+  // The same letters can have another formatting.
+  if (!kept(h.from, h.newFrom, start)) start = 0;
+  if (!kept(h.to - end, h.newTo - end, end)) end = 0;
+  return {
+    from: h.from + start,
+    to: h.to - end,
+    newFrom: h.newFrom + start,
+    newTo: h.newTo - end,
+  };
+}
+
 const vocabulary = (node: PMNode) =>
   new Set(text(node).match(/[\p{L}\p{N}]+/gu));
 /** Whether two blocks are versions of the same one: they share most words. */
@@ -66,12 +94,14 @@ function compare(
   if (old.isTextblock && next.isTextblock) {
     const parts = diffWordsWithSpace(text(old), text(next), { timeout: 60 });
     if (!parts) return false;
-    for (const h of hunks(parts, (p: { value: string }) => p.value.length))
+    for (const hunk of hunks(parts, (p: { value: string }) => p.value.length)) {
+      const h = trimmed(hunk, old, next);
       edits.push({
         from: start + h.from,
         to: start + h.to,
         slice: next.slice(h.newFrom, h.newTo),
       });
+    }
     return true;
   }
   const a = [...old.children],

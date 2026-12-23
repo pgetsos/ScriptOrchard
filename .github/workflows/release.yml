@@ -46,8 +46,8 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files | LC_ALL=C sort > "$RUNNER_TEMP/tracked"
-          sed -n 's/^!//p' .dockerignore | LC_ALL=C sort > "$RUNNER_TEMP/includes"
-          diff -u "$RUNNER_TEMP/tracked" "$RUNNER_TEMP/includes"
+          sed -n 's/^  "\(.*\)",\{0,1\}$/\1/p' source-files.json | LC_ALL=C sort > "$RUNNER_TEMP/listed"
+          diff -u "$RUNNER_TEMP/tracked" "$RUNNER_TEMP/listed"
       - name: Install tray build and test dependencies
         run: |
           sudo apt-get update -qq

@@ -776,7 +776,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
               <StartOption
                 icon={FolderOpen}
                 title={window.orchard ? "Open a file" : "Import a file"}
-                detail="Script Orchard, Word, Fountain or Markdown"
+                detail="Script Orchard, Word, Markdown, text or a screenplay"
                 disabled={busy}
                 onClick={() =>
                   window.orchard

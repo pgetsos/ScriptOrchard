@@ -29,6 +29,7 @@ import {
 } from "./revisions.ts";
 import { externalize, copyMedia, hasInlineMedia, referenced } from "./media.ts";
 import { log } from "./log.ts";
+import type { Saved } from "./webhooks.ts";
 
 export { readRevision, readStored };
 const HOUR = 3600000,
@@ -492,6 +493,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
    * no longer the newest. The project passed in stays as it is: read the
    * stored one from head(), where embedded media have become references.
    */
+  let watcher: ((change: Saved) => void) | undefined;
   function save(
     expected: number,
     value: Project,
@@ -503,6 +505,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     /** Whether a named version stays for good, or is thinned out by age. */
     keep = true,
   ) {
+    const before = watcher && head(book)?.project;
     const rev = transaction(() => {
       const before = head(book)?.project;
       if (!before || expected !== latest(book)) return null;
@@ -548,7 +551,18 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       auditSave(db, book, actor, kept, next.rev, changes(before, next.project));
       return next.rev;
     });
-    if (rev) pruneSoon(book);
+    if (rev) {
+      pruneSoon(book);
+      if (watcher && before)
+        watcher({
+          book,
+          rev,
+          label,
+          actor,
+          before,
+          project: head(book)!.project,
+        });
+    }
     return rev;
   }
   /** Copies changes to shared Codex entries to the other projects. */
@@ -696,6 +710,10 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
     books,
     universe,
     save,
+    /** Calls this after every save. */
+    watch(next: typeof watcher) {
+      watcher = next;
+    },
     prune,
     /** Every revision, newest first, with a mark on those that can't be read. */
     history(book = "main") {

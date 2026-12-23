@@ -1,0 +1,941 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Script Orchard",
+    "version": "1",
+    "description": "Read and write one project of a Script Orchard server with an access token. docs/api.md explains tokens, revisions and limits.",
+    "license": {
+      "name": "AGPL-3.0",
+      "identifier": "AGPL-3.0-only"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://writing.example/api/v1",
+      "description": "Your server"
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "paths": {
+    "/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "The project of this token",
+        "description": "Needs the read permission. A list, so that a program doesn’t have to know the id.",
+        "responses": {
+          "200": {
+            "description": "The project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projects"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getProject",
+        "summary": "Title, words and newest revision",
+        "description": "Needs the read permission.",
+        "responses": {
+          "200": {
+            "description": "The project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/outline": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getOutline",
+        "summary": "Acts, chapters and scenes in order, without their text",
+        "description": "Needs the read permission.",
+        "responses": {
+          "200": {
+            "description": "The outline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outline"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/words": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getWords",
+        "summary": "Words in the manuscript and written per day",
+        "description": "Needs the read permission.",
+        "responses": {
+          "200": {
+            "description": "The numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Words"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/scenes/{scene}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scene",
+          "in": "path",
+          "required": true,
+          "description": "The id of a scene from the outline.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getScene",
+        "summary": "The text of a scene",
+        "description": "Needs the read permission.",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "html keeps everything and is the default. markdown and text are easier to work with and leave some formatting out.",
+            "schema": {
+              "type": "string",
+              "enum": ["html", "markdown", "text"],
+              "default": "html"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scene",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scene"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putScene",
+        "summary": "Replace the text of a scene",
+        "description": "Needs the write permission. Refused with 409 when the text of this scene changed after the revision you name, or while people write in a shared draft of it. The version before stays in the history.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneText"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedScene"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/codex": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listEntries",
+        "summary": "Codex entries without their text",
+        "description": "Needs the read permission.",
+        "responses": {
+          "200": {
+            "description": "The entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entries"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/codex/{entry}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entry",
+          "in": "path",
+          "required": true,
+          "description": "The id of a Codex entry.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getEntry",
+        "summary": "A Codex entry",
+        "description": "Needs the read permission.",
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/exports/{format}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The id of the project the token was made for. GET /projects lists it.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "format",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": ["epub", "pdf", "screenplay", "word", "markdown"]
+          }
+        }
+      ],
+      "get": {
+        "operationId": "exportProject",
+        "summary": "The manuscript as a file",
+        "description": "Needs the export permission. The query takes the choices of the Export dialog.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page size of PDF and Word files.",
+            "schema": {
+              "type": "string",
+              "enum": ["a4", "letter", "a5", "trade"]
+            }
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "description": "Word only: a finished book, or what agents and publishers ask for.",
+            "schema": {
+              "type": "string",
+              "enum": ["book", "manuscript"]
+            }
+          },
+          {
+            "name": "titles",
+            "in": "query",
+            "description": "Print scene titles.",
+            "schema": {
+              "type": "string",
+              "enum": ["0", "1"]
+            }
+          },
+          {
+            "name": "contents",
+            "in": "query",
+            "description": "A page that lists the chapters.",
+            "schema": {
+              "type": "string",
+              "enum": ["0", "1"]
+            }
+          },
+          {
+            "name": "numbers",
+            "in": "query",
+            "description": "Scene numbers of a screenplay.",
+            "schema": {
+              "type": "string",
+              "enum": ["0", "1"]
+            }
+          },
+          {
+            "name": "comments",
+            "in": "query",
+            "description": "Scene comments as Word comments.",
+            "schema": {
+              "type": "string",
+              "enum": ["0", "1"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/epub+zip": {},
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {},
+              "text/markdown": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An access token from Settings, Account."
+      }
+    },
+    "responses": {
+      "400": {
+        "description": "Something in the request is missing or has another form.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "There is no token, or it ended, was removed, or its person may no longer write.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "403": {
+        "description": "The token lacks the permission, or the owner turned tokens off.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "404": {
+        "description": "There is nothing with this id in the project of the token.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "409": {
+        "description": "The scene changed since the revision you sent, or a shared draft is open. The answer has the newest revision.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "413": {
+        "description": "The text is too long.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "422": {
+        "description": "The file can’t be made from this manuscript.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "429": {
+        "description": "Too many requests. Retry-After says how many seconds to wait.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "503": {
+        "description": "Too many exports at the moment. Retry-After says how many seconds to wait.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong, for people."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The newest revision, after a conflict."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Names the request in the log of the server."
+          }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "required": ["id", "title", "revision", "words"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Grows with every save."
+          },
+          "words": {
+            "type": "integer",
+            "description": "Words, counted as the editor does."
+          }
+        }
+      },
+      "Projects": {
+        "type": "object",
+        "required": ["projects"],
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          }
+        }
+      },
+      "Outline": {
+        "type": "object",
+        "required": ["revision", "acts"],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The version of the project this was read from."
+          },
+          "acts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "chapters"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "chapters": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "title", "scenes"],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "scenes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "title", "status", "words"],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": ["string", "null"],
+                              "description": "Planned, Draft, Review, Complete or null."
+                            },
+                            "words": {
+                              "type": "integer",
+                              "description": "Words, counted as the editor does."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Words": {
+        "type": "object",
+        "required": ["revision", "words", "days"],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The version of the project this was read from."
+          },
+          "words": {
+            "type": "integer",
+            "description": "Words, counted as the editor does."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["day", "words"],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "description": "The date as YYYY-MM-DD.",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "words": {
+                  "type": "integer",
+                  "description": "Words added on that day, less those removed."
+                }
+              }
+            }
+          }
+        },
+        "description": "The newest day comes first. Days without a change are left out, and at most 60 are listed."
+      },
+      "Scene": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "words",
+          "revision",
+          "format",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": ["string", "null"],
+            "description": "Planned, Draft, Review, Complete or null."
+          },
+          "words": {
+            "type": "integer",
+            "description": "Words, counted as the editor does."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The version of the project this was read from."
+          },
+          "format": {
+            "type": "string",
+            "enum": ["html", "markdown", "text"]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SceneText": {
+        "type": "object",
+        "required": ["revision", "format", "text"],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The revision of the answer you read the scene from."
+          },
+          "format": {
+            "type": "string",
+            "enum": ["html", "markdown", "text"]
+          },
+          "text": {
+            "type": "string",
+            "description": "The whole new text. In plain text every line is a paragraph."
+          }
+        }
+      },
+      "SavedScene": {
+        "type": "object",
+        "required": ["id", "revision", "words"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Send this one with the next change."
+          },
+          "words": {
+            "type": "integer",
+            "description": "Words, counted as the editor does."
+          }
+        }
+      },
+      "Entries": {
+        "type": "object",
+        "required": ["revision", "entries"],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The version of the project this was read from."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "category", "tags", "aliases"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "Other names."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Entry": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "category",
+          "tags",
+          "aliases",
+          "revision",
+          "text",
+          "fields",
+          "relations"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Other names."
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The version of the project this was read from."
+          },
+          "text": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "value"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["entry", "description"],
+              "properties": {
+                "entry": {
+                  "type": "string",
+                  "description": "The id of the other entry."
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

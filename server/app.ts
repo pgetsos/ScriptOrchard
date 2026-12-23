@@ -11,26 +11,35 @@ import { can, permissions, type Role } from "./access.ts";
 import { accounts, ownerPassword, same } from "./accounts.ts";
 import { exporter } from "./export/worker.ts";
 import { factors } from "./factors.ts";
+import { errands } from "./errands.ts";
+import { features } from "./features.ts";
 import { guesses } from "./guesses.ts";
 import { compress, headers, onError, trace } from "./http.ts";
 import { readSession } from "./cookies.ts";
 import { housekeeping } from "./housekeeping.ts";
+import { importer } from "./imports/worker.ts";
 import { desktopKey, workspaceKey } from "./keys.ts";
 import { exportPaths, limitRequests, takeTurns } from "./limits.ts";
 import { liveHub } from "./live.ts";
 import { mediaLibrary } from "./mediaLibrary.ts";
+import { meter, metricsRoute } from "./metrics.ts";
 import { checkHost, fromHere, watchProxy } from "./network.ts";
+import { offsite } from "./offsite.ts";
 import { openai } from "./openai.ts";
+import { outbound, type Lookup } from "./outbound.ts";
+import { passkeys } from "./passkeys.ts";
 import { preferences } from "./preferences.ts";
 import { proofreader } from "./proof-worker.ts";
 import { desktop } from "./relay.ts";
 import { accountRoutes } from "./routes/accounts.ts";
+import { apiRoutes } from "./routes/api.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes, jobQueue } from "./routes/ai.ts";
 import { changeRoutes } from "./routes/changes.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { endLostStreams, liveRoutes } from "./routes/live.ts";
 import { mediaRoutes } from "./routes/media.ts";
+import { passkeyLogin, passkeyRoutes } from "./routes/passkeys.ts";
 import { preferenceRoutes } from "./routes/preferences.ts";
 import { projectRoutes } from "./routes/project.ts";
 import { projectListRoutes } from "./routes/projects.ts";
@@ -38,8 +47,15 @@ import { proofRoutes } from "./routes/proof.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { authenticate, loginRoute, sessionRoutes } from "./routes/session.ts";
 import { reportRoutes } from "./routes/reports.ts";
+import { serverRoutes } from "./routes/server.ts";
+import { tokenRoutes } from "./routes/tokens.ts";
+import { webhookRoutes } from "./routes/webhooks.ts";
+import { secrets } from "./secrets.ts";
 import { sessions } from "./sessions.ts";
+import { tokens } from "./tokens.ts";
+import { updates } from "./updates.ts";
 import { aiAccess } from "./usage.ts";
+import { webhooks } from "./webhooks.ts";
 import type { openStore } from "./storage.ts";
 
 /** What packaging/standalone/service.mjs offers inside the Desktop window. */
@@ -60,6 +76,7 @@ export type DesktopService = {
   ): void;
   backupStatus(ok: boolean): void;
 };
+export type BackupPlan = { schedule: "daily" | "hourly" | "off"; keep: number };
 export type Options = {
   store: ReturnType<typeof openStore>;
   /** Where the workspace lives. */
@@ -73,6 +90,15 @@ export type Options = {
   trustProxy?: string;
   /** Host names this server answers to, from `allowedHosts`. */
   hosts?: string[];
+  /** PUBLIC_URL, which passkeys belong to. */
+  publicUrl?: string;
+  /** When main.ts copies the database, for the Server page. */
+  backupPlan?: BackupPlan;
+  /** Lets a monitor read GET /api/metrics. See metrics.ts. */
+  metricsToken?: string;
+  /** For tests: how names are looked up, and where releases are listed. */
+  lookup?: Lookup;
+  releaseFeed?: string;
   /** Days without use after which a device signs in again, or 0 for never. */
   sessionIdleDays?: number;
   /** The Desktop window: its secret, and the address it connects to. */
@@ -110,26 +136,83 @@ function createServices(
   // Open AI requests, aborted when the client leaves or the server stops.
   const inflight = new Set<AbortController>();
   const owner = ownerPassword(db, password);
+  const access = permissions(db);
+  const optional = features(db),
+    web = outbound(options.lookup);
+  // When the last scheduled backup failed, if none succeeded since.
+  const backupState: { failed?: number } = {};
+  const backupPlan = options.backupPlan ?? { schedule: "off", keep: 0 };
+  const release = updates(db, web, () => optional.on("updates"), {
+    url: options.releaseFeed,
+    allowPrivate: !!options.releaseFeed,
+  });
+  const vault = secrets(db, key);
+  const remote = offsite({
+    db,
+    dir: options.backupDir,
+    secrets: vault,
+    web,
+    schedule: backupPlan.schedule,
+    restored: origin !== "kept",
+    wake: () => void background.run("offsite"),
+    failed: () => hooks.emit("backup.failed", { place: "offsite" }),
+  });
+  const hooks = webhooks({
+    db,
+    secrets: vault,
+    web,
+    restored: origin !== "kept",
+    wake: () => void background.run("webhooks"),
+  });
+  if (!local) store.watch(hooks.saved);
+  // Desktop has none of this.
+  const background = errands(
+    local
+      ? {}
+      : {
+          updates: release.due,
+          offsite: remote.due,
+          webhooks: hooks.due,
+        },
+  );
   return {
     store,
     db,
     local,
+    dir: options.dir,
     backupDir: options.backupDir,
+    backupPlan,
+    backupState,
+    /** Called after each scheduled backup. */
+    backupDone(ok: boolean) {
+      if (!ok && !backupState.failed)
+        hooks.emit("backup.failed", { place: "server" });
+      backupState.failed = ok ? undefined : Date.now();
+      if (ok) void background.run("offsite");
+    },
     users: accounts(db),
     factors: factors(db, key),
+    features: optional,
+    updates: release,
+    offsite: remote,
+    webhooks: hooks,
+    background,
+    passkeys: passkeys(db, options.publicUrl),
     guesses: guesses(key),
     sessions: sessions(db, key, password, sessionIdleDays),
     sessionIdleDays,
     /** Where the key behind sessions and sealed values came from. */
     workspaceKey: origin,
     unnamedProxy,
-    access: permissions(db),
+    access,
+    tokens: tokens(db, access),
     preferences: preferences(db),
     ai: aiAccess(db),
     live: liveHub(store.universe),
     media: mediaLibrary(store),
     proofs: proofreader(),
     exports: exporter(),
+    imports: importer(),
     endpoint,
     relay,
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
@@ -181,6 +264,8 @@ export function createApp(options: Options) {
         : options.trustProxy,
     );
   app.use(trace, compress, headers);
+  const numbers = options.metricsToken && !local ? meter() : undefined;
+  if (numbers) app.use(numbers.watch);
   const proxy = watchProxy();
   if (!window) app.use(checkHost(options.hosts), proxy.handler);
   // Requests arriving during shutdown are refused before touching storage.
@@ -212,13 +297,17 @@ export function createApp(options: Options) {
     }),
   );
   app.use(express.static("dist"));
+  if (numbers)
+    metricsRoute(app, options.metricsToken!, () => numbers.write(services));
   app.use("/api", (req, res, next) => {
     if (
       bridgeToken &&
       !same(req.get("authorization") || "", "Bearer " + bridgeToken)
     )
       return res.sendStatus(401);
-    if (req.method !== "GET" && req.get("X-Writer") !== "1") {
+    // Programs with a token have no session a website could abuse.
+    const program = !local && req.path.startsWith("/v1/");
+    if (!program && req.method !== "GET" && req.get("X-Writer") !== "1") {
       res.sendStatus(403);
       return;
     }
@@ -233,18 +322,28 @@ export function createApp(options: Options) {
     media: services.media,
   });
   house.start();
+  services.background.start();
+  const turns = takeTurns();
+  if (!local) apiRoutes(app, services, turns);
   loginRoute(app, services);
+  if (!local) passkeyLogin(app, services);
   app.use("/api", authenticate(services));
   app.use("/api", endLostStreams(services));
   sessionRoutes(app, services);
+  if (!local) passkeyRoutes(app, services);
   // The archive is generated at build time from reviewed source inputs only.
   app.get("/api/source", (_req, res) => {
     res.download("source.zip", "ScriptOrchard-source.zip", { root: "release" });
   });
   accountRoutes(app, services);
+  if (!local) {
+    serverRoutes(app, services);
+    tokenRoutes(app, services);
+    webhookRoutes(app, services);
+  }
   preferenceRoutes(app, services);
   app.use("/api", openProject(services), ...limitRequests());
-  app.use(exportPaths, takeTurns());
+  app.use(exportPaths, turns);
   adminRoutes(app, services);
   mediaRoutes(app, services);
   proofRoutes(app, services);
@@ -269,11 +368,14 @@ export function createApp(options: Options) {
     async stop() {
       stopping = true;
       services.live.close();
+      numbers?.stop();
       house.stop();
       for (const ctl of services.inflight) ctl.abort();
       await Promise.all([
+        services.background.stop(),
         services.proofs.close(),
         services.exports.close(),
+        services.imports.close(),
         services.jobs.close(),
       ]);
     },

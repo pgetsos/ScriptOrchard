@@ -43,7 +43,10 @@ export const shows: Record<Format, readonly Kind[]> = {
   pdf: ["png", "jpeg"],
   word: ["png", "jpeg", "gif"],
   screenplay: [],
+  finalDraft: [],
   markdown: [],
+  chapters: [],
+  text: [],
 };
 
 const ascii = (data: Buffer, from: number, to: number) =>

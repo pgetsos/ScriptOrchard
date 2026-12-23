@@ -1,5 +1,6 @@
+import { tally, type Left, type Reading } from "../shared/imports.ts";
 import { schema } from "../shared/schema.ts";
-import { unzip } from "./unzip.ts";
+import { isSystemFile, unzip, zipNames } from "./unzip.ts";
 import { parse } from "yaml";
 import {
   blank,
@@ -18,15 +19,30 @@ function frontmatter(source: string) {
   };
 }
 
-export function importArchive(buffer: Buffer): Project {
-  const files = unzip(buffer, {
-    wanted: (name) =>
-      /^(novel\.md|(?:chats|snippets)\/[^/]+\.md|[^/]+\/[^/]+\/(?:entry\.md|metadata\.json))$/.test(
-        name,
-      ),
-    maxBytes: 8_000_000,
-    maxFiles: 20_000,
-  });
+const wanted = (name: string) =>
+  /^(novel\.md|(?:chats|snippets)\/[^/]+\.md|[^/]+\/[^/]+\/(?:entry\.md|metadata\.json))$/.test(
+    name,
+  );
+/** What an entry can say about itself that is read below. */
+const known = new Set(
+  "name type aliases tags alwaysIncludeInContext noAutoInclude doNotTrack".split(
+    " ",
+  ),
+);
+const empty = (value: unknown) =>
+  value === null ||
+  value === false ||
+  value === "" ||
+  (typeof value === "object" && !Object.keys(value).length);
+
+export const importArchive = (buffer: Buffer): Project =>
+  readArchive(buffer).project;
+export function readArchive(buffer: Buffer): Reading & { project: Project } {
+  const maxFiles = 20_000,
+    left = tally<Left>();
+  for (const name of zipNames(buffer, maxFiles))
+    if (!wanted(name) && !isSystemFile(name)) left.add("file", 1, name);
+  const files = unzip(buffer, { wanted, maxBytes: 8_000_000, maxFiles });
   const read = (name: string) => {
     const file = files.get(name);
     if (!file) throw Error("Choose a full NovelCrafter Markdown ZIP");
@@ -72,6 +88,8 @@ export function importArchive(buffer: Buffer): Project {
   for (const path of files.keys()) {
     if (path.endsWith("/metadata.json")) {
       const { id, attributes: a } = JSON.parse(read(path));
+      for (const [key, value] of Object.entries(a))
+        if (!known.has(key) && !empty(value)) left.add("field", 1, key);
       const { body } = frontmatter(
         read(path.replace(/metadata.json$/, "entry.md")),
       );
@@ -117,5 +135,5 @@ export function importArchive(buffer: Buffer): Project {
       }
     }
   }
-  return schema.parse(p);
+  return { project: schema.parse(p), left: left.list() };
 }

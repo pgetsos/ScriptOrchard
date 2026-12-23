@@ -305,7 +305,8 @@ test("closing the queue returns an interrupted job to the queue", async () => {
 });
 
 // Starts the real server with a small static build in a temporary folder.
-async function launch(port: number, env: Record<string, string> = {}) {
+async function launch(env: Record<string, string> = {}) {
+  const port = await freePort();
   const root = mkdtempSync(join(tmpdir(), "nw-ops-")),
     data = join(root, "data"),
     password = randomBytes(18).toString("hex");
@@ -343,7 +344,12 @@ async function launch(port: number, env: Record<string, string> = {}) {
   });
   child.stdout!.on("data", (d) => logs.push(String(d)));
   child.stderr!.on("data", (d) => logs.push(String(d)));
-  await once(child.stdout!, "data");
+  await Promise.race([
+    once(child.stdout!, "data"),
+    once(child, "exit").then(() => {
+      throw Error("The server did not start: " + logs.join(""));
+    }),
+  ]);
   const base = "http://127.0.0.1:" + port;
   const call = (
     path: string,
@@ -383,7 +389,7 @@ async function stop(child: ChildProcess, root: string) {
 }
 
 test("server caching, compression, request ids and error responses", async () => {
-  const s = await launch(await freePort());
+  const s = await launch();
   try {
     const owner = await s.login("owner", s.password);
     assert.ok(owner);
@@ -484,7 +490,7 @@ test("server caching, compression, request ids and error responses", async () =>
 });
 
 test("password change, reset, session revocation and failed sign-in audit", async () => {
-  const s = await launch(await freePort());
+  const s = await launch();
   try {
     const owner = await s.login("owner", s.password);
     const first = randomBytes(12).toString("hex"),
@@ -593,7 +599,7 @@ test("password change, reset, session revocation and failed sign-in audit", asyn
 });
 
 test("daily backups run by default and copies can be pruned and deleted", async () => {
-  const s = await launch(await freePort());
+  const s = await launch();
   try {
     const owner = await s.login("owner", s.password);
     const folder = join(s.data, "backups");
@@ -640,7 +646,7 @@ test(
     skip: process.platform === "win32" && "Windows cannot deliver SIGTERM",
   },
   async () => {
-    const s = await launch(await freePort(), { BACKUP_SCHEDULE: "off" });
+    const s = await launch({ BACKUP_SCHEDULE: "off" });
     try {
       const owner = await s.login("owner", s.password);
       const { rev, project } = (await (
@@ -711,7 +717,7 @@ test("Ollama receives the previewed prompt for both writing preferences", async 
   });
   const address = mock.address();
   assert.ok(address && typeof address === "object");
-  const s = await launch(39203, {
+  const s = await launch({
     OLLAMA_URL: "http://127.0.0.1:" + address.port,
   });
   t.after(() => stop(s.child, s.root));
@@ -745,7 +751,7 @@ test("Ollama receives the previewed prompt for both writing preferences", async 
 });
 
 test("preview and selective backup recovery preserve other scenes and reject stale restores", async (t) => {
-  const s = await launch(39204);
+  const s = await launch();
   t.after(() => stop(s.child, s.root));
   const owner = await s.login("owner", s.password);
   const get = async () => await (await s.call("/api/project", owner)).json();
@@ -808,7 +814,7 @@ test("preview and selective backup recovery preserve other scenes and reject sta
 });
 
 test("restore repairs missing live media without pruning a known-good snapshot", async (t) => {
-  const s = await launch(39205, { BACKUP_SCHEDULE: "off" });
+  const s = await launch({ BACKUP_SCHEDULE: "off" });
   t.after(() => stop(s.child, s.root));
   const password = s.password,
     owner = await s.login("owner", password);
@@ -882,7 +888,7 @@ test("restore repairs missing live media without pruning a known-good snapshot",
 });
 
 test("personal project overrides, reset and backup health are independent of project data", async (t) => {
-  const s = await launch(39206, { BACKUP_SCHEDULE: "off" });
+  const s = await launch({ BACKUP_SCHEDULE: "off" });
   t.after(() => stop(s.child, s.root));
   const password = s.password,
     owner = await s.login("owner", password);

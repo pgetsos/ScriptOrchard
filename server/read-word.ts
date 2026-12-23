@@ -2,27 +2,43 @@ import mammoth from "mammoth";
 import { zipSync } from "fflate";
 import {
   append,
-  cleanText,
   fromHtml,
   inlineText,
-  toHtml,
   type Block,
-  type Heading,
+  type Image,
 } from "../shared/doc.ts";
-import { forgetNames } from "../shared/imports.ts";
-import { blank, newAct, newChapter, newScene } from "../shared/model.ts";
-import { scanHtml } from "../shared/text.ts";
+import {
+  forgetNames,
+  tally,
+  type HeadingChoice,
+  type Left,
+  type Moved,
+  type Reading,
+  type Tally,
+} from "../shared/imports.ts";
+import { blank, id, type Scene } from "../shared/model.ts";
+import { decodeEntities, scanHtml } from "../shared/text.ts";
+import { markFor, placeMarks, withoutMarks } from "../shared/marks.ts";
+import {
+  footnotes,
+  oneLine,
+  rolesOf,
+  sortBook,
+  type Part,
+} from "./imports/book.ts";
+import { album, mapPictures } from "./imports/pictures.ts";
 import { unzip } from "./unzip.ts";
 
-// Marks for what HTML has no element for. No document can hold these tags, as
-// its text is escaped, and the character is taken out of the text first.
-const noteMark = "\ufdd0";
+// Names for what HTML has no element for. No document can hold these tags, as
+// its text is escaped.
 const styles = [
   "p.Title => nwtitle:fresh",
   "p[style-name='Title'] => nwtitle:fresh",
   "p.Subtitle => nwauthor:fresh",
   "p[style-name='Subtitle'] => nwauthor:fresh",
   "p.SceneBreak => nwbreak:fresh",
+  "p.Caption => nwcaption:fresh",
+  "p[style-name='caption'] => nwcaption:fresh",
   "p.Quote => blockquote > p:fresh",
   "p[style-name='Quote'] => blockquote > p:fresh",
   "p[style-name='Intense Quote'] => blockquote > p:fresh",
@@ -48,7 +64,7 @@ const sides: Record<string, string> = {
   end: "nw right",
 };
 const special =
-  /^(?:title|subtitle|toc|scenebreak|frontmatter|halftitle|chapternumber)/i;
+  /^(?:title|subtitle|toc|scenebreak|frontmatter|caption|halftitle|chapternumber)/i;
 /**
  * The heading level of each paragraph style. A style such as "Chapter Title"
  * is a heading if it has an outline level, or is based on a style with one.
@@ -76,8 +92,15 @@ function headingStyles(xml = "") {
   }
   return levels;
 }
-/** Names headings, and plain paragraphs in the middle or on the right. */
+/**
+ * Names headings, and plain paragraphs in the middle or on the right. Leaves a
+ * mark where a comment belongs.
+ */
 function named(element: any, levels: Map<string, number>): any {
+  if (element?.type === "text")
+    return { ...element, value: withoutMarks(element.value) };
+  if (element?.type === "commentReference")
+    return { type: "text", value: markFor("comment" + element.commentId) };
   if (!element?.children) return element;
   const children = element.children.map((x: any) => named(x, levels));
   let styleName: string | undefined;
@@ -99,47 +122,115 @@ function named(element: any, levels: Map<string, number>): any {
   };
 }
 
-type Notes = Map<string, { label: string; blocks: Block[] }>;
-/**
- * Takes the footnotes from the end of the document. Each place that refers to
- * one keeps its number, followed by a mark that says which note it is.
- */
-function takeNotes(html: string) {
-  const notes: Notes = new Map();
+/** Takes the footnotes from the end of the document, and marks their places. */
+function takeNotes(html: string, left: Tally<Left>) {
+  const notes = footnotes(left);
   const at = /<ol><li id="nw(?:foot|end)note-/.exec(html)?.index ?? html.length;
   const text = html
     .slice(0, at)
     .replace(
-      /<sup><a href="#nw(footnote|endnote)-([^"]{1,20})" id="[^"]{1,40}">(\[\d+\])<\/a><\/sup>/g,
-      (_all, kind: string, id: string, label: string) => {
-        notes.set(kind + id, { label, blocks: [] });
-        return "<sup>" + label + "</sup>" + noteMark + kind + id + noteMark;
-      },
+      /<sup><a href="#nw(footnote|endnote)-([^"]{1,20})" id="[^"]{1,40}">\[\d+\]<\/a><\/sup>/g,
+      (_all, kind: string, id: string) => markFor(kind + id),
     );
   const parts = html
     .slice(at)
     .split(/<li id="nw(footnote|endnote)-([^"]{1,20})">/);
-  for (let i = 1; i < parts.length; i += 3) {
-    const note = notes.get(parts[i] + parts[i + 1]);
-    if (note)
-      note.blocks = fromHtml(
-        parts[i + 2].replace(/ ?<a href="#nw[^"]{1,40}">↑<\/a>/g, ""),
-      );
-  }
+  for (let i = 1; i < parts.length; i += 3)
+    notes.set(
+      parts[i] + parts[i + 1],
+      fromHtml(parts[i + 2].replace(/ ?<a href="#nw[^"]{1,40}">↑<\/a>/g, "")),
+    );
   return { text, notes };
 }
-const mark = noteMark + "([a-z0-9-]+)" + noteMark;
-const markedNote = new RegExp(mark, "gi"),
-  /** A note in a title goes with its number. */
-  numbered = new RegExp("(?:\\[\\d+\\])?" + mark, "gi"),
-  /** A paragraph that only carries the notes of a title. */
-  loose = new RegExp("<p>((?:" + mark.replace("(", "(?:") + ")+)</p>", "gi");
 
-type Part =
-  | Block
-  | { type: "title"; text: string }
-  | { type: "author"; text: string }
-  | { type: "divider"; text: string };
+type Comment = NonNullable<Scene["comments"]>[number];
+/** The words of a part of the document. */
+const wordsOf = (element: any): string =>
+  element.type === "text"
+    ? element.value
+    : element.type === "tab"
+      ? "\t"
+      : element.type === "break"
+        ? "\n"
+        : (element.children ?? []).map(wordsOf).join("") +
+          (element.type === "paragraph" ? "\n" : "");
+/** The words between the tags of a part of the file. */
+const textOf = (xml: string) =>
+  decodeEntities(
+    [...xml.matchAll(/<w:t(?: [^<>]{0,60})?>([^<]*)</g)]
+      .map((m) => m[1])
+      .join(""),
+  );
+/** The first line that a comment is about. */
+function quoteOf(xml: string, key: string) {
+  const start = xml.indexOf(`<w:commentRangeStart w:id="${key}"/>`),
+    end = xml.indexOf(`<w:commentRangeEnd w:id="${key}"/>`, start);
+  if (start < 0 || end < 0) return "";
+  const [line] = xml
+    .slice(start, Math.min(end, start + 20_000))
+    .split("</w:p>");
+  return textOf(line).slice(0, 300);
+}
+
+/** The width of each picture as a percentage of the text's, in order. */
+function widths(xml: string) {
+  const last = (pattern: RegExp) =>
+    Number(xml.slice(-20_000).match(pattern)?.[1]) || 0;
+  // Pages are measured in twentieths of a point, pictures in 914,400ths of an
+  // inch.
+  const page =
+    (last(/<w:pgSz [^>]{0,200}?w:w="(\d{1,6})"/) || 11906) -
+    (last(/<w:pgMar [^>]{0,300}?w:left="(\d{1,6})"/) || 1440) -
+    (last(/<w:pgMar [^>]{0,300}?w:right="(\d{1,6})"/) || 1440);
+  return xml
+    .split("<wp:extent ")
+    .slice(1)
+    .filter((part) => part.slice(0, 5000).includes("<a:blip "))
+    .map((part) => {
+      const width = Number(/cx="(\d{1,10})"/.exec(part.slice(0, 80))?.[1]);
+      return Math.min(100, (width / 635 / Math.max(1440, page)) * 100);
+    });
+}
+
+const times = (text: string, part: string) => text.split(part).length - 1;
+/** Counts what the document holds and a project has no place for. */
+function leftOver(files: Map<string, Buffer>, left: Tally<Left>) {
+  const xml = files.get("word/document.xml")!.toString();
+  left.add("equation", times(xml, "<m:oMath>") + times(xml, "<m:oMath "));
+  left.add(
+    "object",
+    times(xml, "<w:object") +
+      times(xml, "<c:chart ") +
+      times(xml, "<dgm:relIds"),
+  );
+  left.add("deletion", times(xml, "<w:del "));
+  for (const [name, part] of files)
+    // A page number alone is no loss.
+    if (
+      /^word\/(?:header|footer)\d*\.xml$/.test(name) &&
+      /\p{L}/u.test(textOf(part.toString()))
+    )
+      left.add("margin");
+}
+/** The pictures of a document, unless they are too large together. */
+function picturesOf(buffer: Buffer) {
+  try {
+    return unzip(buffer, {
+      wanted: (name) => /^word\/media\/.*\.(?:png|jpe?g|webp)$/i.test(name),
+      maxBytes: 64_000_000,
+      maxFiles: 5000,
+    });
+  } catch {
+    return new Map<string, Buffer>();
+  }
+}
+
+const own: Record<string, "title" | "author" | "divider" | "caption"> = {
+  nwtitle: "title",
+  nwauthor: "author",
+  nwbreak: "divider",
+  nwcaption: "caption",
+};
 /** The document in order, with the paragraphs that have a meaning of their own. */
 function partsOf(html: string) {
   const parts: Part[] = [];
@@ -149,23 +240,18 @@ function partsOf(html: string) {
     html,
     () => {},
     (name, closing, source, at) => {
-      if (name !== "nwtitle" && name !== "nwauthor" && name !== "nwbreak")
-        return;
+      if (!Object.hasOwn(own, name)) return;
       if (!closing) {
         append(parts, fromHtml(html.slice(from, at)));
         inside = from = at + source.length;
         return;
       }
-      const text = plain(fromHtml(html.slice(inside, at)));
-      parts.push({
-        type:
-          name === "nwtitle"
-            ? "title"
-            : name === "nwauthor"
-              ? "author"
-              : "divider",
-        text,
-      });
+      const blocks = fromHtml(html.slice(inside, at)),
+        [first] = blocks;
+      if (own[name] !== "caption")
+        parts.push({ type: own[name], text: plain(blocks) });
+      else if (first && "inline" in first)
+        parts.push({ type: "caption", inline: first.inline });
       from = at + source.length;
     },
   );
@@ -182,174 +268,110 @@ const plain = (blocks: Block[]) =>
       )
       .join(" "),
   );
-const oneLine = (text: string) =>
-  text.replace(numbered, "").replace(/\s+/g, " ").trim();
-const isHeading = (part: Part): part is Heading => part.type === "heading";
-
-type Role = "title" | "act" | "chapter" | "scene";
-/**
- * What the heading levels of this document stand for. Most people write a book
- * with Heading 1 for its chapters, others keep that for the parts.
- */
-function rolesOf(parts: Part[]): Partial<Record<number, Role>> {
-  const count = [0, 0, 0, 0, 0, 0, 0];
-  for (const part of parts) if (isHeading(part)) count[part.level]++;
-  if (count[1] && count[2]) {
-    // A single heading at the top, and no title, is the name of the book.
-    const named =
-      count[1] === 1 &&
-      count[2] > 1 &&
-      isHeading(parts[0]) &&
-      parts[0].level === 1;
-    return { 1: named ? "title" : "act", 2: "chapter", 3: "scene" };
-  }
-  return { [count[1] ? 1 : 2]: "chapter", 3: "scene" };
-}
-
-export async function fromWord(buffer: Buffer) {
+export const fromWord = async (buffer: Buffer) =>
+  (await readWord(buffer)).project;
+export async function readWord(
+  buffer: Buffer,
+  wanted?: HeadingChoice,
+): Promise<Reading> {
   // Mammoth decompresses without a limit, so it gets a fresh archive holding
-  // only the text parts already read within one. Images are not imported.
+  // only the parts already read within one.
   const files = unzip(buffer, {
     wanted: (name) => /\.(xml|rels)$/i.test(name),
     maxBytes: 40_000_000,
     maxFiles: 5000,
   });
   if (!files.has("word/document.xml")) throw Error("Missing Word content");
+  for (const [name, data] of picturesOf(buffer)) files.set(name, data);
   const levels = headingStyles(files.get("word/styles.xml")?.toString());
   const checked = zipSync(Object.fromEntries(files), { level: 0 });
+  const xml = files.get("word/document.xml")!.toString();
+  const comments = new Map<string, Comment>(),
+    moved = tally<Moved>();
+  const left = tally<Left>(),
+    pictures = album(left),
+    shown: (Image | undefined)[] = [],
+    sizes = widths(xml);
+  let found = 0;
   const result = await mammoth.convertToHtml(
     { buffer: Buffer.from(checked) },
     {
       styleMap: styles,
       includeEmbeddedStyleMap: false,
       idPrefix: "nw",
-      transformDocument: (document) => named(document, levels),
-      convertImage: mammoth.images.imgElement(async () => ({ src: "" })),
+      transformDocument(document) {
+        for (const x of document.comments ?? [])
+          comments.set("comment" + x.commentId, {
+            id: id(),
+            quote: quoteOf(xml, x.commentId),
+            body: withoutMarks(x.body.map(wordsOf).join("")).trim(),
+            author: x.authorName || x.authorInitials || "Word",
+            from: 0,
+            resolved: false,
+          });
+        return named(document, levels);
+      },
+      convertImage: mammoth.images.imgElement(async (image: any) => {
+        const n = found++;
+        let data = Buffer.alloc(0);
+        try {
+          data = await image.readAsBuffer();
+        } catch {
+          // It is of a kind no browser shows, or not in the file.
+        }
+        const title =
+          image.altText || String(image.contentType).replace("image/", "");
+        shown[n] = pictures.add(data, title);
+        return { src: "picture:" + n };
+      }),
     },
   );
-  const { text, notes } = takeNotes(result.value.replaceAll(noteMark, ""));
+  const { text, notes } = takeNotes(result.value, left);
+  // Pictures in notes, headers and drawings can make the lists differ.
+  const sized = sizes.length === found;
+  const picture = ({ src, alt, caption }: Image) => {
+    const n = Number(src.replace("picture:", "")),
+      image = shown[n];
+    if (!image) return;
+    const percent = Math.round(sizes[n]);
+    return {
+      ...image,
+      ...(sized && percent >= 10 ? { percent } : {}),
+      ...(alt ? { alt } : {}),
+      ...(caption ? { caption } : {}),
+    };
+  };
   const parts = partsOf(text);
-  const roles = rolesOf(parts);
-  // Our own files mark the breaks between scenes. In others, a line such as
-  // "***" is one.
-  const exported = parts.some((part) => part.type === "divider");
+  const { roles, headings } = rolesOf(parts, wanted);
 
   const p = blank();
-  let act = p.acts[0],
-    chapter = act.chapters[0],
-    scene = chapter.scenes[0],
-    body: Block[] = [],
-    titled = false,
-    signed = false;
-  // What the current act, chapter and scene already hold.
-  let actUsed = false,
-    chapterUsed = false,
-    sceneUsed = false,
-    divided = false;
-  function flush() {
-    if (!body.length) return;
-    const used = new Set<string>();
-    const html = toHtml(body)
-      .replace(loose, "$1")
-      .replace(markedNote, (_all, key: string) => {
-        used.add(key);
-        return "";
+  const last = sortBook(p, parts, {
+    roles,
+    // Our own files mark the breaks between scenes. In others, a line such as
+    // "***" is one.
+    breaks: !parts.some((part) => part.type === "divider"),
+    finish(blocks, scene) {
+      const text = placeMarks(mapPictures(blocks, picture), (key, from) => {
+        const comment = comments.get(key);
+        if (comment?.body) (scene.comments ??= []).push({ ...comment, from });
+        comments.delete(key);
+        return notes.take(key);
       });
-    const below = [...used].flatMap((key) => {
-      const note = notes.get(key);
-      if (!note) return [];
-      // A second reference to a note shows its number only.
-      notes.delete(key);
-      const { label, blocks } = note;
-      const [first, ...rest] = blocks;
-      const start = { text: label + " " };
-      return first?.type === "paragraph"
-        ? [{ ...first, inline: [start, ...first.inline] }, ...rest]
-        : [{ type: "paragraph" as const, inline: [start] }, ...blocks];
-    });
-    scene.body = html + toHtml(below);
-    scene.html = true;
-    body = [];
-  }
-  function nextScene() {
-    flush();
-    if (sceneUsed) {
-      scene = newScene();
-      chapter.scenes.push(scene);
-    }
-    sceneUsed = true;
-    divided = false;
-  }
-  function write(block: Block) {
-    if (divided) nextScene();
-    body.push(block);
-    sceneUsed = true;
-  }
-  for (const part of parts) {
-    if (part.type === "divider" || (part.type === "break" && !exported)) {
-      divided = sceneUsed;
-      continue;
-    }
-    if (part.type === "title" || part.type === "author") {
-      const started = actUsed || chapterUsed || sceneUsed;
-      if (!part.text) continue;
-      if (started) write({ type: "paragraph", inline: [{ text: part.text }] });
-      else if (part.type === "title") {
-        // A title can take several lines.
-        p.title = titled ? p.title + " " + part.text : part.text;
-        titled = true;
-      } else {
-        const name = part.text.replace(/^by\s+/i, "");
-        p.author = (signed ? p.author + ", " : "") + name;
-        signed = true;
-      }
-      continue;
-    }
-    const role = isHeading(part) ? roles[part.level] : undefined;
-    if (!isHeading(part) || !role) {
-      // Headings inside a scene are exported three levels deeper.
-      write(
-        isHeading(part) && part.level > 3
-          ? { ...part, level: part.level - 3 }
-          : part,
-      );
-      continue;
-    }
-    const title = oneLine(inlineText(part.inline, " "));
-    if (role === "title" && !titled) {
-      p.title = title;
-      titled = true;
-      continue;
-    }
-    if (role === "scene") {
-      nextScene();
-      scene.title = title;
-    } else {
-      flush();
-      if (role === "chapter") {
-        if (chapterUsed || sceneUsed) {
-          chapter = newChapter();
-          act.chapters.push(chapter);
-        }
-        chapter.title = title;
-        chapterUsed = true;
-      } else {
-        if (actUsed || chapterUsed || sceneUsed) {
-          act = newAct();
-          p.acts.push(act);
-        }
-        act.title = title;
-        actUsed = true;
-        chapter = act.chapters[0];
-        chapterUsed = false;
-      }
-      scene = chapter.scenes[0];
-      sceneUsed = divided = false;
-    }
-    // A note on a heading goes below the text that follows.
-    const marks = inlineText(part.inline).match(markedNote);
-    if (marks) write({ type: "paragraph", inline: [{ text: marks.join("") }] });
-  }
-  flush();
-  return forgetNames(p);
+      moved.add("comment", scene.comments?.length ?? 0);
+      return text;
+    },
+  });
+  // Comments that the text doesn't refer to still are somebody's words.
+  const loose = [...comments.values()].filter((x) => x.body);
+  if (loose.length) (last.comments ??= []).push(...loose);
+  moved.add("comment", loose.length);
+  const media = pictures.list(p);
+  leftOver(files, left);
+  return {
+    project: forgetNames(p),
+    media,
+    left: left.list(),
+    moved: moved.list(),
+    ...(headings ? { headings } : {}),
+  };
 }

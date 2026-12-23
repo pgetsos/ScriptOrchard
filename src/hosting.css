@@ -1,0 +1,154 @@
+.settings-page .passkeys .settings-item {
+  gap: 8px;
+}
+.settings-page .passkey-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  width: 100%;
+}
+.settings-page .passkey-add > button {
+  align-self: end;
+}
+.settings-page .passkey-add > :is(label, input) {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.settings-page .outcome {
+  overflow-wrap: anywhere;
+}
+.settings-page .outcome[role="status"] {
+  color: var(--dim);
+  font-size: var(--fs-ui);
+}
+.settings-page .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+.settings-page .facts dt {
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.settings-page .facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.settings-page .figures {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-ui);
+}
+.settings-page .figures caption {
+  padding-bottom: 6px;
+  text-align: start;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.settings-page .figures :is(th, td) {
+  padding: 7px 0 7px 10px;
+  border-top: 1px solid var(--edge-soft);
+  text-align: end;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.settings-page .figures thead th {
+  border-top: 0;
+  font-weight: 550;
+  color: var(--dim);
+}
+.settings-page .figures th:first-child {
+  padding-inline-start: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.settings-page .figures tbody th {
+  font-weight: 500;
+}
+.settings-page .switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.settings-page .switch > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+}
+.settings-page .switch small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+}
+.settings-page .media-files {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-page .media-files legend {
+  padding: 0 0 10px;
+  font-weight: 550;
+}
+.settings-page .switch > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-page .media-files :is(img, .sound) {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: var(--field);
+  object-fit: cover;
+}
+.settings-page .media-files .sound {
+  display: grid;
+  place-items: center;
+}
+.settings-page .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-page .secret {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--field);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.settings-page .scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-page .scopes legend {
+  padding: 0 0 8px;
+}
+.settings-page .webhook {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings-page .messages :is(th, td) {
+  width: 50%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.settings-page .messages small {
+  display: block;
+  color: var(--dim);
+  font-weight: 400;
+}

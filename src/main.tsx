@@ -86,6 +86,7 @@ const Compare = lazy(() =>
 const Dialogs = lazy(() =>
   import("./Dialogs").then((m) => ({ default: m.Dialogs })),
 );
+const PasskeySignIn = lazy(() => import("./PasskeySignIn"));
 const SettingsPage = lazy(() =>
   import("./Settings").then((m) => ({ default: m.SettingsPage })),
 );
@@ -257,6 +258,11 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
         <button className="primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        {!window.orchard && (
+          <Suspense>
+            <PasskeySignIn second={error.includes("passkey")} done={done} />
+          </Suspense>
+        )}
         <details className="login-help">
           <summary>First time signing in?</summary>
           <p>
@@ -278,6 +284,17 @@ function Login({ done, children }: { done: () => void; children?: ReactNode }) {
 }
 function Workspace({ initial }: { initial: Snapshot }) {
   const s = useWorkspace(initial, readRoute());
+  const hosts = s.user.role === "owner" && !window.orchard;
+  useEffect(() => {
+    if (!hosts) return;
+    // Later, so that it never competes with opening the workspace.
+    const timer = setTimeout(
+      () =>
+        void import("./remind").then(({ remind }) => remind()).catch(() => {}),
+      15000,
+    );
+    return () => clearTimeout(timer);
+  }, [hosts]);
   useDesktopMenu(s);
   useRouter(s);
   useTextSizes(s);

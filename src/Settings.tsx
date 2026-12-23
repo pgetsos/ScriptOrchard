@@ -1,5 +1,12 @@
 import { presets, type Preset } from "../shared/presets";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { DesktopPreferences } from "./Desktop";
 import { desktopVersion } from "../packaging/standalone/policy.json";
 import { version } from "../package.json";
@@ -24,6 +31,10 @@ import { saveAndLeave } from "./leaving";
 import { PromptSettings } from "./Prompts";
 import { ProofSettings } from "./Dictionaries";
 import { Group, leaveDraft } from "./ui";
+
+const Passkeys = lazy(() => import("./Passkeys"));
+const Server = lazy(() => import("./Server"));
+const Tokens = lazy(() => import("./Tokens"));
 
 // Search can open one item. Collapsible settings are found by their summary.
 function reveal(key: string, label?: string) {
@@ -127,6 +138,12 @@ export function SettingsPage({ s }: { s: Studio }) {
           {!desktop && s.user.role !== "viewer" && <AiAccess owner={owner} />}
           {s.user.role !== "viewer" && <PromptSettings s={s} />}
         </Panel>
+      ) : section === "Server" ? (
+        <Panel title="Server">
+          <Suspense fallback={<small>Loading…</small>}>
+            <Server s={s} />
+          </Suspense>
+        </Panel>
       ) : (
         <Panel title="Workspace">
           {desktop ? (
@@ -137,7 +154,7 @@ export function SettingsPage({ s }: { s: Studio }) {
                 Accounts, backups and the audit log cover every project on this
                 server.
               </p>
-              <ServerNotes />
+              <ServerNotes s={s} />
               <Team />
             </>
           )}
@@ -193,6 +210,10 @@ function Account({ s }: { s: Studio }) {
         </small>
       </Group>
       <PasswordAndDevices s={s} />
+      <Suspense>
+        <Passkeys owner={s.user.role === "owner"} />
+        <Tokens s={s} />
+      </Suspense>
       <Controls s={s} section="factor" />
     </Panel>
   );

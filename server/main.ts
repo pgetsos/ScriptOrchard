@@ -5,6 +5,7 @@ import { schedule } from "./accounts.ts";
 import { claimWorkspace, createApp, type DesktopService } from "./app.ts";
 import { log, safeUrl } from "./log.ts";
 import { closeIndex, useIndex } from "./memory.ts";
+import { metricsToken } from "./metrics.ts";
 import { allowedHosts } from "./network.ts";
 import { projectSummary } from "./projects.ts";
 import { graceful } from "./shutdown.ts";
@@ -54,7 +55,18 @@ const { app, services, stop } = createApp({
   desktopCompute: process.env.DESKTOP_COMPUTE === "1",
   trustProxy: process.env.TRUST_PROXY,
   hosts: allowedHosts(process.env.ALLOWED_HOSTS, process.env.PUBLIC_URL),
+  publicUrl: process.env.PUBLIC_URL,
+  backupPlan: {
+    schedule:
+      backupSchedule === "off"
+        ? "off"
+        : backupSchedule === "hourly"
+          ? "hourly"
+          : "daily",
+    keep: backupKeep,
+  },
   sessionIdleDays,
+  metricsToken: metricsToken(),
   window: windowKey ? { key: windowKey, host: windowHost } : undefined,
   local,
 });
@@ -110,7 +122,7 @@ server.once("listening", () => {
       backupDir,
       backupKeep,
       backupSchedule === "hourly",
-      local?.backupStatus,
+      local ? local.backupStatus : services.backupDone,
     );
   if (local) {
     const address = server.address();

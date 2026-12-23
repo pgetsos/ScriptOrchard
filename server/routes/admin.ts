@@ -1,13 +1,7 @@
 // For the owner: the activity log, backups and restoring from them.
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import {
-  mkdirSync,
-  readdirSync,
-  statSync,
-  statfsSync,
-  unlinkSync,
-} from "node:fs";
+import { statfsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Express } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -16,6 +10,7 @@ import { leftOut, lossText } from "../../shared/newer.ts";
 import { stored } from "../../shared/schema.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
+import { backupFiles, backupNames } from "../backupFiles.ts";
 import { json } from "../body.ts";
 import { log } from "../log.ts";
 import { audit, auditLog } from "../migrate.ts";
@@ -31,7 +26,12 @@ export function adminRoutes(app: Express, tools: Services) {
   const { backupDir, confirm, db, live, store } = tools;
   // What the owner should know about how the server is set up.
   app.get("/api/notices", allow("manage"), (_req, res) =>
-    res.json({ proxy: tools.unnamedProxy() || null }),
+    res.json({
+      proxy: tools.unnamedProxy() || null,
+      // Only named when something is wrong.
+      backup: tools.backupState.failed,
+      offsite: tools.offsite.problem(),
+    }),
   );
   app.get("/api/audit", allow("manage"), (req, res) =>
     res.json(
@@ -43,20 +43,7 @@ export function adminRoutes(app: Express, tools: Services) {
       ),
     ),
   );
-  function copies() {
-    mkdirSync(backupDir, { recursive: true, mode: 0o700 });
-    return readdirSync(backupDir, { withFileTypes: true })
-      .filter(
-        (x) =>
-          x.isFile() &&
-          /^writer-(?:\d{4}-\d\d-\d\d(?:T\d\d)?|manual-\d+)\.sqlite$/.test(
-            x.name,
-          ),
-      )
-      .map((x) => x.name)
-      .sort()
-      .reverse();
-  }
+  const copies = () => backupNames(backupDir);
   // Manual and pre-restore copies are kept up to this count. Daily copies
   // follow BACKUP_KEEP.
   const manualKeep = 20;
@@ -72,12 +59,7 @@ export function adminRoutes(app: Express, tools: Services) {
     allow("manage"),
     rateLimit({ limit: 30, windowMs: 60000 }),
     async (req, res) => {
-      const files = copies()
-        .map((name) => {
-          const stat = statSync(join(backupDir, name));
-          return { name, modified: stat.mtimeMs, size: stat.size };
-        })
-        .sort((a, b) => b.modified - a.modified);
+      const files = backupFiles(backupDir);
       const space = statfsSync(backupDir),
         disk = statfsSync(process.env.DATA_DIR || "data");
       const free = space.bavail * space.bsize,

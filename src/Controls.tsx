@@ -40,6 +40,8 @@ export function Controls({
     [code, otp] = useState(""),
     [factor, change] = useState<{
       enabled?: boolean;
+      /** The second step is a passkey. Passkeys.tsx turns it on and off. */
+      passkeys?: boolean;
       recovered?: boolean;
       image?: string;
       key?: string;
@@ -141,6 +143,12 @@ export function Controls({
           }}
         >
           <summary>Two-step sign-in</summary>
+          {factor.passkeys && (
+            <p>
+              The second step is a passkey. You can turn it off here with a
+              recovery code, or under Passkeys with one of your devices.
+            </p>
+          )}
           {!desktop && (
             <label>
               Current password

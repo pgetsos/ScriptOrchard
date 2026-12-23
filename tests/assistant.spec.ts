@@ -249,6 +249,7 @@ test("a reply never lands in a project imported meanwhile", async ({
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(other)),
   });
+  await page.getByRole("radio", { name: /^In place of/ }).check();
   await button(page, "Import project").click();
   await expect.poll(() => stub.seen[0].closed).toBe(true);
   await expect(button(page, "Saved")).toBeVisible();

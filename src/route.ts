@@ -23,6 +23,7 @@ export const settingsSections = [
   "Project",
   "AI",
   "Workspace",
+  "Server",
 ];
 
 const pages: Record<string, string> = {

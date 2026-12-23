@@ -11,14 +11,6 @@ import { zipSync } from "fflate";
 // An explicit manifest keeps the archive independent of Git, local credentials,
 // private writing, user paths, installed dependencies and deployment volumes.
 const entries = JSON.parse(readFileSync("source-files.json", "utf8"));
-const includes = readFileSync(".dockerignore", "utf8")
-  .split(/\r?\n/)
-  .filter((s) => s.startsWith("!"))
-  .map((s) => s.slice(1));
-if (JSON.stringify(includes) !== JSON.stringify(entries))
-  throw Error(
-    "Match the source manifest and Docker file list before building.",
-  );
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const input = {};
 for (const name of entries) {

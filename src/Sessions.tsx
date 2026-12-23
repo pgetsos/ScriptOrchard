@@ -1,5 +1,6 @@
 import "./accounts.css";
 import { useEffect, useState } from "react";
+import { Outcome, useTask } from "./hosting";
 import { api } from "./store";
 import { ask } from "./ui";
 
@@ -29,30 +30,23 @@ const date = (time: number) =>
 /** The devices signed in to this account, each with a way to end it. */
 export function Sessions() {
   const [reply, set] = useState<Reply>(),
-    [status, say] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
+    [error, fail] = useState("");
+  const task = useTask();
+  const { busy } = task;
   useEffect(() => {
     api<Reply>("sessions")
       .then(set)
       .catch((e) => fail(e.message));
   }, []);
   async function end(path: string, message: string) {
-    wait(true);
-    fail("");
-    say("");
-    try {
-      await api(path, "DELETE");
-      say(message);
-    } catch (e: any) {
-      fail(e.message);
-    }
-    try {
-      set(await api<Reply>("sessions"));
-    } catch (e: any) {
-      fail(e.message);
-    }
-    wait(false);
+    await task.run(async () => {
+      try {
+        await api(path, "DELETE");
+      } finally {
+        set(await api<Reply>("sessions"));
+      }
+      return message;
+    });
   }
   const others = reply?.sessions.filter((x) => !x.current).length;
   return (
@@ -117,7 +111,7 @@ export function Sessions() {
           device 30 days after signing in.
         </small>
       )}
-      {status && <small role="status">{status}</small>}
+      <Outcome task={task} />
       {error && <p role="alert">{error}</p>}
     </div>
   );

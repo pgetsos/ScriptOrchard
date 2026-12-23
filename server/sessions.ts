@@ -127,6 +127,18 @@ CREATE TRIGGER IF NOT EXISTS session_ended AFTER DELETE ON sessions BEGIN DELETE
           used: Number(row.used),
           current: row.token === current,
         })),
+    /** How many devices each person is signed in on. */
+    people: () =>
+      db
+        .prepare(
+          `SELECT s.name,count(*) AS devices,max(d.used) AS used ${open} GROUP BY s.name`,
+        )
+        .all(Date.now(), idleSince())
+        .map((row) => ({
+          name: String(row.name),
+          devices: Number(row.devices),
+          used: Number(row.used),
+        })),
     end: (session: string) =>
       count(db.prepare("DELETE FROM sessions WHERE token=?").run(session)),
     /** Signs out one device of a person, by its id in the list. */

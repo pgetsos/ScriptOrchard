@@ -34,8 +34,11 @@ const types: Record<Format, string> = {
   epub: "application/epub+zip",
   pdf: "application/pdf",
   screenplay: "application/pdf",
+  finalDraft: "application/xml",
   word: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   markdown: "text/markdown; charset=utf-8",
+  chapters: "application/zip",
+  text: "text/plain; charset=utf-8",
 };
 
 /**
@@ -65,12 +68,8 @@ function coverOf(db: DatabaseSync, book: string, p: Project) {
   return { data: (row?.body as Uint8Array) ?? new Uint8Array() };
 }
 
-export function exportRoutes(app: Express, tools: Services) {
-  const { db, store, view, exports } = tools;
-  /** The newest version, as the person who asks may see it. */
-  const project = ({ book, user }: Response["locals"]) =>
-    view(user.role, store.head(book)!.project);
-
+/** Answers with the manuscript of the open project in one of the formats. */
+export function manuscripts({ db, store, view, exports }: Services) {
   type Wanted = {
     options: ExportOptions;
     /** Acts, chapters and scenes to print. All of them if absent. */
@@ -180,13 +179,25 @@ export function exportRoutes(app: Express, tools: Services) {
           .json({ error: "There is no preview for this format." });
       return send(req, res, { options, parts: list, preview });
     };
+  return { link, ask };
+}
+
+export function exportRoutes(app: Express, tools: Services) {
+  const { db, store, view } = tools;
+  /** The newest version, as the person who asks may see it. */
+  const project = ({ book, user }: Response["locals"]) =>
+    view(user.role, store.head(book)!.project);
+  const { link, ask } = manuscripts(tools);
   const body = express.json({ limit: "2mb" });
   app.post("/api/export", body, ask(false));
   app.post("/api/export/preview", body, ask(true));
   app.get("/api/pdf", link("pdf"));
   app.get("/api/epub", link("epub"));
   app.get("/api/word", link("word"));
+  app.get("/api/final-draft", link("finalDraft"));
   app.get("/api/manuscript", link("markdown"));
+  app.get("/api/chapters", link("chapters"));
+  app.get("/api/text", link("text"));
 
   // These two hold the whole project. A reader's copy would look like a backup
   // and lose everything else when somebody restored it.

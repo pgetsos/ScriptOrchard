@@ -2,18 +2,17 @@
 import { isDeepStrictEqual } from "node:util";
 import express, { type Express, type Response } from "express";
 import { cleanProject } from "../../shared/clean.ts";
-import { isNewer, newerFile } from "../../shared/newer.ts";
-import { schema } from "../../shared/schema.ts";
+import { isEncoding } from "../../shared/encodings.ts";
+import { isHeadingChoice } from "../../shared/imports.ts";
 import type { Project } from "../../shared/model.ts";
 import { allow } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { signed } from "../authors.ts";
-import { importArchive } from "../import.ts";
+import { ImportError } from "../imports/problem.ts";
 import { keepsVersion, labelOf } from "../labels.ts";
 import { embeddedSize } from "../mediaLibrary.ts";
 import { passages, recall } from "../memory.ts";
-import { importWord } from "../word-import.ts";
 
 export const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
@@ -63,25 +62,29 @@ export function projectRoutes(app: Express, tools: Services) {
     }
     res.json({ rev, project });
   });
+  // Reads a file and says what it holds. Nothing is saved.
   app.post(
     "/api/preview",
     express.raw({ type: "application/octet-stream", limit: "32mb" }),
     async (req, res) => {
-      let file: unknown;
+      const { type, headings, encoding } = req.query;
+      const ctl = tools.controller(res);
       try {
-        if (req.body[0] !== 80) file = JSON.parse(req.body.toString());
-        const project = file
-          ? schema.parse(file)
-          : req.get("X-Word") === "1"
-            ? await importWord(req.body)
-            : importArchive(req.body);
-        res.json(project);
-      } catch {
-        res.status(400).json({
-          error: isNewer(file)
-            ? newerFile
-            : "Invalid file. Choose a Word DOCX, Script Orchard JSON backup or a full NovelCrafter Markdown ZIP with act titles and asterisk dividers.",
-        });
+        const found = await tools.imports.read(
+          Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+          {
+            type: String(type ?? "").toLowerCase(),
+            ...(isHeadingChoice(headings) ? { headings } : {}),
+            ...(isEncoding(encoding) ? { encoding } : {}),
+          },
+          res.locals.user.name,
+          ctl.signal,
+        );
+        res.type("json").end(found);
+      } catch (error) {
+        if (res.destroyed) return;
+        if (!(error instanceof ImportError)) throw error;
+        res.status(error.busy ? 503 : 400).json({ error: error.message });
       }
     },
   );

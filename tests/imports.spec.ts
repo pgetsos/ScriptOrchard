@@ -345,9 +345,10 @@ test("someone who only reads is not offered comments or an import", async ({
     await dialog.getByRole("combobox", { name: "Format" }).selectOption("word");
     await expect(dialog.getByLabel("Scene titles")).toBeVisible();
     await expect(dialog.getByLabel("Comments")).toHaveCount(0);
+    // The server keeps the whole project from readers.
     await expect(
       dialog.getByRole("heading", { name: "Portable project" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(dialog.locator("input[type=file]")).toHaveCount(0);
   } finally {
     await context.close();

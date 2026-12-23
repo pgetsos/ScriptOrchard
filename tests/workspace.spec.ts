@@ -144,6 +144,7 @@ test("private workspace with autosave, backup, restore, library and optional loc
     const backup = JSON.parse(readFileSync(file, "utf8"));
     expect(backup.entries.some((e: any) => e.title === "Mira")).toBe(true);
     await page.locator("input[type=file]").setInputFiles(file);
+    await page.getByRole("radio", { name: /^In place of/ }).check();
     await btn("Import project").click();
     await expect(btn("Saved")).toBeVisible();
     if (!(await btn("Scene test").isVisible()))

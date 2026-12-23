@@ -81,8 +81,8 @@ function redraw(editor: Editor) {
   view.dispatch(view.state.tr);
 }
 /**
- * Shows another version of the text. `others` says that someone else may have
- * written it, which Undo in the editor must not take back.
+ * Shows another version of the text. `others` says that it came from the
+ * server. Undo in this editor must not take that back.
  */
 function showText(editor: Editor, html: string, others: boolean) {
   const { state, view } = editor;
@@ -129,6 +129,8 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
   const dirty = useRef(false);
   /** The text of the project that the editor shows, and the document then. */
   const shown = useRef<{ body: string; doc?: PMNode }>({ body: scene.body });
+  /** What `arrivals` said then. */
+  const arrived = useRef(s.arrivals(scene.id));
   // Commit typing to the project after a short pause (and at least every two
   // seconds while typing continues). See defer() in store.ts.
   const commitTimer = useRef(0),
@@ -233,10 +235,12 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
       // Text typed since the other version arrived goes in first.
       s.flushEdits();
       const now = findScene(s.latest.current, scene.id);
+      const count = s.arrivals(scene.id);
       if (now && now.body !== shown.current.body) {
-        showText(editor, safeBody(now), peers.length > 0);
+        showText(editor, safeBody(now), count !== arrived.current);
         shown.current = { body: now.body, doc: editor.state.doc };
       }
+      arrived.current = count;
     }
     redraw(editor);
   });

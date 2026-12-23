@@ -19,7 +19,7 @@ import {
   type BookChapter,
 } from "../../shared/scenes.ts";
 import { isHeading } from "../../shared/script.ts";
-import { wordCount } from "../../shared/text.ts";
+import { sceneNotes, wordCount } from "../../shared/text.ts";
 import { bookLanguage, capitals, isRtl, wordsIn } from "./language.ts";
 import { readPicture, shows, type Picture, type Reason } from "./pictures.ts";
 
@@ -403,4 +403,19 @@ export function printed(
       };
     })
     .filter(({ title, blocks }) => title || blocks.length);
+}
+
+/** What a screenplay has no place for, as sentences for the writer. */
+export function notInScripts({ acts }: Edition) {
+  const scenes = acts
+    .flatMap((act) => act.chapters)
+    .flatMap(({ chapter }) => chapter.scenes);
+  return [
+    scenes.some((scene) => sceneNotes(scene).length) &&
+      "Footnotes are not part of a screenplay, so they were left out.",
+    scenes.some(({ html, body }) => html && /<img\s/i.test(body)) &&
+      "Pictures are not part of a screenplay, so they were left out.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

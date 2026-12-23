@@ -1,13 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blank, id, newScene, outline, type Entry } from "../shared/model.ts";
+import {
+  blank,
+  id,
+  newScene,
+  outline,
+  type Entry,
+  type Project,
+} from "../shared/model.ts";
 import { schema } from "../shared/schema.ts";
 import { reconcile } from "../shared/merge.ts";
 import { context } from "../server/ai.ts";
 import { openStore } from "../server/storage.ts";
 import { word } from "../server/word.ts";
 import { fromWord } from "../server/read-word.ts";
-import { importWord } from "../server/word-import.ts";
+import { importer } from "../server/imports/worker.ts";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   choice,
@@ -158,6 +165,19 @@ test("Word title, chapter structure and script text round trip", async () => {
   );
   assert.equal(outline(result)[1].scene.body, "<p>Γεια</p>");
 });
+/** Reads a Word file the way the server does, in a worker. */
+async function importWord(
+  file: Uint8Array,
+  resourceLimits?: { maxOldGenerationSizeMb: number },
+): Promise<Project> {
+  const files = importer(resourceLimits && { resourceLimits });
+  try {
+    const found = await files.read(file, { type: "docx" });
+    return JSON.parse(Buffer.from(found).toString()).project;
+  } finally {
+    await files.close();
+  }
+}
 test("crafted Word files can't exhaust the server", async () => {
   const p = blank();
   p.title = "One";

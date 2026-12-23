@@ -1,6 +1,12 @@
 // Signing in and out, and what people manage about their own sign-in.
-import express, { type Express, type RequestHandler } from "express";
+import express, {
+  type Express,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 import { rateLimit } from "express-rate-limit";
+import type { User } from "../access.ts";
 import { strongPassword } from "../accounts.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
@@ -16,15 +22,34 @@ import {
 } from "../cookies.ts";
 import { deviceName } from "../device.ts";
 
+/** Signs a person in on this device, once everything about them is checked. */
+export function welcome(
+  { db, guesses, sessions }: Services,
+  req: Request,
+  res: Response,
+  user: User,
+  detail: string = user.role,
+) {
+  audit(db, "*", user.name, "Sign in", detail);
+  const { token, session, expiry } = sessions.start(
+    user,
+    deviceName(req.get("user-agent")),
+  );
+  setSession(req, res, token, expiry);
+  setDevice(req, res, guesses.remember(user.name));
+  return session;
+}
+
 const busy =
   "Too many sign-in attempts for this account. Wait a minute and try again, or use a browser that has signed in here before.";
 
 export function loginRoute(app: Express, tools: Services) {
-  const { db, factors, guesses, sessions, owner, users, local } = tools;
+  const { db, factors, guesses, owner, passkeys, users, local } = tools;
   app.post(
     "/api/login",
     rateLimit({ windowMs: 60000, limit: 12, skipSuccessfulRequests: true }),
-    express.json({ limit: "2kb" }),
+    // An answer from a passkey takes a few kilobytes.
+    express.json({ limit: "32kb" }),
     async (req, res) => {
       const name =
           String(req.body?.name || "owner")
@@ -39,6 +64,13 @@ export function loginRoute(app: Express, tools: Services) {
         });
         return res.status(429).set("Retry-After", "60").json({ error: busy });
       }
+      // Checked first, because nothing may wait once the password is right.
+      const device =
+        !!req.body?.passkey &&
+        (await passkeys.verify(req.body.passkey, "second", name).then(
+          () => true,
+          () => false,
+        ));
       const user =
         name === "owner"
           ? (await owner.verify(password))
@@ -68,27 +100,45 @@ export function loginRoute(app: Express, tools: Services) {
       const code = String(req.body.code || "").trim();
       if (
         factors.row(name) &&
+        !device &&
         !factors.verify(name, code, () => {
           recovered = true;
         })
       ) {
-        failed("Missing or invalid two-step code");
+        failed(
+          code || req.body.passkey
+            ? "Missing or invalid two-step code"
+            : "Right password, second step missing",
+        );
         const { status, error } = factors.refusal(name);
+        // Only somebody with the right password learns that there are any.
+        const passkey = await passkeys.askSecond(name, req);
+        if (passkey)
+          return res.status(403).json({
+            error: error.includes("passkey")
+              ? error
+              : "Use your passkey, or a fresh authenticator or recovery code.",
+            passkey,
+          });
         return res.status(status).json({ error });
       }
-      audit(db, "*", name, "Sign in", user.role);
-      const { token, session, expiry } = sessions.start(
-        user,
-        deviceName(req.get("user-agent")),
-      );
+      const session = welcome(tools, req, res, user);
       if (local && name === "owner" && recovered)
         factors.recoveryLogin(session);
-      setSession(req, res, token, expiry);
-      setDevice(req, res, guesses.remember(name));
       res.json({ ok: true });
     },
   );
 }
+
+/** Checks the password of a signed-in person again. */
+export const rightPassword = async (
+  { confirm, users }: Services,
+  name: string,
+  password: unknown,
+) =>
+  name === "owner"
+    ? confirm(String(password ?? ""))
+    : !!(await users.verify(name, String(password ?? "")));
 
 /** Everything under /api from here on needs a session. */
 export function authenticate({ sessions }: Services): RequestHandler {
@@ -116,16 +166,20 @@ export function authenticate({ sessions }: Services): RequestHandler {
  * access to the open project can still manage their own sign-in.
  */
 export function sessionRoutes(app: Express, tools: Services) {
-  const { db, factors, local, owner, sessions, users, confirm } = tools;
+  const { db, factors, local, owner, sessions, users } = tools;
   app.post("/api/logout", (req, res) => {
     sessions.end(res.locals.session);
     clearSession(req, res);
     res.json({ ok: true });
   });
-  factors.routes(app, async (name, password) =>
-    name === "owner"
-      ? confirm(password)
-      : !!(await users.verify(name, password)),
+  factors.routes(
+    app,
+    (name, password) => rightPassword(tools, name, password),
+    (name, answer) =>
+      tools.passkeys.verify(answer, "second", name).then(
+        () => true,
+        () => false,
+      ),
   );
   app.post(
     "/api/password",

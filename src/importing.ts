@@ -1,34 +1,75 @@
 import policy from "../packaging/standalone/policy.json";
-import { fromFountain } from "../shared/fountain";
-import type { Project } from "../shared/model";
+import { contentsOf, type Found } from "../shared/imports";
+import { blank, type Project } from "../shared/model";
 import { isNewer, leftOut, newerFile } from "../shared/newer";
 import { fileTokens } from "./Desktop";
 import { locked, unlock } from "./portable";
+import { uploadMedia } from "./media";
 import { api } from "./store";
 
-export type Opened = {
-  project: Project;
-  /** Parts of the file that this version would drop. */
-  lost: string[];
+export type Opened = Found & {
+  /** The name of the file. */
+  name: string;
   /** A portable project, as the server takes it. */
   archive?: { format: string; project: Project; media: unknown[] };
   /** Desktop can keep a portable file up to date. */
   token?: string;
+  /** Reads the file again, the way the writer chose. */
+  again?: (how: Choices) => Promise<Opened | undefined>;
 };
+/** What a writer can choose where a file can be read in several ways. */
+export type Choices = Pick<Found, "headings" | "encoding">;
+
+/**
+ * Stores the pictures of a file in the open project. Each gets a new id there,
+ * so the result is a copy of the project that knows them.
+ */
+export async function storePictures({ project, media }: Opened) {
+  let text = JSON.stringify(project);
+  for (const [n, { id, title, mime, data }] of media.entries()) {
+    // The server takes a few of them a second.
+    if (n > 200) await new Promise((done) => setTimeout(done, 300));
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const stored = await uploadMedia(new Blob([bytes], { type: mime }), title);
+    text = text.replaceAll(
+      "/api/media/" + id,
+      stored.replace("media:", "/api/media/"),
+    );
+  }
+  return JSON.parse(text) as Project;
+}
 
 /** Reads a chosen file, or returns nothing if it needs its passphrase first. */
 export async function openFile(
   file: File,
   phrase?: string,
+  how: Choices = {},
 ): Promise<Opened | undefined> {
   if (/\.scriptorchard$/i.test(file.name)) return openPortable(file, phrase);
-  if (/\.fountain$/i.test(file.name))
-    return { project: fromFountain(await file.text()), lost: [] };
-  const project = await api<Project>("preview", "POST", file);
-  const text = await file.text();
-  // Archives start with "PK".
-  const lost = text.startsWith("P") ? [] : leftOut(JSON.parse(text), project);
-  return { project, lost };
+  if (file.size > policy.importLimit)
+    throw Error("Choose a file up to 32 MiB, or split this one.");
+  const type = /\.([a-z0-9]{1,12})$/i.exec(file.name)?.[1] ?? "";
+  const { headings, encoding } = how;
+  const found = await api<Found>(
+    "preview?" +
+      new URLSearchParams({
+        type,
+        ...(headings ? { headings } : {}),
+        ...(encoding ? { encoding } : {}),
+      }),
+    "POST",
+    file,
+  );
+  const { project } = found;
+  // Few files say what they are called. Their name usually does.
+  if (found.kind !== "json" && project.title === blank().title)
+    project.title =
+      file.name.replace(/\.[^.]*$/, "").slice(0, 150) || project.title;
+  return {
+    ...found,
+    name: file.name,
+    again: (choices) => openFile(file, undefined, { ...how, ...choices }),
+  };
 }
 async function openPortable(
   file: File,
@@ -56,7 +97,13 @@ async function openPortable(
   if (!checked.success) throw Error("Invalid project data.");
   const { format, project, media } = input;
   return {
+    kind: "portable",
+    name: file.name,
     project,
+    contents: contentsOf(checked.data),
+    left: [],
+    moved: [],
+    media: [],
     lost: leftOut(project, checked.data),
     archive: { format, project, media },
     token: fileTokens.get(file),

@@ -16,12 +16,13 @@ type Rule = {
 };
 export const rules: Rule[] = [
   { what: "uploads", limit: 240, method: "POST", path: /^\/media\/?$/ },
-  { what: "imports", limit: 20, method: "POST", path: /^\/preview\/?$/ },
+  // A file is read again when somebody tries another encoding for it.
+  { what: "imports", limit: 40, method: "POST", path: /^\/preview\/?$/ },
   {
     what: "exports",
     limit: 40,
     method: "GET",
-    path: /^\/(?:pdf|epub|word|manuscript|backup|portable)\/?$/,
+    path: /^\/(?:pdf|epub|word|final-draft|manuscript|chapters|text|backup|portable)\/?$/,
   },
   { what: "exports", limit: 40, method: "POST", path: /^\/export\/?$/ },
   // One for every pause while somebody tries out the options.
@@ -165,7 +166,10 @@ export const exportPaths = [
   "/api/pdf",
   "/api/epub",
   "/api/word",
+  "/api/final-draft",
   "/api/manuscript",
+  "/api/chapters",
+  "/api/text",
   "/api/backup",
   "/api/portable",
 ];

@@ -93,6 +93,7 @@ export async function serve(dir: string, options: Partial<Options> = {}) {
   const who = async (cookie: string) =>
     (await json("workspace", cookie))?.user?.name as string | undefined;
   return {
+    app,
     base,
     call,
     json,

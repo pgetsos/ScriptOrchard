@@ -41,6 +41,7 @@ export function accountRoutes(app: Express, tools: Services) {
       await users.setPassword(name, password);
       // Whoever was guessing codes knew the password that just changed.
       factors.unlock(name);
+      tools.tokens.forget(name);
       const revoked = sessions.endAll(name);
       audit(
         db,
@@ -97,6 +98,7 @@ export function accountRoutes(app: Express, tools: Services) {
           });
           return;
         }
+      tools.tokens.recheck();
       audit(
         db,
         target,

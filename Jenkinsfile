@@ -22,8 +22,8 @@ pipeline {
         sh '''
           set -eu
           git ls-files | LC_ALL=C sort > .release-tracked
-          sed -n 's/^!//p' .dockerignore | LC_ALL=C sort > .release-allowed
-          diff -u .release-tracked .release-allowed
+          sed -n 's/^  "\\(.*\\)",\\{0,1\\}$/\\1/p' source-files.json | LC_ALL=C sort > .release-listed
+          diff -u .release-tracked .release-listed
           if git ls-files | grep -Eq '^(private/|data/|[.]env($|[.]))|[.](sqlite|zip|tar[.]gz)$'; then
             echo "Unexpected private files in checkout" >&2
             exit 1

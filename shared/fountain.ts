@@ -1,22 +1,15 @@
-import {
-  blank,
-  id,
-  newAct,
-  newChapter,
-  newScene,
-  type Project,
-} from "./model.ts";
-import { append, cleanText, inlineLines, inlineText, toHtml } from "./doc.ts";
+import { blank, id, type Project } from "./model.ts";
+import { append, cleanText, inlineLines, inlineText } from "./doc.ts";
 import {
   capitals,
   emphasis,
   emphasize,
-  scriptBlocks,
   scriptElements,
   speakerName,
   type Element,
 } from "./script.ts";
-import { forgetNames } from "./imports.ts";
+import { layOut } from "./layOut.ts";
+import { forgetNames, tally, type Moved, type Reading } from "./imports.ts";
 import { actName, chapterName, sceneElements, sceneName } from "./scenes.ts";
 
 // Fountain 1.1, https://fountain.io/syntax
@@ -185,7 +178,9 @@ const used = new Set(
     .split(" ")
     .concat("draft date", "contact info"),
 );
-export function fromFountain(raw: string): Project {
+export const fromFountain = (raw: string) => readFountain(raw).project;
+export function readFountain(raw: string): Reading {
+  const moved = tally<Moved>();
   if (raw.length > longest)
     throw Error("Screenplay exceeds 16 million characters.");
   const { title, elements, boneyard } = parseFountain(raw);
@@ -210,88 +205,19 @@ export function fromFountain(raw: string): Project {
     p.snippets.push({ id: id(), title, body, pinned: false, date: today });
   // The project has no place for these, but they are the writer's words.
   const others = [...title.keys()].filter((key) => !used.has(key));
-  if (others.length)
+  if (others.length) {
+    moved.add("titlePage");
     keep(
       "Fountain title page",
       others.map((key) => key + ": " + value(key).join("\n")).join("\n"),
     );
+  }
 
-  let act = p.acts[0],
-    chapter = act.chapters[0],
-    scene = chapter.scenes[0],
-    lines: Element[] = [],
-    // What the current act, chapter and scene already hold.
-    actUsed = false,
-    chapterUsed = false,
-    sceneUsed = false,
-    named = false;
-  function flush() {
-    if (lines.length) {
-      scene.body = toHtml(scriptBlocks(lines));
-      scene.html = true;
-      lines = [];
-    }
-  }
-  function next() {
-    flush();
-    if (sceneUsed) {
-      scene = newScene();
-      chapter.scenes.push(scene);
-    }
-    sceneUsed = true;
-  }
-  for (const element of elements) {
-    const { kind, inline } = element;
-    const text = () => inlineText(inline, " ").trim();
-    if (kind === "section" && element.level! < 3) {
-      flush();
-      if (element.level === 1) {
-        if (actUsed || chapterUsed || sceneUsed) {
-          act = newAct();
-          p.acts.push(act);
-        }
-        act.title = text();
-        actUsed = true;
-        chapterUsed = false;
-        chapter = act.chapters[0];
-      } else {
-        if (chapterUsed || sceneUsed) {
-          chapter = newChapter();
-          act.chapters.push(chapter);
-        }
-        chapter.title = text();
-        chapterUsed = true;
-      }
-      scene = chapter.scenes[0];
-      sceneUsed = named = false;
-    } else if (kind === "section") {
-      next();
-      scene.title = text();
-      named = true;
-    } else if (kind === "heading" && !(named && !lines.length)) {
-      next();
-      scene.title = text();
-      named = false;
-    } else if (kind === "synopsis") {
-      scene.summary += (scene.summary ? "\n" : "") + text();
-    } else if (kind === "note") {
-      (scene.comments ??= []).push({
-        id: id(),
-        quote: "",
-        body: inlineText(inline),
-        author: "Fountain note",
-        from: 0,
-        resolved: false,
-      });
-    } else {
-      lines.push(element);
-      sceneUsed = true;
-      named = false;
-    }
-  }
-  flush();
+  layOut(p, elements, () => ({ author: "Fountain note" }));
+  moved.add("comment", elements.filter((e) => e.kind === "note").length);
   for (const body of boneyard) keep("Fountain boneyard", body);
-  return forgetNames(p);
+  moved.add("aside", boneyard.length);
+  return { project: forgetNames(p), moved: moved.list() };
 }
 
 const one = (text: string) => cleanText(text).replace(/\s+/g, " ").trim();

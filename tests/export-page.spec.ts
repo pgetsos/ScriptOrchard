@@ -450,7 +450,9 @@ test("a book with 2,000 scenes stays easy to choose from", async ({
   // A search for a word that every scene has opens all chapters.
   await page.getByLabel("Find a chapter or scene").fill("scene");
   await expect(page.getByRole("treeitem")).toHaveCount(2204);
-  const row = page.getByRole("treeitem", { name: "Scene 7" }).nth(150);
+  // Finding it by its name would work out 2,204 names, which takes seconds.
+  const row = page.locator('[role="treeitem"][aria-level="3"]').nth(1506);
+  await expect(row).toContainText("Scene 7");
   await row.scrollIntoViewIfNeeded();
   const took = await row.evaluate(async (x: HTMLElement) => {
     const start = performance.now();

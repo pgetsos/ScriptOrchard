@@ -95,6 +95,7 @@ export function liveHub(
       const group = universe(book);
       send((at) => universe(at) === group, "data: changed\n\n", "read");
     },
+    size: () => streams.size,
     /** Ends the streams of everyone who was signed out, removed or demoted. */
     recheck() {
       for (const [client, stream] of streams) current(client, stream);

@@ -72,6 +72,25 @@ test("the caret stays at its words while others write around it", () => {
   }
 });
 
+test("the caret stays in a word that others change", () => {
+  const bold = marks.bold!.create();
+  for (const [before, next, caret] of [
+    // A word that is only half written is taken out again, or gets an end.
+    [p("Rain|The tide turned."), p("The tide turned."), "|The tide turned."],
+    [p("The ti|de turned."), p("The tides turned."), "The ti|des turned."],
+    [p("The un|tide turned."), p("The untidy turned."), "The un|tidy turned."],
+    [p("Go 🚀|🌊 now."), p("Go 🚀🌕 now."), "Go 🚀|🌕 now."],
+    [p("Go 🌊|🚀 now."), p("Go 🌕🚀 now."), "Go 🌕|🚀 now."],
+    // The same letters with another formatting are another text.
+    [p("A ti|de."), p("A ", schema.text("tides", [bold]), "."), undefined],
+  ] as const) {
+    const state = at(before);
+    const after = state.apply(changeTo(state, doc(next)));
+    assert.ok(after.doc.eq(doc(next)));
+    if (caret) assert.equal(around(after), caret);
+  }
+});
+
 test("any version can follow any other", () => {
   let seed = 11;
   const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;

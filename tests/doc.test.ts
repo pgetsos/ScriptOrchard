@@ -78,6 +78,16 @@ test("formatting in a paragraph becomes runs", () => {
   ]);
 });
 
+test("a long row of spaces is written at once", () => {
+  const gap = "\u00a0".repeat(200_000);
+  const start = performance.now();
+  const text = toMarkdown([
+    { type: "paragraph", inline: [{ text: `  one${gap}two  `, bold: true }] },
+  ]);
+  assert.ok(performance.now() - start < 2000);
+  assert.equal(text.trim(), `**one${gap}two**`);
+});
+
 test("alignment, language and headings are kept", () => {
   assert.deepEqual(
     fromHtml(

@@ -239,7 +239,7 @@ test("formatting, lists, tables and alignment survive", async () => {
   );
 });
 
-test("the text of a footnote follows the scene that refers to it", async () => {
+test("a footnote stands where its number was", async () => {
   const note = (id: number) => new FootnoteReferenceRun(id);
   const book = await read(
     [
@@ -267,19 +267,27 @@ test("the text of a footnote follows the scene that refers to it", async () => {
       },
     },
   );
-  assert.deepEqual(shape(book), [
+  const shown = JSON.stringify(shape(book)),
+    ids = [...shown.matchAll(/data-footnote=\\"([\w-]{8,64})/g)].map(
+      (x) => x[1],
+    );
+  assert.equal(new Set(ids).size, 3);
+  assert.deepEqual(
+    JSON.parse(ids.reduce((text, id, i) => text.replace(id, "n" + i), shown)),
     [
-      "",
       [
-        "One",
-        "|<p>A.<sup>[2]</sup></p><p>[1] On the title.</p><p>[2] First.</p><p>More.</p>",
-        "|<p>B.<sup>[3]</sup> C.</p><p>[3] <em>Second.</em></p>",
+        "",
+        [
+          "One",
+          '|<p><span data-footnote="n0">On the title.</span>A.<span data-footnote="n1">First.<br>More.</span></p>',
+          '|<p>B.<span data-footnote="n2"><em>Second.</em></span> C.</p>',
+        ],
       ],
     ],
-  ]);
+  );
 });
 
-test("a note that two scenes refer to is written once", async () => {
+test("a note that two scenes refer to is a note in both", async () => {
   const note = () =>
     new Paragraph({
       children: [new TextRun("A."), new FootnoteReferenceRun(1)],
@@ -289,7 +297,15 @@ test("a note that two scenes refer to is written once", async () => {
   });
   const bodies = book.acts[0].chapters[0].scenes.map((s) => s.body);
   assert.equal(bodies.length, 2);
-  assert.equal(bodies.join().split("Long.").length, 2);
+  assert.match(
+    bodies[0],
+    /^<p>A\.<span data-footnote="[\w-]+">Long\.<\/span><\/p>$/,
+  );
+  assert.match(
+    bodies[1],
+    /^<p>A\.<span data-footnote="[\w-]+">Long\.<\/span><\/p>$/,
+  );
+  assert.notEqual(bodies[0], bodies[1]);
 });
 
 test("a line of signs divides scenes, and our own files say where", async () => {

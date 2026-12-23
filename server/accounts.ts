@@ -36,6 +36,13 @@ export function accounts(db: DatabaseSync) {
         .all() as Identity[],
     exists: (name: string) =>
       !!db.prepare("SELECT 1 FROM writers WHERE name=?").get(name),
+    /** An account as it is now, or undefined once it is gone. */
+    find: (name: string): Identity | undefined =>
+      name === "owner"
+        ? { name, role: "owner" }
+        : (db
+            .prepare("SELECT name,role FROM writers WHERE name=?")
+            .get(name) as Identity | undefined),
     // Keeps the role, project access and two-step sign-in of the account.
     async setPassword(name: string, password: string) {
       if (!strongPassword(password)) throw Error("Invalid password");

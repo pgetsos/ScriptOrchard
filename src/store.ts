@@ -71,7 +71,6 @@ export async function request<T>(
     headers: {
       "X-Writer": "1",
       "X-Project": book,
-      ...(binary && /\.docx$/i.test(data.name) ? { "X-Word": "1" } : {}),
       "Content-Type": binary ? "application/octet-stream" : "application/json",
     },
     body,
@@ -438,6 +437,7 @@ export function useDocument(
     live,
     latest,
     acceptRemote: sync.receive,
+    arrivals: sync.arrivals,
     error,
     save: sync.save,
     saveNow,

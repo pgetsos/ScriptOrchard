@@ -5,6 +5,7 @@ import {
   type Format,
 } from "../shared/exports.ts";
 import { bookFile, bookPreview } from "./export/book.ts";
+import { chaptersFile } from "./export/chapters.ts";
 import { docxFile } from "./export/docx.ts";
 import {
   edition,
@@ -13,8 +14,10 @@ import {
   type Manuscript,
 } from "./export/edition.ts";
 import { epubFile, epubPreview } from "./export/epub.ts";
+import { finalDraftFile } from "./export/final-draft.ts";
 import { markdownFile } from "./export/markdown.ts";
-import { leftOut as leftOutNotice } from "./export/pictures.ts";
+import { leftOut as leftOutNotice, shows } from "./export/pictures.ts";
+import { plainFile } from "./export/plain.ts";
 import { screenplayFile, screenplayPreview } from "./export/screenplay.ts";
 
 /** How many pages of a PDF a preview shows. */
@@ -30,11 +33,9 @@ function noticeOf(
   more = "",
 ) {
   const pictures =
-    format !== "markdown"
+    shows[format].length || !leftOut.size
       ? leftOutNotice(leftOut)
-      : leftOut.size
-        ? "Text files hold no pictures. Their descriptions stand in their place."
-        : "";
+      : "Text files hold no pictures. Their descriptions stand in their place.";
   // Only these formats have a cover.
   const cover = format === "epub" || format === "pdf" ? problem : "";
   return [cover, pictures, more].filter(Boolean).join(" ");
@@ -57,6 +58,14 @@ export async function make(
       return done(await docxFile(e));
     case "markdown":
       return done(markdownFile(e));
+    case "chapters":
+      return done(chaptersFile(e));
+    case "text":
+      return done(plainFile(e));
+    case "finalDraft": {
+      const { data, notice } = finalDraftFile(e);
+      return done(data, notice);
+    }
     case "pdf":
     case "screenplay": {
       const file = options.format === "pdf" ? bookFile : screenplayFile;

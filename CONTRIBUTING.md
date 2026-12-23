@@ -20,7 +20,7 @@ npx playwright install chromium firefox webkit
 npm run e2e:all
 ```
 
-`npm run format` applies Prettier. `npm run lint` runs Oxlint with `.oxlintrc.json`. Errors, including missing React hook dependencies, fail CI. Warnings are advisory. Oxlint is used because typescript-eslint does not support TypeScript 7. CI (`.github/workflows/ci.yml`) runs these checks and the Chromium browser tests on every push and pull request. When adding or removing a tracked file, update both `source-files.json` and the `!` lines in `.dockerignore`.
+`npm run format` applies Prettier. `npm run lint` runs Oxlint with `.oxlintrc.json`. Errors, including missing React hook dependencies, fail CI. Warnings are advisory. Oxlint is used because typescript-eslint does not support TypeScript 7. CI (`.github/workflows/ci.yml`) runs these checks and the Chromium browser tests on every push and pull request. After adding or removing a tracked file, run `npm run files`. It updates `source-files.json` and `.dockerignore`.
 
 The Godot runtime tests run in a scratch Godot 4.4+ project that contains the add-on under `res://addons/script_orchard/`: `godot --headless --script runtime.gd` and `godot --headless --script voice.gd`.
 
@@ -55,7 +55,7 @@ Keep credentials, personal writing, backups, model caches, deployment addresses 
 
 ## Source releases
 
-Use plain source files and keep personal configuration outside the tracked tree. List new source files in `source-files.json` and add a matching inclusion line to `.dockerignore`. The build reads only those files and places the archive in `release/source.zip`. Rebuild after changing code, tests, documentation or licenses. Review the uncompressed archive, build it in a fresh directory, and check its contents against the source actually deployed. Never distribute a copy of the development database or the private repository history.
+Use plain source files and keep personal configuration outside the tracked tree. Run `npm run files` to list new source files in `source-files.json`. The build reads only those files and places the archive in `release/source.zip`. Rebuild after changing code, tests, documentation or licenses. Review the uncompressed archive, build it in a fresh directory, and check its contents against the source actually deployed. Never distribute a copy of the development database or the private repository history.
 
 ## Build the standalone Desktop preview
 

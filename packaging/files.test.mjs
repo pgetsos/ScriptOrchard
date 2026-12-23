@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { follow, references } from "./files.mjs";
 import { bridge, desktopApp, desktopWorkspace, server } from "./contents.mjs";
 
@@ -96,15 +103,41 @@ test("each distribution holds all that its programs load", () => {
   for (const name of packages) assert.ok(dependencies[name], name);
 });
 test("the Docker image copies every file the server imports", () => {
+  const stages = readFileSync("Dockerfile", "utf8").split(/^FROM /m);
   const copied = [
-    ...readFileSync("Dockerfile", "utf8").matchAll(
-      /^COPY (?!--from)(\S+) \.\/\S*$/gm,
-    ),
+    ...stages.at(-1).matchAll(/^COPY --from=source \/app\/(\S+) \.\/\S*$/gm),
   ].map((match) => match[1]);
-  // The last stage starts after the build stage's own COPY lines.
   for (const name of server().files)
     assert.ok(
       copied.some((path) => name === path || name.startsWith(path + "/")),
       name + " is missing from the Dockerfile",
     );
+});
+test("Docker is told which folders to read, in a list it accepts", () => {
+  const lines = readFileSync(".dockerignore", "utf8").trim().split("\n");
+  // The whole list travels in the headers of one request. At about 450 lines
+  // Docker answers "Request Header Fields Too Large" and builds nothing.
+  assert.ok(lines.length < 200, lines.length + " lines");
+  const listed = JSON.parse(readFileSync("source-files.json", "utf8"));
+  for (const name of listed)
+    assert.ok(lines.includes("!" + name.split("/")[0]), name);
+  for (const secret of ["**/.env*", "**/*.sqlite*", "**/private", "**/data"])
+    assert.ok(lines.indexOf(secret) > lines.lastIndexOf("!tests"), secret);
+});
+test("the image gets the listed files and nothing beside them", (t) => {
+  const target = mkdtempSync(join(tmpdir(), "orchard-listed-"));
+  t.after(() => rmSync(target, { recursive: true, force: true }));
+  const { status, stderr } = spawnSync(process.execPath, [
+    "ci/listed.mjs",
+    target,
+  ]);
+  assert.equal(status, 0, String(stderr));
+  const found = readdirSync(target, { recursive: true, withFileTypes: true })
+    .filter((x) => x.isFile())
+    .map((x) => relative(target, join(x.parentPath, x.name)))
+    .map((x) => x.replaceAll("\\", "/"));
+  assert.deepEqual(
+    found.sort(),
+    JSON.parse(readFileSync("source-files.json", "utf8")).sort(),
+  );
 });

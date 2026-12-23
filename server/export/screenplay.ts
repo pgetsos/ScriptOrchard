@@ -6,8 +6,13 @@ import {
   type Element,
   type Kind,
 } from "../../shared/script.ts";
-import { sceneNotes, sceneText } from "../../shared/text.ts";
-import { lines as fieldLines, webLinks, type Edition } from "./edition.ts";
+import { sceneText } from "../../shared/text.ts";
+import {
+  lines as fieldLines,
+  notInScripts,
+  webLinks,
+  type Edition,
+} from "./edition.ts";
 import { capitals } from "./language.ts";
 import { Press, type Line, type Setting } from "./press.ts";
 
@@ -444,21 +449,7 @@ class Script {
           }
         }
     this.press.number(1);
-    return [this.missing, this.press.notice].filter(Boolean).join(" ");
-  }
-  /** What a screenplay has no place for. */
-  private get missing() {
-    const scenes = this.e.acts
-      .flatMap((act) => act.chapters)
-      .flatMap(({ chapter }) => chapter.scenes);
-    return [
-      scenes.some((scene) => sceneNotes(scene).length) &&
-        "Footnotes are not part of a screenplay, so they were left out.",
-      scenes.some(({ html, body }) => html && /<img\s/i.test(body)) &&
-        "Pictures are not part of a screenplay, so they were left out.",
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return [notInScripts(e), this.press.notice].filter(Boolean).join(" ");
   }
 }
 export async function screenplayFile(e: Edition) {

@@ -63,7 +63,10 @@ function base32(secret: Buffer) {
 }
 export function factors(db: DatabaseSync, workspaceKey: string) {
   const box = sealer(workspaceKey, purpose);
-  /** Undefined after a restore with another WRITER_PASSWORD. See keys.ts. */
+  /**
+   * Undefined after a restore with another WRITER_PASSWORD. See keys.ts. Null
+   * when the second step is a passkey, and there never was an authenticator.
+   */
   const secretOf = (f: Record<string, unknown>) =>
     typeof f.secret === "string"
       ? box.open(f.secret, String(f.name))
@@ -135,6 +138,12 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
   /** What to tell someone whose code was refused. */
   const refusal = (name: string) => {
     const f = row(name);
+    if (f?.secret === null)
+      return {
+        status: 403,
+        error:
+          "Use your passkey, or a recovery code in place of an authenticator code.",
+      };
     if (f && !secretOf(f))
       return {
         status: 403,
@@ -158,10 +167,15 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
   function routes(
     app: express.Express,
     check: (user: string, password: string) => Promise<boolean>,
+    /** Whether this answer comes from a passkey of the account. */
+    passkey: (user: string, answer: unknown) => Promise<boolean>,
   ) {
+    const newCodes = () =>
+      Array.from({ length: 8 }, () => randomBytes(8).toString("hex"));
     app.get("/api/factor", (_, r) =>
       r.json({
         enabled: !!row(r.locals.user.name),
+        ...(row(r.locals.user.name)?.secret === null ? { passkeys: true } : {}),
         ...(recovered(r.locals.session) ? { recovered: true } : {}),
       }),
     );
@@ -174,8 +188,11 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
           token = res.locals.session,
           input = req.body,
           code = String(input.code || "").trim();
+        const right = await check(name, String(input.password || "")),
+          device =
+            right && !!input.passkey && (await passkey(name, input.passkey));
         if (
-          !(await check(name, String(input.password || ""))) ||
+          !right ||
           !db.prepare("SELECT 1 FROM sessions WHERE token=?").get(token)
         )
           return res.status(403).json({ error: "Check your password." });
@@ -196,12 +213,22 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
         }
         let codes: string[] = [];
         if (row(name) && input.action === "disable") {
-          if (!recovered(token) && !verify(name, code)) {
+          if (!recovered(token) && !device && !verify(name, code)) {
             const { status, error } = refusal(name);
             return res.status(status).json({ error });
           }
           if (recovered(token)) recoveredSession = undefined;
           db.prepare("DELETE FROM factors WHERE name=?").run(name);
+        } else if (!row(name) && input.action === "passkeys") {
+          if (!device)
+            return res
+              .status(403)
+              .json({ error: "Your passkey was not confirmed. Try again." });
+          codes = newCodes();
+          db.prepare("INSERT INTO factors VALUES(?,NULL,0,?)").run(
+            name,
+            JSON.stringify(codes.map(hash)),
+          );
         } else {
           const item = pending.get(name);
           if (
@@ -218,9 +245,7 @@ export function factors(db: DatabaseSync, workspaceKey: string) {
             return res
               .status(400)
               .json({ error: "Check the code and your clock." });
-          codes = Array.from({ length: 8 }, () =>
-            randomBytes(8).toString("hex"),
-          );
+          codes = newCodes();
           db.prepare("INSERT INTO factors VALUES(?,?,?,?)").run(
             name,
             box.seal(item.secret, name),

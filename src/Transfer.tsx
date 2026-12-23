@@ -15,6 +15,7 @@ export function Transfer({ s }: { s: Studio }) {
   const [opened, open] = useState<Opened>(),
     // An encrypted file that waits for its passphrase.
     [sealed, hold] = useState<File>(),
+    [again, comeBack] = useState(false),
     // The page with all options: not opened yet, open, or closed again.
     [builder, show] = useState<"open" | "closed">();
   const choices = useChoices(s);
@@ -23,7 +24,10 @@ export function Transfer({ s }: { s: Studio }) {
     run(async () => {
       const file = await pick();
       if (!file) return;
-      const content = await openFile(file);
+      const content = await openFile(file).catch((e) => {
+        comeBack(true);
+        throw e;
+      });
       if (content) open(content);
       else hold(file);
     });
@@ -34,12 +38,25 @@ export function Transfer({ s }: { s: Studio }) {
   });
   useEffect(() => load(), []);
   if (opened)
-    return <ImportPreview s={s} file={opened} back={() => open(undefined)} />;
+    return (
+      <ImportPreview
+        s={s}
+        file={opened}
+        change={open}
+        back={() => {
+          open(undefined);
+          comeBack(true);
+        }}
+      />
+    );
   if (sealed)
     return (
       <UnlockFile
         file={sealed}
-        cancel={() => hold(undefined)}
+        cancel={() => {
+          hold(undefined);
+          comeBack(true);
+        }}
         opened={(content) => {
           hold(undefined);
           open(content);
@@ -60,10 +77,13 @@ export function Transfer({ s }: { s: Studio }) {
         more={() => show("open")}
         returned={builder === "closed"}
       />
-      <SaveProject s={s} />
-      {s.user.role !== "viewer" && <ImportFile busy={busy} choose={choose} />}
-      {busy && <p role="status">Reading the file…</p>}
-      {error && <p role="alert">{error}</p>}
+      {/* Readers get the manuscript. The rest is for people who write. */}
+      {s.user.role !== "viewer" && (
+        <>
+          <SaveProject s={s} />
+          <ImportFile busy={busy} error={error} again={again} choose={choose} />
+        </>
+      )}
     </div>
   );
 }

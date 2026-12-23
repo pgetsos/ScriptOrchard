@@ -28,10 +28,13 @@ services:
       SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
       MEDIA_QUOTA_MB: ${MEDIA_QUOTA_MB:-}
       AUDIT_DAYS: ${AUDIT_DAYS:-}
+      # Lets a monitor read /api/metrics. Off while empty.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     volumes:
       - manuscripts:/data
       - backups:/backups
-      - ./import:/import:ro
+      # "z" lets the container read it where SELinux is on, as in Fedora.
+      - ./import:/import:ro,z
     read_only: true
     security_opt:
       - no-new-privileges:true

@@ -93,7 +93,11 @@ function lineMarkdown(line: Inline[], options: Writing): string {
           ...(sup ? { sup } : {}),
         }
       : basic;
-    const [, before, words, after] = /^(\s*)([^]*?)(\s*)$/.exec(text)!;
+    // A pattern for both ends would take minutes on a long row of spaces.
+    const words = text.trim(),
+      start = text.length - text.trimStart().length;
+    const before = text.slice(0, start),
+      after = text.slice(start + words.length);
     if (!words) {
       addText(runs, text, {});
       continue;

@@ -23,15 +23,21 @@ const crowded = (markdown: string) =>
   markdown
     .split(/\n[ \t]*\n/)
     .some((part) => (part.match(/[*_]+/g)?.length ?? 0) > 400);
-/** Markdown as blocks, read the way the editor opens a Markdown scene. */
-export function fromMarkdown(markdown: string): Block[] {
-  if (crowded(markdown)) return plain(markdown);
+/**
+ * Markdown as blocks, read the way the editor opens a Markdown scene. `finish`
+ * can change the text before it is taken apart.
+ */
+export function fromMarkdown(
+  markdown: string,
+  finish = (text: string) => text,
+): Block[] {
+  if (crowded(markdown)) return plain(finish(markdown));
   let html: string;
   try {
     html = marked.parse(markdown, { async: false });
   } catch {
     // Nested too deeply to read as Markdown. The words still count.
-    return plain(markdown);
+    return plain(finish(markdown));
   }
-  return fromHtml(html);
+  return fromHtml(finish(html));
 }

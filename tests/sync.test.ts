@@ -415,6 +415,33 @@ test("someone else's save merges, and a clash becomes a question", async () => {
   assert.equal(s.server.head().project.conflicts, undefined);
 });
 
+test("a scene knows whether its text came from the server", async () => {
+  const s = setup();
+  const [mine, other] = [0, 1].map((n) => s.scene(s.base, n).id);
+  s.write(p("Mine."));
+  await s.clock.pass(1000);
+  assert.equal(s.stored(), p("Mine."));
+  assert.equal(s.sync.arrivals(mine), 0, "written here");
+
+  // Theirs arrives with the next save. Only that scene counts.
+  s.server.edit((x) => (s.scene(x, 1).body = p("Theirs.")));
+  s.write(p("Mine again."));
+  await s.clock.pass(1000);
+  assert.equal(s.text(1), p("Theirs."));
+  assert.equal(s.sync.arrivals(mine), 0);
+  assert.equal(s.sync.arrivals(other), 1);
+
+  // Written in the same scene on both sides, and typed on before it is shown.
+  s.write(p("One.", "Two."));
+  await s.clock.pass(1000);
+  s.server.edit((x) => (s.scene(x).body = p("One.", "Two.", "Three.")));
+  s.write(p("Zero.", "One.", "Two."));
+  await s.clock.pass(1000);
+  s.write(p("Zero, too.", "One.", "Two.", "Three."));
+  assert.equal(s.sync.arrivals(mine), 1);
+  assert.equal(s.sync.arrivals("unknown"), 0);
+});
+
 test("the status never sticks when loading the other version fails", async () => {
   const s = setup();
   s.server.edit((x) => (s.scene(x, 1).body = p("Theirs.")));

@@ -57,7 +57,7 @@ export function Dialogs({ s }: { s: Studio }) {
       }
     >
       <div className="bar">
-        <h2>{modal}</h2>
+        <h2>{modal === "Export" ? "Export and import" : modal}</h2>
         <button title="Close" onClick={() => void requestClose()}>
           <X />
         </button>

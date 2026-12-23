@@ -136,6 +136,18 @@ export function createSync(
     unsavedSince = 0;
 
   const dirty = () => project.get() !== saved;
+  // How often the text of a scene came from the server, by its id.
+  const arrivals = new Map<string, number>();
+  /** Shows a version with changes that were not made in this tab. */
+  function bring(next: Project) {
+    const shown = new Map(
+      outline(project.get()).map(({ scene }) => [scene.id, scene.body]),
+    );
+    for (const { scene } of outline(next))
+      if (shown.has(scene.id) && shown.get(scene.id) !== scene.body)
+        arrivals.set(scene.id, (arrivals.get(scene.id) ?? 0) + 1);
+    project.set(next);
+  }
   const by = () => ({
     author: env.user.name,
     date: new Date(clock.now()).toISOString(),
@@ -419,7 +431,7 @@ export function createSync(
     saved = share(sent, stored);
     if (saved === sent) return;
     const typed = project.get();
-    if (typed === sent) return project.set(saved);
+    if (typed === sent) return bring(saved);
     const merged = merge3(sent, typed, saved, by());
     let next = merged.project;
     if (merged.conflicts.length) {
@@ -430,7 +442,7 @@ export function createSync(
       if (trash) next.trash = trash;
       else delete next.trash;
     }
-    project.set(same(next, saved) ? saved : share(typed, next));
+    bring(same(next, saved) ? saved : share(typed, next));
   }
   /** Brings a newer version together with what the writer has. */
   function combine(latest: Version) {
@@ -441,7 +453,7 @@ export function createSync(
       next = latest.project;
     rev = latest.rev;
     saved = latest.project;
-    project.set(next);
+    bring(next);
     keepCopy();
   }
   async function absorb(latest: Version) {
@@ -453,7 +465,7 @@ export function createSync(
       if (env.user.role === "viewer" && !dirty()) {
         // Someone who can't write has nothing to compare.
         ({ rev, project: saved } = latest);
-        project.set(saved);
+        bring(saved);
         return;
       }
       // An earlier database was put back. What this tab shows is no longer on
@@ -777,6 +789,11 @@ export function createSync(
       return !!running;
     },
     dirty,
+    /**
+     * A number that grows when the text of this scene changes on the server.
+     * An editor compares it to tell the words of others from its own.
+     */
+    arrivals: (scene: string) => arrivals.get(scene) ?? 0,
     defer,
     flushEdits,
     change,

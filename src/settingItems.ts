@@ -8,6 +8,8 @@ export const settingItems: {
 }[] = [
   { key: "name", label: "Collaboration display name", section: "Account" },
   { key: "password", label: "Password and devices", section: "Account" },
+  { key: "passkeys", label: "Passkeys", section: "Account" },
+  { key: "tokens", label: "Access tokens", section: "Account" },
   { key: "two-step", label: "Two-step sign-in", section: "Account" },
   { key: "sign-out", label: "Sign out", section: "Account" },
   {
@@ -52,15 +54,51 @@ export const settingItems: {
     owner: true,
   },
   { key: "audit", label: "Audit log", section: "Workspace", owner: true },
+  {
+    key: "release",
+    label: "Version and updates",
+    section: "Server",
+    owner: true,
+  },
+  {
+    key: "storage",
+    label: "Storage by project",
+    section: "Server",
+    owner: true,
+  },
+  { key: "media", label: "Media library", section: "Server", owner: true },
+  {
+    key: "offsite",
+    label: "Off-site backups",
+    section: "Server",
+    owner: true,
+  },
+  { key: "webhooks", label: "Webhooks", section: "Server", owner: true },
+  {
+    key: "devices",
+    label: "Signed-in devices",
+    section: "Server",
+    owner: true,
+  },
+  {
+    key: "access",
+    label: "Ways into the workspace",
+    section: "Server",
+    owner: true,
+  },
 ];
 
 export function settingsNavigation(owner: boolean, desktop: boolean) {
-  const sections = settingsSections.filter((x) => owner || x !== "Workspace");
+  const sections = settingsSections.filter((x) =>
+    x === "Server" ? owner && !desktop : owner || x !== "Workspace",
+  );
   const label = (section: string) =>
     desktop && section === "Account" ? "Desktop" : section;
   const hidden = new Set([
     "name",
     "password",
+    "passkeys",
+    "tokens",
     "sign-out",
     "install",
     "offline",
@@ -69,7 +107,10 @@ export function settingsNavigation(owner: boolean, desktop: boolean) {
   ]);
   const items = settingItems
     .filter(
-      (item) => (owner || !item.owner) && !(desktop && hidden.has(item.key)),
+      (item) =>
+        (owner || !item.owner) &&
+        sections.includes(item.section) &&
+        !(desktop && hidden.has(item.key)),
     )
     .map((item) =>
       desktop && item.key === "backups"

@@ -25,6 +25,7 @@ import {
 } from "./exporting";
 import { saveFile, seal } from "./portable";
 import { api, download, type Studio } from "./store";
+import { localDay } from "./wordGoals";
 import { useTask } from "./useTask";
 import "./transfer.css";
 
@@ -267,6 +268,20 @@ export function ExportManuscript({
         </button>
         <button
           disabled={busy}
+          onClick={() => save({ ...options, format: "chapters" })}
+        >
+          <Download />
+          One file for each chapter (.zip)
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => save({ ...options, format: "text" })}
+        >
+          <Download />
+          Without formatting (.txt)
+        </button>
+        <button
+          disabled={busy}
           onClick={() =>
             saveFile(
               new Blob([fountain(s.p)], { type: "text/plain" }),
@@ -299,7 +314,7 @@ export function SaveProject({ s }: { s: Studio }) {
         ? await seal(raw, phrase)
         : new Blob([raw], { type: "application/octet-stream" }),
       "ScriptOrchard-" +
-        new Date().toISOString().slice(0, 10) +
+        localDay() +
         (encrypted ? "-locked" : "") +
         ".scriptorchard",
     );

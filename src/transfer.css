@@ -47,3 +47,102 @@
 .export-result .export-notice {
   margin-top: 8px;
 }
+/* What a file holds, and where it should go. */
+.import-found h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.import-found h3:focus {
+  outline: none;
+}
+.import-found h4 {
+  margin: 0;
+  font-size: var(--fs-ui);
+}
+.import-found small {
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.import-found p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.import-found ul,
+.import-found ol {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+.import-choices {
+  display: grid;
+  gap: 12px;
+}
+.import-choices select {
+  width: 100%;
+}
+.import-start small {
+  display: block;
+}
+.import-chapters > div {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+.import-chapters h4:not(:first-child) {
+  margin-top: 14px;
+}
+.import-chapters ol {
+  list-style: none;
+  padding: 0;
+}
+.import-chapters li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 14px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.import-places {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.import-places legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.import-place {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  cursor: pointer;
+}
+.import-place:has(:checked) {
+  background: var(--hover);
+}
+.import-place:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.import-place input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+.import-place span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-place small {
+  display: block;
+  margin-top: 2px;
+}
