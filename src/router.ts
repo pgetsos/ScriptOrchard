@@ -128,7 +128,11 @@ export function useRouter(s: Studio) {
   useBackClose(!!s.modal, (stay) =>
     leaveDraft(latest.current.modalDirty, () => latest.current.show(""), stay),
   );
+  // The address that chose the first page. Another one can come before this
+  // listens, which counts like any later change.
+  const first = useRef({ hash: location.hash, listens: false });
   useEffect(() => {
+    if (!first.current.listens && location.hash !== first.current.hash) return;
     if (location.hash === url && location.search === query()) return;
     const target = location.pathname + query() + url;
     const id = marker();
@@ -190,6 +194,10 @@ export function useRouter(s: Studio) {
       guard(() => s.follow(target), restore);
     }
     window.addEventListener("popstate", pop);
+    if (!first.current.listens) {
+      first.current.listens = true;
+      if (location.hash !== first.current.hash) pop();
+    }
     return () => window.removeEventListener("popstate", pop);
   }, []);
 }

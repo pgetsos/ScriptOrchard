@@ -20,6 +20,22 @@ const arrived = (page: Page) =>
       .filter((x) => x !== undefined),
   );
 
+test("an address that changes while the workspace opens is followed", async ({
+  writer: page,
+}) => {
+  await page.addInitScript(() => {
+    const drawn = new MutationObserver(() => {
+      if (!document.querySelector("#work-area")) return;
+      drawn.disconnect();
+      location.hash = "#/settings/appearance";
+    });
+    drawn.observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(page.getByLabel("Interface language")).toBeVisible();
+  await expect(page).toHaveURL(/#\/settings\/appearance$/);
+});
+
 test.describe("without the stored copy of the pages", () => {
   test.use({ serviceWorkers: "block" });
 
