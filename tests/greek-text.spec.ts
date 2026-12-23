@@ -244,7 +244,10 @@ async function work(desk: Desk) {
 
   // A scene becomes a conversation, with directions of the desk.
   await go(desk, "game/cutscenes");
-  await button("Manuscript").last().click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: either("Manuscript") })
+    .click();
   await page
     .getByRole("combobox", { name: either("Manuscript scene") })
     .selectOption({ index: 0 });

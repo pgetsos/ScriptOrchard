@@ -85,8 +85,11 @@ test.describe("without the stored copy of the pages", () => {
     context,
   }) => {
     const all = ["Assistant", "Codex", "Game", "Settings", "Workshop", "World"];
+    // One after another, each when the browser has nothing else to do.
     await expect
-      .poll(async () => (await arrived(page)).filter((x) => all.includes(x)))
+      .poll(async () => (await arrived(page)).filter((x) => all.includes(x)), {
+        timeout: 90_000,
+      })
       .toHaveLength(all.length);
     await context.setOffline(true);
     await button(page, "Game").click();
