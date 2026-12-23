@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { packEngine } from "../shared/engines/packs.ts";
 import { unrealTables, writeUnreal } from "../shared/engines/unreal.ts";
 import {
@@ -24,7 +25,7 @@ import { nasty, within } from "./hostileFiles.ts";
 import { random } from "./random.ts";
 import { gameWithHandoffs } from "./randomGame.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 type Tables = ReturnType<typeof unrealTables>["tables"];
 type Rule = Tables["Lines"][number]["Requirements"];
 type Quest = Tables["Quests"][number];

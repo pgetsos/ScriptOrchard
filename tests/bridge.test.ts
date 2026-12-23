@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { atEnd } from "./atEnd.ts";
 import { freePort } from "./ports.ts";
 
 // The bridge is untyped JavaScript.
@@ -18,13 +19,13 @@ const { readBody, readJson, safeHeaders } = await import(
 );
 function folder(t: test.TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "orchard-bridge-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  atEnd(t, () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
 async function serve(t: test.TestContext, handler: RequestListener) {
   const server = createServer(handler).listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => {
+  atEnd(t, () => {
     server.closeAllConnections();
     server.close();
   });
@@ -52,7 +53,7 @@ function program(
   child.stdout.on("data", (data) => (said.out += data));
   child.stderr.on("data", (data) => (said.err += data));
   const ended = once(child, "exit").then(([code]) => code as number);
-  t.after(async () => {
+  atEnd(t, async () => {
     child.kill();
     await ended;
   });

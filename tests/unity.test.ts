@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { packEngine } from "../shared/engines/packs.ts";
 import { writeUnity } from "../shared/engines/unity.ts";
 import {
@@ -32,7 +33,7 @@ import { nasty, within } from "./hostileFiles.ts";
 import { random } from "./random.ts";
 import { gameWithHandoffs } from "./randomGame.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const found = (command: string) =>
   !spawnSync(command, ["--help"], { stdio: "ignore", timeout: 60_000 }).error;
 const skip =

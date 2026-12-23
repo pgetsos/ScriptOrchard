@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
+import { savedName } from "./savedName";
 import {
   Document,
   FootnoteReferenceRun,
@@ -330,7 +331,7 @@ test("a screenplay goes to Final Draft and comes back", async ({
   const saved = page.waitForEvent("download");
   await button(page, "Download Final Draft").click();
   const file = await saved;
-  expect(file.suggestedFilename()).toBe("The Mill.fdx");
+  expect(savedName(file)).toBe("The Mill.fdx");
   await expect(
     dialog.getByText(/names of acts and chapters are not in this file/),
   ).toBeVisible();

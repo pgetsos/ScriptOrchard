@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freePorts } from "./ports";
+import { savedName } from "./savedName";
 import { chooseWritingAndGames } from "./onboarding";
 import type { Project } from "../shared/model.ts";
 
@@ -218,7 +219,7 @@ test("exports follow the chosen options and report problems in the app", async (
   await expect(dialog.getByLabel("Page size")).toHaveCount(0);
   const book = page.waitForEvent("download");
   await button("Download EPUB").click();
-  expect((await book).suggestedFilename()).toBe("The Mill.epub");
+  expect(savedName(await book)).toBe("The Mill.epub");
   await expect(dialog.getByText("Saved The Mill.epub")).toBeVisible();
   expect(readFileSync(await (await book).path()).subarray(0, 2)).toEqual(
     Buffer.from("PK"),
@@ -242,7 +243,7 @@ test("exports follow the chosen options and report problems in the app", async (
   await dialog.getByLabel("Comments").check();
   let saved = page.waitForEvent("download");
   await button("Download Word").click();
-  expect((await saved).suggestedFilename()).toBe("The Mill.docx");
+  expect(savedName(await saved)).toBe("The Mill.docx");
   expect(Object.fromEntries(asked.at(-1)!.searchParams)).toMatchObject({
     page: "letter",
     titles: "1",
@@ -259,7 +260,7 @@ test("exports follow the chosen options and report problems in the app", async (
   answer.headers = { "X-Export-Notice": "%E0%A4%A" };
   saved = page.waitForEvent("download");
   await button("Download Screenplay").click();
-  expect((await saved).suggestedFilename()).toBe("The Mill.pdf");
+  expect(savedName(await saved)).toBe("The Mill.pdf");
   expect(Object.fromEntries(asked.at(-1)!.searchParams)).toMatchObject({
     layout: "screenplay",
     numbers: "1",

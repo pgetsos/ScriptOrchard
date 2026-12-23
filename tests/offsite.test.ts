@@ -9,6 +9,7 @@ import { scheduledBackup } from "../server/accounts.ts";
 import { outbound } from "../server/outbound.ts";
 import { s3, sign } from "../server/s3.ts";
 import { missingFiles } from "../server/verification.ts";
+import { atEnd } from "./atEnd.ts";
 import { ownerPassword, serve, testFolder } from "./serve.ts";
 import { davStub, davUser, s3Keys, s3Stub } from "./storage-stubs.ts";
 
@@ -108,13 +109,13 @@ test("requests are signed as the documentation of S3 shows", () => {
 for (const kind of ["S3", "WebDAV"] as const)
   test(`a workspace sent to ${kind} storage comes back whole`, async (t) => {
     const { dir, remove } = testFolder();
-    t.after(remove);
+    atEnd(t, remove);
     const bucket = await s3Stub(),
       dav = await davStub();
-    t.after(() => Promise.all([bucket.close(), dav.close()]));
+    atEnd(t, () => Promise.all([bucket.close(), dav.close()]));
     const s = await serve(join(dir, "first"), plan);
     let open = true;
-    t.after(async () => {
+    atEnd(t, async () => {
       if (open) await s.close();
     });
     // Two projects with history, a picture, a second person and an old draft.
@@ -209,7 +210,7 @@ for (const kind of ["S3", "WebDAV"] as const)
     );
 
     const again = await serve(target, plan);
-    t.after(again.close);
+    atEnd(t, again.close);
     assert.deepEqual(rows(again.db), before);
     const cookie = await again.login();
     assert.deepEqual(await again.json("history", cookie), history);

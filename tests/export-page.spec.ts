@@ -9,6 +9,7 @@ import { newAct, newChapter, newScene, type Project } from "../shared/model.ts";
 import { figure, pictures } from "./illustrated";
 import { chooseWritingAndGames } from "./onboarding";
 import { freePorts } from "./ports";
+import { savedName } from "./savedName";
 import { faded } from "./faded";
 
 const [port] = await freePorts(1);
@@ -365,7 +366,7 @@ test("readers choose and look, but write nothing", async ({
     await expect(page.getByText("6 of 12 scenes")).toBeVisible();
     const saved = page.waitForEvent("download");
     await button(page, "Download EPUB").click();
-    expect((await saved).suggestedFilename()).toBe("The Mill.epub");
+    expect(savedName(await saved)).toBe("The Mill.epub");
     await list(page, "Preset").selectOption({ label: "Manuscript for agents" });
     await expect(page.getByLabel("Comments")).toHaveCount(0);
     await expect(page.getByLabel("Name and address")).toHaveCount(0);
