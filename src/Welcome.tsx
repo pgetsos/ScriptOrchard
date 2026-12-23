@@ -7,6 +7,7 @@ import { projectAddress } from "./route";
 import { Brand } from "./SignIn";
 import { api, saveTools, useSaveStatus, type Studio } from "./store";
 import { notify } from "./ui";
+import { T, t } from "./i18n";
 
 export function SampleOffer({ s }: { s: Studio }) {
   const [offer, setOffer] = useState(false);
@@ -40,12 +41,16 @@ export function SampleOffer({ s }: { s: Studio }) {
     setOffer(false);
   };
   return (
-    <section className="sample-offer" aria-label="Sample project">
+    <section className="sample-offer" aria-label={t("Sample project")}>
       <p>
-        <strong>New here?</strong> Open <em>The Lantern Tide</em>, a short
-        sample with linked Codex entries
-        {s.gameTools && " and a branching conversation"}. It is created as a
-        separate project, so this one stays empty.
+        <T
+          text={
+            s.gameTools
+              ? "<1>New here?</1> Open <2>The Lantern Tide</2>, a short sample with linked Codex entries and a branching conversation. It is created as a separate project, so this one stays empty."
+              : "<1>New here?</1> Open <2>The Lantern Tide</2>, a short sample with linked Codex entries. It is created as a separate project, so this one stays empty."
+          }
+          parts={{ 1: <strong />, 2: <em /> }}
+        />
       </p>
       <button
         className="primary"
@@ -58,14 +63,14 @@ export function SampleOffer({ s }: { s: Studio }) {
             localStorage.setItem("sample-offer", "opened");
             location.assign(projectAddress(id));
           } catch (e: any) {
-            notify(e.message, { tone: "error" });
+            notify(t(e), { tone: "error" });
             wait(false);
           }
         }}
       >
-        Open sample project
+        {t("Open sample project")}
       </button>
-      <button onClick={dismiss}>Not now</button>
+      <button onClick={dismiss}>{t("Not now")}</button>
     </section>
   );
 }
@@ -83,7 +88,9 @@ export function WritingChoice({
       await saveTools(value);
       choose(value);
     } catch {
-      fail("Could not save your choice. Check your connection and try again.");
+      fail(
+        t("Could not save your choice. Check your connection and try again."),
+      );
       wait(false);
     }
   }
@@ -91,10 +98,12 @@ export function WritingChoice({
     <main className="login tool-choice">
       <section aria-labelledby="writing-choice">
         <Brand />
-        <h1 id="writing-choice">What do you write?</h1>
+        <h1 id="writing-choice">{t("What do you write?")}</h1>
         <p>
-          Choose the tools you want to see. You can change this anytime in{" "}
-          <strong>Settings → Appearance</strong>.
+          <T
+            text="Choose the tools you want to see. You can change this anytime in <1>Settings → Appearance</1>."
+            parts={{ 1: <strong /> }}
+          />
         </p>
         <div className="tool-options">
           {(Object.keys(presets) as Preset[]).map((choice) => {
@@ -113,8 +122,8 @@ export function WritingChoice({
               >
                 <Icon aria-hidden="true" />
                 <span>
-                  <strong>{title}</strong>
-                  {detail}
+                  <strong>{t(title)}</strong>
+                  {t(detail)}
                 </span>
                 <ChevronRight aria-hidden="true" />
               </button>
@@ -123,8 +132,9 @@ export function WritingChoice({
         </div>
         {error && <p role="alert">{error}</p>}
         <small>
-          This choice applies to your account across all projects. Your work and
-          other writers’ settings stay unchanged.
+          {t(
+            "This choice applies to your account across all projects. Your work and other writers’ settings stay unchanged.",
+          )}
         </small>
       </section>
     </main>

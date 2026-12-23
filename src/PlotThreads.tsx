@@ -5,6 +5,7 @@ import type { Studio } from "./store";
 import { id, outline } from "../shared/model";
 import { ask, sceneLabel, sceneTitle } from "./ui";
 import { payoffStatus, threadNames } from "./scenes";
+import { T, t } from "./i18n";
 
 export function Threads({ s }: { s: Studio }) {
   const { p, rows, update } = s;
@@ -34,14 +35,17 @@ export function Threads({ s }: { s: Studio }) {
     if (
       merging &&
       !(await ask({
-        title: "Merge plot threads?",
-        body: `All scenes in “${from}” will move to the existing thread “${next}”.`,
-        confirm: "Merge threads",
+        title: t("Merge plot threads?"),
+        body: t(
+          "All scenes in “{from}” will move to the existing thread “{to}”.",
+          { from, to: next },
+        ),
+        confirm: t("Merge threads"),
         danger: true,
       }))
     )
       return;
-    s.undoable(merging ? "Threads merged" : "Thread renamed", (p) => {
+    s.undoable(merging ? t("Threads merged") : t("Thread renamed"), (p) => {
       for (const r of outline(p))
         if (threadNames(r.scene.threads).includes(from))
           r.scene.threads = [
@@ -56,33 +60,35 @@ export function Threads({ s }: { s: Studio }) {
   return (
     <div className="threads stack">
       <p className="hint-text">
-        A <strong>plot thread</strong> follows a storyline across many scenes. A{" "}
-        <strong>setup and payoff</strong> tracks a single promise to the reader,
-        from the scene that plants it to the one that pays it off.
+        <T
+          text="A <1>plot thread</1> follows a storyline across many scenes. A <2>setup and payoff</2> tracks a single promise to the reader, from the scene that plants it to the one that pays it off."
+          parts={{ 1: <strong />, 2: <strong /> }}
+        />
       </p>
       <section className="stack">
-        <h2>Plot threads</h2>
+        <h2>{t("Plot threads")}</h2>
         {!threads.length && (
           <div className="empty-state">
-            <h3>No plot threads yet</h3>
+            <h3>{t("No plot threads yet")}</h3>
             <p>
-              Name a storyline and the scene where it starts, then add the other
-              scenes it runs through.
+              {t(
+                "Name a storyline and the scene where it starts, then add the other scenes it runs through.",
+              )}
             </p>
           </div>
         )}
-        {threads.map((t) => {
+        {threads.map((thread) => {
           const here = rows.filter((r) =>
-            threadNames(r.scene.threads).includes(t),
+            threadNames(r.scene.threads).includes(thread),
           );
           return (
-            <div key={t} className="thread-row">
+            <div key={thread} className="thread-row">
               <input
                 className="thread-name"
-                aria-label={"Rename thread " + t}
-                defaultValue={t}
+                aria-label={t("Rename thread {name}", { name: thread })}
+                defaultValue={thread}
                 disabled={viewer}
-                onBlur={(e) => void rename(t, e.currentTarget)}
+                onBlur={(e) => void rename(thread, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   // Don't also activate the button focused by the merge dialog.
@@ -106,17 +112,20 @@ export function Threads({ s }: { s: Studio }) {
                       onClick={() => s.go(r.scene.id)}
                       title={r.scene.summary || undefined}
                     >
-                      {sceneLabel(r)} · {r.scene.status || "Planned"}
+                      {sceneLabel(r)} · {t(r.scene.status || "Planned")}
                     </button>
                     <button
                       className="icon"
-                      aria-label={
-                        "Remove " + t + " from " + sceneTitle(r.scene)
-                      }
-                      title="Remove from this scene"
+                      aria-label={t("Remove {name} from {scene}", {
+                        name: thread,
+                        scene: sceneTitle(r.scene),
+                      })}
+                      title={t("Remove from this scene")}
                       disabled={viewer}
                       onClick={() =>
-                        setThreads(r.scene.id, (l) => l.filter((x) => x !== t))
+                        setThreads(r.scene.id, (l) =>
+                          l.filter((x) => x !== thread),
+                        )
                       }
                     >
                       <X />
@@ -124,17 +133,19 @@ export function Threads({ s }: { s: Studio }) {
                   </span>
                 ))}
                 <select
-                  aria-label={"Add " + t + " to a scene"}
+                  aria-label={t("Add {name} to a scene", { name: thread })}
                   value=""
                   disabled={viewer}
                   onChange={(e) =>
                     e.target.value &&
-                    setThreads(e.target.value, (l) => [...l, t])
+                    setThreads(e.target.value, (l) => [...l, thread])
                   }
                 >
-                  <option value="">Add to scene…</option>
+                  <option value="">{t("Add to scene…")}</option>
                   {rows
-                    .filter((r) => !threadNames(r.scene.threads).includes(t))
+                    .filter(
+                      (r) => !threadNames(r.scene.threads).includes(thread),
+                    )
                     .map((r) => (
                       <option key={r.scene.id} value={r.scene.id}>
                         {sceneLabel(r)}
@@ -156,15 +167,15 @@ export function Threads({ s }: { s: Studio }) {
           }}
         >
           <input
-            aria-label="New thread name"
-            placeholder="New thread, e.g. The missing heir"
+            aria-label={t("New thread name")}
+            placeholder={t("New thread, e.g. The missing heir")}
             {...ownText(s.p)}
             value={draft}
             disabled={viewer}
             onChange={(e) => setDraft(e.target.value)}
           />
           <select
-            aria-label="Starts in scene"
+            aria-label={t("Starts in scene")}
             value={draftScene}
             disabled={viewer}
             onChange={(e) => setDraftScene(e.target.value)}
@@ -172,68 +183,69 @@ export function Threads({ s }: { s: Studio }) {
             {options}
           </select>
           <button className="secondary" disabled={!draft.trim() || viewer}>
-            <Plus /> Add thread
+            <Plus /> {t("Add thread")}
           </button>
         </form>
       </section>
       <section className="stack">
-        <h2>Setups and payoffs</h2>
+        <h2>{t("Setups and payoffs")}</h2>
         {!p.promises?.length && (
           <div className="empty-state">
-            <h3>Nothing planted yet</h3>
+            <h3>{t("Nothing planted yet")}</h3>
             <p>
-              Track a promise to the reader, such as a locked door or a
-              prophecy, and make sure it pays off later.
+              {t(
+                "Track a promise to the reader, such as a locked door or a prophecy, and make sure it pays off later.",
+              )}
             </p>
           </div>
         )}
-        {p.promises?.map((t) => {
+        {p.promises?.map((promise) => {
           const edit = (fields: object) =>
             update((p) =>
               Object.assign(
-                p.promises!.find((x) => x.id === t.id)!,
+                p.promises!.find((x) => x.id === promise.id)!,
                 fields,
               ),
             );
-          const state = payoffStatus(t, pos, pos(s.row.scene.id));
+          const [state, tone] = payoffStatus(promise, pos, pos(s.row.scene.id));
           return (
-            <div key={t.id} className="promise">
+            <div key={promise.id} className="promise">
               <input
-                aria-label="What is being set up?"
+                aria-label={t("What is being set up?")}
                 {...ownText(s.p)}
-                value={t.title}
-                placeholder="What is being set up?"
+                value={promise.title}
+                placeholder={t("What is being set up?")}
                 disabled={viewer}
                 onChange={(e) => edit({ title: e.target.value })}
               />
               {(["setup", "due", "payoff"] as const).map((k) => (
                 <label key={k} className="inline-label">
                   {k === "setup"
-                    ? "Set up in"
+                    ? t("Set up in")
                     : k === "due"
-                      ? "Due by"
-                      : "Paid off in"}
+                      ? t("Due by")
+                      : t("Paid off in")}
                   <select
-                    value={t[k] || ""}
+                    value={promise[k] || ""}
                     disabled={viewer}
                     onChange={(e) => edit({ [k]: e.target.value })}
                   >
                     <option value="">
-                      {k === "due" ? "No deadline" : "Not yet"}
+                      {k === "due" ? t("No deadline") : t("Not yet")}
                     </option>
                     {options}
                   </select>
                 </label>
               ))}
-              <span className={"badge " + state[1]}>{state[0]}</span>
+              <span className={"badge " + tone}>{t(state)}</span>
               <button
                 className="icon danger"
-                aria-label={"Delete setup " + (t.title || "")}
-                title="Delete"
+                aria-label={t("Delete setup {name}", { name: promise.title })}
+                title={t("Delete")}
                 disabled={viewer}
                 onClick={() =>
-                  s.undoable("Setup deleted", (p) => {
-                    p.promises = p.promises?.filter((x) => x.id !== t.id);
+                  s.undoable(t("Setup deleted"), (p) => {
+                    p.promises = p.promises?.filter((x) => x.id !== promise.id);
                   })
                 }
               >
@@ -256,7 +268,7 @@ export function Threads({ s }: { s: Studio }) {
             )
           }
         >
-          <Plus /> Add setup
+          <Plus /> {t("Add setup")}
         </button>
       </section>
     </div>

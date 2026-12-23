@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -34,6 +35,13 @@ import { saveAndLeave } from "./leaving";
 import { PromptSettings } from "./Prompts";
 import { ProofSettings } from "./Dictionaries";
 import { Group, leaveDraft } from "./ui";
+import { t } from "./i18n";
+import {
+  chosenLanguage,
+  languages,
+  ownName,
+  rememberLanguage,
+} from "./languages";
 
 const Passkeys = lazy(() => import("./Passkeys"));
 const Server = lazy(() => import("./Server"));
@@ -42,22 +50,17 @@ const TeamPage = lazy(() =>
   import("./TeamPage").then((m) => ({ default: m.TeamPage })),
 );
 
-// Search can open one item. Collapsible settings are found by their summary.
-function reveal(key: string, label?: string) {
-  const page = document.querySelector(".settings-page");
-  const summary = [...(page?.querySelectorAll("summary") || [])].find(
-    (x) => label && x.textContent?.trim().startsWith(label),
+// Search can open one item, see settingItems.ts.
+function reveal(key: string) {
+  const item = document.querySelector<HTMLElement>(
+    '.settings-page [data-setting="' + key + '"]',
   );
-  const item =
-    summary?.parentElement ||
-    page?.querySelector<HTMLElement>('[data-setting="' + key + '"]');
   if (!item) return false;
   if (item instanceof HTMLDetailsElement) item.open = true;
   item.scrollIntoView({ block: "start" });
-  (
-    summary ||
-    item.querySelector<HTMLElement>("input,select,button,a,[tabindex]")
-  )?.focus({ preventScroll: true });
+  item
+    .querySelector<HTMLElement>("summary,input,select,button,a,[tabindex]")
+    ?.focus({ preventScroll: true });
   return true;
 }
 
@@ -66,7 +69,7 @@ function Item({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
-  const id = "settings-" + title.toLowerCase().replace(/\W+/g, "-");
+  const id = useId();
   return (
     <section className="stack settings-panel" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
@@ -85,7 +88,7 @@ export function SettingsPage({ s }: { s: Studio }) {
   const chosen = s.view("Settings", "Account");
   const section = sections.includes(chosen) ? chosen : "Account";
   const focus = s.view("Settings:focus", "");
-  const focusedLabel = items.find((i) => i.key === focus)?.label;
+
   const { setView } = s;
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -99,28 +102,27 @@ export function SettingsPage({ s }: { s: Studio }) {
     setView("Settings:focus", "");
     // A section may still be on its way.
     const find = (left: number) =>
-      reveal(focus, focusedLabel) ||
-      (left && setTimeout(() => find(left - 1), 100));
+      reveal(focus) || (left && setTimeout(() => find(left - 1), 100));
     requestAnimationFrame(() => find(20));
-  }, [focus, setView, focusedLabel]);
+  }, [focus, setView]);
   return (
     <div className="game scroll settings-page" ref={page}>
       <Sections
         name="Settings"
         items={sections.map(label)}
         value={label(section)}
-        select={(t) =>
+        select={(name) =>
           leaveDraft(s.entryDirty, () =>
             s.setView(
               "Settings",
-              sections.find((x) => label(x) === t) || "Account",
+              sections.find((x) => label(x) === name) || "Account",
             ),
           )
         }
       />
       {section === "Account" ? (
         desktop ? (
-          <Panel title="Desktop">
+          <Panel title={t("Desktop")}>
             <DesktopPreferences s={s} />
             <Controls s={s} section="factor" />
           </Panel>
@@ -138,14 +140,15 @@ export function SettingsPage({ s }: { s: Studio }) {
           offline={items.some((item) => item.key === "offline")}
         />
       ) : section === "AI" ? (
-        <Panel title="AI">
-          <section aria-label="Connect AI" data-setting="connect">
+        <Panel title={t("AI")}>
+          <section aria-label={t("Connect AI")} data-setting="connect">
             {owner ? (
               <Connections />
             ) : (
               <p>
-                Only the workspace owner can connect a model or Desktop Bridge.
-                Writing, planning and exports work without one.
+                {t(
+                  "Only the workspace owner can connect a model or Desktop Bridge. Writing, planning and exports work without one.",
+                )}
               </p>
             )}
           </section>
@@ -153,24 +156,25 @@ export function SettingsPage({ s }: { s: Studio }) {
           {s.user.role !== "viewer" && <PromptSettings s={s} />}
         </Panel>
       ) : section === "Team" ? (
-        <Suspense fallback={<p role="status">Opening your team…</p>}>
+        <Suspense fallback={<p role="status">{t("Opening your team…")}</p>}>
           <TeamPage s={s} />
         </Suspense>
       ) : section === "Server" ? (
-        <Panel title="Server">
-          <Suspense fallback={<small>Loading…</small>}>
+        <Panel title={t("Server")}>
+          <Suspense fallback={<small>{t("Loading…")}</small>}>
             <Server s={s} />
           </Suspense>
         </Panel>
       ) : (
-        <Panel title="Workspace">
+        <Panel title={t("Workspace")}>
           {desktop ? (
             <DesktopPreferences s={s} backups />
           ) : (
             <>
               <p>
-                Backups and the audit log cover every project on this server.
-                Writer accounts are under Team.
+                {t(
+                  "Backups and the audit log cover every project on this server. Writer accounts are under Team.",
+                )}
               </p>
               <ServerNotes s={s} />
             </>
@@ -179,12 +183,16 @@ export function SettingsPage({ s }: { s: Studio }) {
         </Panel>
       )}
       <small className="release-info">
-        Script Orchard {desktop ? "Desktop " + desktopVersion : version}{" "}
+        Script Orchard{" "}
+        {desktop
+          ? t("Desktop {version}", { version: desktopVersion })
+          : version}{" "}
         <a href="/license.txt" target="_blank" rel="noopener">
+          {/* not translated: the name of the license */}
           AGPLv3
         </a>{" "}
         <a href="/api/source" download>
-          Source code
+          {t("Source code")}
         </a>
       </small>
     </div>
@@ -195,10 +203,10 @@ function Account({ s }: { s: Studio }) {
   const [leaving, leave] = useState(false),
     [error, fail] = useState("");
   return (
-    <Panel title="Account">
+    <Panel title={t("Account")}>
       <Group
         title={s.user.name}
-        hint={"Signed in as " + s.user.role}
+        hint={t("Signed in as {role}", { role: t(s.user.role) })}
         name="sign-out"
         action={
           <button
@@ -215,23 +223,26 @@ function Account({ s }: { s: Studio }) {
               } catch (e: any) {
                 fail(
                   (saved
-                    ? "Couldn’t sign out. "
-                    : "Your latest changes couldn’t be saved, so you are still signed in. ") +
-                    e.message,
+                    ? t("Couldn’t sign out.")
+                    : t(
+                        "Your latest changes couldn’t be saved, so you are still signed in.",
+                      )) +
+                    " " +
+                    t(e),
                 );
                 leave(false);
               }
             }}
           >
-            {leaving ? "Signing out…" : "Sign out"}
+            {leaving ? t("Signing out…") : t("Sign out")}
           </button>
         }
       >
         {error && <p role="alert">{error}</p>}
       </Group>
-      <Group title="Collaboration" name="name">
+      <Group title={t("Collaboration")} name="name">
         <label>
-          Collaboration display name
+          {t("Collaboration display name")}
           <input
             defaultValue={writer()}
             maxLength={30}
@@ -239,8 +250,9 @@ function Account({ s }: { s: Studio }) {
           />
         </label>
         <small>
-          Other writers see this name in shared drafts. The owner assigns access
-          to each project under Team.
+          {t(
+            "Other writers see this name in shared drafts. The owner assigns access to each project under Team.",
+          )}
         </small>
       </Group>
       <PasswordAndDevices s={s} />
@@ -262,7 +274,7 @@ function GamePreference({ s }: { s: Studio }) {
     try {
       await s.changePreset(choice, project);
     } catch {
-      fail("Could not save your preference. Check your connection.");
+      fail(t("Could not save your preference. Check your connection."));
     } finally {
       wait(false);
     }
@@ -270,43 +282,45 @@ function GamePreference({ s }: { s: Studio }) {
   return (
     <Group
       name="game-tools"
-      title="Writing tools"
-      hint="A preset shows the pages you need for the way you write. Only you see this choice."
+      title={t("Writing tools")}
+      hint={t(
+        "A preset shows the pages you need for the way you write. Only you see this choice.",
+      )}
     >
       <label>
-        Workspace preset
+        {t("Workspace preset")}
         <select
           disabled={busy}
-          aria-label="Workspace preset"
+          aria-label={t("Workspace preset")}
           value={s.defaultPreset}
           onChange={(e) => void change(e.target.value as Preset)}
         >
           {Object.entries(presets).map(([key, item]) => (
             <option key={key} value={key}>
-              {item.name}
+              {t(item.name)}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Preset for this project
+        {t("Preset for this project")}
         <select
-          aria-label="Preset for this project"
+          aria-label={t("Preset for this project")}
           disabled={busy}
           value={s.projectPreset ?? ""}
           onChange={(e) =>
             void change((e.target.value || null) as Preset | null, true)
           }
         >
-          <option value="">Use workspace preset</option>
+          <option value="">{t("Use workspace preset")}</option>
           {Object.entries(presets).map(([k, item]) => (
             <option key={k} value={k}>
-              {item.name}
+              {t(item.name)}
             </option>
           ))}
         </select>
       </label>
-      <small>{presets[s.preset]?.description}</small>
+      <small>{t(presets[s.preset]?.description)}</small>
       <label>
         <input
           type="checkbox"
@@ -316,26 +330,73 @@ function GamePreference({ s }: { s: Studio }) {
             void change(e.target.checked ? "all" : "writing", !!s.projectPreset)
           }
         />
-        Show game tools
+        {t("Show game tools")}
       </label>
       <small>
-        Show branching dialogue, quests, playtesting and game exports for your
-        account. Hiding them keeps existing project data intact.
+        {t(
+          "Show branching dialogue, quests, playtesting and game exports for your account. Hiding them keeps existing project data intact.",
+        )}
       </small>
+      {error && <p role="alert">{error}</p>}
+    </Group>
+  );
+}
+/** The language of menus, buttons and messages, for this account. */
+function LanguageChoice({ s }: { s: Studio }) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  async function choose(code: string) {
+    wait(true);
+    fail("");
+    try {
+      await saveAndLeave(s);
+      await api("language", "PUT", { language: code || null });
+      rememberLanguage(code);
+      // Texts are looked up once, so everything is drawn again.
+      location.reload();
+    } catch (e: any) {
+      fail(t("Couldn’t change the language.") + " " + t(e));
+      wait(false);
+    }
+  }
+  return (
+    <Group
+      name="interface-language"
+      title={t("Language")}
+      hint={t(
+        "For menus, buttons and messages. What you write keeps its own language, which you choose under Project.",
+      )}
+    >
+      <label>
+        {t("Interface language")}
+        <select
+          value={chosenLanguage()}
+          disabled={busy}
+          onChange={(e) => void choose(e.target.value)}
+        >
+          <option value="">{t("Same as browser")}</option>
+          {languages.map((code) => (
+            <option key={code} value={code} lang={code}>
+              {ownName(code)}
+            </option>
+          ))}
+        </select>
+      </label>
       {error && <p role="alert">{error}</p>}
     </Group>
   );
 }
 function Appearance({ s, install }: { s: Studio; install: boolean }) {
   return (
-    <Panel title="Appearance">
+    <Panel title={t("Appearance")}>
+      <LanguageChoice s={s} />
       <GamePreference s={s} />
       <Preferences s={s} />
-      <Group title="Editor">
+      <Group title={t("Editor")}>
         {s.user.role !== "viewer" && (
           <Item name="autosave">
             <label>
-              Autosave interval
+              {t("Autosave interval")}
               <select
                 defaultValue={
                   autosaveChoices.findLast((n) => n <= autosaveInterval()) ??
@@ -347,20 +408,23 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
               >
                 {autosaveChoices.map((n) => (
                   <option key={n} value={n}>
-                    {n === 60000 ? "1 minute" : n / 1000 + " seconds"}
+                    {n === 60000
+                      ? t("1 minute")
+                      : t("{n} seconds", { n: n / 1000 })}
                   </option>
                 ))}
               </select>
             </label>
             <small>
-              How soon a change is saved. The save button in the top bar saves
-              straight away.
+              {t(
+                "How soon a change is saved. The save button in the top bar saves straight away.",
+              )}
             </small>
           </Item>
         )}
         <Item name="text-size">
           <label>
-            Text size · {s.size}px
+            {t("Text size · {n}px", { n: s.size })}
             <input
               type="range"
               min={15}
@@ -383,12 +447,12 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
                 localStorage.setItem("links", String(e.target.checked));
               }}
             />
-            Highlight Codex references in scenes
+            {t("Highlight Codex references in scenes")}
           </label>
         </Item>
       </Group>
       <ProofSettings s={s} />
-      <Group title="Notifications">
+      <Group title={t("Notifications")}>
         <label>
           <input
             type="checkbox"
@@ -414,11 +478,11 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
               window.dispatchEvent(new Event("orchard-notify"));
             }}
           />
-          Notify me when background AI jobs finish
+          {t("Notify me when background AI jobs finish")}
         </label>
       </Group>
       {install && (
-        <Group title="App" name="install">
+        <Group title={t("App")} name="install">
           <Install />
         </Group>
       )}
@@ -429,22 +493,28 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
 function ProjectSettings({ s, offline }: { s: Studio; offline: boolean }) {
   const writes = s.user.role !== "viewer";
   return (
-    <Panel title="Project">
+    <Panel title={t("Project")}>
       <Group
         name="project"
-        title={s.p.title || "Untitled project"}
-        hint="Switch, create or delete projects under Projects."
+        title={s.p.title || t("Untitled project")}
+        hint={t("Switch, create or delete projects under Projects.")}
       >
         <div className="flow">
           {writes && (
-            <button onClick={() => s.open("Project")}>Edit project</button>
+            <button onClick={() => s.open("Project")}>
+              {t("Edit project")}
+            </button>
           )}
-          <button onClick={() => s.open("Export")}>Import or export</button>
+          <button onClick={() => s.open("Export")}>
+            {t("Import or export")}
+          </button>
           {writes && (
-            <button onClick={() => s.open("History")}>Revision history</button>
+            <button onClick={() => s.open("History")}>
+              {t("Revision history")}
+            </button>
           )}
           <button onClick={() => s.open("Full manuscript")}>
-            Read full manuscript
+            {t("Read full manuscript")}
           </button>
         </div>
       </Group>

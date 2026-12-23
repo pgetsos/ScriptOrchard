@@ -18,11 +18,13 @@
 }
 .game.settings-page .section-list {
   justify-content: flex-start;
-  gap: clamp(8px, 2cqw, 28px);
+  gap: 0 clamp(8px, 2cqw, 28px);
+  /* Long names may go past the end of the column. */
   padding-inline: max(
-    var(--gutter),
-    calc((100% - var(--column)) / 2 + var(--gutter) - 6px)
-  );
+      var(--gutter),
+      calc((100% - var(--column)) / 2 + var(--gutter) - 6px)
+    )
+    0;
 }
 .game.settings-page .section-list button {
   white-space: nowrap;
@@ -107,19 +109,22 @@
   gap: 12px;
   padding: 16px 20px 18px;
 }
+/* The button goes below a title that has no room for its longest word. */
 .settings-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
 }
 .settings-head h3 {
+  flex: 1 1 min-content;
+  min-width: 0;
   font-size: var(--fs-md);
   line-height: 1.4;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .settings-head p {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   font-size: var(--fs-ui);
   line-height: 1.55;
   color: var(--dim);

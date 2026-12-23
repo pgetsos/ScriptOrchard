@@ -1,3 +1,4 @@
+import { problem } from "../shared/message.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Project } from "../shared/model.ts";
 import { mediaIds, scenePictures } from "./media.ts";
@@ -24,8 +25,10 @@ const envelope = z.object({
 /** Why there is no file, in words for the person who asked. */
 export class PackError extends Error {}
 const tooLarge = (limit: number) =>
-  new PackError(
-    `With its images and recordings this project is larger than ${Math.ceil(limit / 1024 / 1024)} MiB, the most a portable file can hold. Remove files it no longer uses, or ask the owner for a backup of the workspace.`,
+  problem(
+    "With its images and recordings this project is larger than {n} MiB, the most a portable file can hold. Remove files it no longer uses, or ask the owner for a backup of the workspace.",
+    { n: Math.ceil(limit / 1024 / 1024) },
+    PackError,
   );
 const digest = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");

@@ -101,6 +101,7 @@ export function apiRoutes(
     if (res.locals.token.scopes.includes(scope)) return next();
     res
       .status(403)
+      // not translated: programs read this
       .json({ error: `This token has no permission to ${scope}.` });
   };
   const ours: RequestHandler = (req, res, next) => {
@@ -280,7 +281,7 @@ export function apiRoutes(
         project = signed(project, [head.project], user.name);
       const embedded = embeddedSize(project),
         full = embedded && media.full(book, embedded);
-      if (full) return void res.status(413).json({ error: full });
+      if (full) return void res.status(413).json({ error: full.error });
       const rev = store.save(
         head.rev,
         project,

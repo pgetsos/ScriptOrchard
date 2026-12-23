@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { outline } from "../shared/model";
 import { excerpt } from "../shared/text";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
   const ref = useRef({ x: 0, y: 0 }),
     [moving, set] = useState<{ id: string; x: number; y: number }>();
@@ -29,7 +30,8 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
   });
   useEffect(() => showFirst(), [first?.scene.id, visible.size, s.rows.length]);
   return (
-    <div className="scroll" ref={scroller}>
+    // Cards keep their places. Only what is written on them turns around.
+    <div className="scroll" ref={scroller} dir="ltr">
       <div
         className="map cork"
         style={{
@@ -38,11 +40,17 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
         }}
       >
         {cards.map(({ scene, n, si, x, y }) => (
-          <section key={scene.id} style={{ left: x, top: y }}>
+          <section
+            key={scene.id}
+            dir={document.documentElement.dir}
+            style={{ left: x, top: y }}
+          >
             <button
               className="handle"
               disabled={s.user.role === "viewer"}
-              title="Drag or press arrow keys to move. Hold Shift for larger steps."
+              title={t(
+                "Drag or press arrow keys to move. Hold Shift for larger steps.",
+              )}
               onKeyDown={(e) => {
                 if (
                   !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
@@ -93,17 +101,22 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
               onPointerCancel={() => set(undefined)}
               onPointerUp={() => {
                 if (moving)
-                  s.undoable("Moved card " + n + "." + (si + 1), (p) => {
-                    const r = outline(p).find((r) => r.scene.id === moving.id);
-                    if (r) r.scene.pin = { x: moving.x, y: moving.y };
-                  });
+                  s.undoable(
+                    t("Moved card {number}", { number: n + "." + (si + 1) }),
+                    (p) => {
+                      const r = outline(p).find(
+                        (r) => r.scene.id === moving.id,
+                      );
+                      if (r) r.scene.pin = { x: moving.x, y: moving.y };
+                    },
+                  );
                 set(undefined);
               }}
             >
               <span aria-hidden="true">⠿</span>
               <span>
-                <span className="sr-only">Move card </span>
-                {n}.{si + 1} · {scene.status || "Planned"}
+                <span className="sr-only">{t("Move card")} </span>
+                {n}.{si + 1} · {t(scene.status || "Planned")}
               </span>
             </button>
             <button onClick={() => s.go(scene.id)}>{sceneTitle(scene)}</button>

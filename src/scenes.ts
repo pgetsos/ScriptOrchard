@@ -96,6 +96,8 @@ export function moveBeat(text: string, from: number, to: number) {
   return beats.join(sep);
 }
 
+/** Where a promise to the reader stands, in English, and the tone of a badge. */
+// i18n: 0
 export function payoffStatus(
   promise: NonNullable<Project["promises"]>[number],
   pos: (key: string) => number,

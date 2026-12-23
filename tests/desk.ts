@@ -21,6 +21,8 @@ export const expect = usual.configure({ timeout: 15_000 });
 export type Desk = {
   page: Page;
   url: string;
+  /** The password of its owner. */
+  password: string;
   project: () => Promise<Project>;
   /** Changes the stored project and opens the workspace again. */
   edit: (change: (p: Project) => void) => Promise<void>;
@@ -62,6 +64,7 @@ export const test = base.extend<{ desk: Desk }>({
     const desk: Desk = {
       page,
       url,
+      password,
       text,
       project: async () => (await read()).project,
       async reload() {

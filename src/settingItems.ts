@@ -1,5 +1,7 @@
 import { settingsSections } from "./route.ts";
 // Settings that search can open, by section. Labels match what the page shows.
+// The page marks their place with data-setting.
+// i18n: label
 export const settingItems: {
   key: string;
   label: string;
@@ -20,6 +22,11 @@ export const settingItems: {
   {
     key: "game-tools",
     label: "Workspace preset and game tools",
+    section: "Appearance",
+  },
+  {
+    key: "interface-language",
+    label: "Interface language",
     section: "Appearance",
   },
   { key: "autosave", label: "Autosave interval", section: "Appearance" },
@@ -111,6 +118,7 @@ export function settingsNavigation(
         ? owner && !desktop
         : (owner || x !== "Workspace") && !(viewer && x === "AI"),
   );
+  // i18n
   const label = (section: string) =>
     desktop && section === "Account" ? "Desktop" : section;
   const hidden = new Set([
@@ -125,6 +133,7 @@ export function settingsNavigation(
   ]);
   // What the server refuses people who only read.
   const refused = new Set(["project", "language", "trash", "autosave"]);
+  // i18n: label
   const items = settingItems
     .filter(
       (item) =>
@@ -138,6 +147,7 @@ export function settingsNavigation(
         ? { ...item, label: "Back up and restore" }
         : item,
     );
+  // i18n: label
   if (desktop)
     items.push(
       { key: "recovery", label: "Recovery drafts", section: "Account" },

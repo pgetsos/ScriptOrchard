@@ -107,6 +107,7 @@ export function proofreader({
     }, timeout);
   }
   function run(task: Task, who = "", signal?: AbortSignal): Promise<any> {
+    // not translated: nobody is there to read it
     if (signal?.aborted) return Promise.reject(new ProofError("Stopped"));
     // A request can still arrive while the server stops. It must not start
     // another worker.
@@ -128,6 +129,7 @@ export function proofreader({
           const at = waiting.indexOf(job);
           if (at < 0) return;
           waiting.splice(at, 1);
+          // not translated: nobody is there to read it
           reject(new ProofError("Stopped"));
         },
         { once: true },

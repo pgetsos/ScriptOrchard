@@ -4,7 +4,10 @@ import "@fontsource-variable/source-serif-4/wght.css";
 import "./styles.css";
 import "./book.css";
 import { JoinPage } from "./JoinPage";
+import { languageReady } from "./languages";
 import { applyTone } from "./tone";
 
 applyTone();
-createRoot(document.getElementById("root")!).render(<JoinPage />);
+void languageReady.then(() =>
+  createRoot(document.getElementById("root")!).render(<JoinPage />),
+);

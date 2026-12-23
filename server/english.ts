@@ -19,6 +19,7 @@ export function rest() {
 function search(word: string): string[] {
   const all = checker() as Spell & { data: Record<string, unknown> };
   const late = stopwatch(600),
+    // not translated: nobody reads it
     stopped = Error("late");
   // The checker has no time limit, but it asks for one word after another.
   const limited: Spell = Object.assign(Object.create(all), {

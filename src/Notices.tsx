@@ -3,6 +3,8 @@ import { X } from "lucide-react";
 import { channel } from "./channel";
 import { pressed, useShortcut } from "./desk";
 import { onEscape } from "./ui";
+import { clock } from "./dates";
+import { t } from "./i18n";
 
 type Notice = {
   id: number;
@@ -24,7 +26,7 @@ export const showNotices = () => listing.set(true);
 const left = new Map<number, number>();
 const shortest = 10,
   step = 0.5;
-let clock: ReturnType<typeof setInterval> | undefined,
+let timer: ReturnType<typeof setInterval> | undefined,
   counter = 0;
 function tick() {
   if (document.querySelector(".toasts:is(:hover, :focus-within)")) return;
@@ -35,8 +37,8 @@ function tick() {
 function dismiss(id: number) {
   left.delete(id);
   if (!left.size) {
-    clearInterval(clock);
-    clock = undefined;
+    clearInterval(timer);
+    timer = undefined;
   }
   shown.set(shown.get().filter((n) => n.id !== id));
 }
@@ -50,7 +52,7 @@ export function notify(
   shown.set([...shown.get().slice(-2), notice]);
   recent.set([notice, ...recent.get()].slice(0, kept));
   left.set(notice.id, Math.max(shortest, seconds));
-  clock ??= setInterval(tick, step * 1000);
+  timer ??= setInterval(tick, step * 1000);
 }
 function takeBack(notice: Notice) {
   dismiss(notice.id);
@@ -110,7 +112,9 @@ export function Toasts() {
     <>
       <div className="sr-only" role="status" aria-live="polite">
         {last?.message}
-        {last?.undo && label && " Press " + label + " to reach Undo."}
+        {last?.undo &&
+          label &&
+          " " + t("Press {keys} to reach Undo.", { keys: label })}
       </div>
       <div
         ref={ref}
@@ -130,11 +134,11 @@ export function Toasts() {
                 aria-keyshortcuts={n === last ? aria : undefined}
                 onClick={() => use(() => takeBack(n))}
               >
-                Undo
+                {t("Undo")}
               </button>
             )}
             <button
-              aria-label="Dismiss notice"
+              aria-label={t("Dismiss notice")}
               className="icon"
               onClick={() => use(() => dismiss(n.id))}
             >
@@ -166,7 +170,7 @@ function Recent() {
     <dialog
       ref={ref}
       className="ask recent-notices"
-      aria-label="Recent messages"
+      aria-label={t("Recent messages")}
       onKeyDown={onEscape(close)}
       onCancel={(e) => {
         e.preventDefault();
@@ -176,37 +180,39 @@ function Recent() {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <h2>Recent messages</h2>
+      <h2>{t("Recent messages")}</h2>
       {list.length ? (
         <ul>
           {list.map((n) => (
             <li key={n.id} data-tone={n.tone}>
               <span>{n.message}</span>
-              <time dateTime={n.at.toISOString()}>
-                {n.at.toLocaleTimeString(undefined, { timeStyle: "short" })}
-              </time>
+              <time dateTime={n.at.toISOString()}>{clock(n.at)}</time>
               {n.undo && (
                 <button
                   className="toast-undo"
-                  aria-label={"Undo: " + n.message}
+                  aria-label={t("Undo: {message}", { message: n.message })}
                   onClick={() => {
                     close();
                     takeBack(n);
                   }}
                 >
-                  Undo
+                  {t("Undo")}
                 </button>
               )}
             </li>
           ))}
         </ul>
       ) : (
-        <p>Nothing yet. The last {kept} messages stay here with their Undo.</p>
+        <p>
+          {t("Nothing yet. The last {n} messages stay here with their Undo.", {
+            n: kept,
+          })}
+        </p>
       )}
       <div className="buttons">
         <div className="grow" />
         <button className="secondary" onClick={close}>
-          Close
+          {t("Close")}
         </button>
       </div>
     </dialog>

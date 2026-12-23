@@ -2,13 +2,17 @@ import { changeDesk, ranges, resetLooks, useDesk, type Looks } from "./desk";
 import { useNavigation } from "./navigation";
 import { Shortcuts } from "./Shortcuts";
 import type { Studio } from "./store";
+import { number, t } from "./i18n";
 
+// The values are stored in this browser and read by the style sheets.
+// i18n: keys, theme, font, rail, panel
 const choices = {
   theme: ["Theme", "System", "Midnight", "Paper", "Forest"],
   font: ["Manuscript font", "Literary", "Sans", "Mono"],
   rail: ["Sidebar position", "Left", "Right"],
   panel: ["Assistant position", "Left", "Right"],
 } as const;
+// i18n: 0
 const sizes = {
   measure: ["Editor width", 10, "px"],
   gutter: ["Side margins", 1, "%"],
@@ -17,6 +21,9 @@ const sizes = {
   width: ["Outline width", 1, "px"],
   chatSize: ["Assistant width", 1, "px"],
 } as const;
+
+// i18n
+const highlights = ["Off", "Paragraph", "Sentence"];
 
 /** The look of the workspace in this browser, and its shortcuts. */
 export function Preferences({ s }: { s: Studio }) {
@@ -27,7 +34,7 @@ export function Preferences({ s }: { s: Studio }) {
     const [title, step, unit] = sizes[name];
     return (
       <label key={name}>
-        {title} · {desk[name]}
+        {t(title)} · {number(desk[name])}
         {unit}
         <input
           type="range"
@@ -41,34 +48,38 @@ export function Preferences({ s }: { s: Studio }) {
     );
   };
   return (
-    <details>
-      <summary>Layout, theme and shortcuts</summary>
+    <details data-setting="layout">
+      <summary>{t("Layout, theme and shortcuts")}</summary>
       <div className="stack">
         {(Object.keys(choices) as (keyof typeof choices)[]).map((name) => {
           const [title, ...options] = choices[name];
           return (
             <label key={name}>
-              {title}
+              {t(title)}
               <select
-                aria-label={name}
+                aria-label={t(name)}
                 value={desk[name]}
                 onChange={(e) => change({ [name]: e.target.value })}
               >
                 {options.map((v) => (
-                  <option key={v}>{v}</option>
+                  <option key={v} value={v}>
+                    {t(v)}
+                  </option>
                 ))}
               </select>
             </label>
           );
         })}
         <label>
-          Highlight while writing
+          {t("Highlight while writing")}
           <select
             value={desk.highlight}
             onChange={(e) => change({ highlight: e.target.value })}
           >
-            {["Off", "Paragraph", "Sentence"].map((v) => (
-              <option key={v}>{v}</option>
+            {highlights.map((v) => (
+              <option key={v} value={v}>
+                {t(v)}
+              </option>
             ))}
           </select>
         </label>
@@ -79,7 +90,7 @@ export function Preferences({ s }: { s: Studio }) {
             checked={!navigation.iconsOnly}
             onChange={(e) => navigation.showIconsOnly(!e.target.checked)}
           />
-          Show destination names in the desktop sidebar
+          {t("Show destination names in the desktop sidebar")}
         </label>
         {(["width", "chatSize"] as const).map(slider)}
         <label>
@@ -88,7 +99,7 @@ export function Preferences({ s }: { s: Studio }) {
             checked={desk.tabs}
             onChange={(e) => change({ tabs: e.target.checked })}
           />
-          Show scene tabs
+          {t("Show scene tabs")}
         </label>
         <button
           onClick={() => {
@@ -97,7 +108,7 @@ export function Preferences({ s }: { s: Studio }) {
             s.showOutline(true);
           }}
         >
-          Reset layout
+          {t("Reset layout")}
         </button>
         <Shortcuts game={s.gameTools} />
       </div>

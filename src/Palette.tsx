@@ -6,31 +6,47 @@ import { leaveDraft, sceneLabel, showNotices } from "./ui";
 import { settingsNavigation } from "./settingItems";
 import { boardViews, gameTabs, offers, sections, worldTabs } from "./pages";
 import { typedAhead } from "./typedAhead";
+import { t } from "./i18n";
 
-type Item = { group: string; label: string; hint?: string; run: () => void };
+type Item = {
+  group: string;
+  label: string;
+  hint?: string;
+  /** The label in English. People may know a page by that name. */
+  english?: string;
+  run: () => void;
+};
+/** "World › Timeline", in both languages. */
+const path = (...names: string[]) => ({
+  label: names.map((x) => t(x)).join(" › "),
+  english: names.join(" › "),
+});
+// i18n
+const relationshipViews = ["Graph", "Family tree", "Hierarchy", "List"];
 
+// i18n: group
 function items(s: Studio): Item[] {
   const list: Item[] = [];
   const go = (page: string) => (tab: string) => offers(s, page, tab);
   for (const name of sections.filter(
     (name) => (s.gameTools || name !== "Game") && offers(s, name),
   ))
-    list.push({ group: "Go to", label: name, run: () => s.jump(name) });
+    list.push({ group: "Go to", ...path(name), run: () => s.jump(name) });
   list.push({
     group: "Go to",
-    label: "Projects",
+    ...path("Projects"),
     run: () => s.open("Projects"),
   });
-  for (const t of worldTabs.filter(go("World")))
+  for (const tab of worldTabs.filter(go("World")))
     list.push({
       group: "Go to",
-      label: "World › " + t,
-      run: () => s.jump("World", t),
+      ...path("World", tab),
+      run: () => s.jump("World", tab),
     });
   if (offers(s, "Codex", "templates"))
     list.push({
       group: "Go to",
-      label: "Codex › Templates",
+      ...path("Codex", "Templates"),
       run: () => {
         s.jump("Codex");
         s.setEntry("templates");
@@ -38,52 +54,56 @@ function items(s: Studio): Item[] {
     });
   list.push({
     group: "Go to",
-    label: "Codex › Categories",
+    ...path("Codex", "Categories"),
     run: () => {
       s.jump("Codex");
       s.setEntry("categories");
     },
   });
-  for (const t of ["Graph", "Family tree", "Hierarchy", "List"])
+  for (const view of relationshipViews)
     list.push({
       group: "Go to",
-      label: "World › Relationships › " + t,
+      ...path("World", "Relationships", view),
       run: () => {
-        s.setView("Relationships", t);
+        s.setView("Relationships", view);
         s.jump("World", "Relationships");
       },
     });
   for (const v of boardViews.filter(go("Board")))
     list.push({
       group: "Go to",
-      label: "Board › " + v,
+      ...path("Board", v),
       run: () => {
         s.setBoard({ ...s.board, view: v });
         s.jump("Board");
       },
     });
   if (s.gameTools)
-    for (const t of gameTabs.filter(go("Game")))
+    for (const tab of gameTabs.filter(go("Game")))
       list.push({
         group: "Go to",
-        label: "Game › " + t,
-        run: () => s.jump("Game", t),
+        ...path("Game", tab),
+        run: () => s.jump("Game", tab),
       });
   const write = s.user.role !== "viewer";
   if (write) {
     list.push(
       {
         group: "Actions",
-        label: "New Codex entry",
+        label: t("New Codex entry"),
         run: () => {
           s.jump("Codex");
           s.setEntry("new");
         },
       },
-      { group: "Actions", label: "New snippet", run: () => s.open("Snippet") },
       {
         group: "Actions",
-        label: "Proofread this scene",
+        label: t("New snippet"),
+        run: () => s.open("Snippet"),
+      },
+      {
+        group: "Actions",
+        label: t("Proofread this scene"),
         run: () => {
           s.jump("Manuscript");
           s.proofread(true);
@@ -91,36 +111,36 @@ function items(s: Studio): Item[] {
       },
       {
         group: "Actions",
-        label: "Add scene, chapter or act",
+        label: t("Add scene, chapter or act"),
         run: () => s.open("Add to outline"),
       },
       {
         group: "Actions",
-        label: "Revision history",
+        label: t("Revision history"),
         run: () => s.open("History"),
       },
     );
     if (s.gameTools)
       list.push({
         group: "Actions",
-        label: "New dialogue",
+        label: t("New dialogue"),
         run: () => s.showLine("new"),
       });
   }
   list.push(
     {
       group: "Actions",
-      label: "Import or export",
+      label: t("Import or export"),
       run: () => s.open("Export"),
     },
     {
       group: "Actions",
-      label: "Read full manuscript",
+      label: t("Read full manuscript"),
       run: () => s.open("Full manuscript"),
     },
     {
       group: "Actions",
-      label: "Writing statistics",
+      label: t("Writing statistics"),
       run: () => s.open("Writing statistics"),
     },
     ...(window.orchard
@@ -128,7 +148,7 @@ function items(s: Studio): Item[] {
       : [
           {
             group: "Actions",
-            label: "Open the reading page",
+            label: t("Open the reading page"),
             run: () => open("/read?book=" + encodeURIComponent(book)),
           },
         ]),
@@ -136,16 +156,16 @@ function items(s: Studio): Item[] {
       ? [
           {
             group: "Actions",
-            label: "Comments",
+            label: t("Comments"),
             run: () => s.open("Comments"),
           },
         ]
       : []),
-    { group: "Actions", label: "Settings", run: () => s.open("Settings") },
-    { group: "Actions", label: "Recent messages", run: showNotices },
+    { group: "Actions", label: t("Settings"), run: () => s.open("Settings") },
+    { group: "Actions", label: t("Recent messages"), run: showNotices },
     {
       group: "Actions",
-      label: "Find and replace",
+      label: t("Find and replace"),
       run: () => s.jump("Review"),
     },
   );
@@ -161,14 +181,14 @@ function items(s: Studio): Item[] {
   for (const section of settingSections)
     list.push({
       group: "Go to",
-      label: "Settings › " + sectionLabel(section),
+      ...path("Settings", sectionLabel(section)),
       run: () => s.open("Settings", section),
     });
   for (const item of settingActions)
     list.push({
       group: "Settings",
-      label: item.label,
-      hint: "Settings › " + sectionLabel(item.section),
+      ...path(item.label),
+      hint: path("Settings", sectionLabel(item.section)).label,
       run: () => {
         s.open("Settings", item.section);
         s.setView("Settings:focus", item.key);
@@ -178,13 +198,13 @@ function items(s: Studio): Item[] {
     list.push({
       group: "Scenes",
       label: sceneLabel(r),
-      hint: r.chapter.title || "Chapter " + r.n,
+      hint: r.chapter.title || t("Chapter {n}", { n: r.n }),
       run: () => s.go(r.scene.id),
     });
   for (const e of s.p.entries)
     list.push({
       group: "Codex",
-      label: e.title || "Untitled entry",
+      label: e.title || t("Untitled entry"),
       hint: [e.category, ...e.aliases].filter(Boolean).join(" · "),
       run: () => s.showEntry(e.id),
     });
@@ -192,13 +212,14 @@ function items(s: Studio): Item[] {
     for (const l of s.p.game?.lines || [])
       list.push({
         group: "Dialogue",
-        label: (l.speaker || "Narration") + ": " + (l.text || "Empty line"),
+        label:
+          (l.speaker || t("Narration")) + ": " + (l.text || t("Empty line")),
         run: () => s.showLine(l.id),
       });
   for (const n of s.p.snippets)
     list.push({
       group: "Snippets",
-      label: n.title || "Untitled snippet",
+      label: n.title || t("Untitled snippet"),
       run: () => {
         s.jump("Snippets");
         s.open("Snippet", n.id);
@@ -207,14 +228,23 @@ function items(s: Studio): Item[] {
   return list;
 }
 
+/** People leave out accents when they search, and ς is a σ. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll("ς", "σ");
 function score(item: Item, words: string[]) {
-  const label = item.label.toLowerCase();
-  const all = (label + " " + (item.hint || "")).toLowerCase();
+  const labels = [item.label, item.english ?? ""].map(plain);
+  const all = [...labels, plain(item.hint || "")].join(" ");
   if (!words.every((w) => all.includes(w))) return -1;
   const first = words[0] || "";
-  return label.startsWith(first)
+  return labels.some((label) => label.startsWith(first))
     ? 3
-    : label.split(/[\s›:.]+/).some((w) => w.startsWith(first))
+    : labels.some((label) =>
+          label.split(/[\s›:.]+/).some((w) => w.startsWith(first)),
+        )
       ? 2
       : 1;
 }
@@ -224,11 +254,11 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const searchLabel = s.gameTools
-    ? "Search scenes, Codex, dialogue and actions"
-    : "Search scenes, Codex and actions";
+    ? t("Search scenes, Codex, dialogue and actions")
+    : t("Search scenes, Codex and actions");
   const all = useMemo(() => items(s), [s]);
   const words = useMemo(
-    () => query.toLowerCase().split(/\s+/).filter(Boolean),
+    () => plain(query).split(/\s+/).filter(Boolean),
     [query],
   );
   const results = useMemo(() => {
@@ -283,7 +313,7 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
     <dialog
       ref={ref}
       className="palette"
-      aria-label="Search and jump"
+      aria-label={t("Search and jump")}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -316,11 +346,13 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
       />
       <div className="palette-results" id="palette-list" role="listbox">
         {!ordered.length && (
-          <p className="empty-state">Nothing matches “{query}”.</p>
+          <p className="empty-state">
+            {t("Nothing matches “{query}”.", { query })}
+          </p>
         )}
         {groups.map((g) => (
-          <div key={g} role="group" aria-label={g}>
-            <h3 aria-hidden="true">{g}</h3>
+          <div key={g} role="group" aria-label={t(g)}>
+            <h3 aria-hidden="true">{t(g)}</h3>
             {results
               .filter((r) => r.group === g)
               .map((r) => {
@@ -345,13 +377,13 @@ export function Palette({ s, close }: { s: Studio; close: () => void }) {
       </div>
       <footer aria-hidden="true">
         <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> to move
+          <kbd>↑</kbd> <kbd>↓</kbd> {t("to move")}
         </span>
         <span>
-          <kbd>Enter</kbd> to open
+          <kbd>Enter</kbd> {t("to open")}
         </span>
         <span>
-          <kbd>Esc</kbd> to close
+          <kbd>Esc</kbd> {t("to close")}
         </span>
       </footer>
     </dialog>

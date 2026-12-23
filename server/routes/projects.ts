@@ -12,6 +12,7 @@ import {
   templateProject,
 } from "../projects.ts";
 import { sampleProject } from "../sample.ts";
+import { answer } from "../../shared/message.ts";
 
 export function projectListRoutes(app: Express, tools: Services) {
   const { access, backupDir, live, store } = tools;
@@ -150,7 +151,7 @@ export function projectListRoutes(app: Express, tools: Services) {
         current + " · " + book + " · safety copy " + name,
       );
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return res.status(400).json(answer(e));
     }
     forgetSummary(store, book);
     live.send(book, "message", "changed");

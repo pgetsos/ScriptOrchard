@@ -10,7 +10,14 @@ import { Pacing } from "./Pacing";
 import { Threads } from "./PlotThreads";
 import { boardViews, offers } from "./pages";
 import { ownText } from "./direction";
-import { useState, useEffect, useId, useMemo, useDeferredValue } from "react";
+import {
+  useState,
+  useEffect,
+  useId,
+  useMemo,
+  useDeferredValue,
+  useRef,
+} from "react";
 import { api, book, recentBooks, type Studio } from "./store";
 import { Virtual } from "./Virtual";
 import { saveAndLeave } from "./leaving";
@@ -23,7 +30,8 @@ import {
   type Project,
   type Position,
 } from "../shared/model";
-import { continuity } from "../shared/game";
+import { findIssues } from "../shared/game";
+import { english } from "../shared/message";
 import { diffWords } from "diff";
 import {
   ArrowRight,
@@ -48,8 +56,12 @@ import {
 import { FindReplace } from "./FindReplace";
 import { modelList, preference } from "./generation";
 import { assess, requestParts, scopeText } from "./tokens";
+import { moment } from "./dates";
+import { number, plural, T, t } from "./i18n";
 const label = (r: Position) => sceneLabel(r);
 const plain = (s: Scene) => sceneText(s);
+const inWords = (n: number) =>
+  plural(n, { one: "{n} word", other: "{n} words" });
 /** Open details elements, so their content renders only while visible. */
 function useOpen() {
   const [open, set] = useState(new Set<string>());
@@ -66,6 +78,9 @@ function useOpen() {
     };
   return [open, toggle] as const;
 }
+/** As they are stored. */
+// i18n
+const statuses = ["Planned", "Draft", "Review", "Complete"];
 export function Board({ s }: { s: Studio }) {
   const { board, setBoard } = s;
   // Summaries are notes of the writers. Readers see how a scene starts.
@@ -115,7 +130,19 @@ export function Board({ s }: { s: Studio }) {
   const filtered = !!(needle || board.status);
   const reset = () => setBoard({ ...board, status: "", search: "" });
   const charts = board.view === "Pacing" || board.view === "Threads";
-  const statuses = ["Planned", "Draft", "Review", "Complete"];
+  // On a phone the names may need more room than there is.
+  const views = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // New browsers answer with a promise, which an effect must not return.
+    views.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [board.view]);
+  const statusOptions = statuses.map((x) => (
+    <option key={x} value={x}>
+      {t(x)}
+    </option>
+  ));
   const chapters = s.p.acts.flatMap((a) => a.chapters);
   const viewer = s.user.role === "viewer";
   function move(key: string, to: string, before = "") {
@@ -126,17 +153,22 @@ export function Board({ s }: { s: Studio }) {
   return (
     <>
       <div className="flow modes board-tools">
-        <div className="board-switch" role="group" aria-label="Board view">
+        <div
+          className="board-switch"
+          role="group"
+          aria-label={t("Board view")}
+          ref={views}
+        >
           {boardViews
             .filter((view) => offers(s, "Board", view))
             .map((view) => (
               <button
                 key={view}
-                aria-label={view === "Outline" ? "Outline view" : view}
+                aria-label={view === "Outline" ? t("Outline view") : t(view)}
                 aria-pressed={board.view === view}
                 onClick={() => setBoard({ ...board, view })}
               >
-                {view}
+                {t(view)}
               </button>
             ))}
         </div>
@@ -144,26 +176,27 @@ export function Board({ s }: { s: Studio }) {
           <>
             <input
               type="search"
-              aria-label="Search scenes"
-              placeholder="Search scenes, cast, labels…"
+              aria-label={t("Search scenes")}
+              placeholder={t("Search scenes, cast, labels…")}
               value={board.search}
               onChange={(e) => setBoard({ ...board, search: e.target.value })}
             />
             <select
-              aria-label="Filter scenes by status"
+              aria-label={t("Filter scenes by status")}
               value={board.status}
               onChange={(e) => setBoard({ ...board, status: e.target.value })}
             >
-              <option value="">All statuses</option>
-              {statuses.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
+              <option value="">{t("All statuses")}</option>
+              {statusOptions}
             </select>
             <small role="status">
-              {matches.length} of {indexed.length}{" "}
-              {indexed.length === 1 ? "scene" : "scenes"}
+              {plural(
+                indexed.length,
+                { one: "{found} of {n} scene", other: "{found} of {n} scenes" },
+                { found: matches.length },
+              )}
             </small>
-            {filtered && <button onClick={reset}>Clear filters</button>}
+            {filtered && <button onClick={reset}>{t("Clear filters")}</button>}
           </>
         )}
       </div>
@@ -177,8 +210,8 @@ export function Board({ s }: { s: Studio }) {
         </div>
       ) : !matches.length ? (
         <div className="empty">
-          <h2>No matching scenes</h2>
-          <p>Try a different title, character, phrase or status.</p>
+          <h2>{t("No matching scenes")}</h2>
+          <p>{t("Try a different title, character, phrase or status.")}</p>
         </div>
       ) : board.view === "Corkboard" ? (
         <Cork s={s} visible={new Set(matches.map((x) => x.r.scene.id))} />
@@ -188,7 +221,8 @@ export function Board({ s }: { s: Studio }) {
             <section key={r.scene.id}>
               {matches[i - 1]?.r.chapter !== r.chapter && (
                 <h2>
-                  Act {r.ai + 1} · Chapter {r.n}
+                  {t("Act {n}", { n: r.ai + 1 })} ·{" "}
+                  {t("Chapter {n}", { n: r.n })}
                   {r.chapter.title && " — " + r.chapter.title}
                 </h2>
               )}
@@ -197,8 +231,7 @@ export function Board({ s }: { s: Studio }) {
                   <strong>{label(r)}</strong>
                 </span>
                 <small>
-                  {status} · {words.toLocaleString()}{" "}
-                  {words === 1 ? "word" : "words"}
+                  {t(status)} · {inWords(words)}
                 </small>
                 <ArrowRight />
               </button>
@@ -225,18 +258,17 @@ export function Board({ s }: { s: Studio }) {
                 }}
               >
                 <div className="flow">
-                  <strong>Chapter {i + 1}</strong>
+                  <strong>{t("Chapter {n}", { n: i + 1 })}</strong>
                   <small>
-                    {visible.length} {visible.length === 1 ? "scene" : "scenes"}{" "}
-                    ·{" "}
-                    {visible
-                      .reduce((sum, x) => sum + x.words, 0)
-                      .toLocaleString()}{" "}
-                    words
+                    {plural(visible.length, {
+                      one: "{n} scene",
+                      other: "{n} scenes",
+                    })}{" "}
+                    · {inWords(visible.reduce((sum, x) => sum + x.words, 0))}
                   </small>
                   {!viewer && (
                     <button
-                      title="New scene"
+                      title={t("New scene")}
                       onClick={() => {
                         reset();
                         s.update((p) =>
@@ -281,14 +313,12 @@ export function Board({ s }: { s: Studio }) {
                         </button>
                       </div>
                       <select
-                        aria-label="Status"
+                        aria-label={t("Status")}
                         disabled={viewer}
                         value={x.status || "Planned"}
                         onChange={(e) => edit({ status: e.target.value })}
                       >
-                        {statuses.map((x) => (
-                          <option key={x}>{x}</option>
-                        ))}
+                        {statusOptions}
                       </select>
                       <Summary
                         sceneId={x.id}
@@ -302,22 +332,19 @@ export function Board({ s }: { s: Studio }) {
                       {!!x.target && (
                         <div className="scene-target">
                           <meter
-                            aria-label={
-                              "Scene word target: " +
-                              words.toLocaleString() +
-                              " of " +
-                              x.target.toLocaleString() +
-                              " words"
-                            }
+                            aria-label={t(
+                              "Scene word target: {n} of {target} words",
+                              { n: words, target: x.target },
+                            )}
                             min={0}
                             max={x.target}
                             value={Math.min(words, x.target)}
                           />
-                          {words.toLocaleString()} / {x.target.toLocaleString()}
+                          {number(words)} / {number(x.target)}
                         </div>
                       )}
                       <small>
-                        {words.toLocaleString()} words
+                        {inWords(words)}
                         {[
                           scenePlace(s.p, x)?.title || x.location,
                           ...cast.map((e) => e.title),
@@ -333,7 +360,7 @@ export function Board({ s }: { s: Studio }) {
                             className="link-entry"
                             onClick={() => openOverview(s, x.id)}
                           >
-                            Open scene overview
+                            {t("Open scene overview")}
                           </button>
                           {/* Beats and plans stay with the writers. */}
                           {!viewer && (
@@ -348,7 +375,9 @@ export function Board({ s }: { s: Studio }) {
                                 });
                               }}
                             >
-                              <summary>Arrange beats and prerequisites</summary>
+                              <summary>
+                                {t("Arrange beats and prerequisites")}
+                              </summary>
                               {arranging.has(x.id) && (
                                 <BeatEditor s={s} scene={x} />
                               )}
@@ -361,7 +390,7 @@ export function Board({ s }: { s: Studio }) {
                           data-remember={"details:" + x.id}
                           onToggle={showDetails(x.id)}
                         >
-                          <summary>Scene details</summary>
+                          <summary>{t("Scene details")}</summary>
                           {detailed.has(x.id) && (
                             <>
                               {(
@@ -376,11 +405,11 @@ export function Board({ s }: { s: Studio }) {
                                 <label key={k}>
                                   {
                                     {
-                                      title: "Title",
-                                      location: "Location",
-                                      labels: "Labels",
-                                      threads: "Plot threads",
-                                      beats: "Scene beats",
+                                      title: t("Title"),
+                                      location: t("Location"),
+                                      labels: t("Labels"),
+                                      threads: t("Plot threads"),
+                                      beats: t("Scene beats"),
                                     }[k]
                                   }
                                   <textarea
@@ -401,7 +430,7 @@ export function Board({ s }: { s: Studio }) {
                                 </label>
                               ))}
                               <label>
-                                Word target
+                                {t("Word target")}
                                 <input
                                   type="number"
                                   min={0}
@@ -424,7 +453,7 @@ export function Board({ s }: { s: Studio }) {
                                 />
                               </label>
                               <details onToggle={showDetails("cast:" + x.id)}>
-                                <summary>Assign cast</summary>
+                                <summary>{t("Assign cast")}</summary>
                                 {detailed.has("cast:" + x.id) &&
                                   s.p.entries.map((e) => (
                                     <label key={e.id}>
@@ -446,7 +475,7 @@ export function Board({ s }: { s: Studio }) {
                                   ))}
                               </details>
                               <label>
-                                Move to chapter
+                                {t("Move to chapter")}
                                 <select
                                   value={c.id}
                                   onChange={(e) => move(x.id, e.target.value)}
@@ -507,16 +536,12 @@ async function loreCheckFits(s: Studio, scene: string) {
   const fit = assess(total, model, context);
   if (!fit.over) return true;
   return ask({
-    title: "The manuscript is too long for " + model,
-    body:
-      "The full manuscript with its Codex context is about " +
-      total.toLocaleString() +
-      " tokens, but " +
-      model +
-      " can read about " +
-      fit.limit.toLocaleString() +
-      ". The request would fail or lose text. Continue to choose a smaller scope or another model before generating.",
-    confirm: "Continue",
+    title: t("The manuscript is too long for {model}", { model }),
+    body: t(
+      "The full manuscript with its Codex context is about {total} tokens, but {model} can read about {limit}. The request would fail or lose text. Continue to choose a smaller scope or another model before generating.",
+      { total, model, limit: fit.limit },
+    ),
+    confirm: t("Continue"),
   });
 }
 export function Desk({ s }: { s: Studio }) {
@@ -526,26 +551,32 @@ export function Desk({ s }: { s: Studio }) {
     ),
     total = data.reduce((n, r) => n + r.words, 0),
     most = Math.max(1, ...data.map((x) => x.words)),
-    issues = useMemo(() => continuity(s.analysisProject), [s.analysisProject]);
+    issues = useMemo(() => findIssues(s.analysisProject), [s.analysisProject]);
   return (
     <div className="desk scroll">
       <div className="twins">
         <section>
-          <h2>Writing statistics</h2>
+          <h2>{t("Writing statistics")}</h2>
           <Analysis s={s} />
-          <p className="total">{total.toLocaleString()} words</p>
+          <p className="total">{inWords(total)}</p>
           <small>
-            {Math.ceil(total / 210)} min read ·{" "}
-            {data.filter((x) => x.scene.status === "Complete").length} of{" "}
-            {data.length} scenes complete
+            {t("{n} min read", { n: Math.ceil(total / 210) })} ·{" "}
+            {t("{n} of {total} scenes complete", {
+              n: data.filter((x) => x.scene.status === "Complete").length,
+              total: data.length,
+            })}
             {s.gameTools &&
-              " · " + (s.p.game?.lines.length || 0) + " dialogue lines"}
+              " · " +
+                plural(s.p.game?.lines.length || 0, {
+                  one: "{n} dialogue line",
+                  other: "{n} dialogue lines",
+                })}
           </small>
           <Virtual
             items={data}
             itemKey={(r) => r.scene.id}
             estimate={38}
-            label="Words in each scene"
+            label={t("Words in each scene")}
             className="meters"
           >
             {(r) => (
@@ -556,11 +587,13 @@ export function Desk({ s }: { s: Studio }) {
               </button>
             )}
           </Virtual>
-          <h2>Continuity</h2>
+          <h2>{t("Continuity")}</h2>
           {issues.length ? (
-            issues.map((x) => <p key={x}>{x}</p>)
+            issues.map((x) => <p key={english(x)}>{t(x)}</p>)
           ) : (
-            <small>No conflicting fields or broken references found.</small>
+            <small>
+              {t("No conflicting fields or broken references found.")}
+            </small>
           )}
           {s.user.role !== "viewer" && (
             <button
@@ -568,6 +601,7 @@ export function Desk({ s }: { s: Studio }) {
                 const scene = data.at(-1)!.scene.id;
                 if (!(await loreCheckFits(s, scene))) return;
                 s.compose({
+                  // not translated: it goes into the saved conversation
                   title: "Check consistency with lore",
                   scene,
                   scope: "Full manuscript",
@@ -575,7 +609,7 @@ export function Desk({ s }: { s: Studio }) {
               }}
             >
               <Sparkles />
-              Check script against lore
+              {t("Check script against lore")}
             </button>
           )}
         </section>
@@ -615,7 +649,9 @@ export function Compare({
   });
   return (
     <details>
-      <summary>Compare manuscript and notes with current version</summary>
+      <summary>
+        {t("Compare manuscript and notes with current version")}
+      </summary>
       <div className="preserve">
         {changes
           ? changes.map((d, i) =>
@@ -627,7 +663,7 @@ export function Compare({
                 d.value
               ),
             )
-          : "Too many differences for an inline comparison."}
+          : t("Too many differences for an inline comparison.")}
       </div>
     </details>
   );
@@ -697,7 +733,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
   const refresh = () =>
     api<Listing[]>("projects")
       .then(list)
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   useEffect(() => {
     void refresh();
   }, []);
@@ -707,7 +743,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
     try {
       await fn();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
@@ -740,22 +776,25 @@ export function ProjectsPage({ s }: { s: Studio }) {
       (recent.indexOf(a.id) + 1 || 999) - (recent.indexOf(b.id) + 1 || 999) ||
       (b.edited || "").localeCompare(a.edited || ""),
   );
-  const named = (x: Listing) => x.title.trim() || "Untitled project";
+  const named = (x: Listing) => x.title.trim() || t("Untitled project");
   const resume = own.find((x) => x.id === book) || ranked[0];
   return (
     <div className="game scroll projects-page">
       {!(loading && blank) && (
         <section className="welcome-band" aria-labelledby="welcome-heading">
+          {/* not translated: names */}
           <small>Script Orchard {window.orchard ? "Desktop" : "Studio"}</small>
           <h2 id="welcome-heading">
-            {fresh ? "Welcome to Script Orchard" : "Welcome back"}
+            {fresh ? t("Welcome to Script Orchard") : t("Welcome back")}
           </h2>
           <p>
             {!fresh
-              ? "Continue where you left off or begin a new story."
+              ? t("Continue where you left off or begin a new story.")
               : owner
-                ? "Start your first story, or bring in one you are already working on."
-                : "Projects shared with you will appear here."}
+                ? t(
+                    "Start your first story, or bring in one you are already working on.",
+                  )
+                : t("Projects shared with you will appear here.")}
           </p>
           {resume && (
             <button
@@ -765,7 +804,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
                 resume.id === book ? s.jump("Manuscript") : open(resume.id)
               }
             >
-              Continue {named(resume)}
+              {t("Continue {name}", { name: named(resume) })}
             </button>
           )}
           {owner && (
@@ -773,8 +812,8 @@ export function ProjectsPage({ s }: { s: Studio }) {
               <StartOption
                 icon={FilePlus}
                 id="new-project-button"
-                title="New project"
-                detail="Pick a template and a title"
+                title={t("New project")}
+                detail={t("Pick a template and a title")}
                 expanded={creating}
                 onClick={() => {
                   if (creating) return start(false);
@@ -793,8 +832,10 @@ export function ProjectsPage({ s }: { s: Studio }) {
               />
               <StartOption
                 icon={FolderOpen}
-                title={window.orchard ? "Open a file" : "Import a file"}
-                detail="Script Orchard, Word, Markdown, text or a screenplay"
+                title={window.orchard ? t("Open a file") : t("Import a file")}
+                detail={t(
+                  "Script Orchard, Word, Markdown, text or a screenplay",
+                )}
                 disabled={busy}
                 onClick={() =>
                   window.orchard
@@ -804,16 +845,16 @@ export function ProjectsPage({ s }: { s: Studio }) {
               />
               <StartOption
                 icon={BookOpen}
-                title="Create sample project"
-                detail="Look around The Lantern Tide"
+                title={t("Create sample project")}
+                detail={t("Look around The Lantern Tide")}
                 disabled={busy}
                 onClick={() => create({ sample: true })}
               />
               {window.orchard && (
                 <StartOption
                   icon={Server}
-                  title="Hosted workspace"
-                  detail="Connect to your team’s server"
+                  title={t("Hosted workspace")}
+                  detail={t("Connect to your team’s server")}
                   onClick={() => s.open("Hosted workspace")}
                 />
               )}
@@ -830,30 +871,32 @@ export function ProjectsPage({ s }: { s: Studio }) {
           }}
         >
           <section className="stack" aria-labelledby="new-project-heading">
-            <h2 id="new-project-heading">New project</h2>
+            <h2 id="new-project-heading">{t("New project")}</h2>
             <label>
-              Template
+              {t("Template")}
               <select
                 id="template-picker"
                 value={template}
                 onChange={(e) => pickTemplate(e.target.value)}
               >
-                <option value="blank">Blank · one empty scene</option>
-                <option value="novel">Novel · three acts and chapters</option>
+                <option value="blank">{t("Blank · one empty scene")}</option>
+                <option value="novel">
+                  {t("Novel · three acts and chapters")}
+                </option>
                 <option value="screenplay">
-                  Screenplay · sequences and scene headings
+                  {t("Screenplay · sequences and scene headings")}
                 </option>
                 {s.gameTools && (
                   <option value="game">
-                    Game · opening dialogue and two paths
+                    {t("Game · opening dialogue and two paths")}
                   </option>
                 )}
               </select>
             </label>
             <label>
-              Title
+              {t("Title")}
               <input
-                placeholder="New project title"
+                placeholder={t("New project title")}
                 maxLength={150}
                 value={title}
                 onChange={(e) => type(e.target.value)}
@@ -866,7 +909,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
                   checked={matchTemplate}
                   onChange={(e) => setMatch(e.target.checked)}
                 />
-                Use this template’s writing preset for this project
+                {t("Use this template’s writing preset for this project")}
               </label>
             )}
             {!blank && (
@@ -876,13 +919,13 @@ export function ProjectsPage({ s }: { s: Studio }) {
                   checked={share}
                   onChange={(e) => toggle(e.target.checked)}
                 />
-                Join this universe and sync shared Codex entries
+                {t("Join this universe and sync shared Codex entries")}
               </label>
             )}
             {error && <p role="alert">{error}</p>}
             <div className="flow">
               <button className="primary" disabled={busy || !title.trim()}>
-                Create project
+                {t("Create project")}
               </button>
               <button
                 type="button"
@@ -892,7 +935,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
                   document.getElementById("new-project-button")?.focus();
                 }}
               >
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           </section>
@@ -901,8 +944,8 @@ export function ProjectsPage({ s }: { s: Studio }) {
       {fresh && !creating && error && <p role="alert">{error}</p>}
       {!fresh && (
         <section className="stack" aria-labelledby="projects-heading">
-          <h2 id="projects-heading">Your projects</h2>
-          {loading && <p role="status">Loading projects…</p>}
+          <h2 id="projects-heading">{t("Your projects")}</h2>
+          {loading && <p role="status">{t("Loading projects…")}</p>}
           <ul className="project-cards">
             {ranked.map((x, index) => {
               const series = own.filter(
@@ -943,7 +986,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
                       }}
                     >
                       <input
-                        aria-label="Project title"
+                        aria-label={t("Project title")}
                         autoFocus
                         maxLength={150}
                         value={renaming.value}
@@ -955,89 +998,97 @@ export function ProjectsPage({ s }: { s: Studio }) {
                         className="primary"
                         disabled={busy || !renaming.value.trim()}
                       >
-                        Save title
+                        {t("Save title")}
                       </button>
                       <button type="button" onClick={() => rename(undefined)}>
-                        Cancel
+                        {t("Cancel")}
                       </button>
                     </form>
                   ) : (
                     <h3>
                       {named(x)}
-                      {current && <small className="badge">Open now</small>}
+                      {current && (
+                        <small className="badge">{t("Open now")}</small>
+                      )}
                     </h3>
                   )}
                   <p className="project-meta">
-                    <span>
-                      {(x.words ?? 0).toLocaleString()}{" "}
-                      {x.words === 1 ? "word" : "words"}
-                    </span>
+                    <span>{inWords(x.words ?? 0)}</span>
                     {x.edited && (
                       <span>
-                        Edited{" "}
-                        <time dateTime={x.edited}>
-                          {new Date(x.edited).toLocaleString(undefined, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })}
-                        </time>
+                        <T
+                          text="Edited <1/>"
+                          parts={{
+                            1: (
+                              <time dateTime={x.edited}>
+                                {moment(x.edited)}
+                              </time>
+                            ),
+                          }}
+                        />
                       </span>
                     )}
                     <span>
                       {series.length
-                        ? "Universe with " + series.map(named).join(", ")
-                        : "Standalone"}
+                        ? t("Universe with {names}", {
+                            names: series.map(named).join(", "),
+                          })
+                        : t("Standalone")}
                     </span>
                   </p>
                   <div className="flow">
                     {!current && (
                       <button
                         className="primary"
-                        aria-label={"Open " + named(x)}
+                        aria-label={t("Open {name}", { name: named(x) })}
                         disabled={busy}
                         onClick={() => open(x.id)}
                       >
-                        Open
+                        {t("Open")}
                       </button>
                     )}
                     {owner && (
                       <>
                         <button
-                          aria-label={"Rename " + named(x)}
+                          aria-label={t("Rename {name}", { name: named(x) })}
                           disabled={busy}
                           onClick={() => rename({ id: x.id, value: x.title })}
                         >
-                          Rename
+                          {t("Rename")}
                         </button>
                         <button
-                          aria-label={"Duplicate " + named(x)}
+                          aria-label={t("Duplicate {name}", { name: named(x) })}
                           disabled={busy}
                           onClick={() =>
                             run(async () => {
                               if (current) await s.save();
+                              const title =
+                                // not translated: the new project has this title
+                                (x.title.trim() || "Untitled project") +
+                                " copy";
                               await api("projects", "POST", {
-                                title: named(x) + " copy",
+                                title,
                                 branch: x.id,
                               });
-                              notify("Duplicated as " + named(x) + " copy");
+                              notify(t("Duplicated as {title}", { title }));
                               await refresh();
                             })
                           }
                         >
-                          Duplicate
+                          {t("Duplicate")}
                         </button>
                         <button
                           className="danger"
-                          aria-label={"Delete " + named(x)}
+                          aria-label={t("Delete {name}", { name: named(x) })}
                           disabled={busy || all.length < 2}
                           title={
                             all.length < 2
-                              ? "The last project cannot be deleted"
+                              ? t("The last project cannot be deleted")
                               : undefined
                           }
                           onClick={() => remove({ id: x.id, typed: "" })}
                         >
-                          Delete
+                          {t("Delete")}
                         </button>
                       </>
                     )}
@@ -1064,10 +1115,10 @@ export function ProjectsPage({ s }: { s: Studio }) {
                             return;
                           }
                           notify(
-                            "Deleted " +
-                              named(x) +
-                              ". Safety copy " +
-                              reply.backup,
+                            t("Deleted {name}. Safety copy {file}", {
+                              name: named(x),
+                              file: reply.backup,
+                            }),
                             { seconds: 10 },
                           );
                           await refresh();
@@ -1075,13 +1126,13 @@ export function ProjectsPage({ s }: { s: Studio }) {
                       }}
                     >
                       <p>
-                        Deleting removes every revision, image, shared draft and
-                        access rule of <strong>{x.title}</strong>. A full server
-                        backup is saved first under Settings · Workspace ·
-                        Server backups.
+                        <T
+                          text="Deleting removes every revision, image, shared draft and access rule of <1/>. A full server backup is saved first under Settings · Workspace · Server backups."
+                          parts={{ 1: <strong>{x.title}</strong> }}
+                        />
                       </p>
                       <label>
-                        Type the project title to confirm
+                        {t("Type the project title to confirm")}
                         <input
                           autoFocus
                           value={deleting.typed}
@@ -1098,10 +1149,10 @@ export function ProjectsPage({ s }: { s: Studio }) {
                             busy || deleting.typed.trim() !== x.title.trim()
                           }
                         >
-                          Delete project
+                          {t("Delete project")}
                         </button>
                         <button type="button" onClick={() => remove(undefined)}>
-                          Cancel
+                          {t("Cancel")}
                         </button>
                       </div>
                     </form>
@@ -1112,7 +1163,9 @@ export function ProjectsPage({ s }: { s: Studio }) {
           </ul>
           {owner && own.length > 0 && (
             <small>
-              A duplicate is an independent copy with private Codex entries.
+              {t(
+                "A duplicate is an independent copy with private Codex entries.",
+              )}
             </small>
           )}
           {error && !creating && <p role="alert">{error}</p>}
@@ -1120,9 +1173,9 @@ export function ProjectsPage({ s }: { s: Studio }) {
       )}
       {own.some((x) => x.id !== book) && (
         <section className="stack" aria-labelledby="compare-heading">
-          <h2 id="compare-heading">Compare branches</h2>
+          <h2 id="compare-heading">{t("Compare branches")}</h2>
           <label>
-            Compare branches
+            {t("Compare branches")}
             <select
               defaultValue=""
               onChange={async (e) => {
@@ -1136,11 +1189,11 @@ export function ProjectsPage({ s }: { s: Studio }) {
                   if (!reply.ok) throw Error();
                   preview((await reply.json()).project);
                 } catch {
-                  fail("Branch unavailable");
+                  fail(t("Branch unavailable"));
                 }
               }}
             >
-              <option value="">Select another project</option>
+              <option value="">{t("Select another project")}</option>
               {own
                 .filter((x) => x.id !== book)
                 .map((x) => (
@@ -1158,7 +1211,11 @@ export function ProjectsPage({ s }: { s: Studio }) {
                 if (!ours || scene.body === ours.body) return null;
                 return (
                   <details key={scene.id}>
-                    <summary>{scene.title || "Scene"} · changed</summary>
+                    <summary>
+                      {t("{name} · changed", {
+                        name: scene.title || t("Scene"),
+                      })}
+                    </summary>
                     <p className="preserve">{plain(scene)}</p>
                     <button
                       onClick={() =>
@@ -1177,7 +1234,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
                         })
                       }
                     >
-                      Copy to scene drafts
+                      {t("Copy to scene drafts")}
                     </button>
                   </details>
                 );
@@ -1188,7 +1245,7 @@ export function ProjectsPage({ s }: { s: Studio }) {
       )}
       {!window.orchard && (
         <small>
-          Your collaboration display name is under Settings · Account.
+          {t("Your collaboration display name is under Settings · Account.")}
         </small>
       )}
     </div>

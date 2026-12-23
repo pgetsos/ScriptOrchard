@@ -67,6 +67,7 @@ export function allowedHosts(list = "", publicUrl = "") {
         !/^(\*|(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*)$/.test(name)
       )
         throw Error(
+          // not translated: for the terminal
           "List host names in ALLOWED_HOSTS, such as write.example.com",
         );
       return name;
@@ -74,6 +75,7 @@ export function allowedHosts(list = "", publicUrl = "") {
   if (publicUrl) {
     const url = URL.canParse(publicUrl) ? new URL(publicUrl) : undefined;
     if (!url || !/^https?:$/.test(url.protocol))
+      // not translated: for the terminal
       throw Error("Set PUBLIC_URL to a full http or https address");
     names.push(hostName(url.host));
   }
@@ -107,6 +109,7 @@ export function checkHost(names: string[] | undefined): RequestHandler {
       );
     }
     if (!names) return next();
+    // i18n
     const error =
       "This server does not answer to this address. Its owner can add it to ALLOWED_HOSTS.";
     if (req.path.startsWith("/api/")) res.status(403).json({ error });

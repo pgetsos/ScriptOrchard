@@ -11,6 +11,7 @@ import {
 } from "../shared/prompts";
 import type { Studio } from "./store";
 import { ask, Group, notify, Reorder } from "./ui";
+import { t } from "./i18n";
 
 /** Keep the replaced text as an earlier version. */
 export const revise = (old: Prompt, next: Prompt): Prompt =>
@@ -62,11 +63,13 @@ function PromptForm({
   return (
     <form
       className="stack arrange-form"
-      aria-label={prompt ? "Edit " + prompt.title : "New prompt"}
+      aria-label={
+        prompt ? t("Edit {name}", { name: prompt.title }) : t("New prompt")
+      }
       onSubmit={submit}
     >
       <label>
-        Prompt name
+        {t("Prompt name")}
         <input
           autoFocus
           required
@@ -76,12 +79,14 @@ function PromptForm({
         />
       </label>
       <label>
-        Instruction
+        {t("Instruction")}
         <textarea
           required
           rows={5}
           maxLength={promptLimits.body}
-          placeholder="Tell the assistant what to do with the passage or scene."
+          placeholder={t(
+            "Tell the assistant what to do with the passage or scene.",
+          )}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
@@ -92,18 +97,18 @@ function PromptForm({
           checked={chat}
           onChange={(e) => setChat(e.target.checked)}
         />
-        Also offer it when a chat starts
+        {t("Also offer it when a chat starts")}
       </label>
       <PromptHelp />
       {!!prompt?.history?.length && (
         <label>
-          Earlier versions
+          {t("Earlier versions")}
           <select
             value=""
             onChange={(e) => setBody(prompt.history![+e.target.value])}
           >
             <option value="" disabled>
-              Load an earlier version
+              {t("Load an earlier version")}
             </option>
             {prompt.history.map((text, i) => (
               <option key={i} value={i}>
@@ -115,24 +120,33 @@ function PromptForm({
       )}
       <div className="buttons flow">
         <button type="button" onClick={cancel}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button className="primary" disabled={!title.trim() || !body.trim()}>
-          {prompt ? "Save" : "Add prompt"}
+          {prompt ? t("Save") : t("Add prompt")}
         </button>
       </div>
     </form>
   );
 }
+/** What people type in a prompt is the same in every language. */
+const placeholders = {
+  selection: "{{selection}}",
+  scene: "{{scene}}",
+  chapter: "{{chapter}}",
+  summary: "{{summary}}",
+  project: "{{project}}",
+  previous: "{{previous}}",
+};
 export function PromptHelp() {
   return (
     <details>
-      <summary>Placeholders and steps</summary>
+      <summary>{t("Placeholders and steps")}</summary>
       <p className="hint-text">
-        {"{{selection}}"}, {"{{scene}}"}, {"{{chapter}}"}, {"{{summary}}"} and{" "}
-        {"{{project}}"} are filled in when you edit a passage. To work in steps,
-        separate up to five instructions with --- on its own line. Each step
-        uses one generation, and {"{{previous}}"} holds the last result.
+        {t(
+          "{selection}, {scene}, {chapter}, {summary} and {project} are filled in when you edit a passage. To work in steps, separate up to five instructions with --- on its own line. Each step uses one generation, and {previous} holds the last result.",
+          placeholders,
+        )}
       </p>
     </details>
   );
@@ -181,19 +195,26 @@ function PromptList({
                     title={p.body}
                     onClick={() => edit(p.id)}
                   >
-                    <strong>{p.title || "Untitled prompt"}</strong>
-                    <small>{p.body}</small>
+                    <strong dir="auto">
+                      {p.title || t("Untitled prompt")}
+                    </strong>
+                    <small dir="auto">{p.body}</small>
                   </button>
                   {p.chat && (
-                    <span className="arrange-mark" title="Offered in new chats">
+                    <span
+                      className="arrange-mark"
+                      title={t("Offered in new chats")}
+                    >
                       <MessageCircle aria-hidden="true" />
-                      <span className="sr-only">Offered in new chats</span>
+                      <span className="sr-only">
+                        {t("Offered in new chats")}
+                      </span>
                     </span>
                   )}
                   <button
                     className="icon"
-                    title={"Edit " + p.title}
-                    aria-label={"Edit " + p.title}
+                    title={t("Edit {name}", { name: p.title })}
+                    aria-label={t("Edit {name}", { name: p.title })}
                     onClick={() => edit(p.id)}
                   >
                     <Pencil />
@@ -210,12 +231,12 @@ function PromptList({
                   />
                   <button
                     className="icon danger"
-                    title={"Delete " + p.title}
-                    aria-label={"Delete " + p.title}
+                    title={t("Delete {name}", { name: p.title })}
+                    aria-label={t("Delete {name}", { name: p.title })}
                     onClick={() =>
                       change(
                         list.filter((x) => x.id !== p.id),
-                        "Deleted “" + p.title + "”",
+                        t("Deleted “{name}”", { name: p.title }),
                       )
                     }
                   >
@@ -242,11 +263,13 @@ function PromptList({
           autoFocus={opener === "new"}
           disabled={full}
           title={
-            full ? "Keep up to " + promptLimits.count + " prompts" : undefined
+            full
+              ? t("Keep up to {n} prompts", { n: promptLimits.count })
+              : undefined
           }
           onClick={() => edit("new")}
         >
-          <Plus /> New prompt
+          <Plus /> {t("New prompt")}
         </button>
       )}
     </>
@@ -255,7 +278,8 @@ function PromptList({
 
 /** Create, edit, reorder and delete the prompts the assistant offers. */
 export function PromptSettings({ s }: { s: Studio }) {
-  const own = s.prompts;
+  const own = s.prompts,
+    preset = t(presets[s.preset].name);
   const shared = s.p.prompts || [];
   function save(list: Prompt[] | null, message?: string) {
     const before = s.customPrompts ? own : null,
@@ -274,31 +298,30 @@ export function PromptSettings({ s }: { s: Studio }) {
     <>
       <Group
         name="prompts"
-        title="Prompts"
-        hint={
-          "What the assistant offers in the " +
-          presets[s.preset].name +
-          " workspace. Each workspace preset keeps its own list. Editing a selection starts with the first prompt that has no chat mark."
-        }
+        title={t("Prompts")}
+        hint={t(
+          "What the assistant offers in the {preset} workspace. Each workspace preset keeps its own list. Editing a selection starts with the first prompt that has no chat mark.",
+          { preset },
+        )}
         action={
           s.customPrompts && (
             <button
               onClick={async () => {
                 if (
                   await ask({
-                    title: "Restore the default prompts?",
-                    body:
-                      "This replaces your " +
-                      presets[s.preset].name +
-                      " prompts, including ones you wrote.",
-                    confirm: "Restore defaults",
+                    title: t("Restore the default prompts?"),
+                    body: t(
+                      "This replaces your {preset} prompts, including ones you wrote.",
+                      { preset },
+                    ),
+                    confirm: t("Restore defaults"),
                     danger: true,
                   })
                 )
-                  save(null, "Default prompts restored");
+                  save(null, t("Default prompts restored"));
               }}
             >
-              Restore defaults
+              {t("Restore defaults")}
             </button>
           )
         }
@@ -306,22 +329,21 @@ export function PromptSettings({ s }: { s: Studio }) {
         <PromptList
           key={s.preset}
           s={s}
-          name="Your prompts"
+          name={t("Your prompts")}
           list={own}
           change={save}
         />
       </Group>
       <Group
-        title="Prompts for this project"
-        hint={
-          "Saved in “" +
-          (s.p.title || "Untitled project") +
-          "” and offered to everyone who works on it."
-        }
+        title={t("Prompts for this project")}
+        hint={t(
+          "Saved in “{project}” and offered to everyone who works on it.",
+          { project: s.p.title || t("Untitled project") },
+        )}
       >
         <PromptList
           s={s}
-          name="Project prompts"
+          name={t("Project prompts")}
           list={shared}
           change={(list, message) => {
             const apply = (p: typeof s.p) => {

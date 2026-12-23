@@ -334,7 +334,7 @@ main {
   .toolbar button {
     min-height: 34px;
   }
-  .toolbar button[title="Toggle sidebar"] {
+  .toolbar button[data-sidebar-toggle] {
     grid-row: 1;
     grid-column: 1;
   }
@@ -583,7 +583,7 @@ nav button {
   font-weight: 600;
   min-width: 0;
 }
-.sidebar .outline-title [title="Add to outline"] {
+.sidebar .outline-title .add-to-outline {
   margin-inline-start: auto;
   padding-inline: 3px;
 }
@@ -784,6 +784,10 @@ nav button > span {
     padding: 0;
     overflow: hidden;
   }
+  /* Most languages need more room than English. */
+  :where(html:not(:lang(en))) .workspace > .sidebar {
+    --menu-width: 196px;
+  }
   .workspace > .sidebar.rail {
     --menu-width: 64px;
   }
@@ -965,7 +969,7 @@ nav button > span {
     border-inline-end: 1px solid var(--edge);
   }
   :root[data-rail="Right"] .sidebar-heading > button svg,
-  :root[data-rail="Right"] .toolbar [title="Toggle sidebar"] svg {
+  :root[data-rail="Right"] .toolbar [data-sidebar-toggle] svg {
     transform: scaleX(-1);
   }
 }
@@ -1021,13 +1025,21 @@ dialog.palette input {
 .palette-results [role="option"] small {
   color: var(--dim);
 }
+/* Other languages need more room for the names of settings on a phone. */
+@media (width <= 480px) {
+  :root:not(:lang(en)) .palette-results [role="option"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
 .palette-results [aria-selected="true"] {
   background: var(--active);
   color: var(--active-ink);
 }
 .palette footer {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 0 14px;
   padding: 8px 16px;
   border-top: 1px solid var(--edge);
   color: var(--dim);

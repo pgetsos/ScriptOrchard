@@ -17,6 +17,7 @@ import {
 import { unlock } from "./offline";
 import { api, type Snapshot } from "./store";
 import { onEscape } from "./ui";
+import { T, t } from "./i18n";
 
 const PasskeySignIn = lazy(() => import("./PasskeySignIn"));
 
@@ -52,7 +53,7 @@ export function SignInAgain({
     <dialog
       ref={ref}
       className="sign-in-again"
-      aria-label="Sign in again"
+      aria-label={t("Sign in again")}
       onKeyDown={onEscape(() => {})}
       onCancel={(e) => e.preventDefault()}
     >
@@ -77,45 +78,47 @@ export function Login({
     <div
       className="login"
       role={name === undefined ? "main" : undefined}
-      aria-label={name === undefined ? "Sign in" : undefined}
+      aria-label={name === undefined ? t("Sign in") : undefined}
     >
-      <section className="story-intro" aria-label="Explore Script Orchard">
+      <section className="story-intro" aria-label={t("Explore Script Orchard")}>
         <p className="motto">
-          From the first scene
-          <br />
-          to the <em>final draft.</em>
+          <T
+            text="From the first scene<1/>to the <2>final draft.</2>"
+            parts={{ 1: <br />, 2: <em /> }}
+          />
         </p>
         <p>
-          A private writing studio for novels, screenplays and interactive
-          stories.
+          {t(
+            "A private writing studio for novels, screenplays and interactive stories.",
+          )}
         </p>
         <ul>
           <li>
             <BookOpen />
             <div>
-              <strong>Plan and write</strong>Arrange scene cards, then draft
-              chapters side by side.
+              <strong>{t("Plan and write")}</strong>
+              {t("Arrange scene cards, then draft chapters side by side.")}
             </div>
           </li>
           <li>
             <LibraryBig />
             <div>
-              <strong>Build your story bible</strong>Follow characters, maps and
-              timelines across a series.
+              <strong>{t("Build your story bible")}</strong>
+              {t("Follow characters, maps and timelines across a series.")}
             </div>
           </li>
           <li>
             <MessagesSquare />
             <div>
-              <strong>Revise together</strong>Compare drafts, discuss passages
-              and review changes.
+              <strong>{t("Revise together")}</strong>
+              {t("Compare drafts, discuss passages and review changes.")}
             </div>
           </li>
           <li>
             <GitFork />
             <div>
-              <strong>Explore different endings</strong>Play through dialogue
-              choices and test their consequences.
+              <strong>{t("Explore different endings")}</strong>
+              {t("Play through dialogue choices and test their consequences.")}
             </div>
           </li>
         </ul>
@@ -135,10 +138,12 @@ export function Login({
             });
             done();
           } catch (e: any) {
+            // The words of the server also decide what the form shows.
+            const { message } = e;
             setError(
-              e.message === "Sign in to continue"
+              message === "Sign in to continue"
                 ? "Check your username and password."
-                : e.message,
+                : message,
             );
           } finally {
             wait(false);
@@ -150,20 +155,20 @@ export function Login({
         </h1>
         <p className="login-intro">
           {name === undefined
-            ? "Sign in to your writing workspace"
-            : "Your session ended. Sign in to save changes."}
+            ? t("Sign in to your writing workspace")
+            : t("Your session ended. Sign in to save changes.")}
         </p>
         <label>
-          Username
+          {t("Username")}
           <input
             name="username"
             autoComplete="username"
             defaultValue={name}
-            placeholder="Leave blank for owner"
+            placeholder={t("Leave blank for owner")}
           />
         </label>
         <div className="login-secret">
-          <label htmlFor="workspace-password">Workspace password</label>
+          <label htmlFor="workspace-password">{t("Workspace password")}</label>
           <div>
             <input
               id="workspace-password"
@@ -175,7 +180,7 @@ export function Login({
             />
             <button
               type="button"
-              aria-label={visible ? "Hide password" : "Show password"}
+              aria-label={visible ? t("Hide password") : t("Show password")}
               onClick={() => reveal((v) => !v)}
             >
               {visible ? <EyeOff /> : <Eye />}
@@ -183,15 +188,15 @@ export function Login({
           </div>
         </div>
         <details open={error.includes("authenticator") || undefined}>
-          <summary>Two-step sign-in</summary>
+          <summary>{t("Two-step sign-in")}</summary>
           <label>
-            Authenticator or recovery code
+            {t("Authenticator or recovery code")}
             <input name="code" autoComplete="one-time-code" />
           </label>
         </details>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{t(error)}</p>}
         <button className="primary" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? t("Signing in…") : t("Sign in")}
         </button>
         {!window.orchard && (
           <Suspense>
@@ -199,17 +204,18 @@ export function Login({
           </Suspense>
         )}
         <details className="login-help">
-          <summary>First time signing in?</summary>
+          <summary>{t("First time signing in?")}</summary>
           <p>
-            Workspace owners can leave the username blank and use the password
-            set in <code>WRITER_PASSWORD</code>. For a local installation, find
-            it in <code>.env</code>. Invited writers should use the credentials
-            from their workspace owner.
+            <T
+              text="Workspace owners can leave the username blank and use the password set in <1/>. For a local installation, find it in <2/>. Invited writers should use the credentials from their workspace owner."
+              parts={{ 1: <code>WRITER_PASSWORD</code>, 2: <code>.env</code> }}
+            />
           </p>
           <p>
-            If you own the workspace and forgot a password you chose later in
-            Settings, set a new <code>WRITER_PASSWORD</code> on the server and
-            restart it.
+            <T
+              text="If you own the workspace and forgot a password you chose later in Settings, set a new <1/> on the server and restart it."
+              parts={{ 1: <code>WRITER_PASSWORD</code> }}
+            />
           </p>
         </details>
         {children}
@@ -225,7 +231,7 @@ export function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
     if (busy || !field.current) return;
     const phrase = field.current.value;
     if (!phrase) {
-      fail("Enter your offline passphrase.");
+      fail(t("Enter your offline passphrase."));
       field.current.focus();
       return;
     }
@@ -235,7 +241,9 @@ export function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
       done(await unlock(phrase));
     } catch {
       fail(
-        "Unable to unlock this project. Check the passphrase and use the same browser and site where you enabled offline writing.",
+        t(
+          "Unable to unlock this project. Check the passphrase and use the same browser and site where you enabled offline writing.",
+        ),
       );
     } finally {
       wait(false);
@@ -243,15 +251,15 @@ export function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
   }
   return (
     <details>
-      <summary>Open an offline copy</summary>
+      <summary>{t("Open an offline copy")}</summary>
       <label>
-        Offline passphrase
+        {t("Offline passphrase")}
         <input
           ref={field}
           type="password"
           autoComplete="off"
-          placeholder="Offline passphrase"
-          aria-label="Unlock offline passphrase"
+          placeholder={t("Offline passphrase")}
+          aria-label={t("Unlock offline passphrase")}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -263,7 +271,7 @@ export function OfflineUnlock({ done }: { done: (value: Snapshot) => void }) {
       </label>
       {error && <p role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={open}>
-        {busy ? "Unlocking…" : "Unlock offline"}
+        {busy ? t("Unlocking…") : t("Unlock offline")}
       </button>
     </details>
   );

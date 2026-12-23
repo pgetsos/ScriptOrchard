@@ -3,6 +3,8 @@ import { outline } from "../shared/model";
 import { sceneText } from "../shared/text";
 import type { Draft } from "./orchard";
 import { api, book, download, type Snapshot } from "./store";
+import { exactly } from "./dates";
+import { t } from "./i18n";
 
 function CompareDraft({
   draft,
@@ -25,7 +27,9 @@ function CompareDraft({
   const [chosen, select] = useState(ids[0]);
   return (
     <details>
-      <summary>Compare scene text · {ids.length} changed</summary>
+      <summary>
+        {t("Compare scene text · {n} changed", { n: ids.length })}
+      </summary>
       {snapshot.project.title !== draft.project.title && (
         <p>
           {snapshot.project.title} → {draft.project.title}
@@ -34,7 +38,7 @@ function CompareDraft({
       {ids.length > 0 && (
         <>
           <select
-            aria-label="Changed scene"
+            aria-label={t("Changed scene")}
             value={chosen}
             onChange={(e) => select(e.target.value)}
           >
@@ -42,7 +46,7 @@ function CompareDraft({
               <option key={k} value={k}>
                 {after.get(k)?.title ||
                   before.get(k)?.title ||
-                  "Scene " + (i + 1)}
+                  t("Scene {n}", { n: i + 1 })}
               </option>
             ))}
           </select>
@@ -50,7 +54,7 @@ function CompareDraft({
             const scene = set.get(chosen);
             return (
               <div key={i}>
-                <strong>{i ? "Recovery draft" : "Saved revision"}</strong>
+                <strong>{i ? t("Recovery draft") : t("Saved revision")}</strong>
                 <div
                   tabIndex={0}
                   style={{
@@ -61,7 +65,9 @@ function CompareDraft({
                     overflowWrap: "anywhere",
                   }}
                 >
-                  {scene ? sceneText(scene) || "Empty scene" : "Scene absent"}
+                  {scene
+                    ? sceneText(scene) || t("Empty scene")
+                    : t("Scene absent")}
                 </div>
               </div>
             );
@@ -89,27 +95,30 @@ export function Recovery({
         await api("project", "PUT", {
           project: draft.project,
           rev: snapshot.rev,
+          // not translated: it is saved with the revision
           label: "Restore",
         });
       await window.orchard!.journal(book, { id: draft.id, clear: true });
       done(restore ? await api<Snapshot>("workspace") : snapshot);
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
       wait(false);
     }
   }
   return (
     <main className="login">
       <div className="connection-card">
-        <h1>Recover unsaved changes?</h1>
+        <h1>{t("Recover unsaved changes?")}</h1>
         <CompareDraft draft={draft} snapshot={snapshot} />
         <p>
-          {draft.project.title} · {new Date(draft.time).toLocaleString()}
+          {draft.project.title} · {exactly(draft.time)}
         </p>
         <p>
-          Recovering saves the draft as a new revision.{" "}
+          {t("Recovering saves the draft as a new revision.")}{" "}
           {snapshot.rev !== draft.rev &&
-            "The saved project changed since this draft was made. Save a separate copy before deciding."}
+            t(
+              "The saved project changed since this draft was made. Save a separate copy before deciding.",
+            )}
         </p>
         <div className="stack">
           <button
@@ -117,18 +126,16 @@ export function Recovery({
             disabled={busy}
             onClick={() => finish(true)}
           >
-            Recover draft
+            {t("Recover draft")}
           </button>
           <button
             disabled={busy}
-            onClick={() =>
-              download(draft.project).catch((e) => fail(e.message))
-            }
+            onClick={() => download(draft.project).catch((e) => fail(t(e)))}
           >
-            Save draft as JSON…
+            {t("Save draft as JSON…")}
           </button>
           <button disabled={busy} onClick={() => finish(false)}>
-            Discard draft and open saved revision
+            {t("Discard draft and open saved revision")}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}

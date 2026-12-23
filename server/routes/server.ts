@@ -6,6 +6,7 @@ import { json } from "../body.ts";
 import { optional } from "../features.ts";
 import { audit } from "../migrate.ts";
 import { overview } from "../overview.ts";
+import { answer } from "../../shared/message.ts";
 
 const names = {
   passkeys: "Passkeys",
@@ -59,7 +60,7 @@ export function serverRoutes(app: Express, tools: Services) {
     try {
       offsite.save(req.body);
     } catch (error) {
-      return res.status(400).json({ error: (error as Error).message });
+      return res.status(400).json(answer(error));
     }
     const { settings } = offsite.status();
     audit(
@@ -98,7 +99,7 @@ export function serverRoutes(app: Express, tools: Services) {
     try {
       offsite.now(res.locals.user.name);
     } catch (error) {
-      return res.status(400).json({ error: (error as Error).message });
+      return res.status(400).json(answer(error));
     }
     res.status(202).json(offsite.status());
   });

@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { audit } from "../migrate.ts";
+import { answer } from "../../shared/message.ts";
 
 export function webhookRoutes(app: Express, tools: Services) {
   const { db, webhooks } = tools;
@@ -33,7 +34,7 @@ export function webhookRoutes(app: Express, tools: Services) {
     try {
       made = work();
     } catch (error) {
-      return res.status(400).json({ error: (error as Error).message });
+      return res.status(400).json(answer(error));
     }
     note(res, made.id, what);
     res.set("Cache-Control", "no-store").json(made);

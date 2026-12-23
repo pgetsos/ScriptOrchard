@@ -11,6 +11,7 @@ import { wordCount } from "../shared/text.ts";
 import { log } from "./log.ts";
 import { webAddress, type Outbound } from "./outbound.ts";
 import type { Secrets } from "./secrets.ts";
+import { problem } from "../shared/message.ts";
 
 export const webhookEvents = [
   "scene.saved",
@@ -329,6 +330,7 @@ export function webhooks({
       });
       status = answer.status;
       if (status >= 300 && status < 400)
+        // i18n
         error = "The address redirects. Enter the one it leads to.";
       else if (status < 200 || status >= 400)
         error = `The address answered with status ${status}.`;
@@ -453,9 +455,9 @@ export function webhooks({
       const next = parse(value);
       if (!next.url) throw Error("Enter a full http or https address.");
       if (known.length >= webhookLimits.hooks)
-        throw Error(
-          `There are ${webhookLimits.hooks} webhooks already. Remove one first.`,
-        );
+        throw problem("There are {n} webhooks already. Remove one first.", {
+          n: webhookLimits.hooks,
+        });
       const id = randomUUID(),
         secret = fresh();
       secrets.save(place(id), JSON.stringify({ url: next.url.href, secret }));

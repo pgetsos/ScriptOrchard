@@ -20,6 +20,7 @@ import { DecisionBar } from "./Conflict";
 import { pressed, useShortcut } from "./desk";
 import { useDesktopMenu } from "./desktopMenu";
 import { composing } from "./keys";
+import { followLanguage, languageReady } from "./languages";
 import { incoming, Mobile, useTextSizes } from "./Mobile";
 import { prepareOffline } from "./offline";
 import type { Draft } from "./orchard";
@@ -62,6 +63,7 @@ import { Tabs } from "./Tabs";
 import { SidebarToggle } from "./Workspace";
 import { SprintWatch } from "./SprintWatch";
 import { holdTyping } from "./typedAhead";
+import { t } from "./i18n";
 
 class WorkspaceRecovery extends Component<
   { children: ReactNode; project: { current: Snapshot["project"] } },
@@ -77,22 +79,25 @@ class WorkspaceRecovery extends Component<
       <main className="login">
         <div className="connection-card" role="alert">
           <Brand />
-          <h1>The workspace couldn’t open</h1>
+          <h1>{t("The workspace couldn’t open")}</h1>
           <p>
-            Save a copy of the current project before reloading. Check your
-            connection if the problem continues.
+            {t(
+              "Save a copy of the current project before reloading. Check your connection if the problem continues.",
+            )}
           </p>
           <button
             className="primary"
             onClick={() =>
               download(this.props.project.current).catch((e) =>
-                window.alert(e.message),
+                window.alert(t(e)),
               )
             }
           >
-            Download project JSON
+            {t("Download project JSON")}
           </button>
-          <button onClick={() => location.reload()}>Reload workspace</button>
+          <button onClick={() => location.reload()}>
+            {t("Reload workspace")}
+          </button>
         </div>
       </main>
     );
@@ -167,9 +172,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
   const drawer = compact && side && !focus;
   useEffect(() => {
     if (!drawer) return;
-    const opener = document.querySelector<HTMLElement>(
-      '[title="Toggle sidebar"]',
-    );
+    const opener = document.querySelector<HTMLElement>("[data-sidebar-toggle]");
     // Focus the current page, which may be Settings in the sidebar footer.
     const sidebar = document.getElementById("navigation");
     (
@@ -219,7 +222,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             className="skip"
             onClick={() => document.getElementById("work-area")?.focus()}
           >
-            Skip to workspace
+            {t("Skip to workspace")}
           </button>
         )}
         {!focus && (
@@ -232,23 +235,30 @@ function Workspace({ initial }: { initial: Snapshot }) {
             ) && (
               <button
                 className="project"
-                title={"Edit " + (p.title || "project")}
+                title={
+                  p.title
+                    ? t("Edit {name}", { name: p.title })
+                    : t("Edit project")
+                }
                 aria-haspopup="dialog"
                 onClick={() => open("Project")}
               >
-                <span>{p.title || "Untitled project"}</span>
+                <span dir="auto">{p.title || t("Untitled project")}</span>
               </button>
             )}
-            {s.user.role === "viewer" && <small>Read only</small>}
+            {s.user.role === "viewer" && <small>{t("Read only")}</small>}
             {s.peers.length > 0 && (
               <button
                 className="online-count"
                 title={s.peers.join(", ")}
-                aria-label={`+${s.peers.length} online: ${s.peers.join(", ")}`}
+                aria-label={t("+{n} online: {names}", {
+                  n: s.peers.length,
+                  names: s.peers.join(", "),
+                })}
                 onClick={() => open("Projects")}
               >
-                +{s.peers.length}
-                <span> online</span>
+                <bdi dir="ltr">+{s.peers.length}</bdi>
+                <span> {t("online")}</span>
               </button>
             )}
             <SaveButton s={s} />
@@ -258,12 +268,12 @@ function Workspace({ initial }: { initial: Snapshot }) {
               aria-keyshortcuts={searchKeys.aria}
               title={
                 (s.gameTools
-                  ? "Search scenes, Codex, dialogue and actions"
-                  : "Search scenes, Codex and actions") + searchKeys.hint
+                  ? t("Search scenes, Codex, dialogue and actions")
+                  : t("Search scenes, Codex and actions")) + searchKeys.hint
               }
             >
               <Search aria-hidden="true" />
-              <span>Search</span>
+              <span>{t("Search")}</span>
               {searchKeys.keys && (
                 <kbd aria-hidden="true">{searchKeys.keys}</kbd>
               )}
@@ -272,28 +282,28 @@ function Workspace({ initial }: { initial: Snapshot }) {
               className="header-action"
               data-action="export"
               onClick={() => open("Export")}
-              aria-label={s.page === "Game" ? "Project export" : "Export"}
-              title="Project export"
+              aria-label={s.page === "Game" ? t("Project export") : t("Export")}
+              title={t("Project export")}
             >
               <Download aria-hidden="true" />
               {s.page === "Game" ? (
                 <span>
-                  <span className="full-label">Project export</span>
-                  <span className="short-label">Export</span>
+                  <span className="full-label">{t("Project export")}</span>
+                  <span className="short-label">{t("Export")}</span>
                 </span>
               ) : (
-                <span>Export</span>
+                <span>{t("Export")}</span>
               )}
             </button>
             {s.user.role !== "viewer" && (
               <button
                 className="primary header-action"
-                aria-label="Assistant"
+                aria-label={t("Assistant")}
                 aria-expanded={ai}
                 onClick={() => (ai ? s.toggleAI(false) : s.assistant())}
               >
                 <Sparkles />
-                <span>Assistant</span>
+                <span>{t("Assistant")}</span>
               </button>
             )}
           </header>
@@ -307,21 +317,25 @@ function Workspace({ initial }: { initial: Snapshot }) {
             data-waiting={s.error === "Waiting to sync"}
           >
             {s.conflict?.restored
-              ? "The server was restored to an earlier version than this tab shows. Compare them before choosing which version to keep."
+              ? t(
+                  "The server was restored to an earlier version than this tab shows. Compare them before choosing which version to keep.",
+                )
               : s.conflict
-                ? "Your draft and the server’s version don’t fit together. Compare them before choosing which version to keep."
+                ? t(
+                    "Your draft and the server’s version don’t fit together. Compare them before choosing which version to keep.",
+                  )
                 : s.error === "Waiting to sync"
-                  ? "Encrypted on this device. Waiting to sync."
-                  : s.error}
+                  ? t("Encrypted on this device. Waiting to sync.")
+                  : t(s.error)}
             <button
               onClick={() => {
                 s.flushEdits();
                 void download(s.latest.current).catch((e) =>
-                  notify(e.message, { tone: "error" }),
+                  notify(t(e), { tone: "error" }),
                 );
               }}
             >
-              Download unsaved copy
+              {t("Download unsaved copy")}
             </button>
             {s.conflict ? (
               <>
@@ -329,34 +343,38 @@ function Workspace({ initial }: { initial: Snapshot }) {
                   onClick={async () => {
                     if (
                       await ask({
-                        title: "Load the server version?",
-                        body: "Your draft will be discarded. Download an unsaved copy first if you might need it.",
-                        confirm: "Discard my draft",
+                        title: t("Load the server version?"),
+                        body: t(
+                          "Your draft will be discarded. Download an unsaved copy first if you might need it.",
+                        ),
+                        confirm: t("Discard my draft"),
                         danger: true,
                       })
                     )
                       s.resolve(false);
                   }}
                 >
-                  Use latest
+                  {t("Use latest")}
                 </button>
                 <button
                   onClick={async () => {
                     if (
                       await ask({
-                        title: "Keep your draft?",
-                        body: "This replaces the entire server version with your draft. The server version stays in Revision history.",
-                        confirm: "Replace server version",
+                        title: t("Keep your draft?"),
+                        body: t(
+                          "This replaces the entire server version with your draft. The server version stays in Revision history.",
+                        ),
+                        confirm: t("Replace server version"),
                         danger: true,
                       })
                     )
                       s.resolve(true);
                   }}
                 >
-                  Keep my draft
+                  {t("Keep my draft")}
                 </button>
                 {/* Last, so that the buttons stay where they are once it's there. */}
-                <Suspense fallback={<div>Loading…</div>}>
+                <Suspense fallback={<div>{t("Loading…")}</div>}>
                   <Live s={s}>
                     {(live) => (
                       <Compare
@@ -369,7 +387,9 @@ function Workspace({ initial }: { initial: Snapshot }) {
                 </Suspense>
               </>
             ) : (
-              <button onClick={() => s.save().catch(() => {})}>Retry</button>
+              <button onClick={() => s.save().catch(() => {})}>
+                {t("Retry")}
+              </button>
             )}
           </div>
         )}
@@ -379,11 +399,11 @@ function Workspace({ initial }: { initial: Snapshot }) {
             <>
               <button
                 className="shade"
-                aria-label="Dismiss navigation"
+                aria-label={t("Dismiss navigation")}
                 onClick={() => s.toggleSide(false)}
               />
               <Part
-                title="Navigation"
+                title={t("Navigation")}
                 kind="panel"
                 className="sidebar"
                 failed={rescue}
@@ -396,7 +416,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
             inert={drawer}
             key={s.epoch}
             id="work-area"
-            aria-label={s.page}
+            aria-label={t(s.page)}
             tabIndex={-1}
           >
             <Tabs s={s} showPalette={showPalette} />
@@ -406,13 +426,13 @@ function Workspace({ initial }: { initial: Snapshot }) {
                   {s.page === "Manuscript" && <SampleOffer s={s} />}
                   <Page s={s} failed={rescue} />
                   {s.page === "Workshop" && (
-                    <Part title="Workshop" kind="page" failed={rescue}>
+                    <Part title={t("Workshop")} kind="page" failed={rescue}>
                       <Workshop s={s} />
                     </Part>
                   )}
                   {/* Apart from the pages: a team keeps working while the
                       writer is elsewhere, or a page has failed. */}
-                  <Part title="Writing team" kind="hidden" failed={rescue}>
+                  <Part title={t("Writing team")} kind="hidden" failed={rescue}>
                     <AutoTeam s={s} />
                   </Part>
                 </>
@@ -422,7 +442,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
           {/* Conversations belong to the people who write. */}
           {writes && assisted && (
             <Part
-              title="Assistant"
+              title={t("Assistant")}
               kind={ai ? "panel" : "hidden"}
               className="assistant"
               reset={ai}
@@ -433,12 +453,12 @@ function Workspace({ initial }: { initial: Snapshot }) {
             </Part>
           )}
         </div>
-        <Part title="Navigation" failed={rescue}>
+        <Part title={t("Navigation")} failed={rescue}>
           <Mobile s={s} compact={compact} />
         </Part>
         {s.task && (
           <Part
-            title="Writing assistant"
+            title={t("Writing assistant")}
             kind="dialog"
             failed={rescue}
             close={() => s.compose(null)}
@@ -448,7 +468,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         )}
         {palette && (
           <Part
-            title="Search"
+            title={t("Search")}
             kind="dialog"
             failed={rescue}
             close={() => showPalette(false)}
@@ -464,7 +484,7 @@ function Workspace({ initial }: { initial: Snapshot }) {
         {s.modal && (
           <Part
             key={s.modal + s.target}
-            title={s.modal}
+            title={t(s.modal)}
             kind="dialog"
             failed={rescue}
             close={() => s.show("")}
@@ -486,7 +506,7 @@ function Page({ s, failed }: { s: Studio; failed: () => void }) {
   const manuscript = s.page === "Manuscript";
   const part = (page: ReactNode) => (
     <Part
-      title={s.page}
+      title={t(s.page)}
       reset={[s.page, manuscript ? s.selected : s.entry].join()}
       failed={failed}
     >
@@ -498,7 +518,7 @@ function Page({ s, failed }: { s: Studio; failed: () => void }) {
     <>
       <div className="toolbar">
         <SidebarToggle s={s} />
-        <h1>{s.page}</h1>
+        <h1>{t(s.page)}</h1>
       </div>
       {part(
         s.page === "World" ? (
@@ -530,6 +550,7 @@ function App() {
     fail("");
     api<Snapshot | null>("workspace")
       .then(async (data) => {
+        await followLanguage(data?.language);
         if (data && "redirectBook" in data) {
           // Keep the destination of a deep link, without the other
           // project's scene or entry.
@@ -587,12 +608,13 @@ function App() {
       <main className="login">
         <div className="connection-card">
           <Brand />
-          <h1>Local workspace unavailable</h1>
+          <h1>{t("Local workspace unavailable")}</h1>
           <p role="alert">
-            Reopen Script Orchard to reconnect. If the problem continues, check
-            your free disk space and backup folder.
+            {t(
+              "Reopen Script Orchard to reconnect. If the problem continues, check your free disk space and backup folder.",
+            )}
           </p>
-          <button onClick={load}>Try again</button>
+          <button onClick={load}>{t("Try again")}</button>
         </div>
       </main>
     );
@@ -607,18 +629,19 @@ function App() {
         <Brand />
         {error ? (
           <>
-            <h1>Workspace unavailable</h1>
+            <h1>{t("Workspace unavailable")}</h1>
             <p role="alert">
-              Check your connection or open an encrypted copy saved on this
-              browser.
+              {t(
+                "Check your connection or open an encrypted copy saved on this browser.",
+              )}
             </p>
             <button className="primary" onClick={load}>
-              Try again
+              {t("Try again")}
             </button>
             {local}
           </>
         ) : (
-          <p role="status">Opening workspace…</p>
+          <p role="status">{t("Opening workspace…")}</p>
         )}
       </div>
     </main>
@@ -632,8 +655,10 @@ const viewport = document.querySelector<HTMLMetaElement>(
 if (viewport && "virtualKeyboard" in navigator)
   viewport.content += ", interactive-widget=resizes-content";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+void languageReady.then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

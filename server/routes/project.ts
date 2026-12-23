@@ -16,6 +16,7 @@ import { keepsVersion, labelOf } from "../labels.ts";
 import { embeddedSize } from "../mediaLibrary.ts";
 import { passages, recall } from "../memory.ts";
 import { changesText } from "./changes.ts";
+import { answer } from "../../shared/message.ts";
 
 export const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
@@ -46,6 +47,7 @@ export function projectRoutes(app: Express, tools: Services) {
       projectPreset: preferences.preset(user.name, book),
       prompts: preferences.prompts(user.name),
       dictionary: preferences.words(user.name),
+      language: preferences.language(user.name),
     });
   });
   app.get("/api/activity", (_req, res) =>
@@ -91,7 +93,7 @@ export function projectRoutes(app: Express, tools: Services) {
       } catch (error) {
         if (res.destroyed) return;
         if (!(error instanceof ImportError)) throw error;
-        res.status(error.busy ? 503 : 400).json({ error: error.message });
+        res.status(error.busy ? 503 : 400).json(answer(error));
       }
     },
   );
@@ -146,7 +148,7 @@ export function projectRoutes(app: Express, tools: Services) {
     // Older clients and files embed images and recordings in the project.
     const embedded = embeddedSize(project),
       full = embedded && media.full(book, embedded);
-    if (full) return void res.status(413).json({ error: full });
+    if (full) return void res.status(413).json(full);
     const adjusted = project !== received.project || embedded > 0;
     const rev = store.save(
       req.body.rev,

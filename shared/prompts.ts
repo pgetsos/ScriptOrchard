@@ -1,6 +1,7 @@
 import { id } from "./model.ts";
 import { same } from "./patch.ts";
 import { isPreset, type Preset } from "./presets.ts";
+import { problem } from "./message.ts";
 
 /** An instruction for the assistant. Chat prompts start a conversation. */
 export type Prompt = {
@@ -232,7 +233,7 @@ export const promptLimits = { count: 60, title: 100, body: 8000, history: 10 };
 /** Accept a list from the browser, or explain what is wrong with it. */
 export function readPrompts(value: unknown): Prompt[] {
   if (!Array.isArray(value) || value.length > promptLimits.count)
-    throw Error("Keep up to " + promptLimits.count + " prompts.");
+    throw problem("Keep up to {n} prompts.", { n: promptLimits.count });
   const ids = new Set<string>();
   return value.map((item) => {
     const { id, title, body, chat, history = [] } = item ?? {};

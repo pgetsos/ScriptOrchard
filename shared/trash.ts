@@ -4,6 +4,7 @@ type Trashed = NonNullable<Project["trash"]>[number]["item"];
 
 /** Move an outline item, entry, chat or snippet to the trash. */
 export function discard(p: Project, target: string) {
+  // i18n: 0
   const groups: [string, string, { id: string; title: string }[]][] = [
     ["Chat", "", p.chats],
     ["Codex entry", "", p.entries],
@@ -11,6 +12,7 @@ export function discard(p: Project, target: string) {
     ["Act", "", p.acts],
   ];
   for (const a of p.acts) {
+    // Both names are in src/pages.ts too.
     groups.push(["Chapter", a.id, a.chapters]);
     for (const c of a.chapters) groups.push(["Scene", c.id, c.scenes]);
   }

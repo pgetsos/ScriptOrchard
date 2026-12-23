@@ -1,5 +1,6 @@
 import { id, type Entry, type Project } from "./model.ts";
 
+// i18n
 /** What a project starts with until its writer changes the list. */
 export const defaultCategories = [
   "Characters",

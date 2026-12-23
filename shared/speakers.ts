@@ -1,4 +1,4 @@
-import type { Choice, Game, Line } from "./model.ts";
+import type { Choice, Game, Line, Project } from "./model.ts";
 
 /** What can be translated: lines, choices and the names of speakers. */
 export type Item = Pick<
@@ -26,4 +26,17 @@ export function speakerItem(g: Game, name: string): Item {
     (g.speakers ??= []).push(item);
   }
   return item;
+}
+
+/** Who says a line: the name of its Codex entry, or what the line says. */
+export function speakers(p: Project) {
+  const names = new Map(p.entries.map((e) => [e.id, e.title]));
+  return (l: Pick<Line, "character" | "speaker">) => {
+    const name = l.character && names.get(l.character);
+    return name?.trim() ? name : l.speaker;
+  };
+}
+export function updateCast(p: Project) {
+  const speaker = speakers(p);
+  for (const l of p.game?.lines ?? []) l.speaker = speaker(l);
 }

@@ -1,13 +1,11 @@
+import type { Dialog } from "./pages";
 import "./conflict.css";
 import { memo } from "react";
 import { useStudio } from "./store";
+import { plural, t } from "./i18n";
 
 /** The name of the dialog that lists the questions. */
-export const decisions = "Choose a version";
-const count = (n: number) =>
-  n === 1
-    ? "1 change needs your decision."
-    : n + " changes need your decision.";
+export const decisions: Dialog = "Choose a version";
 
 /** Says that two writers changed the same thing. Nothing waits for an answer. */
 export const DecisionBar = memo(function DecisionBar() {
@@ -17,17 +15,24 @@ export const DecisionBar = memo(function DecisionBar() {
     open = useStudio((s) => s.open);
   if (!waiting) return null;
   return (
-    <section className="decision-bar" aria-label="Versions to choose from">
+    <section className="decision-bar" aria-label={t("Versions to choose from")}>
       <span role="status">
-        <strong>{count(waiting)}</strong> The same text was changed twice. Both
-        versions are kept until you choose.
+        <strong>
+          {plural(waiting, {
+            one: "{n} change needs your decision.",
+            other: "{n} changes need your decision.",
+          })}
+        </strong>{" "}
+        {t(
+          "The same text was changed twice. Both versions are kept until you choose.",
+        )}
       </span>
       <button
         className="secondary"
         aria-haspopup="dialog"
         onClick={() => open(decisions)}
       >
-        Compare versions
+        {t("Compare versions")}
       </button>
     </section>
   );

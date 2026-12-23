@@ -32,8 +32,8 @@ export function mediaRoutes(
     // Refused before the file is read, when its size is known.
     (req, res, next) => {
       const size = Number(req.get("content-length")) || 0,
-        error = media.full(res.locals.book, size);
-      if (error) return res.status(413).json({ error });
+        full = media.full(res.locals.book, size);
+      if (full) return res.status(413).json(full);
       // Without a size it could be any.
       inTransit(res, Math.min(size || largest, largest), next);
     },
@@ -48,8 +48,8 @@ export function mediaRoutes(
         });
       // Photos say where and when they were taken. That is nobody's business.
       const data = readPicture(req.body)?.clean ?? req.body;
-      const error = media.full(res.locals.book, data.length);
-      if (error) return res.status(413).json({ error });
+      const full = media.full(res.locals.book, data.length);
+      if (full) return res.status(413).json(full);
       const id = randomUUID(),
         title = String(req.query.title || "Image").slice(0, 120);
       db.prepare("INSERT INTO media VALUES(?,?,?,?,?)").run(

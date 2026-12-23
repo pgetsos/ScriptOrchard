@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { id, outline } from "../shared/model";
 import { ownText } from "./direction";
 import { CodexEditor, NewEntry } from "./Codex";
+import { t } from "./i18n";
 import { moveItem as move } from "./moves";
 import { today, type Studio } from "./store";
 import { discard } from "./Trash";
@@ -45,7 +46,7 @@ export function EditItem({
   const scene = s.rows.find((r) => r.scene.id === target)?.scene;
   const record = note || chat || item;
   if (k !== "Project" && !record)
-    return <p className="empty-state">This item was removed.</p>;
+    return <p className="empty-state">{t("This item was removed.")}</p>;
   function set(field: "title" | "summary" | "body" | "author", value: string) {
     update((copy) => {
       if (k === "Project") {
@@ -70,15 +71,17 @@ export function EditItem({
     });
   }
   function remove() {
-    const name = record?.title || k;
+    const name = record?.title || t(k);
     if (chat && s.chat === target) s.setChat("");
     close();
-    s.undoable(name + " moved to trash", (copy) => discard(copy, target));
+    s.undoable(t("{name} moved to trash", { name }), (copy) =>
+      discard(copy, target),
+    );
   }
   return (
     <div className="stack">
       <label>
-        Title
+        {t("Title")}
         <input
           autoFocus
           {...ownText(s.p)}
@@ -90,7 +93,7 @@ export function EditItem({
       {k === "Project" && (
         <>
           <label>
-            Author
+            {t("Author")}
             <input
               {...ownText(s.p)}
               value={p.author}
@@ -103,13 +106,13 @@ export function EditItem({
             type="button"
             onClick={() => s.open("Projects")}
           >
-            Projects and collaboration
+            {t("Projects and collaboration")}
           </button>
         </>
       )}
       {scene && (
         <label>
-          Summary
+          {t("Summary")}
           <textarea
             rows={6}
             {...ownText(s.p)}
@@ -127,12 +130,12 @@ export function EditItem({
             disabled={viewer}
             onChange={(e) => pin(e.target.checked)}
           />
-          Pin to top
+          {t("Pin to top")}
         </label>
       )}
       {note && (
         <label>
-          Text
+          {t("Text")}
           <textarea
             rows={13}
             {...ownText(s.p)}
@@ -150,7 +153,7 @@ export function EditItem({
             disabled={viewer}
             onClick={remove}
           >
-            <Trash2 /> Move to trash
+            <Trash2 /> {t("Move to trash")}
           </button>
         )}
         {group &&
@@ -159,8 +162,8 @@ export function EditItem({
               key={d}
               type="button"
               className="icon"
-              title={d < 0 ? "Move up" : "Move down"}
-              aria-label={d < 0 ? "Move up" : "Move down"}
+              title={d < 0 ? t("Move up") : t("Move down")}
+              aria-label={d < 0 ? t("Move up") : t("Move down")}
               disabled={!group[idx + d] || viewer}
               onClick={() => update((p) => move(p, target, group[idx + d].id))}
             >
@@ -168,9 +171,11 @@ export function EditItem({
             </button>
           ))}
         <div className="grow" />
-        <small className="autosave-note">Changes save automatically</small>
+        <small className="autosave-note">
+          {t("Changes save automatically")}
+        </small>
         <button className="primary" onClick={close}>
-          Done
+          {t("Done")}
         </button>
       </div>
     </div>
@@ -210,11 +215,11 @@ function NewSnippet({
         );
         dirty.current = false;
         close();
-        notify("Snippet saved");
+        notify(t("Snippet saved"));
       }}
     >
       <label>
-        Title
+        {t("Title")}
         <input
           autoFocus
           {...ownText(s.p)}
@@ -228,10 +233,10 @@ function NewSnippet({
           checked={pinned}
           onChange={(e) => setPinned(e.target.checked)}
         />
-        Pin to top
+        {t("Pin to top")}
       </label>
       <label>
-        Text
+        {t("Text")}
         <textarea
           rows={13}
           {...ownText(s.p)}
@@ -246,13 +251,13 @@ function NewSnippet({
           className="secondary"
           onClick={() => leaveDraft(dirty, close)}
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           className="primary"
           disabled={(!title.trim() && !body.trim()) || s.user.role === "viewer"}
         >
-          Create snippet
+          {t("Create snippet")}
         </button>
       </div>
     </form>

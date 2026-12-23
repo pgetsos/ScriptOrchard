@@ -3,6 +3,8 @@ import type { Snapshot } from "./store";
 import { startBook } from "./route";
 import { keep, recallText } from "./local";
 import { channel } from "./channel";
+import { remember, t } from "./i18n";
+import { problem } from "../shared/message";
 declare global {
   interface Window {
     readonly orchardTemporarySession?: boolean;
@@ -69,11 +71,12 @@ async function install() {
       look();
     });
   } catch (error) {
-    const problem =
-      "This browser couldn’t store the pages for offline use. " +
-      (error as Error).message;
-    offlineProblem.set(problem);
-    throw Error(problem);
+    const failure = problem(
+      "This browser couldn’t store the pages for offline use. {reason}",
+      { reason: t(error as Error) },
+    );
+    offlineProblem.set(remember(failure));
+    throw failure;
   }
 }
 const lock = "offline:",

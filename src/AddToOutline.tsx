@@ -1,11 +1,12 @@
 import { Plus } from "lucide-react";
 import { newAct, newChapter, newScene } from "../shared/model";
+import { t } from "./i18n";
 import type { Studio } from "./store";
 import { Structures } from "./Structures";
 
 export function AddToOutline({ s }: { s: Studio }) {
   const { update, row, go } = s;
-  function add(type: string) {
+  function add(type: "Act" | "Chapter" | "Scene") {
     const act = newAct(),
       chapter = newChapter(),
       scene = newScene();
@@ -31,14 +32,14 @@ export function AddToOutline({ s }: { s: Studio }) {
   return (
     <div className="stack">
       <Structures s={s} />
-      {["Scene", "Chapter", "Act"].map((k, i) => (
+      {(["Scene", "Chapter", "Act"] as const).map((k, i) => (
         <button key={k} onClick={() => add(k)}>
           <Plus />
           {
             [
-              "Scene after the current scene",
-              "Chapter in Act " + (row.ai + 1),
-              "Act at the end",
+              t("Scene after the current scene"),
+              t("Chapter in Act {n}", { n: row.ai + 1 }),
+              t("Act at the end"),
             ][i]
           }
         </button>

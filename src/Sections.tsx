@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, Play, type LucideIcon } from "lucide-react";
 
@@ -34,29 +35,37 @@ export function Sections({
   useEffect(() => {
     if (block !== undefined) last.current[block] = value;
   }, [value, block]);
-  function tab(t: string) {
-    const Icon = icons?.[t] ?? (t === "Play" ? Play : null);
+  function tab(item: string) {
+    const Icon = icons?.[item] ?? (item === "Play" ? Play : null);
     return (
-      <button key={t} aria-pressed={value === t} onClick={() => select(t)}>
+      <button
+        key={item}
+        aria-pressed={value === item}
+        onClick={() => select(item)}
+      >
         {Icon && <Icon aria-hidden="true" />}
-        {t}
+        {t(item)}
       </button>
     );
   }
-  const option = (item: string) => <option key={item}>{item}</option>;
+  const option = (item: string) => (
+    <option key={item} value={item}>
+      {t(item)}
+    </option>
+  );
   return (
     <>
       <div
         className="flow tabs section-list"
         role="group"
-        aria-label={name + " sections"}
+        aria-label={t("{name} sections", { name: t(name) })}
       >
         {groups && active ? (
           <>
             <div
               className="activity-switch"
               role="group"
-              aria-label="Game activity"
+              aria-label={t("Game activity")}
             >
               {blocks.map((b) => (
                 <button
@@ -64,14 +73,14 @@ export function Sections({
                   aria-pressed={b === active}
                   onClick={() => select(last.current[b.name] || b.items[0])}
                 >
-                  {b.name}
+                  {t(b.name)}
                 </button>
               ))}
             </div>
             <div
               className="activity-tools"
               role="group"
-              aria-label={active.name + " tools"}
+              aria-label={t("{name} tools", { name: t(active.name) })}
             >
               {active.items.map(tab)}
             </div>
@@ -82,27 +91,31 @@ export function Sections({
       </div>
       <div className="section-picker">
         <button
-          aria-label={"Previous " + name.toLowerCase() + " section"}
+          aria-label={t("Previous {name} section", {
+            name: t(name).toLowerCase(),
+          })}
           disabled={index <= 0}
           onClick={() => select(items[index - 1])}
         >
           <ChevronLeft />
         </button>
         <select
-          aria-label={name + " section"}
+          aria-label={t("{name} section", { name: t(name) })}
           value={value}
           onChange={(event) => select(event.currentTarget.value)}
         >
           {groups
             ? blocks.map((b) => (
-                <optgroup key={b.name} label={b.name}>
+                <optgroup key={b.name} label={t(b.name)}>
                   {b.items.map(option)}
                 </optgroup>
               ))
             : items.map(option)}
         </select>
         <button
-          aria-label={"Next " + name.toLowerCase() + " section"}
+          aria-label={t("Next {name} section", {
+            name: t(name).toLowerCase(),
+          })}
           disabled={index >= items.length - 1}
           onClick={() => select(items[index + 1])}
         >

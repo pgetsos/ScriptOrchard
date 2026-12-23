@@ -6,7 +6,6 @@
 
 import { common, content, gaps, regions } from "./align.ts";
 import { startingCategories } from "./categories.ts";
-import { updateCast } from "./conversations.ts";
 import { changeWords } from "./dictionary.ts";
 import {
   id,
@@ -21,6 +20,7 @@ import {
 import { uniqueNotes } from "./noteParts.ts";
 import { mergeText } from "./passages.ts";
 import { digest, keyed, plain, same } from "./patch.ts";
+import { updateCast } from "./speakers.ts";
 
 export type Merged = { project: Project; conflicts: Conflict[] };
 type Path = string[];

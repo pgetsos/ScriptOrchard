@@ -6,8 +6,11 @@ import "./styles.css";
 import "./book.css";
 import { start } from "./visit";
 import { BookPage } from "./BookPage";
+import { languageReady } from "./languages";
 import { applyTone } from "./tone";
 
 applyTone();
 void start();
-createRoot(document.getElementById("root")!).render(<BookPage />);
+void languageReady.then(() =>
+  createRoot(document.getElementById("root")!).render(<BookPage />),
+);

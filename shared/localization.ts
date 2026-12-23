@@ -4,6 +4,7 @@ import { parseCsv, plainCell } from "./csv.ts";
 import { speakerItem, speakerNames, type Item } from "./speakers.ts";
 import { signProblems } from "./translation/placeholders.ts";
 import { plain, sameText, unitLabel, units } from "./translation/units.ts";
+import { problem } from "./message.ts";
 
 // Columns written by dialogueCsv and the Excel export beside the languages.
 const fixed = new Set([
@@ -185,7 +186,9 @@ export function planImport(g: Game, file: Incoming): TranslationPlan {
   for (const column of file.languages) {
     const code = languageTag(column, known);
     if (!code)
-      throw Error("“" + column.slice(0, 80) + "” is not a language code.");
+      throw problem("“{code}” is not a language code.", {
+        code: column.slice(0, 80),
+      });
     codes.set(column, code);
   }
   if (

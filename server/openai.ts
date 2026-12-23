@@ -63,6 +63,7 @@ async function readJson(r: Response): Promise<any> {
 function unusable(r: Response) {
   // Redirects are not followed: they could lead to a service nobody chose.
   if (r.status >= 300 && r.status < 400)
+    // i18n
     return "The AI endpoint redirects to another address. Enter that address in Connect AI if you trust it.";
   // Some services leave the type out, or call JSON plain text.
   const type = r.headers.get("content-type") ?? "";
@@ -72,6 +73,7 @@ function unusable(r: Response) {
       type,
     )
   )
+    // i18n
     return "The AI endpoint answered with a page or file instead of data. Check its address, which often ends in /v1.";
 }
 // Extracts a short reason from an error response without echoing large bodies.

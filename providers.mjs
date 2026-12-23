@@ -283,6 +283,7 @@ async function checkLogin(gpt) {
       try {
         await quietCodex(exe);
       } catch (error) {
+        // i18n: note
         return error.expose
           ? { status: "update needed", note: error.message }
           : {

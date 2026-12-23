@@ -8,6 +8,7 @@ import { log } from "../log.ts";
 import { audit } from "../migrate.ts";
 import { labelOf, PasskeyError } from "../passkeys.ts";
 import { rightPassword, welcome } from "./session.ts";
+import { answer } from "../../shared/message.ts";
 
 const off = "The workspace owner has not turned on passkeys.";
 /** Answers with the reason when a passkey was refused. */
@@ -16,7 +17,7 @@ async function attempt(res: Response, status: number, run: () => unknown) {
     await run();
   } catch (error) {
     if (!(error instanceof PasskeyError)) throw error;
-    if (!res.headersSent) res.status(status).json({ error: error.message });
+    if (!res.headersSent) res.status(status).json(answer(error));
   }
 }
 

@@ -3,7 +3,10 @@ import type { Route } from "./route.ts";
 
 // The pages of the workspace and who can use them.
 
+// These names stand in addresses. t() translates them where they are shown.
+// i18n
 export const worldTabs = ["Timeline", "Relationships", "Maps"];
+// i18n
 export const boardViews = [
   "Chapters",
   "Outline",
@@ -11,6 +14,7 @@ export const boardViews = [
   "Pacing",
   "Threads",
 ];
+// i18n
 export const gameTabs = [
   "Dialogue",
   "Cutscenes",
@@ -27,6 +31,7 @@ export const gameTabs = [
   "Production",
   "Export",
 ];
+// i18n
 export const sections = [
   "Manuscript",
   "Codex",
@@ -38,6 +43,33 @@ export const sections = [
   "Workshop",
   "Review",
 ];
+
+// What s.open() can open. t() translates the name above the dialog.
+// i18n
+export const dialogs = [
+  "Act",
+  "Add to outline",
+  "Chapter",
+  "Chat",
+  "Choose a version",
+  "Co-write",
+  "Codex entry",
+  "Comments",
+  "Connect AI",
+  "Drafts",
+  "Export",
+  "Full manuscript",
+  "History",
+  "Hosted workspace",
+  "Languages and dictionaries",
+  "Project",
+  "Scene",
+  "Snippet",
+  "Writing statistics",
+] as const;
+export type Dialog = (typeof dialogs)[number];
+/** What s.open() takes: a dialog, or one of two pages. */
+export type Opening = Dialog | "Settings" | "Projects";
 
 /**
  * The fields a page is there to show. People who only read get a part of the

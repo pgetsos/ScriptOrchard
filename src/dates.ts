@@ -1,5 +1,11 @@
+// Dates, numbers, lists and names of languages, as people write them in the
+// language of the interface.
+import { locale } from "./i18n.ts";
+
+type Time = Date | string | number;
+
 /** "2026-11-02" as the reader writes it: "2 Nov 2026". */
-export function day(iso: string, language?: string) {
+export function day(iso: string, language = locale) {
   const parts = /^(\d{4})-(\d\d)-(\d\d)(?:$|T)/.exec(iso);
   if (!parts) return iso;
   // A stored day has no time zone: midnight UTC would be the day before.
@@ -11,4 +17,79 @@ export function day(iso: string, language?: string) {
         year: "numeric",
       })
     : iso;
+}
+/** "2 Nov 2026" */
+export const date = (at: Time) =>
+  new Date(at).toLocaleDateString(locale, { dateStyle: "medium" });
+/** "2 Nov 2026, 14:30" */
+export const moment = (at: Time) =>
+  new Date(at).toLocaleString(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+/** With seconds, for logs and copies: "02/11/2026, 14:30:05" */
+export const exactly = (at: Time) => new Date(at).toLocaleString(locale);
+/** "14:30", or "14:30:05" */
+export const clock = (at: Date, seconds = false) =>
+  at.toLocaleTimeString(locale, { timeStyle: seconds ? "medium" : "short" });
+/** The next days by their name: "14:30", "Friday, 14:30" or "2 Nov, 14:30" */
+export function soon(at: Date) {
+  const now = new Date(),
+    time = clock(at);
+  if (at.toDateString() === now.toDateString()) return time;
+  const near = at.getTime() - now.getTime() < 6 * 86400000;
+  return (
+    at.toLocaleDateString(
+      locale,
+      near ? { weekday: "long" } : { day: "numeric", month: "short" },
+    ) +
+    ", " +
+    time
+  );
+}
+/** "2 hours ago", "yesterday" */
+export const ago = (n: number, unit: Intl.RelativeTimeFormatUnit) =>
+  new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-n, unit);
+
+/** With a fixed number of digits: "1.5" or "1,5" */
+export const decimal = (n: number, digits = 1) =>
+  n.toLocaleString(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
+/** "3.4 MB". Limits count 1024 as well. */
+export function bytes(size: number) {
+  const step = size
+    ? Math.min(units.length - 1, Math.floor(Math.log(size) / Math.log(1024)))
+    : 0;
+  const value = size / 1024 ** step;
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: units[step],
+    unitDisplay: step ? "short" : "long",
+    maximumFractionDigits: step && value < 100 ? 1 : 0,
+  }).format(value);
+}
+
+/** "Mara, Jonas and Elia" */
+export const list = (names: string[]) =>
+  new Intl.ListFormat(locale).format(names);
+/** For sort(): the order of the alphabet people know. */
+export const compare = (a: string, b: string) => a.localeCompare(b, locale);
+
+/** "Greek" for "el", or the code itself when it has no name. */
+export function languageName(code: string, language = locale) {
+  try {
+    return (
+      new Intl.DisplayNames([language], {
+        type: "language",
+        // "English (United States)" sorts below English.
+        languageDisplay: "standard",
+      }).of(code) ?? code
+    );
+  } catch {
+    return code;
+  }
 }

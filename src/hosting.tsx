@@ -1,5 +1,6 @@
 // What the screens about the server and its connections share.
 import "./hosting.css";
+import { t } from "./i18n";
 import {
   useCallback,
   useEffect,
@@ -10,27 +11,7 @@ import {
 } from "react";
 import { itemsText, type MissingFiles as Missing } from "../shared/mediaItems";
 
-const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
-/** "3.4 MB", in the way of the reader's language. Limits count 1024 as well. */
-export function bytes(size: number) {
-  const step = size
-    ? Math.min(units.length - 1, Math.floor(Math.log(size) / Math.log(1024)))
-    : 0;
-  const value = size / 1024 ** step;
-  return new Intl.NumberFormat(undefined, {
-    style: "unit",
-    unit: units[step],
-    unitDisplay: step ? "short" : "long",
-    maximumFractionDigits: step && value < 100 ? 1 : 0,
-  }).format(value);
-}
-export const day = (time: number) =>
-  new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
-export const moment = (time: number) =>
-  new Date(time).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+export { bytes, date as day, moment } from "./dates";
 
 /** One request at a time, with its result in words. */
 export function useTask() {
@@ -48,7 +29,7 @@ export function useTask() {
       say((await task()) || "");
       return true;
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
       return false;
     } finally {
       wait(false);

@@ -9,6 +9,7 @@ import { eachMedia, mediaIds } from "./media.ts";
 import { audit } from "./migrate.ts";
 import { spare } from "./spare.ts";
 import type { openStore } from "./storage.ts";
+import { refusal } from "../shared/message.ts";
 
 const DAY = 86400000,
   megabyte = 1024 * 1024;
@@ -19,6 +20,7 @@ export const keepUnused = 30 * DAY;
 export function mediaQuota(setting = process.env.MEDIA_QUOTA_MB) {
   const size = setting?.trim() ? Number(setting) : 2048;
   if (!(size >= 0))
+    // not translated: for the terminal
     throw Error("Set MEDIA_QUOTA_MB to a number of megabytes, or 0 for none");
   return size ? size * megabyte : Infinity;
 }
@@ -54,7 +56,10 @@ export function mediaLibrary(
   /** Why this many more bytes don't fit, or undefined when they do. */
   function full(book: string, more: number) {
     if (used(book) + more <= quota) return;
-    return `This project has reached its limit of ${Math.round(quota / megabyte)} MB for images and recordings. Remove files it no longer uses, or ask the owner for more space.`;
+    return refusal(
+      "This project has reached its limit of {n} MB for images and recordings. Remove files it no longer uses, or ask the owner for more space.",
+      { n: Math.round(quota / megabyte) },
+    );
   }
 
   const names = (text: Uint8Array, id: string) =>

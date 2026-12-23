@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "./i18n";
 import { signIn, signInSecond, unsupported } from "./passkey";
 import { api } from "./store";
 
@@ -35,7 +36,7 @@ export default function PasskeySignIn({
       else await signIn();
       done();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
@@ -50,10 +51,10 @@ export default function PasskeySignIn({
         onClick={() => void start()}
       >
         {busy
-          ? "Waiting for your passkey…"
+          ? t("Waiting for your passkey…")
           : second
-            ? "Continue with a passkey"
-            : "Sign in with a passkey"}
+            ? t("Continue with a passkey")
+            : t("Sign in with a passkey")}
       </button>
       {error && <p role="alert">{error}</p>}
     </>

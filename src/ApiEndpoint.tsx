@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./store";
+import { plural, T, t } from "./i18n";
 type Settings = {
   source: "environment" | "settings" | "none";
   baseUrl: string;
@@ -28,7 +29,7 @@ export function ApiEndpoint() {
   useEffect(() => {
     api<Settings>("ai-endpoint")
       .then(show)
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   }, []);
   async function run(task: () => Promise<void>) {
     wait(true);
@@ -37,7 +38,7 @@ export function ApiEndpoint() {
     try {
       await task();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
@@ -53,18 +54,19 @@ export function ApiEndpoint() {
         }),
       );
       setKey("");
-      say("Saved. Choose Refresh models in Assistant.");
+      say(t("Saved. Choose Refresh models in Assistant."));
     });
   const fixed = info?.source === "environment";
   return (
     <details open={!!info?.baseUrl || undefined}>
-      <summary>Use an OpenAI-compatible API</summary>
+      <summary>{t("Use an OpenAI-compatible API")}</summary>
       <p>
-        Connect LM Studio, llama.cpp, vLLM, OpenRouter or a hosted API. Models
-        appear as <code>API · name</code>. Requests send the selected context to
-        this address. Automatic summaries and checks keep using Ollama.
+        <T
+          text="Connect LM Studio, llama.cpp, vLLM, OpenRouter or a hosted API. Models appear as <1>API · name</1>. Requests send the selected context to this address. Automatic summaries and checks keep using Ollama."
+          parts={{ 1: <code /> }}
+        />
       </p>
-      {!info && !error && <small>Loading…</small>}
+      {!info && !error && <small>{t("Loading…")}</small>}
       {info && (
         <form
           className="stack"
@@ -75,12 +77,14 @@ export function ApiEndpoint() {
         >
           {fixed && (
             <small>
-              Configured on the server with <code>OPENAI_BASE_URL</code>. Edit
-              the environment and restart to change the address, key or models.
+              <T
+                text="Configured on the server with <1/>. Edit the environment and restart to change the address, key or models."
+                parts={{ 1: <code>OPENAI_BASE_URL</code> }}
+              />
             </small>
           )}
           <label>
-            Base URL
+            {t("Base URL")}
             <input
               type="url"
               placeholder="http://127.0.0.1:1234/v1"
@@ -90,28 +94,27 @@ export function ApiEndpoint() {
             />
           </label>
           <label>
-            API key{" "}
             {info.keyUnreadable
-              ? "· saved key unreadable, enter it again"
+              ? t("API key · saved key unreadable, enter it again")
               : info.keySaved
-                ? "· key saved"
-                : "· optional for local servers"}
+                ? t("API key · key saved")
+                : t("API key · optional for local servers")}
             <input
               type="password"
               autoComplete="off"
               disabled={fixed}
               placeholder={
-                info.keySaved ? "Leave blank to keep the saved key" : ""
+                info.keySaved ? t("Leave blank to keep the saved key") : ""
               }
               value={apiKey}
               onChange={(e) => setKey(e.target.value)}
             />
           </label>
           <label>
-            Allowed models · optional, comma separated
+            {t("Allowed models · optional, comma separated")}
             <input
               disabled={fixed}
-              placeholder="All models the endpoint lists"
+              placeholder={t("All models the endpoint lists")}
               value={models}
               onChange={(e) => setModels(e.target.value)}
             />
@@ -123,12 +126,12 @@ export function ApiEndpoint() {
                 checked={editors}
                 onChange={(e) => setEditors(e.target.checked)}
               />
-              Allow editors to use these models
+              {t("Allow editors to use these models")}
             </label>
           )}
           <div className="flow">
             <button className="primary" disabled={busy}>
-              Save
+              {t("Save")}
             </button>
             <button
               type="button"
@@ -141,15 +144,16 @@ export function ApiEndpoint() {
                   );
                   say(
                     result.models.length
-                      ? "Connected · " +
-                          result.models.length +
-                          (result.models.length === 1 ? " model" : " models")
-                      : "Connected, but no allowed models were listed.",
+                      ? plural(result.models.length, {
+                          one: "Connected · {n} model",
+                          other: "Connected · {n} models",
+                        })
+                      : t("Connected, but no allowed models were listed."),
                   );
                 })
               }
             >
-              Test connection
+              {t("Test connection")}
             </button>
             {!fixed && info.keySaved && (
               <button
@@ -157,7 +161,7 @@ export function ApiEndpoint() {
                 disabled={busy}
                 onClick={() => save({ clearKey: true })}
               >
-                Remove key
+                {t("Remove key")}
               </button>
             )}
             {!fixed && info.baseUrl && (
@@ -167,7 +171,7 @@ export function ApiEndpoint() {
                 disabled={busy}
                 onClick={() => save({ baseUrl: "", clearKey: true })}
               >
-                Disconnect
+                {t("Disconnect")}
               </button>
             )}
           </div>

@@ -1,36 +1,52 @@
 import { recover, type Recovered } from "../shared/recover";
 import type { Studio } from "./store";
 import { ask, inOneLine, notify } from "./ui";
+import { t } from "./i18n";
 
 export { discard } from "../shared/trash";
 /** What Recover did, in words. */
 function outcome({ name, back, still, second, untied }: Recovered) {
+  // Items without a title have a description in place of it.
+  const told = (names: string[]) => inOneLine(names.map((x) => t(x)));
   if (!back)
-    return `${name} is still in the project, so there is nothing to recover. Use Purge to remove it from the trash.`;
+    return t(
+      "{name} is still in the project, so there is nothing to recover. Use Purge to remove it from the trash.",
+      { name: t(name) },
+    );
   return [
-    `Recovered ${name}.`,
+    t("Recovered {name}.", { name: t(name) }),
     still.length > 0 &&
-      `The project still has ${inOneLine(still)}, so that was not added again.`,
+      t("The project still has {names}, so that was not added again.", {
+        names: told(still),
+      }),
     second.length > 0 &&
-      `Compare ${inOneLine(second)}: the text in the project changed since, so both versions are there now.`,
+      t(
+        "Compare {names}: the text in the project changed since, so both versions are there now.",
+        { names: told(second) },
+      ),
     untied &&
-      "Check the scene prerequisites. Some were left out, because scenes would have waited for each other.",
+      t(
+        "Check the scene prerequisites. Some were left out, because scenes would have waited for each other.",
+      ),
   ]
     .filter(Boolean)
     .join(" ");
 }
 export function Trash({ s }: { s: Studio }) {
   return (
-    <details>
-      <summary>Trash · {s.p.trash?.length || 0}</summary>
+    <details data-setting="trash">
+      <summary>
+        {t("Trash")} · {s.p.trash?.length || 0}
+      </summary>
       <small>
-        Restore a deleted outline item, entry, chat or snippet. If its parent is
-        missing, the current act or chapter is used.
+        {t(
+          "Restore a deleted outline item, entry, chat or snippet. If its parent is missing, the current act or chapter is used.",
+        )}
       </small>
-      {s.p.trash?.map((t) => (
-        <div key={t.id} className="flow">
+      {s.p.trash?.map((gone) => (
+        <div key={gone.id} className="flow">
           <strong>
-            {t.kind} · {t.item.title || "Untitled"}
+            {t(gone.kind)} · {gone.item.title || t("Untitled")}
           </strong>
           <button
             onClick={() => {
@@ -38,35 +54,39 @@ export function Trash({ s }: { s: Studio }) {
               s.undoable(
                 () => outcome(done!),
                 (p) => {
-                  done = recover(p, t.id, s.row.scene.id);
+                  done = recover(p, gone.id, s.row.scene.id);
                 },
               );
               if (!done?.back)
                 notify(
-                  done ? outcome(done) : "This item can’t be recovered here.",
+                  done
+                    ? outcome(done)
+                    : t("This item can’t be recovered here."),
                   { tone: "error" },
                 );
             }}
           >
-            Recover
+            {t("Recover")}
           </button>
           <button
             className="danger"
             onClick={async () => {
               if (
                 await ask({
-                  title: "Delete permanently?",
-                  body: "This item is removed from the trash and can’t be recovered.",
-                  confirm: "Delete permanently",
+                  title: t("Delete permanently?"),
+                  body: t(
+                    "This item is removed from the trash and can’t be recovered.",
+                  ),
+                  confirm: t("Delete permanently"),
                   danger: true,
                 })
               )
                 s.update(
-                  (p) => (p.trash = p.trash!.filter((x) => x.id !== t.id)),
+                  (p) => (p.trash = p.trash!.filter((x) => x.id !== gone.id)),
                 );
             }}
           >
-            Purge
+            {t("Purge")}
           </button>
         </div>
       ))}

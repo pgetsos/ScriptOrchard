@@ -1,6 +1,7 @@
 /** Longest text checked in one request. */
 export const proofLimit = 200_000;
 /** Languages proofreading can check, in the order Settings lists them. */
+// i18n: name
 export const languages = [
   { code: "en", name: "English" },
   { code: "el", name: "Greek" },

@@ -21,6 +21,7 @@ import {
 } from "../shared/patch.ts";
 import { htmlText } from "../shared/text.ts";
 import { channel } from "./channel.ts";
+import { remember } from "./i18n.ts";
 
 export type Version = { rev: number; project: Project };
 export type Answer = Version & {
@@ -77,6 +78,7 @@ const second = 1000,
   longestPause = 30 * second;
 export const waitingToSync = "Waiting to sync";
 export const signedOut = "Sign in to continue";
+// i18n
 const accessChanged = "Your access to this project changed. Reload the page.",
   refused =
     "The server can’t store your last change, and nothing after it. Undo that change, or download a copy before you close this page.";
@@ -175,6 +177,7 @@ export function createSync(
   /** Works out the word in the header from the state. */
   function show() {
     const waiting = !!failure || !!conflict.get() || !!restored;
+    // i18n
     status.set(
       running && !quiet
         ? "Saving…"
@@ -646,9 +649,14 @@ export function createSync(
         : e.status === 409
           ? "Others are saving at the same time. Your changes stay in this tab and are saved shortly."
           : e.status === 429
-            ? "The server asks for a pause. Your changes stay in this tab and are saved in about " +
-              Math.ceil(wait / second) +
-              " seconds."
+            ? remember({
+                text: {
+                  one: "The server asks for a pause. Your changes stay in this tab and are saved in about {n} second.",
+                  other:
+                    "The server asks for a pause. Your changes stay in this tab and are saved in about {n} seconds.",
+                },
+                values: { n: Math.ceil(wait / second) },
+              })
             : e.status === 500
               ? "The server couldn’t save your changes. They stay in this tab, and saving is tried again."
               : env.online()
@@ -735,7 +743,10 @@ export function createSync(
     if (running || stopped || rev !== from || latest.rev === rev) return;
     await take(() => absorb(latest));
   }
-  /** Loads the server's version, or replaces it with this one. */
+  /**
+   * Loads the server's version, or replaces it with this one. Answers with
+   * what went wrong, in English.
+   */
   async function choose(keep: boolean): Promise<string | undefined> {
     const shown = conflict.get();
     if (!shown) return;
@@ -744,6 +755,7 @@ export function createSync(
       try {
         target = await load();
       } catch {
+        // i18n
         return "Could not check the restored version. Try again when connected.";
       }
       if (!restored) return;
@@ -752,6 +764,7 @@ export function createSync(
         (target.rev !== shown.rev || !same(target.project, shown.project))
       ) {
         showRestore(target);
+        // i18n
         return "The server changed again. Compare the updated version before replacing it.";
       }
     }

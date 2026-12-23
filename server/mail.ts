@@ -19,18 +19,23 @@ export function mailSettings(
 ): MailSettings | undefined {
   if (!url && !from) return undefined;
   if (!url || !from)
+    // not translated: for the terminal
     throw Error("Set both SMTP_URL and MAIL_FROM to send email, or neither");
   const server = URL.canParse(url) ? new URL(url) : undefined;
   if (!server?.hostname || !/^smtps?:$/.test(server.protocol))
+    // not translated: for the terminal
     throw Error("Set SMTP_URL to smtp://user:password@host:port or smtps://…");
   const address = /<([^<>]*)>$/.exec(from)?.[1] ?? from;
   if (!isAddress(address) || /[\r\n]/.test(from))
+    // not translated: for the terminal
     throw Error("Set MAIL_FROM to an address, as in Name <name@example.com>");
   if (!publicUrl)
+    // not translated: for the terminal
     throw Error("Set PUBLIC_URL too, so that emails can link to this server");
   return { url, from };
 }
 
+// i18n
 const reasons: Record<string, string> = {
   EAUTH: "The mail server refused the user name or password in SMTP_URL.",
   ENOAUTH: "The mail server asks for a user name and password in SMTP_URL.",

@@ -6,15 +6,19 @@ import { composing } from "./keys";
 import { marksFindings } from "./proofMarks";
 import type { Studio } from "./store";
 import { Group, notify } from "./ui";
+import { plural, t } from "./i18n";
 
 function WordList({
   title,
+  label,
   hint,
   words,
   disabled,
   change,
 }: {
   title: string;
+  /** What the field for new words is called. */
+  label: string;
   hint: string;
   words: string[];
   disabled?: boolean;
@@ -31,8 +35,8 @@ function WordList({
     else
       notify(
         list.length === 1
-          ? "“" + list[0] + "” is already in this dictionary."
-          : "Those words are already in this dictionary.",
+          ? t("“{word}” is already in this dictionary.", { word: list[0] })
+          : t("Those words are already in this dictionary."),
       );
     write("");
   }
@@ -50,7 +54,7 @@ function WordList({
       hint={hint}
       action={
         <small>
-          {words.length} {words.length === 1 ? "word" : "words"}
+          {plural(words.length, { one: "{n} word", other: "{n} words" })}
         </small>
       }
     >
@@ -64,8 +68,8 @@ function WordList({
         >
           <input
             ref={field}
-            aria-label={"Add words to the " + title.toLowerCase()}
-            placeholder="Add a word, or paste several"
+            aria-label={label}
+            placeholder={t("Add a word, or paste several")}
             maxLength={20000}
             spellCheck={false}
             value={text}
@@ -73,7 +77,7 @@ function WordList({
           />
           <button disabled={!readWords(text).length}>
             <Plus />
-            Add
+            {t("Add")}
           </button>
         </form>
       )}
@@ -82,7 +86,7 @@ function WordList({
           {words.map((w) => (
             <li key={w}>
               <input
-                aria-label={"Edit " + w}
+                aria-label={t("Edit {name}", { name: w })}
                 defaultValue={w}
                 size={Math.max(3, w.length)}
                 maxLength={60}
@@ -102,8 +106,8 @@ function WordList({
               {!disabled && (
                 <button
                   className="icon"
-                  title={"Remove " + w}
-                  aria-label={"Remove " + w}
+                  title={t("Remove {name}", { name: w })}
+                  aria-label={t("Remove {name}", { name: w })}
                   onClick={() => {
                     field.current?.focus();
                     void change([], [w]);
@@ -120,6 +124,9 @@ function WordList({
   );
 }
 
+// i18n: name
+const automatic = { code: "", name: "Automatic" } as const;
+
 /** Which languages a project is checked in. */
 function Languages({ s }: { s: Studio }) {
   const chosen = readLanguages(s.p.proofLanguages);
@@ -131,30 +138,34 @@ function Languages({ s }: { s: Studio }) {
   }
   return (
     <Group
-      title="Languages"
-      hint="Automatic recognises the languages of each scene. Choose them yourself if it guesses wrong. Saved with this project."
+      title={t("Languages")}
+      hint={t(
+        "Automatic recognises the languages of each scene. Choose them yourself if it guesses wrong. Saved with this project.",
+      )}
     >
-      <div className="chips" role="group" aria-label="Proofreading languages">
-        {[{ code: "", name: "Automatic" } as const, ...languages].map(
-          ({ code, name }) => (
-            <button
-              key={code}
-              disabled={s.user.role === "viewer"}
-              aria-pressed={code ? chosen.includes(code) : !chosen.length}
-              onClick={() =>
-                choose(
-                  !code
-                    ? []
-                    : chosen.includes(code)
-                      ? chosen.filter((x) => x !== code)
-                      : [...chosen, code],
-                )
-              }
-            >
-              {name}
-            </button>
-          ),
-        )}
+      <div
+        className="chips"
+        role="group"
+        aria-label={t("Proofreading languages")}
+      >
+        {[automatic, ...languages].map(({ code, name }) => (
+          <button
+            key={code}
+            disabled={s.user.role === "viewer"}
+            aria-pressed={code ? chosen.includes(code) : !chosen.length}
+            onClick={() =>
+              choose(
+                !code
+                  ? []
+                  : chosen.includes(code)
+                    ? chosen.filter((x) => x !== code)
+                    : [...chosen, code],
+              )
+            }
+          >
+            {t(name)}
+          </button>
+        ))}
       </div>
     </Group>
   );
@@ -167,12 +178,12 @@ export function Dictionaries({ s }: { s: Studio }) {
     <div className="stack dictionaries">
       <Languages s={s} />
       <WordList
-        title="Project dictionary"
-        hint={
-          "Words accepted in “" +
-          (s.p.title || "Untitled project") +
-          "”, shared with everyone who writes in it. Codex names and aliases are accepted already."
-        }
+        title={t("Project dictionary")}
+        label={t("Add words to the project dictionary")}
+        hint={t(
+          "Words accepted in “{project}”, shared with everyone who writes in it. Codex names and aliases are accepted already.",
+          { project: s.p.title || t("Untitled project") },
+        )}
         words={s.p.dictionary ?? []}
         disabled={viewer}
         change={(add, remove) => {
@@ -180,19 +191,20 @@ export function Dictionaries({ s }: { s: Studio }) {
             x.dictionary = changeWords(x.dictionary ?? [], { add, remove });
           };
           if (add.length) s.update(change);
-          else s.undoable("Removed “" + remove[0] + "”", change);
+          else s.undoable(t("Removed “{name}”", { name: remove[0] }), change);
         }}
       />
       <WordList
-        title="General dictionary"
-        hint="Words accepted in all your projects."
+        title={t("General dictionary")}
+        label={t("Add words to the general dictionary")}
+        hint={t("Words accepted in all your projects.")}
         words={s.dictionary}
         change={(add, remove) =>
           s
             .saveWords({ add, remove })
             .then(() => {
               if (!add.length)
-                notify("Removed “" + remove[0] + "”", {
+                notify(t("Removed “{name}”", { name: remove[0] }), {
                   undo: () => void s.saveWords({ add: remove }).catch(() => {}),
                 });
             })
@@ -210,8 +222,10 @@ export function ProofSettings({ s }: { s: Studio }) {
     <div className="settings-groups" data-setting="dictionary">
       {s.user.role !== "viewer" && (
         <Group
-          title="Proofreading"
-          hint="Checks spelling and common slips. Right-click a marked word to correct it, or press F7 to review the whole scene."
+          title={t("Proofreading")}
+          hint={t(
+            "Checks spelling and common slips. Right-click a marked word to correct it, or press F7 to review the whole scene.",
+          )}
         >
           <label>
             <input
@@ -222,7 +236,7 @@ export function ProofSettings({ s }: { s: Studio }) {
                 localStorage.setItem("proof", e.target.checked ? "on" : "off");
               }}
             />
-            Mark mistakes while I write
+            {t("Mark mistakes while I write")}
           </label>
         </Group>
       )}

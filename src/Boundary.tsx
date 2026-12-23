@@ -10,6 +10,7 @@ import { X } from "lucide-react";
 import { version } from "../package.json";
 import { copyText } from "./copyText";
 import { onEscape } from "./ui";
+import { t } from "./i18n";
 
 type Kind = "page" | "panel" | "dialog" | "hidden";
 type Problem = { title: string; error: unknown; where: string };
@@ -44,50 +45,54 @@ function Apology({
   again: () => void;
   close?: () => void;
 }) {
-  const [status, say] = useState("");
+  const [status, say] = useState(""),
+    [refused, refuse] = useState(false);
   const text = details(problem),
     lost = missing(problem.error);
   // Browsers don't ask again for a file that failed, until the page reloads.
   async function reload() {
-    say("Checking the connection…");
+    say(t("Checking the connection…"));
     const there = await fetch("/", { cache: "no-store" }).then(
       (r) => r.ok,
       () => false,
     );
     if (there) location.reload();
-    else say("The server doesn’t answer yet.");
+    else say(t("The server doesn’t answer yet."));
   }
   const card = (
     <div className="apology" role="alert">
-      <h2>{problem.title} stopped working</h2>
+      <h2>{t("{name} stopped working", { name: problem.title })}</h2>
       <p>
-        Your writing is safe.{" "}
         {lost
-          ? "This part didn’t arrive from the server. Check your connection, then reload the page."
-          : "The rest of the workspace keeps working and saving."}
+          ? t(
+              "Your writing is safe. This part didn’t arrive from the server. Check your connection, then reload the page.",
+            )
+          : t(
+              "Your writing is safe. The rest of the workspace keeps working and saving.",
+            )}
       </p>
       <div className="flow">
         <button className="primary" onClick={lost ? reload : again}>
-          {lost ? "Reload the page" : "Try again"}
+          {lost ? t("Reload the page") : t("Try again")}
         </button>
         <button
           className="secondary"
-          onClick={async () =>
+          onClick={async () => {
+            const copied = await copyText(text);
+            refuse(!copied);
             say(
-              (await copyText(text))
-                ? "Copied"
-                : "Couldn’t copy. Select the text below.",
-            )
-          }
+              copied ? t("Copied") : t("Couldn’t copy. Select the text below."),
+            );
+          }}
         >
-          Copy details
+          {t("Copy details")}
         </button>
-        {close && <button onClick={close}>Close</button>}
+        {close && <button onClick={close}>{t("Close")}</button>}
         <small role="status">{status}</small>
       </div>
-      <details open={status.startsWith("Couldn’t") || undefined}>
-        <summary>Details</summary>
-        <pre tabIndex={0} aria-label="Error details">
+      <details open={refused || undefined}>
+        <summary>{t("Details")}</summary>
+        <pre tabIndex={0} aria-label={t("Error details")}>
           {text}
         </pre>
       </details>
@@ -138,7 +143,7 @@ function InDialog({
 /** Appears after a moment, as most parts are here before anyone reads it. */
 export function Loading({
   over,
-  children = "Loading…",
+  children = t("Loading…"),
 }: {
   /** For a dialog, which has no place of its own on the page yet. */
   over?: boolean;
@@ -197,8 +202,10 @@ export class Part extends Component<
                 {close && (
                   <button
                     className="icon leave-loading"
-                    title="Close"
-                    aria-label={"Close " + title.toLowerCase()}
+                    title={t("Close")}
+                    aria-label={t("Close {name}", {
+                      name: title.toLowerCase(),
+                    })}
                     onClick={close}
                   >
                     <X />

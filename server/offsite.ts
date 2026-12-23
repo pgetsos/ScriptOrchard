@@ -24,6 +24,7 @@ import type { Secrets } from "./secrets.ts";
 import { settings } from "./settings.ts";
 import { logMissing, rehearse } from "./verification.ts";
 import { webdav } from "./webdav.ts";
+import { problem } from "../shared/message.ts";
 
 const HOUR = 3600000;
 const text = (most: number) => z.string().trim().max(most);
@@ -300,9 +301,9 @@ export function offsite({
         if (secrets.state(parts.passphrase) !== "saved")
           throw Error("Choose a passphrase for the encryption.");
       } else if (passphrase.trim().length < minPassphrase)
-        throw Error(
-          `Use a passphrase of at least ${minPassphrase} characters.`,
-        );
+        throw problem("Use a passphrase of at least {n} characters.", {
+          n: minPassphrase,
+        });
       if (secret) secrets.save(parts.secret, secret);
       // Spaces around it are easily lost on paper.
       if (passphrase) secrets.save(parts.passphrase, passphrase.trim());

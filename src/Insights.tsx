@@ -7,6 +7,7 @@ import { saveAndLeave } from "./leaving";
 import { PlotCheck } from "./PlotCheck";
 import type { Studio } from "./store";
 import { signed } from "./wordGoals";
+import { t } from "./i18n";
 
 /** Progress, story memory and the plot check on the Review page. */
 export function Insights({ s }: { s: Studio }) {
@@ -21,22 +22,23 @@ export function Insights({ s }: { s: Studio }) {
       {/* Goals and what was written each day stay with the writers. */}
       {s.user.role !== "viewer" && (
         <>
-          <h2>Daily progress</h2>
+          <h2>{t("Daily progress")}</h2>
           <GoalFields s={s} />
           <progress
-            aria-label="Daily word goal progress"
+            aria-label={t("Daily word goal progress")}
             max={goal || 1}
             value={Math.max(0, Math.min(goal || 1, written))}
           />
           <small>
-            {written.toLocaleString()} net words today
-            {goal ? " of " + goal.toLocaleString() : ""} ·{" "}
-            {signed(activity.session)} this session
+            {goal
+              ? t("{n} net words today of {goal}", { n: written, goal })
+              : t("{n} net words today", { n: written })}{" "}
+            · {t("{n} this session", { n: signed(activity.session) })}
           </small>
           {plan && (
             <>
               <progress
-                aria-label="Manuscript word target progress"
+                aria-label={t("Manuscript word target progress")}
                 max={s.p.totalTarget || 1}
                 value={Math.min(s.p.totalTarget || 1, activity.total)}
               />
@@ -50,7 +52,7 @@ export function Insights({ s }: { s: Studio }) {
             Your writing days, streaks and sprints
           </button>
           <details>
-            <summary>Daily totals</summary>
+            <summary>{t("Daily totals")}</summary>
             {stats.map((row) => (
               <p key={row.day}>
                 {day(row.day)} · {row.words}
@@ -73,7 +75,7 @@ function MemorySearch({ s }: { s: Studio }) {
     [across, include] = useState(false);
   async function search() {
     wait(true);
-    info("Searching…");
+    info(t("Searching…"));
     try {
       const found = await upToDate(s, new AbortController().signal, (rev) =>
         recall(query, rev, "", across),
@@ -81,13 +83,15 @@ function MemorySearch({ s }: { s: Studio }) {
       list(found.hits);
       info(
         !found.hits.length
-          ? "Nothing found."
+          ? t("Nothing found.")
           : found.mode === "semantic"
-            ? "Semantic matches"
-            : "Keyword fallback · run all-minilm in Ollama for semantic search",
+            ? t("Semantic matches")
+            : t(
+                "Keyword fallback · run all-minilm in Ollama for semantic search",
+              ),
       );
     } catch (e: any) {
-      info(e.message);
+      info(t(e));
     } finally {
       wait(false);
     }
@@ -95,16 +99,17 @@ function MemorySearch({ s }: { s: Studio }) {
   if (s.user.role === "viewer")
     return (
       <>
-        <h2>Story memory</h2>
+        <h2>{t("Story memory")}</h2>
         <small>
-          Your account can only read this project. Use Search to find words in
-          it.
+          {t(
+            "Your account can only read this project. Use Search to find words in it.",
+          )}
         </small>
       </>
     );
   return (
     <>
-      <h2>Story memory</h2>
+      <h2>{t("Story memory")}</h2>
       {s.user.role === "owner" && (
         <label>
           <input
@@ -112,7 +117,7 @@ function MemorySearch({ s }: { s: Studio }) {
             checked={across}
             onChange={(e) => include(e.target.checked)}
           />
-          Include all projects
+          {t("Include all projects")}
         </label>
       )}
       <form
@@ -123,14 +128,14 @@ function MemorySearch({ s }: { s: Studio }) {
         }}
       >
         <input
-          aria-label="Search by meaning"
-          placeholder="Search by meaning"
+          aria-label={t("Search by meaning")}
+          placeholder={t("Search by meaning")}
           value={query}
           onChange={(e) => type(e.target.value)}
         />
         <button
-          title="Search story memory"
-          aria-label="Search story memory"
+          title={t("Search story memory")}
+          aria-label={t("Search story memory")}
           disabled={!query.trim() || searching}
         >
           <Search />

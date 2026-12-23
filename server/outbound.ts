@@ -9,6 +9,7 @@ import { request as tlsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { isPrivate } from "./network.ts";
+import { problem } from "../shared/message.ts";
 
 /** A request that was not sent or got no answer, in words for the owner. */
 export class OutboundError extends Error {}
@@ -128,15 +129,16 @@ export type Answer = {
   body: Buffer;
 };
 
-const within = <T>(work: Promise<T>, ms: number, message: string) => {
+const within = <T>(work: Promise<T>, ms: number, late: Error) => {
   let timer: NodeJS.Timeout;
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new OutboundError(message)), ms);
+      timer = setTimeout(() => reject(late), ms);
     }),
   ]).finally(() => clearTimeout(timer));
 };
+// i18n
 const reasons: Record<string, string> = {
   ECONNREFUSED: "Nothing answers at {host}. Check the address and port.",
   ENOTFOUND: "The name {host} is not known. Check the address.",
@@ -159,14 +161,18 @@ const reasons: Record<string, string> = {
 function explain(error: unknown, host: string) {
   if (error instanceof OutboundError) return error;
   const { code, name } = error as NodeJS.ErrnoException;
-  return new OutboundError(
-    (name === "TimeoutError"
-      ? reasons.ETIMEDOUT
-      : (reasons[code ?? ""] ?? "The connection to {host} failed.")
-    ).replace("{host}", host) +
-      (name !== "TimeoutError" && code && !reasons[code] ? ` (${code})` : ""),
-    { cause: error },
-  );
+  const reason = reasons[name === "TimeoutError" ? "ETIMEDOUT" : (code ?? "")];
+  const why = reason
+    ? problem(reason, { host }, OutboundError)
+    : code
+      ? problem(
+          "The connection to {host} failed. ({code})",
+          { host, code },
+          OutboundError,
+        )
+      : problem("The connection to {host} failed.", { host }, OutboundError);
+  why.cause = error;
+  return why;
 }
 
 export type Outbound = ReturnType<typeof outbound>;
@@ -184,7 +190,11 @@ export function outbound(
       : await within(
           lookup(host, { all: true }),
           10000,
-          `The name ${host} could not be looked up in time.`,
+          problem(
+            "The name {host} could not be looked up in time.",
+            { host },
+            OutboundError,
+          ),
         ).catch((error) => {
           throw explain(error, host);
         });
@@ -192,12 +202,16 @@ export function outbound(
     // One harmless address among several must not vouch for the others.
     const kinds = found.map(({ address }) => reach(address));
     if (kinds.includes("never"))
-      throw new OutboundError(
-        `${host} leads to an address that is never used for such a service.`,
+      throw problem(
+        "{host} leads to an address that is never used for such a service.",
+        { host },
+        OutboundError,
       );
     if (kinds.includes("private") && !allowPrivate)
-      throw new OutboundError(
-        `${host} is on a private network. Allow private addresses if this service is yours.`,
+      throw problem(
+        "{host} is on a private network. Allow private addresses if this service is yours.",
+        { host },
+        OutboundError,
       );
     if (url.protocol === "http:" && kinds.includes("public"))
       throw new OutboundError(
@@ -244,7 +258,7 @@ export function outbound(
           sent = 0;
         stream?.on("data", (data) => (sent += data.length));
         req.setTimeout(idle, () =>
-          req.destroy(Object.assign(Error("idle"), { code: "ETIMEDOUT" })),
+          req.destroy(Object.assign(Error(), { code: "ETIMEDOUT" })),
         );
         req.on("error", (error) => {
           // A server may refuse a file before all of it was sent.
@@ -257,11 +271,15 @@ export function outbound(
               { headers } = res;
             // Whoever says yes before the end cannot have the whole file.
             if (stream && sent < size && status >= 200 && status < 300)
-              throw new OutboundError(host + " did not take the whole file.");
+              throw problem(
+                "{host} did not take the whole file.",
+                { host },
+                OutboundError,
+              );
             if (ask.receive && status >= 200 && status < 300) {
               await ask.receive(res);
               if (!res.complete)
-                throw Object.assign(Error("cut"), { code: "ECONNRESET" });
+                throw Object.assign(Error(), { code: "ECONNRESET" });
               return resolve({ status, headers, body: Buffer.alloc(0) });
             }
             const chunks: Buffer[] = [];
@@ -273,7 +291,7 @@ export function outbound(
               if (read >= most) break;
             }
             if (read < most && !res.complete)
-              throw Object.assign(Error("cut"), { code: "ECONNRESET" });
+              throw Object.assign(Error(), { code: "ECONNRESET" });
             resolve({
               status,
               headers,

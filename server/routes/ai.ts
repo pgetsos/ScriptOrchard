@@ -14,6 +14,7 @@ import { audit } from "../migrate.ts";
 import { prefix, type openai } from "../openai.ts";
 import type { desktop } from "../relay.ts";
 import { conflict } from "./project.ts";
+import { answer as explained, refusal } from "../../shared/message.ts";
 
 type Message = { role: string; content: string };
 const formatPrompt = (messages: Message[]) =>
@@ -40,7 +41,9 @@ export function jobQueue({
         ? await endpoint.complete(endpoint.strip(model), messages, [], signal)
         : (await models()).includes(model)
           ? await completeLocal(model, messages, [], signal)
-          : { error: model + " is no longer available. Choose another model." };
+          : refusal("{model} is no longer available. Choose another model.", {
+              model,
+            });
     if (!r?.content)
       throw Object.assign(Error(r?.error || "The model returned no text."), {
         expose: !!r?.error,
@@ -138,7 +141,7 @@ export function aiRoutes(app: Express, tools: Services) {
       );
       res.json({ roles, daily, usage: ai.usage() });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json(explained(e));
     }
   });
   // Owner settings for an OpenAI-compatible endpoint. The key is write-only.
@@ -165,9 +168,9 @@ export function aiRoutes(app: Express, tools: Services) {
       });
       res.json(result);
     } catch (e) {
-      res.status(400).json({
-        error: e instanceof Error ? e.message : "Check the settings.",
-      });
+      res
+        .status(400)
+        .json(explained(e instanceof Error ? e : Error("Check the settings.")));
     }
   });
   app.post("/api/ai-endpoint/test", async (_req, res) => {

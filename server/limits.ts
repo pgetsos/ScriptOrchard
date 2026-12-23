@@ -108,8 +108,11 @@ export const rules: Rule[] = [
   },
 ];
 
-function refuse(res: Response, seconds: number, error: string) {
-  res.status(429).set("Retry-After", String(seconds)).json({ error });
+function refuse(res: Response, seconds: number, error: string | object) {
+  res
+    .status(429)
+    .set("Retry-After", String(seconds))
+    .json(typeof error === "string" ? { error } : error);
 }
 
 /** Counts something by name, for limits that depend on how a request ends. */
@@ -160,11 +163,17 @@ export function limitRequests(table = rules): RequestHandler[] {
           const wait =
             (resetTime?.getTime() ?? Date.now() + 60000) - Date.now();
           const seconds = Math.max(1, Math.ceil(wait / 1000));
-          refuse(
-            res as Response,
-            seconds,
-            `Too many ${what} in a short time. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
-          );
+          refuse(res as Response, seconds, {
+            // Only English says what there were too many of.
+            // not translated: see below
+            error: `Too many ${what} in a short time. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
+            text: {
+              one: "Too many requests in a short time. Try again in {n} second.",
+              other:
+                "Too many requests in a short time. Try again in {n} seconds.",
+            },
+            values: { n: seconds },
+          });
         },
       });
     const only =

@@ -20,6 +20,7 @@ export type WebDavSettings = {
 };
 
 function refusal({ status }: Answer) {
+  // i18n
   return new RemoteError(
     status === 401
       ? "The storage refused the user name or password. Some services need an app password."
@@ -35,7 +36,8 @@ function refusal({ status }: Answer) {
                 ? "The storage doesn’t accept files of this size."
                 : status >= 300 && status < 400
                   ? "The storage points to another address. Enter that one."
-                  : `The storage answered with ${status}.`,
+                  : // not translated: the status is part of it
+                    `The storage answered with ${status}.`,
     status >= 500 && status !== 501 && status !== 507,
   );
 }

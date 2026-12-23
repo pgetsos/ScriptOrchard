@@ -80,6 +80,7 @@ export function createQueue(
       if (!answer?.trim()) throw Error("The model returned an empty reply.");
     } catch (e) {
       // Errors marked expose carry a message written for the writer.
+      // i18n
       error =
         e instanceof Error && (e as { expose?: boolean }).expose && e.message
           ? e.message.slice(0, 300)

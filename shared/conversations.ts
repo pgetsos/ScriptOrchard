@@ -1,4 +1,4 @@
-import type { Game, Line, Project } from "./model.ts";
+import type { Game, Line } from "./model.ts";
 import { choice, line } from "./game.ts";
 export function turns(g: Game, first: string) {
   const index = new Map(g.lines.map((l) => [l.id, l]));
@@ -30,17 +30,4 @@ export function reply(g: Game, from: string, branch?: string) {
   else parent.choices.push({ ...choice(), auto: true, target: next.id });
   g.lines.splice(i + 1, 0, next);
   return next;
-}
-
-/** Who says a line: the name of its Codex entry, or what the line says. */
-export function speakers(p: Project) {
-  const names = new Map(p.entries.map((e) => [e.id, e.title]));
-  return (l: Pick<Line, "character" | "speaker">) => {
-    const name = l.character && names.get(l.character);
-    return name?.trim() ? name : l.speaker;
-  };
-}
-export function updateCast(p: Project) {
-  const speaker = speakers(p);
-  for (const l of p.game?.lines ?? []) l.speaker = speaker(l);
 }

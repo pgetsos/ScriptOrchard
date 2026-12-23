@@ -22,6 +22,7 @@ const smallFile = 64 * megabyte;
 export function auditDays(setting = process.env.AUDIT_DAYS) {
   const days = setting?.trim() ? Number(setting) : 90;
   if (!Number.isInteger(days) || days < 0)
+    // not translated: for the terminal
     throw Error("Set AUDIT_DAYS to a whole number of days, or 0 for no limit");
   return days;
 }

@@ -14,6 +14,7 @@ import {
 } from "../shared/comments.ts";
 import { outline, type Project, type Scene } from "../shared/model.ts";
 import { accepted, finder } from "../shared/reader.ts";
+import { refusal, type Message, type Values } from "../shared/message.ts";
 import { can, type User } from "./access.ts";
 import { transaction } from "./migrate.ts";
 import type { openStore } from "./storage.ts";
@@ -59,8 +60,11 @@ const each = 1000,
 const openPerScene = 2000,
   notesPerScene = 10_000;
 
-type Failure = { status: number; error: string };
-const failure = (status: number, error: string): Failure => ({ status, error });
+type Failure = { status: number; error: string } & Partial<Message>;
+const failure = (status: number, error: string, values?: Values): Failure => ({
+  status,
+  ...(values ? refusal(error, values) : { error }),
+});
 const gone = failure(
   404,
   "This comment is no longer here. Somebody may have resolved or deleted it.",
@@ -161,13 +165,15 @@ END;
     if (!parsed.success || !extra.success) {
       const text = (input as { body?: unknown } | undefined)?.body,
         length = typeof text === "string" ? text.trim().length : -1;
+      if (length > longestComment)
+        return failure(400, "A comment can have up to {n} characters.", {
+          n: longestComment,
+        });
       return failure(
         400,
         !length
           ? "Write a comment first."
-          : length > longestComment
-            ? `A comment can have up to ${longestComment.toLocaleString("en")} characters.`
-            : "This comment could not be read. Reload the page and try again.",
+          : "This comment could not be read. Reload the page and try again.",
       );
     }
     const ask = parsed.data;
@@ -234,7 +240,8 @@ END;
         if (n >= each)
           return failure(
             429,
-            `There are ${each.toLocaleString("en")} comments from you, which is the most one reader can leave.`,
+            "There are {n} comments from you, which is the most one reader can leave.",
+            { n: each },
           );
       }
       if (ask.action === "add") {

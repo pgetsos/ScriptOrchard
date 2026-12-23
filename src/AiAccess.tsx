@@ -2,6 +2,7 @@ import "./accounts.css";
 import { useEffect, useState } from "react";
 import { api } from "./store";
 import { Group } from "./ui";
+import { number, plural, t } from "./i18n";
 
 type Owner = {
   roles: { editor: boolean };
@@ -26,10 +27,18 @@ function OwnUse() {
   return (
     <small>
       {!info.allowed
-        ? "The workspace owner has not turned on AI for your role in this project."
+        ? t(
+            "The workspace owner has not turned on AI for your role in this project.",
+          )
         : info.daily
-          ? `You have used ${info.used} of ${info.daily} AI requests today. The count starts again at 00:00 UTC.`
-          : `You have sent ${info.used} AI ${info.used === 1 ? "request" : "requests"} today.`}
+          ? t(
+              "You have used {used} of {daily} AI requests today. The count starts again at 00:00 UTC.",
+              { used: info.used, daily: info.daily },
+            )
+          : plural(info.used, {
+              one: "You have sent {n} AI request today.",
+              other: "You have sent {n} AI requests today.",
+            })}
     </small>
   );
 }
@@ -49,7 +58,7 @@ function Rules() {
   useEffect(() => {
     api<Owner>("ai-access")
       .then(show)
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   }, []);
   async function save() {
     wait(true);
@@ -62,20 +71,22 @@ function Rules() {
           daily: Number(daily),
         }),
       );
-      say("Saved.");
+      say(t("Saved."));
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
   }
   return (
     <Group
-      title="Who can use AI"
+      title={t("Who can use AI")}
       name="ai-access"
-      hint="Applies to local models and to models you share from an API. Your subscriptions stay yours alone. Viewers never use AI."
+      hint={t(
+        "Applies to local models and to models you share from an API. Your subscriptions stay yours alone. Viewers never use AI.",
+      )}
     >
-      {!info && !error && <small>Loading…</small>}
+      {!info && !error && <small>{t("Loading…")}</small>}
       {info && (
         <form
           className="stack"
@@ -90,10 +101,10 @@ function Rules() {
               checked={editors}
               onChange={(e) => setEditors(e.target.checked)}
             />
-            Editors can use AI
+            {t("Editors can use AI")}
           </label>
           <label>
-            Requests per person and day · 0 for no limit
+            {t("Requests per person and day · 0 for no limit")}
             <input
               type="number"
               min={0}
@@ -105,7 +116,7 @@ function Rules() {
               onChange={(e) => setDaily(e.target.value)}
             />
           </label>
-          <button disabled={busy}>Save AI access</button>
+          <button disabled={busy}>{t("Save AI access")}</button>
         </form>
       )}
       {status && <small role="status">{status}</small>}
@@ -113,28 +124,30 @@ function Rules() {
       {info &&
         (info.usage.length ? (
           <table className="ai-usage">
-            <caption>Assistant requests, without Workshop jobs</caption>
+            <caption>{t("Assistant requests, without Workshop jobs")}</caption>
             <thead>
               <tr>
-                <th scope="col">Writer</th>
-                <th scope="col">Today</th>
-                <th scope="col">7 days</th>
-                <th scope="col">30 days</th>
+                <th scope="col">{t("Writer")}</th>
+                <th scope="col">{t("Today")}</th>
+                <th scope="col">{t("7 days")}</th>
+                <th scope="col">{t("30 days")}</th>
               </tr>
             </thead>
             <tbody>
               {info.usage.map((x) => (
                 <tr key={x.name}>
                   <th scope="row">{x.name}</th>
-                  <td>{x.today.toLocaleString()}</td>
-                  <td>{x.week.toLocaleString()}</td>
-                  <td>{x.month.toLocaleString()}</td>
+                  <td>{number(x.today)}</td>
+                  <td>{number(x.week)}</td>
+                  <td>{number(x.month)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <small>Nobody has sent an AI request in the last 30 days.</small>
+          <small>
+            {t("Nobody has sent an AI request in the last 30 days.")}
+          </small>
         ))}
     </Group>
   );

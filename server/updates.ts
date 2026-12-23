@@ -42,6 +42,7 @@ export function updates(
         signal,
       });
       if (status !== 200)
+        // not translated: it is kept as a text
         throw Error(`The list of releases answered with ${status}.`);
       const tag = String(JSON.parse(body.toString())?.tag_name);
       if (!/^v?\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag))

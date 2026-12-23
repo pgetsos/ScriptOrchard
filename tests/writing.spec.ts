@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test, type Desk } from "./desk";
 
 // The scene editor with input methods, other writers and other directions.
@@ -246,6 +246,28 @@ test.describe("before a cursor is known", () => {
     await expect.poll(() => body(desk)).toBe(left);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
+});
+
+test("Redo with nothing left to redo changes nothing", async ({ desk }) => {
+  const { page } = desk;
+  await desk.scenes({ title: "One", body: "<p>Rain.</p>" });
+  // A small "z" is what browsers send on a Mac, and with Caps Lock.
+  const redoTooOften = async (text: Locator) => {
+    await text.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" More.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(text).toHaveText("Rain.");
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await expect(text).toHaveText("Rain. More.");
+    }
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(text).toHaveText("Rain.");
+  };
+  await redoTooOften(desk.text);
+  await page.getByRole("button", { name: "Co-write", exact: true }).click();
+  await redoTooOften(page.getByRole("dialog").locator(".tiptap"));
 });
 
 test("every paragraph has its own direction", async ({ desk }) => {

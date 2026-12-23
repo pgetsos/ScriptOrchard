@@ -239,6 +239,7 @@ function manageWorkspace(editor, workspace, password, action) {
         password,
         target: choice.filePath,
       });
+      // i18n
       return "Encrypted workspace saved.";
     }
     if (action !== "restore" && action !== "move")
@@ -267,9 +268,11 @@ function manageWorkspace(editor, workspace, password, action) {
       throw Error("Choose a new location without a ScriptOrchard subfolder.");
     if (action === "restore") {
       await workspace.archive({ action, phrase, file, target });
+      // i18n
       return "Restored separately. Reopen Desktop and use your backup passphrase.";
     }
     workspace.queue(() => workspace.archive({ action, target, password }));
+    // i18n
     return "The workspace will be copied and switched when you quit. Keep the original until you verify the new copy.";
   });
 }

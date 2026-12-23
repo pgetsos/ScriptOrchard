@@ -1,4 +1,4 @@
-import { offers } from "./pages";
+import { offers, type Opening } from "./pages";
 import { useState, useEffect, useRef } from "react";
 import { ask } from "./ui";
 import {
@@ -17,6 +17,7 @@ import { id } from "../shared/model";
 import { characterCategory } from "../shared/categories";
 import { isUnlocked } from "./offline";
 import { useBackClose } from "./router";
+import { t } from "./i18n";
 
 type Prompt = Event & {
   prompt: () => Promise<void>;
@@ -52,7 +53,7 @@ export function Install() {
       window.removeEventListener("appinstalled", finish);
     };
   }, []);
-  if (installed) return <small>Running as an installed app</small>;
+  if (installed) return <small>{t("Running as an installed app")}</small>;
   return (
     <div className="install-guide">
       <button
@@ -68,23 +69,28 @@ export function Install() {
           } else toggle(!help);
         }}
       >
-        <Download /> Install Script Orchard
+        <Download /> {t("Install Script Orchard")}
       </button>
       {(!window.isSecureContext || help) && (
         <p>
           {!window.isSecureContext
-            ? "Use HTTPS or localhost to install and enable offline writing."
-            : "On Android, open the browser menu and choose Install app or Add to Home screen. On iPhone or iPad, use Safari → Share → Add to Home Screen."}
+            ? t("Use HTTPS or localhost to install and enable offline writing.")
+            : t(
+                "On Android, open the browser menu and choose Install app or Add to Home screen. On iPhone or iPad, use Safari → Share → Add to Home Screen.",
+              )}
         </p>
       )}
-      {ready && <small>Open directly from your home screen.</small>}
+      {ready && <small>{t("Open directly from your home screen.")}</small>}
       <small>
-        To work without a connection, enable Offline writing separately for this
-        project.
+        {t(
+          "To work without a connection, enable Offline writing separately for this project.",
+        )}
       </small>
     </div>
   );
 }
+// i18n
+const kinds = ["Idea", "Character", "Dialogue"];
 function Capture({
   s,
   close,
@@ -111,9 +117,9 @@ function Capture({
     if (
       !body.trim() ||
       (await ask({
-        title: "Discard this note?",
-        body: "The text you captured will be lost.",
-        confirm: "Discard",
+        title: t("Discard this note?"),
+        body: t("The text you captured will be lost."),
+        confirm: t("Discard"),
         danger: true,
       }))
     ) {
@@ -126,44 +132,49 @@ function Capture({
     <dialog
       ref={ref}
       className="capture-note"
-      aria-label="Quick capture"
+      aria-label={t("Quick capture")}
       onCancel={(e) => {
         e.preventDefault();
         cancel();
       }}
     >
       <div className="bar">
-        <h2>Quick capture</h2>
-        <button aria-label="Close capture" onClick={cancel}>
+        <h2>{t("Quick capture")}</h2>
+        <button aria-label={t("Close capture")} onClick={cancel}>
           <X />
         </button>
       </div>
       <small>
-        Save to {s.p.title} · {kind === "Character" ? "Codex" : "Snippets"}
+        {t("Save to {place}", {
+          place:
+            s.p.title +
+            " · " +
+            (kind === "Character" ? t("Codex") : t("Snippets")),
+        })}
       </small>
       <div className="flow">
-        {["Idea", "Character", "Dialogue"].map((k) => (
+        {kinds.map((k) => (
           <button key={k} aria-pressed={kind === k} onClick={() => pick(k)}>
-            {k}
+            {t(k)}
           </button>
         ))}
       </div>
       <label>
-        {kind === "Character" ? "Character name" : "Title (optional)"}
+        {kind === "Character" ? t("Character name") : t("Title (optional)")}
         <input value={title} onChange={(e) => name(e.target.value)} />
       </label>
       <label>
-        {kind === "Character" ? "Description" : "Note"}
+        {kind === "Character" ? t("Description") : t("Note")}
         <textarea
           autoFocus
           value={body}
           rows={6}
-          placeholder="Write it down…"
+          placeholder={t("Write it down…")}
           onChange={(e) => change(e.target.value)}
         />
       </label>
       {s.user.role === "viewer" ? (
-        <p>This project is read only.</p>
+        <p>{t("This project is read only.")}</p>
       ) : (
         <button
           className="primary"
@@ -186,6 +197,7 @@ function Capture({
               else
                 p.snippets.unshift({
                   id: id(),
+                  // not translated: saved in the project
                   title: (kind === "Dialogue" ? "Dialogue · " : "") + label,
                   body,
                   date: today(),
@@ -196,7 +208,9 @@ function Capture({
             void s.save().catch(() => {});
           }}
         >
-          Save to {kind === "Character" ? "Codex" : "Snippets"}
+          {t("Save to {place}", {
+            place: kind === "Character" ? t("Codex") : t("Snippets"),
+          })}
         </button>
       )}
     </dialog>
@@ -267,7 +281,7 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
     hide();
     s.jump(where);
   };
-  const action = (where: string) => {
+  const action = (where: Opening) => {
     hide();
     s.open(where);
   };
@@ -279,30 +293,30 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
         <div className="net-state">
           <CloudOff size={16} />{" "}
           {isUnlocked()
-            ? "Offline · encrypted drafts enabled"
-            : "Offline · changes are not backed up"}
+            ? t("Offline · encrypted drafts enabled")
+            : t("Offline · changes are not backed up")}
         </div>
       )}
       {capture !== null && (
         <Capture initial={capture} s={s} close={() => show(null)} />
       )}
       {compact && !s.focus && !s.side && !s.ai && (
-        <nav className="thumb-nav" aria-label="Quick navigation">
+        <nav className="thumb-nav" aria-label={t("Quick navigation")}>
           <button
             aria-pressed={s.page === "Manuscript"}
             onClick={() => go("Manuscript")}
           >
             <BookOpen />
-            Write
+            {t("Write")}
           </button>
           <button aria-pressed={s.page === "Board"} onClick={() => go("Board")}>
             <PanelsTopLeft />
-            Board
+            {t("Board")}
           </button>
           {s.user.role !== "viewer" && (
             <button className="quick-add" onClick={() => show("")}>
               <Plus />
-              Capture
+              {t("Capture")}
             </button>
           )}
           <button aria-pressed={s.page === "Codex"} onClick={() => go("Codex")}>
@@ -311,29 +325,29 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
           </button>
           <button onClick={() => menu(true)}>
             <Menu />
-            More
+            {t("More", {}, "menu")}
           </button>
         </nav>
       )}
       {more && (
         <dialog
           className="mobile-menu"
-          aria-label="Workspace menu"
+          aria-label={t("Workspace menu")}
           ref={ref}
           onCancel={hide}
         >
           <div className="bar">
             <strong>{s.p.title}</strong>
-            <button onClick={hide} aria-label="Close menu">
+            <button onClick={hide} aria-label={t("Close menu")}>
               <X />
             </button>
           </div>
           <small>
-            {status === "Saved" ? <Check size={16} /> : null} {status}
+            {status === "Saved" ? <Check size={16} /> : null} {t(status)}
           </small>
           <div className="mobile-grid">
             <button onClick={() => action("Full manuscript")}>
-              Read manuscript
+              {t("Read manuscript")}
             </button>
             <button
               onClick={() => {
@@ -341,7 +355,7 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
                 s.setFocus(true);
               }}
             >
-              Focus mode
+              {t("Focus mode")}
             </button>
             {[
               "Snippets",
@@ -354,11 +368,11 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
               .filter((k) => offers(s, k))
               .map((k) => (
                 <button key={k} onClick={() => go(k)}>
-                  {k}
+                  {t(k)}
                 </button>
               ))}
-            <button onClick={() => action("Projects")}>Projects</button>
-            <button onClick={() => action("Settings")}>Settings</button>
+            <button onClick={() => action("Projects")}>{t("Projects")}</button>
+            <button onClick={() => action("Settings")}>{t("Settings")}</button>
           </div>
           <Install />
         </dialog>
@@ -383,10 +397,10 @@ export function useTextSizes(s: Studio) {
         if (!found) {
           found = new Map();
           const counts = new Map<string, number>();
-          for (const t of root!.querySelectorAll("textarea")) {
-            const n = counts.get(nameOf(t)) ?? 0;
-            counts.set(nameOf(t), n + 1);
-            found.set(t, n);
+          for (const area of root!.querySelectorAll("textarea")) {
+            const n = counts.get(nameOf(area)) ?? 0;
+            counts.set(nameOf(area), n + 1);
+            found.set(area, n);
           }
         }
         return found.get(e) ?? -1;

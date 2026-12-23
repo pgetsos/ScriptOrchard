@@ -1,6 +1,7 @@
 import { changes, acceptIncoming } from "../shared/exchange.ts";
 import { parseScript, materialize } from "../shared/screenplay.ts";
-import { reply, turns, updateCast } from "../shared/conversations.ts";
+import { reply, turns } from "../shared/conversations.ts";
+import { updateCast } from "../shared/speakers.ts";
 import { blank } from "../shared/model.ts";
 import { schema } from "../shared/schema.ts";
 import { continuity } from "../shared/game.ts";

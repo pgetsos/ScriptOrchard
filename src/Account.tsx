@@ -2,13 +2,17 @@ import { useState } from "react";
 import { PasswordForm } from "./Password";
 import { Sessions } from "./Sessions";
 import { api, type Studio } from "./store";
+import { t } from "./i18n";
 // Password change and session controls for the signed-in account.
 export function Account({ s }: { s: Studio }) {
   const [open, toggle] = useState(false),
     [changes, count] = useState(0);
   return (
-    <details onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>Password and devices</summary>
+    <details
+      data-setting="password"
+      onToggle={(e) => toggle(e.currentTarget.open)}
+    >
+      <summary>{t("Password and devices")}</summary>
       {open && (
         <>
           <PasswordForm
@@ -31,7 +35,7 @@ export function ResetPassword({ name }: { name: string }) {
     return (
       <>
         <button type="button" onClick={() => toggle(true)}>
-          Reset password
+          {t("Reset password")}
         </button>
         {status && <small role="status">{status}</small>}
       </>
@@ -50,12 +54,15 @@ export function ResetPassword({ name }: { name: string }) {
           set("");
           toggle(false);
           say(
-            name +
-              " must sign in with the new password." +
-              (passkeys ? " Their passkeys were removed." : ""),
+            passkeys
+              ? t(
+                  "{name} must sign in with the new password. Their passkeys were removed.",
+                  { name },
+                )
+              : t("{name} must sign in with the new password.", { name }),
           );
         } catch (err: any) {
-          say(err.message);
+          say(t(err));
         } finally {
           wait(false);
         }
@@ -63,18 +70,18 @@ export function ResetPassword({ name }: { name: string }) {
     >
       <input
         type="password"
-        aria-label={"New password for " + name}
+        aria-label={t("New password for {name}", { name })}
         autoComplete="new-password"
-        placeholder="New password · 16+ characters"
+        placeholder={t("New password · 16+ characters")}
         required
         minLength={16}
         maxLength={256}
         value={password}
         onChange={(e) => set(e.target.value)}
       />
-      <button disabled={busy}>Set password</button>
+      <button disabled={busy}>{t("Set password")}</button>
       <button type="button" onClick={() => toggle(false)}>
-        Cancel
+        {t("Cancel")}
       </button>
       {status && <small role="status">{status}</small>}
     </form>

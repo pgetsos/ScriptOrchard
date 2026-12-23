@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { id, newAct, newChapter, newScene } from "../shared/model";
 import { ownText } from "./direction";
+import { t } from "./i18n";
 import type { Studio } from "./store";
+
+// The titles of the acts become part of the project, so they stay as they are.
+// i18n: keys
+const arcs = {
+  "Three acts": ["Setup", "Confrontation", "Resolution"],
+  "Quest arc": ["Call", "Preparation", "Trial", "Choice", "Aftermath"],
+};
 
 /** Templates for scenes, chapters and whole outlines. */
 export function Structures({ s }: { s: Studio }) {
@@ -10,25 +18,27 @@ export function Structures({ s }: { s: Studio }) {
     [body, write] = useState("");
   return (
     <details>
-      <summary>Scene, chapter and story templates</summary>
+      <summary>{t("Scene, chapter and story templates")}</summary>
       <div className="stack">
         <select
-          aria-label="Template type"
+          aria-label={t("Template type")}
           value={kind}
           onChange={(e) => pick(e.target.value)}
         >
-          <option>Scene</option>
-          <option>Chapter</option>
+          <option value="Scene">{t("Scene")}</option>
+          <option value="Chapter">{t("Chapter")}</option>
         </select>
         <input
-          placeholder="Outline template title"
+          placeholder={t("Outline template title")}
           {...ownText(s.p)}
           value={title}
           onChange={(e) => name(e.target.value)}
         />
         <textarea
           placeholder={
-            kind === "Scene" ? "Scene beats" : "Scene titles, one per line"
+            kind === "Scene"
+              ? t("Scene beats")
+              : t("Scene titles, one per line")
           }
           {...ownText(s.p)}
           value={body}
@@ -44,49 +54,46 @@ export function Structures({ s }: { s: Studio }) {
             write("");
           }}
         >
-          Save outline template
+          {t("Save outline template")}
         </button>
-        {s.p.structures?.map((t) => (
-          <div key={t.id} className="flow">
+        {s.p.structures?.map((x) => (
+          <div key={x.id} className="flow">
             <button
               onClick={() => {
                 s.update((p) => {
                   const a = p.acts[s.row.ai];
-                  if (t.kind === "Chapter") {
+                  if (x.kind === "Chapter") {
                     const c = newChapter();
-                    c.title = t.title;
-                    c.scenes = t.body
+                    c.title = x.title;
+                    c.scenes = x.body
                       .split("\n")
                       .map((title) => ({ ...newScene(), title }));
                     a.chapters.push(c);
                   } else
                     a.chapters[s.row.ci].scenes.splice(s.row.si + 1, 0, {
                       ...newScene(),
-                      title: t.title,
-                      beats: t.body,
+                      title: x.title,
+                      beats: x.body,
                     });
                 });
                 s.show("");
               }}
             >
-              Insert {t.title}
+              {t("Insert {name}", { name: x.title })}
             </button>
             <button
               onClick={() =>
                 s.update(
                   (p) =>
-                    (p.structures = p.structures!.filter((x) => x.id !== t.id)),
+                    (p.structures = p.structures!.filter((y) => y.id !== x.id)),
                 )
               }
             >
-              Forget template
+              {t("Forget template")}
             </button>
           </div>
         ))}
-        {Object.entries({
-          "Three acts": ["Setup", "Confrontation", "Resolution"],
-          "Quest arc": ["Call", "Preparation", "Trial", "Choice", "Aftermath"],
-        }).map(([name, labels]) => (
+        {Object.entries(arcs).map(([name, labels]) => (
           <button
             key={name}
             onClick={() => {
@@ -96,7 +103,7 @@ export function Structures({ s }: { s: Studio }) {
               s.show("");
             }}
           >
-            Append {name}
+            {t("Append {name}", { name: t(name) })}
           </button>
         ))}
       </div>

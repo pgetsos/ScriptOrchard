@@ -32,12 +32,14 @@ import { leaving } from "./leaving";
 import { inlineMedia } from "./media";
 import { pressed } from "./desk";
 import { sameFrame } from "./frame";
+import { remember, t } from "./i18n";
 import { createLive, type Cursor } from "./live";
 import { createSync, signedOut, type Clock, type LocalCopy } from "./sync";
 import { channel, leaveDraft, notify } from "./ui";
 import { resend, unsentRooms, type Unsent } from "./unsent";
 import { localDay } from "./wordGoals";
 import { createWords, type WordChange } from "./words";
+import type { Opening } from "./pages";
 import { startBook, type Route } from "./route";
 import { useSelected, type Source } from "./select";
 export const book = startBook();
@@ -92,6 +94,8 @@ export async function request<T>(
     };
   });
   if (!r.ok) {
+    // A sentence with values in it comes with its pattern.
+    if (result?.text && result.values) remember(result, result.error);
     const after = r.headers.get("Retry-After");
     throw Object.assign(Error(result?.error || "Request failed"), {
       status,
@@ -147,6 +151,8 @@ export type Snapshot = {
   prompts?: PromptLists;
   /** Words proofreading accepts in every project of this writer. */
   dictionary?: string[];
+  /** The language of the interface. Null follows the browser. */
+  language?: string | null;
   rev: number;
   project: Project;
   base?: Project;
@@ -168,6 +174,7 @@ export const clock: Clock = {
 /** Keeps the text of a shared draft that was closed before it was sent. */
 export function rescueText(sceneId: string, html: string) {
   const s = studioNow(),
+    // not translated: saved in the project
     title = "Co-writing, not published";
   s.update((p) => {
     const scene = outline(p).find((r) => r.scene.id === sceneId)?.scene;
@@ -183,7 +190,9 @@ export function rescueText(sceneId: string, html: string) {
       });
   });
   notify(
-    "The shared draft was closed before all of your text arrived. Your version is in Drafts of the scene, or in Snippets if the scene is gone.",
+    t(
+      "The shared draft was closed before all of your text arrived. Your version is in Drafts of the scene, or in Snippets if the scene is gone.",
+    ),
     { seconds: 20 },
   );
 }
@@ -388,7 +397,7 @@ export function useDocument(
         try {
           next = now === after ? before : reconcile(after, before, now);
         } catch {
-          notify("Couldn’t undo because the same item changed since.", {
+          notify(t("Couldn’t undo because the same item changed since."), {
             tone: "error",
           });
           return;
@@ -461,7 +470,7 @@ export function useDocument(
     async resolve(keep: boolean) {
       try {
         const problem = await sync.choose(keep);
-        if (problem) notify(problem, { tone: "error" });
+        if (problem) notify(t(problem), { tone: "error" });
       } catch {
         // The header and the notice bar say why the save failed.
       }
@@ -581,8 +590,9 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
       await job;
     } catch (error) {
       notify(
-        "Couldn’t save your prompts. " +
-          ((error as Error).message || "Try again."),
+        t("Couldn’t save your prompts.") +
+          " " +
+          (t(error as Error) || t("Try again.")),
         { tone: "error" },
       );
       throw error;
@@ -600,8 +610,9 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
       await words.change(change);
     } catch (error) {
       notify(
-        "Couldn’t save your dictionary. " +
-          ((error as Error).message || "Try again."),
+        t("Couldn’t save your dictionary.") +
+          " " +
+          (t(error as Error) || t("Try again.")),
         { tone: "error" },
       );
       throw error;
@@ -723,7 +734,7 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
     speaker?: string;
     quest?: string;
   }>({});
-  function open(name: string, key = "") {
+  function open(name: Opening, key = "") {
     // Commit text typed in the last moment, so the dialog or page sees it.
     doc.flushEdits();
     // Projects and Settings are destinations rather than dialogs.
@@ -787,7 +798,10 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
   }
   /** Accept a word in this project, or in all of the writer's projects. */
   async function addWord(word: string, where: "project" | "general") {
-    const message = "Added “" + word + "” to the " + where + " dictionary";
+    const message =
+      where === "project"
+        ? t("Added “{word}” to the project dictionary", { word })
+        : t("Added “{word}” to the general dictionary", { word });
     if (where === "project")
       return doc.undoable(message, (copy) => {
         copy.dictionary = changeWords(copy.dictionary ?? [], { add: word });

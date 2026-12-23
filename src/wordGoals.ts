@@ -2,6 +2,8 @@
 // Days are the writer's own calendar dates. A save tells the server which day
 // its words belong to.
 
+import { number } from "./i18n.ts";
+
 export type Activity = { day: string; words: number };
 
 /** The date where the writer is, such as 2026-01-31. */
@@ -68,4 +70,4 @@ export const sessionWords = (total: number, start: number) => total - start;
 
 /** "+1,200", "−40" or "0" for net word changes. */
 export const signed = (n: number) =>
-  (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toLocaleString();
+  (n > 0 ? "+" : n < 0 ? "\u2212" : "") + number(Math.abs(n));

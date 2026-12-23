@@ -20,7 +20,9 @@ import { isAddress } from "../mail.ts";
 import { audit, transaction } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
 import { plainName } from "../linkTokens.ts";
+import { refusal } from "../../shared/message.ts";
 
+// i18n
 const ended: Record<string, string> = {
   used: "This invitation has been used. If that was you, sign in. If not, tell the person who invited you.",
   expired:
@@ -273,9 +275,14 @@ export function invitationRoutes(app: Express, tools: Services) {
       invitations.list(creator).filter((x) => x.state === "open").length;
     const own = can(user.role, "manage") ? open : open / 4;
     if (waiting(user.name) >= own || waiting() >= open)
-      return res.status(409).json({
-        error: `Too many invitations are waiting for an answer. Each person can have ${own}, and the server ${open}. Withdraw some first.`,
-      });
+      return res
+        .status(409)
+        .json(
+          refusal(
+            "Too many invitations are waiting for an answer. Each person can have {own}, and the server {all}. Withdraw some first.",
+            { own, all: open },
+          ),
+        );
     // Others can't write in the name of somebody else.
     const sender =
       (can(user.role, "manage") && plainName(asked.data.sender)) ||

@@ -4,15 +4,22 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 
+import { t } from "./i18n";
+
 const library = () => import("@simplewebauthn/browser");
 
 /** Why this browser can't use passkeys of a site, or undefined if it can. */
 export function unsupported(site?: string) {
   if (!window.isSecureContext || !window.PublicKeyCredential)
-    return "This browser can’t use passkeys here. They need HTTPS, or localhost, and an up-to-date browser.";
+    return t(
+      "This browser can’t use passkeys here. They need HTTPS, or localhost, and an up-to-date browser.",
+    );
   const here = location.hostname;
   if (site && here !== site && !here.endsWith("." + site))
-    return `Passkeys of this workspace belong to ${site}. Open it at that address to use them.`;
+    return t(
+      "Passkeys of this workspace belong to {site}. Open it at that address to use them.",
+      { site },
+    );
 }
 
 /** What went wrong, in words for the person in front of the device. */

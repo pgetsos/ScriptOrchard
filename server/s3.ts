@@ -91,6 +91,7 @@ export function sign(
 }
 
 /** The refusals an owner can do something about. */
+// i18n
 const reasons: Record<string, string> = {
   AccessDenied:
     "The storage refused access. The key needs permission to write, list and delete in this bucket.",

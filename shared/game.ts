@@ -8,6 +8,7 @@ import {
   type Project,
   outline,
 } from "./model.ts";
+import { english, message, type Message } from "./message.ts";
 import { toCsv } from "./csv.ts";
 import { toLatin } from "./letters.ts";
 import { speakerNames } from "./speakers.ts";
@@ -216,10 +217,13 @@ export function advance(g: Game, s: State, c: Choice): State {
     ],
   };
 }
-export function continuity(p: Project) {
+/** The same in English, for reports. */
+export const continuity = (p: Project) => findIssues(p).map(english);
+export function findIssues(p: Project): Message[] {
   const g = p.game || freshGame(),
     rows = outline(p),
-    issues: string[] = [];
+    issues = new Map<string, Message>();
+  const report = (issue: Message) => issues.set(english(issue), issue);
   const names = new Map<string, string>();
   const scene = (id: string) => rows.some((r) => r.scene.id === id);
   for (const e of p.entries) {
@@ -227,8 +231,12 @@ export function continuity(p: Project) {
       const key = a.trim().toLowerCase();
       if (!key) continue;
       if (names.has(key) && names.get(key) !== e.title)
-        issues.push(
-          a + " occurs under both " + names.get(key) + " and " + e.title,
+        report(
+          message("{name} occurs under both {first} and {second}", {
+            name: a,
+            first: names.get(key)!,
+            second: e.title,
+          }),
         );
       names.set(key, e.title);
     }
@@ -236,26 +244,35 @@ export function continuity(p: Project) {
     for (const f of e.fields || []) {
       const key = f.name.toLowerCase().trim();
       if (key && fields.has(key) && fields.get(key) !== f.value)
-        issues.push(e.title + " has conflicting values for " + f.name);
+        report(
+          message("{name} has conflicting values for {field}", {
+            name: e.title,
+            field: f.name,
+          }),
+        );
       fields.set(key, f.value);
     }
     for (const r of e.relations || [])
       if (!p.entries.some((x) => x.id === r.other))
-        issues.push(e.title + " has a missing relationship");
+        report(message("{name} has a missing relationship", { name: e.title }));
     for (const r of e.progression || [])
       if (!scene(r.scene))
-        issues.push(e.title + " has a missing timeline scene");
+        report(
+          message("{name} has a missing timeline scene", { name: e.title }),
+        );
   }
   for (const r of rows)
     for (const id of r.scene.cast || [])
       if (!p.entries.some((e) => e.id === id))
-        issues.push(
-          "Missing cast member in " + (r.scene.title || "chapter " + r.n),
+        report(
+          r.scene.title
+            ? message("Missing cast member in {name}", { name: r.scene.title })
+            : message("Missing cast member in chapter {n}", { n: r.n }),
         );
   const check = (c: Pick<Choice, "conditions" | "effects">, label: string) => {
     for (const r of [...comparisons(c.conditions), ...c.effects])
       if (!g.variables.some((v) => v.id === r.variable))
-        issues.push(label + " has an unknown variable");
+        report(message("{name} has an unknown variable", { name: label }));
     const plain = c.conditions.filter((x): x is Comparison => !("any" in x));
     for (const r of plain.filter((x) => x.op === "="))
       if (
@@ -264,19 +281,21 @@ export function continuity(p: Project) {
           plain.filter((x) => x.variable === r.variable),
         )
       )
-        issues.push(label + " has contradictory requirements");
+        report(
+          message("{name} has contradictory requirements", { name: label }),
+        );
   };
   const visited = new Set<string>();
   function walk(id: string, path: Set<string>) {
     if (path.has(id)) {
-      issues.push("Circular quest requirement");
+      report(message("Circular quest requirement"));
       return;
     }
     if (visited.has(id)) return;
     visited.add(id);
     const q = g.quests.find((q) => q.id === id);
     if (!q) {
-      issues.push("Missing quest requirement");
+      report(message("Missing quest requirement"));
       return;
     }
     check(q, q.title);
@@ -290,25 +309,29 @@ export function continuity(p: Project) {
   for (const q of g.quests) walk(q.id, new Set());
   for (const item of g.schedule || [])
     if (item.line && !g.lines.some((l) => l.id === item.line))
-      issues.push("Missing interaction for " + item.npc);
+      report(message("Missing interaction for {name}", { name: item.npc }));
   for (const l of g.lines) {
     check(
       { conditions: l.requirements || [], effects: [] },
       l.speaker || "Event",
     );
     if (l.character && !p.entries.some((e) => e.id === l.character))
-      issues.push(l.speaker + " has a missing character link");
+      report(
+        message("{name} has a missing character link", { name: l.speaker }),
+      );
     if (l.scene && !scene(l.scene))
-      issues.push(l.speaker + " is attached to a missing scene");
+      report(
+        message("{name} is attached to a missing scene", { name: l.speaker }),
+      );
     for (const c of l.choices) {
       if (c.target && !g.lines.some((t) => t.id === c.target))
-        issues.push("Broken branch · " + c.text);
+        report(message("Broken branch · {text}", { text: c.text }));
       if (c.quest && !g.quests.some((q) => q.id === c.quest))
-        issues.push("Missing quest · " + c.text);
+        report(message("Missing quest · {text}", { text: c.text }));
       check(c, c.text || "Untitled choice");
     }
   }
-  return [...new Set(issues)];
+  return [...issues.values()];
 }
 /** Lines and the player choices that need wording, without handoffs. */
 export function wording(g: Game) {

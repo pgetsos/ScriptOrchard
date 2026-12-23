@@ -43,10 +43,12 @@ export type Recovered = {
   /** Some prerequisites are left out, or scenes would wait for each other. */
   untied: boolean;
 };
+// i18n
+const untitled = { scene: "an untitled scene", other: "an untitled item" };
 const named = (item: Trashed) =>
   item.title.trim()
     ? "“" + item.title.trim() + "”"
-    : "an untitled " + ("html" in item ? "scene" : "item");
+    : untitled["html" in item ? "scene" : "other"];
 /**
  * Puts an item from the trash back. Parts of it can be in the project again, or
  * still, for example because somebody else had moved a scene out of a chapter

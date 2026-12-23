@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { book } from "./store";
+import { t } from "./i18n";
 export function Summary({
   sceneId,
   text,
@@ -35,8 +36,8 @@ export function Summary({
       {editing && onChange ? (
         <textarea
           data-size-key={"summary:" + sceneId}
-          aria-label="Scene summary"
-          placeholder="Scene summary"
+          aria-label={t("Scene summary")}
+          placeholder={t("Scene summary")}
           rows={5}
           autoFocus
           value={text}
@@ -44,7 +45,7 @@ export function Summary({
         />
       ) : (
         <p ref={ref} data-expanded={expanded}>
-          {text || "No summary yet"}
+          {text || t("No summary yet")}
         </p>
       )}
       <div>
@@ -56,12 +57,12 @@ export function Summary({
               setExpanded(!expanded);
             }}
           >
-            {expanded ? "Show less" : "Show more"}
+            {expanded ? t("Show less") : t("Show more")}
           </button>
         )}
         {onChange && (
           <button onClick={() => edit(!editing)}>
-            {editing ? "Done" : text ? "Edit summary" : "Add summary"}
+            {editing ? t("Done") : text ? t("Edit summary") : t("Add summary")}
           </button>
         )}
       </div>

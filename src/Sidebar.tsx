@@ -19,14 +19,16 @@ import {
   Ellipsis,
   Globe,
 } from "lucide-react";
+import { categoryName } from "./categoryNames";
 import { categoryOrder } from "../shared/categories";
 import { Part } from "./Boundary";
 import { canMove, moveItem, moveNotice } from "./moves";
 import { useNavigation } from "./navigation";
-import { offers } from "./pages";
+import { offers, type Dialog } from "./pages";
 import { book, type Studio } from "./store";
 import { sceneTitle } from "./ui";
 import { Handle } from "./Workspace";
+import { t } from "./i18n";
 
 /** What is being dragged. Browsers only reveal it when it is dropped. */
 let dragged = "";
@@ -42,7 +44,7 @@ function TreeRow({
   s: Studio;
   item: { id: string };
   title: string;
-  kind: string;
+  kind: Dialog;
   children?: ReactNode;
   expanded?: boolean;
   active?: boolean;
@@ -103,7 +105,10 @@ function TreeRow({
           <span>{title}</span>
         </button>
         {!viewer && (
-          <button title={"Edit " + title} onClick={() => s.open(kind, item.id)}>
+          <button
+            title={t("Edit {name}", { name: title })}
+            onClick={() => s.open(kind, item.id)}
+          >
             <Ellipsis />
           </button>
         )}
@@ -120,7 +125,7 @@ function Lookup({ s }: { s: Studio }) {
       id: e.id,
       title: e.title,
       body: e.body,
-      kind: "Codex entry",
+      kind: "Codex entry" as const,
       group: e.category,
       extra: [...e.aliases, ...e.tags],
     })),
@@ -128,7 +133,7 @@ function Lookup({ s }: { s: Studio }) {
       id: e.id,
       title: e.title,
       body: e.body,
-      kind: "Snippet",
+      kind: "Snippet" as const,
       group: "Snippets",
       extra: [],
     })),
@@ -139,8 +144,8 @@ function Lookup({ s }: { s: Studio }) {
     <div className="lookup">
       <input
         type="search"
-        aria-label="Search references"
-        placeholder="Search Codex and snippets"
+        aria-label={t("Search references")}
+        placeholder={t("Search Codex and snippets")}
         value={term}
         onChange={(e) => search(e.target.value)}
       />
@@ -148,8 +153,8 @@ function Lookup({ s }: { s: Studio }) {
         {!records.length && (
           <p>
             {q
-              ? "No matching references."
-              : "Keep characters, locations and notes beside your draft."}
+              ? t("No matching references.")
+              : t("Keep characters, locations and notes beside your draft.")}
           </p>
         )}
         {Array.from(new Set(records.map((x) => x.group)))
@@ -159,14 +164,15 @@ function Lookup({ s }: { s: Studio }) {
             return (
               <details key={group} open>
                 <summary>
-                  {group} · {items.length}
+                  {group === "Snippets" ? t(group) : categoryName(group)} ·{" "}
+                  {items.length}
                 </summary>
                 {items.map((x) => (
                   <button
                     key={x.kind + x.id}
                     onClick={() => s.open(x.kind, x.id)}
                   >
-                    <strong>{x.title || "Untitled"}</strong>
+                    <strong>{x.title || t("Untitled")}</strong>
                     <small>{x.body}</small>
                   </button>
                 ))}
@@ -176,10 +182,10 @@ function Lookup({ s }: { s: Studio }) {
         {s.user.role !== "viewer" && (
           <>
             <button className="accent" onClick={() => s.open("Codex entry")}>
-              <Plus /> New entry
+              <Plus /> {t("New entry")}
             </button>
             <button className="accent" onClick={() => s.open("Snippet")}>
-              <Plus /> New snippet
+              <Plus /> {t("New snippet")}
             </button>
           </>
         )}
@@ -187,6 +193,19 @@ function Lookup({ s }: { s: Studio }) {
     </div>
   );
 }
+// i18n: title
+const sections = [
+  { title: "Manuscript", Icon: File },
+  { title: "Codex", Icon: BookOpen },
+  { title: "Snippets", Icon: CodeXml },
+  { title: "Chats", Icon: MessageCircle },
+  { title: "Board", Icon: Columns3 },
+  { title: "World", Icon: Globe },
+  { title: "Game", Icon: Gamepad2 },
+  { title: "Workshop", Icon: Wand2 },
+  { title: "Review", Icon: ChartColumn },
+];
+
 export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
   const { p, open, row } = s;
   const lookup = s.view("Sidebar", "Outline") === "References";
@@ -195,17 +214,17 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
   const rail = !drawer && iconsOnly;
   const hasOutline = s.page === "Manuscript" || s.page === "Board";
   const paneOpen = hasOutline && (drawer || s.outlineVisible);
-  const toggleLabel = rail ? "Expand sidebar" : "Collapse sidebar";
+  const toggleLabel = rail ? t("Expand sidebar") : t("Collapse sidebar");
   return (
     <aside
       className={"sidebar" + (rail ? " rail" : "")}
       id="navigation"
-      aria-label="Workspace navigation"
+      aria-label={t("Workspace navigation")}
     >
       {!drawer && (
         <div className="sidebar-heading">
           <Handle />
-          {!rail && <strong>Workspace</strong>}
+          {!rail && <strong>{t("Workspace")}</strong>}
           <button
             title={toggleLabel}
             aria-label={toggleLabel}
@@ -216,57 +235,50 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
           </button>
         </div>
       )}
-      <nav aria-label="Sections">
-        {[
-          { title: "Manuscript", Icon: File },
-          { title: "Codex", Icon: BookOpen },
-          { title: "Snippets", Icon: CodeXml },
-          { title: "Chats", Icon: MessageCircle },
-          { title: "Board", Icon: Columns3 },
-          { title: "World", Icon: Globe },
-          ...(s.gameTools ? [{ title: "Game", Icon: Gamepad2 }] : []),
-          { title: "Workshop", Icon: Wand2 },
-          { title: "Review", Icon: ChartColumn },
-        ]
-          .filter(({ title }) => offers(s, title))
+      <nav aria-label={t("Sections")}>
+        {sections
+          .filter(
+            ({ title }) =>
+              offers(s, title) && (title !== "Game" || s.gameTools),
+          )
           .map(({ title, Icon }) => (
             <button
               key={title}
-              aria-label={title}
+              aria-label={t(title)}
               aria-current={title === s.page ? "page" : undefined}
               className={title === s.page ? "active" : ""}
               onClick={() => s.jump(title)}
-              title={rail ? title : undefined}
+              title={rail ? t(title) : undefined}
             >
               <Icon aria-hidden="true" />
-              <span>{title}</span>
+              <span>{t(title)}</span>
             </button>
           ))}
         <button
           onClick={() => s.open("Projects")}
-          aria-label="Projects"
+          aria-label={t("Projects")}
           aria-current={s.page === "Projects" ? "page" : undefined}
           className={s.page === "Projects" ? "active" : ""}
-          title={rail ? "Projects" : undefined}
+          title={rail ? t("Projects") : undefined}
         >
           <FolderOpen aria-hidden="true" />
-          <span>Projects</span>
+          <span>{t("Projects")}</span>
         </button>
         {hasOutline && !drawer && (
           <button
             className="outline-toggle"
             title={
               paneOpen
-                ? "Hide outline and references"
-                : "Show outline and references"
+                ? t("Hide outline and references")
+                : t("Show outline and references")
             }
-            aria-label="Outline panel"
+            aria-label={t("Outline panel")}
             aria-expanded={paneOpen}
             aria-controls={paneOpen ? "outline-pane" : undefined}
             onClick={() => s.showOutline(!paneOpen)}
           >
             <ListTree aria-hidden="true" />
-            <span>Outline panel</span>
+            <span>{t("Outline panel")}</span>
           </button>
         )}
       </nav>
@@ -277,24 +289,25 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
               aria-pressed={!lookup}
               onClick={() => s.setView("Sidebar", "Outline")}
             >
-              Outline
+              {t("Outline")}
             </button>
             <button
               aria-pressed={lookup}
               onClick={() => s.setView("Sidebar", "References")}
             >
-              References
+              {t("References")}
             </button>
             {s.user.role !== "viewer" && (
               <button
-                title="Add to outline"
+                className="add-to-outline"
+                title={t("Add to outline")}
                 onClick={() => open("Add to outline")}
               >
                 <Plus />
               </button>
             )}
           </div>
-          <Part title={lookup ? "References" : "Outline"} reset={lookup}>
+          <Part title={lookup ? t("References") : t("Outline")} reset={lookup}>
             {lookup ? (
               <Lookup s={s} />
             ) : (
@@ -304,7 +317,11 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
                     key={a.id}
                     s={s}
                     item={a}
-                    title={"Act " + (i + 1) + (a.title ? " — " + a.title : "")}
+                    title={
+                      a.title
+                        ? t("Act {n} — {title}", { n: i + 1, title: a.title })
+                        : t("Act {n}", { n: i + 1 })
+                    }
                     kind="Act"
                     expanded
                   >
@@ -314,7 +331,12 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
                         s={s}
                         item={c}
                         title={
-                          "Chapter " + ++n + (c.title ? ": " + c.title : "")
+                          c.title
+                            ? t("Chapter {n}: {title}", {
+                                n: ++n,
+                                title: c.title,
+                              })
+                            : t("Chapter {n}", { n: ++n })
                         }
                         kind="Chapter"
                         expanded={row.chapter === c || n === 1}
@@ -341,16 +363,20 @@ export function Sidebar({ s, drawer }: { s: Studio; drawer: boolean }) {
       <div className="settings">
         <button
           onClick={() => open("Settings")}
-          aria-label="Settings"
+          aria-label={t("Settings")}
           aria-current={s.page === "Settings" ? "page" : undefined}
           className={s.page === "Settings" ? "active" : ""}
-          title={rail ? "Settings" : undefined}
+          title={rail ? t("Settings") : undefined}
         >
           <Settings aria-hidden="true" />
-          <span>Settings</span>
+          <span>{t("Settings")}</span>
         </button>
-        <a href="/api/source" download title="Download application source code">
-          Source code
+        <a
+          href="/api/source"
+          download
+          title={t("Download application source code")}
+        >
+          {t("Source code")}
         </a>
       </div>
     </aside>

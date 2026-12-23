@@ -12,8 +12,10 @@ export function commentRoutes(app: Express, tools: Services) {
     const { book, user } = res.locals;
     const before = store.latest(book);
     const result = comments.perform(user, book, req.body);
-    if ("error" in result)
-      return res.status(result.status).json({ error: result.error });
+    if ("error" in result) {
+      const { status, ...why } = result;
+      return res.status(status).json(why);
+    }
     if (result.rev !== before) live.changed(book);
     res.json({
       ...result,

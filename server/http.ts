@@ -105,6 +105,7 @@ const policy = [
 /** How long browsers insist on HTTPS after one visit over HTTPS. */
 const insist = Number(process.env.HSTS_MAX_AGE || 180 * 86400);
 if (!Number.isInteger(insist) || insist < 0)
+  // not translated: for the terminal
   throw Error("Set HSTS_MAX_AGE to a number of seconds, or 0 to turn it off");
 
 export const headers: RequestHandler = (req, res, next) => {

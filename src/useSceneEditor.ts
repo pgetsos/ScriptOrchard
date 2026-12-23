@@ -34,6 +34,7 @@ import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
 import { CodexLink } from "./Mentions";
 import { wikiLinked } from "./names";
 import { acceptedWords, ownWords, type Accepted } from "./ownWords";
+import { RedoKeys } from "./redoKeys";
 import { keepPictures } from "./pictureSource";
 import { nativeSpelling } from "./proofMarks";
 import { findScene, notesBefore, writeScene } from "./sceneText";
@@ -57,6 +58,7 @@ type Live = {
 /** The kinds of text and tools a scene can have. */
 const extensions = (live: { current: Live }, open: (entry: string) => void) => [
   StarterKit.configure({ link: manuscriptLinks }),
+  RedoKeys,
   TableKit,
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   Highlight,

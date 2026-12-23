@@ -31,6 +31,7 @@ import { takeTurns } from "../limits.ts";
 import { mediaId, selfContained } from "../media.ts";
 import { pack, PackError } from "../portable.ts";
 import { spare } from "../spare.ts";
+import { answer } from "../../shared/message.ts";
 
 const types: Record<Format, string> = {
   epub: "application/epub+zip",
@@ -156,10 +157,11 @@ export function manuscripts({ db, store, view, exports }: Services) {
       if (!(error instanceof ExportError)) throw error;
       res.removeHeader("ETag");
       if (error.busy) res.set("Retry-After", "10");
-      res.status(error.busy ? 503 : 422).json({ error: error.message });
+      res.status(error.busy ? 503 : 422).json(answer(error));
     }
   }
   const unknown = (res: Response, name: string) =>
+    // not translated: only programs send one
     void res.status(400).json({ error: `Unknown value for "${name}".` });
 
   /** A file with all chapters, from an address with its options. */
@@ -264,7 +266,7 @@ export function exportRoutes(app: Express, tools: Services) {
       res.set("Cache-Control", "no-store").type("application/json").send(data);
     } catch (error) {
       if (!(error instanceof PackError)) throw error;
-      res.status(400).json({ error: error.message });
+      res.status(400).json(answer(error));
     }
   });
 }

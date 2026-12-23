@@ -25,6 +25,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import * as Y from "yjs";
 import { Figure, FigureCaption } from "./figure";
 import { footnote, FootnoteText } from "./footnote";
+import { RedoKeys } from "./redoKeys";
 import { notesBefore } from "./sceneText";
 import { wroteWords } from "./sprintState";
 import { TextTools } from "./TextTools";
@@ -96,10 +97,17 @@ function SharedDraft({
       footnote(() => before.current),
       FootnoteText,
       Collaboration.configure({ document: doc }),
+      RedoKeys,
     ],
     editable: false,
     onTransaction({ transaction }: { transaction: Transaction }) {
-      if (!transaction.docChanged || isChangeOrigin(transaction)) return;
+      // Text of others, and the manuscript that a new draft starts with.
+      if (
+        !transaction.docChanged ||
+        isChangeOrigin(transaction) ||
+        transaction.getMeta("addToHistory") === false
+      )
+        return;
       const text = (doc: PMNode) => doc.textBetween(0, doc.content.size, " ");
       wroteWords(
         () => text(transaction.before),
@@ -148,9 +156,11 @@ function SharedDraft({
     void current.join(save, () => {
       const scene = manuscript();
       if (!scene) throw Error(deleted);
-      ed.commands.setContent(editorBody(scene), {
-        parseOptions: keepSpaces,
-      });
+      // Nobody typed this here, so Undo doesn't take it away.
+      ed.chain()
+        .setMeta("addToHistory", false)
+        .setContent(editorBody(scene), { parseOptions: keepSpaces })
+        .run();
       doc.getMap("meta").set("original", scene.body);
     });
     return () => {

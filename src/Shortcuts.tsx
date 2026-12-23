@@ -3,6 +3,7 @@ import { changeDesk, record, resetKeys, useDesk } from "./desk";
 import { comboOf, composing, keyLabel } from "./keys";
 import { actionNames, actions, shortcutProblem, type Action } from "./bindings";
 import "./desk.css";
+import { t } from "./i18n";
 
 /** Every shortcut that can be changed. Select one, then press the new keys. */
 export function Shortcuts({ game }: { game: boolean }) {
@@ -45,17 +46,18 @@ export function Shortcuts({ game }: { game: boolean }) {
   }
   return (
     <section className="shortcuts" aria-labelledby="shortcuts-title">
-      <h4 id="shortcuts-title">Keyboard shortcuts</h4>
+      <h4 id="shortcuts-title">{t("Keyboard shortcuts")}</h4>
       <small id="shortcuts-help">
-        Select a shortcut and press the new keys. Backspace removes it and
-        Escape keeps it. They work by letter on any keyboard layout.
+        {t(
+          "Select a shortcut and press the new keys. Backspace removes it and Escape keeps it. They work by letter on any keyboard layout.",
+        )}
       </small>
       <table>
         <thead className="sr-only">
           <tr>
-            <th scope="col">Action</th>
-            <th scope="col">Shortcut</th>
-            <th scope="col">Default</th>
+            <th scope="col">{t("Action")}</th>
+            <th scope="col">{t("Shortcut")}</th>
+            <th scope="col">{t("Default")}</th>
           </tr>
         </thead>
         <tbody>
@@ -66,7 +68,7 @@ export function Shortcuts({ game }: { game: boolean }) {
             return (
               <tr key={name}>
                 <th scope="row">
-                  {title}
+                  {t(title)}
                   {error.text && error.name === name && (
                     <small role="alert">{error.text}</small>
                   )}
@@ -76,9 +78,16 @@ export function Shortcuts({ game }: { game: boolean }) {
                     type="button"
                     className="shortcut-keys"
                     aria-label={
-                      title +
-                      " shortcut: " +
-                      (active ? "press new keys" : keyLabel(combo) || "none")
+                      active
+                        ? t("{action} shortcut: press new keys", {
+                            action: t(title),
+                          })
+                        : combo
+                          ? t("{action} shortcut: {keys}", {
+                              action: t(title),
+                              keys: keyLabel(combo),
+                            })
+                          : t("{action} shortcut: none", { action: t(title) })
                     }
                     aria-describedby="shortcuts-help"
                     aria-pressed={active}
@@ -91,16 +100,17 @@ export function Shortcuts({ game }: { game: boolean }) {
                     onBlur={() => active && edit("")}
                     onKeyDown={(e) => press(name, e)}
                   >
-                    {active ? "Press keys…" : keyLabel(combo) || "None"}
+                    {active ? t("Press keys…") : keyLabel(combo) || t("None")}
                   </button>
                 </td>
                 <td>
                   {combo !== usual && (
                     <button
                       type="button"
-                      aria-label={
-                        "Use " + keyLabel(usual) + " for " + title + " again"
-                      }
+                      aria-label={t("Use {keys} for {action} again", {
+                        keys: keyLabel(usual),
+                        action: t(title),
+                      })}
                       onClick={() => {
                         const problem = shortcutProblem(
                           usual,
@@ -112,7 +122,7 @@ export function Shortcuts({ game }: { game: boolean }) {
                         else save(name, usual);
                       }}
                     >
-                      Reset
+                      {t("Reset")}
                     </button>
                   )}
                 </td>
@@ -128,7 +138,7 @@ export function Shortcuts({ game }: { game: boolean }) {
           fail("");
         }}
       >
-        Reset shortcuts
+        {t("Reset shortcuts")}
       </button>
     </section>
   );

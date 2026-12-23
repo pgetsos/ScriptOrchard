@@ -11,7 +11,9 @@ import { counter } from "../limits.ts";
 import { log } from "../log.ts";
 import { audit } from "../migrate.ts";
 import { plainName } from "../linkTokens.ts";
+import { refusal } from "../../shared/message.ts";
 
+// i18n
 export const ended: Record<Exclude<LinkState, "open"> | "unknown", string> = {
   expired: "This link has expired. Ask the person who sent it for a new one.",
   revoked:
@@ -150,9 +152,14 @@ export function linkRoutes(
         error: "One of these chapters is gone. Choose the chapters again.",
       });
     if (links.count(book) >= linksPerProject)
-      return res.status(409).json({
-        error: `This project has ${linksPerProject} links that work, which is the most it can have. End some of them first.`,
-      });
+      return res
+        .status(409)
+        .json(
+          refusal(
+            "This project has {n} links that work, which is the most it can have. End some of them first.",
+            { n: linksPerProject },
+          ),
+        );
     const made = await links.create(
       {
         book,

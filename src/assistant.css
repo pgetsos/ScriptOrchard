@@ -203,7 +203,7 @@
       .grow,
       button:not(
         .mobile-format,
-        [title="Toggle sidebar"],
+        [data-sidebar-toggle],
         [title="Undo"],
         [title="Redo"],
         [title="Writing assistant"],

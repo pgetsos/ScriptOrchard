@@ -90,6 +90,7 @@ export function isNewer(file: unknown) {
       format !== "ScriptOrchard/1")
   );
 }
+// i18n
 export const newerFile =
   "This file was saved by a newer version of Script Orchard. Update Script Orchard to open it.";
 /** What a writer reads before something is read without some of its parts. */

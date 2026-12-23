@@ -4,6 +4,7 @@ import { saveAndLeave } from "./leaving";
 import type { RecentProject } from "./orchard";
 import { projectAddress } from "./route";
 import { api, book, download, recentBooks, type Studio } from "./store";
+import { t } from "./i18n";
 import { notify } from "./ui";
 
 // The menus, linked files and dropped files of the desktop app.
@@ -32,7 +33,11 @@ async function writeLinked(s: Studio) {
       : data,
   );
   if (result)
-    notify("Saved " + source.name + ". Previous version kept beside it.");
+    notify(
+      t("Saved {name}. Previous version kept beside it.", {
+        name: source.name,
+      }),
+    );
 }
 export async function desktopFile(incoming = false) {
   const file = await window.orchard!.importFile(incoming);
@@ -72,7 +77,9 @@ function importProject(s: Studio, file: File) {
     )
   )
     return notify(
-      "Choose a supported file up to 32 MiB or a portable project up to 128 MiB.",
+      t(
+        "Choose a supported file up to 32 MiB or a portable project up to 128 MiB.",
+      ),
       { tone: "error" },
     );
   pending = file;
@@ -99,11 +106,11 @@ export function useDesktopMenu(s: Studio) {
       .then((file) => {
         if (file) handleStartupFile(file);
       })
-      .catch((e) => notify(e.message, { tone: "error" }));
+      .catch((e) => notify(t(e), { tone: "error" }));
     void api<RecentProject[]>("projects")
       .then((projects) => desktop.visit(book, projects))
       .catch(() =>
-        notify("Could not update recent projects.", { tone: "error" }),
+        notify(t("Could not update recent projects."), { tone: "error" }),
       );
   }, [s.user.name]);
   useEffect(() => {
@@ -128,7 +135,7 @@ export function useDesktopMenu(s: Studio) {
       window.orchard?.listen(async (command) => {
         try {
           if (command === "available")
-            return notify("A desktop update is available in Settings.");
+            return notify(t("A desktop update is available in Settings."));
           if (command === "save") return s.saveNow();
           // From the menu of a misspelled word. Words hold no colons.
           const [kind, where, word] = command.split(":");
@@ -144,10 +151,12 @@ export function useDesktopMenu(s: Studio) {
             document.querySelector("dialog[open]")
           ) {
             await window.orchard?.cancelIncoming();
-            return notify("Close the current dialog and open the file again.");
+            return notify(
+              t("Close the current dialog and open the file again."),
+            );
           }
           if (document.querySelector("dialog[open]"))
-            return notify("Close the current dialog first.");
+            return notify(t("Close the current dialog first."));
           if (command === "writeBack") await writeLinked(s);
           if (command === "refreshRecent")
             await window.orchard!.visit(book, await api("projects"));
@@ -155,7 +164,7 @@ export function useDesktopMenu(s: Studio) {
           if (command === "showBackups") await window.orchard!.showBackups();
           if (command === "backupNow") {
             await backupNow(s);
-            notify("Workspace backup created.");
+            notify(t("Workspace backup created."));
           }
           if (command === "recovery") {
             s.open("Settings", "Account");
@@ -182,7 +191,7 @@ export function useDesktopMenu(s: Studio) {
             if (file) importProject(s, file);
           }
         } catch (e: any) {
-          notify(e.message, { tone: "error" });
+          notify(t(e), { tone: "error" });
         }
       }),
     [s],

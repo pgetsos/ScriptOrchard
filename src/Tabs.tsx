@@ -1,3 +1,4 @@
+import type { Opening } from "./pages";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { actionOf } from "./desk";
@@ -5,6 +6,7 @@ import { keep, recallList } from "./local";
 import { actionNames, type Action } from "./bindings";
 import { book, type Studio } from "./store";
 import { sceneLabel } from "./ui";
+import { t } from "./i18n";
 
 // Where each shortcut goes. Find, replace and save belong to other screens.
 const pages: Partial<Record<Action, string>> = {
@@ -16,7 +18,7 @@ const pages: Partial<Record<Action, string>> = {
   workshop: "Workshop",
   shortcut: "Review",
 };
-const dialogs: Partial<Record<Action, string>> = {
+const dialogs: Partial<Record<Action, Opening>> = {
   settings: "Settings",
   exportFile: "Export",
   projects: "Projects",
@@ -91,7 +93,7 @@ export function Tabs({
           data-current={active === r.scene.id}
         >
           <button
-            title="Shift-click to open alongside"
+            title={t("Shift-click to open alongside")}
             onClick={(e) =>
               e.shiftKey && active !== r.scene.id
                 ? s.splitWith(r.scene.id)
@@ -102,8 +104,8 @@ export function Tabs({
           </button>
           {live.length > 1 && (
             <button
-              title="Close scene tab"
-              aria-label={"Close scene tab " + sceneLabel(r)}
+              title={t("Close scene tab")}
+              aria-label={t("Close scene tab {name}", { name: sceneLabel(r) })}
               onClick={() => {
                 const rest = live
                   .filter((x) => x.scene.id !== r.scene.id)
@@ -118,7 +120,7 @@ export function Tabs({
         </div>
       ))}
       <button
-        title="Open another scene"
+        title={t("Open another scene")}
         onClick={() => {
           s.setView("Sidebar", "Outline");
           if (innerWidth > 940) s.showOutline(true);
@@ -129,7 +131,7 @@ export function Tabs({
       </button>
       {s.user.role !== "viewer" && (
         <button className="drafts" onClick={() => s.open("Drafts")}>
-          {s.row.scene.tracking ? "Review edits" : "Drafts"}
+          {s.row.scene.tracking ? t("Review edits") : t("Drafts")}
         </button>
       )}
     </div>

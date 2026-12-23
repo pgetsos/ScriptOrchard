@@ -1,4 +1,5 @@
 import "./desk.css";
+import { t } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 
 const clamp = (n: number, min: number, max: number) =>
@@ -83,8 +84,10 @@ export function Resizer({
       aria-valuenow={now}
       aria-valuemin={min}
       aria-valuemax={max}
-      aria-valuetext={now + (unit === "%" ? "%" : " pixels")}
-      title="Drag to resize, or use the arrow keys. Double-click to reset."
+      aria-valuetext={
+        unit === "%" ? now + "%" : t("{n} pixels", { n: String(now) })
+      }
+      title={t("Drag to resize, or use the arrow keys. Double-click to reset.")}
       onDoubleClick={() => set(usual)}
       onPointerDown={(e) => {
         if (e.button) return;

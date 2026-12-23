@@ -19,10 +19,12 @@ import {
 } from "lucide-react";
 import type { Position, Scene } from "../shared/model";
 import { composing } from "./keys";
+import { list } from "./dates";
+import { t } from "./i18n";
 
 /** The one place that decides how a scene is named in lists and pickers. */
 export const sceneTitle = (scene: Pick<Scene, "title">) =>
-  scene.title.trim() || "Untitled scene";
+  scene.title.trim() || t("Untitled scene");
 export const sceneNumber = (r: Pick<Position, "n" | "si">) =>
   r.n + "." + (r.si + 1);
 export const sceneLabel = (r: Pick<Position, "n" | "si" | "scene">) =>
@@ -31,13 +33,12 @@ export const sceneLabel = (r: Pick<Position, "n" | "si" | "scene">) =>
 export { channel };
 
 /** "A, B and C", or "A, B and 7 more". */
-export function inOneLine(names: string[]) {
-  const [last, ...rest] =
+export const inOneLine = (names: string[]) =>
+  list(
     names.length > 3
-      ? [names.length - 2 + " more", names[1], names[0]]
-      : [...names].reverse();
-  return rest.length ? rest.reverse().join(", ") + " and " + last : last;
-}
+      ? [names[0], names[1], t("{n} more", { n: names.length - 2 })]
+      : names,
+  );
 
 /** A titled card of related settings. */
 export function Group({
@@ -107,8 +108,8 @@ export function Reorder({
         type="button"
         ref={up}
         className="icon"
-        title={"Move " + name + " up"}
-        aria-label={"Move " + name + " up"}
+        title={t("Move {name} up", { name })}
+        aria-label={t("Move {name} up", { name })}
         disabled={disabled || index === 0}
         onClick={go(-1)}
       >
@@ -118,8 +119,8 @@ export function Reorder({
         type="button"
         ref={down}
         className="icon"
-        title={"Move " + name + " down"}
-        aria-label={"Move " + name + " down"}
+        title={t("Move {name} down", { name })}
+        aria-label={t("Move {name} down", { name })}
         disabled={disabled || index === count - 1}
         onClick={go(1)}
       >
@@ -149,10 +150,10 @@ export function leaveDraft(
 ) {
   if (!dirty.current) return leave();
   void ask({
-    title: "Discard this draft?",
-    body: "It hasn’t been saved yet, so leaving loses what you typed.",
-    confirm: "Discard",
-    cancel: "Keep editing",
+    title: t("Discard this draft?"),
+    body: t("It hasn’t been saved yet, so leaving loses what you typed."),
+    confirm: t("Discard"),
+    cancel: t("Keep editing"),
     danger: true,
   }).then((discard) => {
     if (!discard) return stay?.();
@@ -221,7 +222,7 @@ export function AskHost() {
           className="secondary"
           onClick={() => answer(false)}
         >
-          {q.cancel || "Cancel"}
+          {q.cancel || t("Cancel")}
         </button>
         <button
           ref={yes}

@@ -10,6 +10,7 @@ import {
   type Scope,
 } from "./access.ts";
 import { spare } from "./spare.ts";
+import { problem } from "../shared/message.ts";
 
 const DAY = 86400000;
 export const tokenLimit = 20,
@@ -92,8 +93,9 @@ export function tokens(
         .prepare("SELECT count(*) AS n FROM tokens WHERE name=?")
         .get(name)!;
       if (Number(n) >= tokenLimit)
-        throw Error(
-          `You have ${tokenLimit} tokens already. Remove one you no longer use.`,
+        throw problem(
+          "You have {n} tokens already. Remove one you no longer use.",
+          { n: tokenLimit },
         );
       const token = start + randomBytes(32).toString("base64url"),
         id = randomUUID();

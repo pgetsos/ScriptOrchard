@@ -7,6 +7,7 @@ import {
   type Project,
   type Scene,
 } from "../shared/model.ts";
+import { t } from "./i18n.ts";
 
 // Moving things around in the outline. Each function changes the project it is
 // given and answers whether anything moved, so that nothing is announced or
@@ -124,14 +125,21 @@ export function canMove(p: Project, from: string, to: string) {
   );
 }
 
-const named = (title: string, kind: string) =>
-  title.trim() ? "“" + title.trim() + "”" : "the untitled " + kind;
+/** Each kind has its own sentence, as its gender matters in many languages. */
+const named = ({ kind, item }: Found) =>
+  item.title.trim()
+    ? t("“{title}”", { title: item.title.trim() })
+    : kind === "Act"
+      ? t("the untitled act")
+      : kind === "Chapter"
+        ? t("the untitled chapter")
+        : t("the untitled scene");
 /** "Moved “Dusk” to Chapter 2", for the message with Undo. */
 export function moveNotice(p: Project, from: string, to: string) {
   const item = find(p, from),
     target = find(p, to);
-  if (!item || !target) return "Moved";
-  const name = "Moved " + named(item.item.title, item.kind.toLowerCase());
+  if (!item || !target) return t("Moved");
+  const name = named(item);
   if (item.kind === "Scene") {
     const chapter =
       target.kind === "Scene"
@@ -140,13 +148,15 @@ export function moveNotice(p: Project, from: string, to: string) {
           ? target.item
           : target.item.chapters.at(-1);
     if (chapter && chapter !== item.chapter)
-      return (
-        name + " to Chapter " + outline(p).find((r) => r.chapter === chapter)!.n
-      );
+      return t("Moved {name} to Chapter {n}", {
+        name,
+        n: outline(p).find((r) => r.chapter === chapter)!.n,
+      });
   }
   if (item.kind === "Chapter" && target.kind !== "Scene") {
     const act = target.kind === "Act" ? target.item : target.act;
-    if (act !== item.act) return name + " to Act " + (p.acts.indexOf(act) + 1);
+    if (act !== item.act)
+      return t("Moved {name} to Act {n}", { name, n: p.acts.indexOf(act) + 1 });
   }
-  return name;
+  return t("Moved {name}", { name });
 }

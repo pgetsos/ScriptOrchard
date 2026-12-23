@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { updateCast } from "../shared/conversations.ts";
+import { updateCast } from "../shared/speakers.ts";
 import { reconcile } from "../shared/merge.ts";
 import type { Project } from "../shared/model.ts";
 import { stored } from "../shared/schema.ts";

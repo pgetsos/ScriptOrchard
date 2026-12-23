@@ -1,3 +1,4 @@
+// i18n
 export const presets = {
   writing: {
     name: "Novelist",

@@ -6,6 +6,8 @@ import { useState } from "react";
 import { MissingFiles } from "./hosting";
 import { ask } from "./ui";
 import { api, type Studio } from "./store";
+import { decimal, exactly } from "./dates";
+import { plural, t } from "./i18n";
 // Settings shows two-step sign-in under Account and the owner tools under
 // Workspace. Without a section both appear.
 export function Controls({
@@ -34,8 +36,8 @@ export function Controls({
       report(undefined);
       fail(
         verify
-          ? "Could not test this backup. Try again."
-          : "Backup status is unavailable. Reopen this panel to refresh.",
+          ? t("Could not test this backup. Try again.")
+          : t("Backup status is unavailable. Reopen this panel to refresh."),
       );
     }
   }
@@ -60,7 +62,7 @@ export function Controls({
     try {
       await fn();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
@@ -71,9 +73,11 @@ export function Controls({
         action === "disable" &&
         factor.recovered &&
         !(await ask({
-          title: "Disable two-step sign-in?",
-          body: "You signed in with a recovery code. Set up a new authenticator after disabling the old one.",
-          confirm: "Disable",
+          title: t("Disable two-step sign-in?"),
+          body: t(
+            "You signed in with a recovery code. Set up a new authenticator after disabling the old one.",
+          ),
+          confirm: t("Disable"),
           danger: true,
         }))
       )
@@ -88,10 +92,12 @@ export function Controls({
       name &&
       !(await ask({
         title: scene
-          ? "Restore this scene’s text?"
-          : "Restore from " + name + "?",
-        body: "A safety copy will be saved first. Account settings and shared Codex entries stay current.",
-        confirm: scene ? "Restore scene text" : "Restore project",
+          ? t("Restore this scene’s text?")
+          : t("Restore from {name}?", { name }),
+        body: t(
+          "A safety copy will be saved first. Account settings and shared Codex entries stay current.",
+        ),
+        confirm: scene ? t("Restore scene text") : t("Restore project"),
         danger: true,
       }))
     )
@@ -102,9 +108,9 @@ export function Controls({
       const files = await api("copies", "POST", request).catch(async (e) => {
         if (!e.lost) throw e;
         const accept = await ask({
-          title: "Restore without some of its data?",
-          body: e.message,
-          confirm: "Restore anyway",
+          title: t("Restore without some of its data?"),
+          body: t(e),
+          confirm: t("Restore anyway"),
           danger: true,
         });
         return accept && api("copies", "POST", { ...request, accept });
@@ -119,9 +125,9 @@ export function Controls({
   async function remove(name: string) {
     if (
       !(await ask({
-        title: "Delete " + name + "?",
-        body: "The backup is removed permanently. This can’t be undone.",
-        confirm: "Delete backup",
+        title: t("Delete {name}?", { name }),
+        body: t("The backup is removed permanently. This can’t be undone."),
+        confirm: t("Delete backup"),
         danger: true,
       }))
     )
@@ -141,21 +147,23 @@ export function Controls({
     <>
       {section !== "owner" && (
         <details
+          data-setting="two-step"
           onToggle={(e) => {
             if (e.currentTarget.open)
               run(async () => change(await api("factor")));
           }}
         >
-          <summary>Two-step sign-in</summary>
+          <summary>{t("Two-step sign-in")}</summary>
           {factor.passkeys && (
             <p>
-              The second step is a passkey. You can turn it off here with a
-              recovery code, or under Passkeys with one of your devices.
+              {t(
+                "The second step is a passkey. You can turn it off here with a recovery code, or under Passkeys with one of your devices.",
+              )}
             </p>
           )}
           {!desktop && (
             <label>
-              Current password
+              {t("Current password")}
               <input
                 type="password"
                 autoComplete="current-password"
@@ -166,25 +174,26 @@ export function Controls({
           )}
           {factor.recovered && (
             <p>
-              You signed in with a recovery code. You can disable the lost
-              authenticator and set up a new one before closing the app.
+              {t(
+                "You signed in with a recovery code. You can disable the lost authenticator and set up a new one before closing the app.",
+              )}
             </p>
           )}
           {factor.codes?.length ? (
             <section>
-              Save these single-use recovery codes now.
+              {t("Save these single-use recovery codes now.")}
               <pre>{factor.codes.join("\n")}</pre>
             </section>
           ) : null}
           {factor.image && (
             <>
-              <img alt="Authenticator QR code" src={factor.image} />
+              <img alt={t("Authenticator QR code")} src={factor.image} />
               <p>{factor.key}</p>
             </>
           )}
           {!factor.recovered && (factor.enabled || factor.image) && (
             <label>
-              Code
+              {t("Code")}
               <input
                 autoComplete="one-time-code"
                 value={code}
@@ -201,16 +210,17 @@ export function Controls({
             }
           >
             {factor.enabled
-              ? "Disable two-step sign-in"
+              ? t("Disable two-step sign-in")
               : factor.image
-                ? "Verify and enable"
-                : "Set up authenticator"}
+                ? t("Verify and enable")
+                : t("Set up authenticator")}
           </button>
         </details>
       )}
       {s.user.role === "owner" && section !== "factor" && (
         <>
           <details
+            data-setting="backups"
             onToggle={(e) => {
               if (e.currentTarget.open)
                 run(async () => {
@@ -220,71 +230,82 @@ export function Controls({
             }}
           >
             <summary>
-              {desktop ? "Back up and restore" : "Server backups"}
+              {desktop ? t("Back up and restore") : t("Server backups")}
             </summary>
             {!health && busy && (
               <section className="stack backup-health" aria-hidden="true">
-                <strong>Checking backups…</strong>
+                <strong>{t("Checking backups…")}</strong>
               </section>
             )}
             {health && (
               <section
-                aria-label="Backup health"
+                aria-label={t("Backup health")}
                 className="stack backup-health"
               >
                 <strong>
-                  {health.count} workspace{" "}
-                  {health.count === 1 ? "backup" : "backups"} ·{" "}
-                  {(health.free / 1073741824).toFixed(1)} GiB free
+                  {plural(health.count, {
+                    one: "{n} workspace backup",
+                    other: "{n} workspace backups",
+                  })}{" "}
+                  ·{" "}
+                  {t("{size} GiB free", {
+                    size: decimal(health.free / 1073741824),
+                  })}
                 </strong>
                 {health.low && (
                   <p role="alert">
-                    Low disk space. Free space on the workspace or backup drive
-                    before continuing.
+                    {t(
+                      "Low disk space. Free space on the workspace or backup drive before continuing.",
+                    )}
                   </p>
                 )}
                 <MissingFiles missing={health.missing} />
                 {health.latest ? (
                   <>
                     <small>
-                      Latest ·{" "}
-                      {new Date(health.latest.modified).toLocaleString()} ·{" "}
-                      {(health.latest.size / 1048576).toFixed(1)} MiB
+                      {t("Latest")} · {exactly(health.latest.modified)} ·{" "}
+                      {decimal(health.latest.size / 1048576)} MiB
                     </small>
                     <button
                       disabled={busy}
                       onClick={() => run(() => check(true))}
                     >
-                      Test latest backup in isolation
+                      {t("Test latest backup in isolation")}
                     </button>
                     {health.verified !== undefined && (
                       <p role="status">
                         {!health.verified
-                          ? "Restore test failed. Keep earlier backups."
+                          ? t("Restore test failed. Keep earlier backups.")
                           : health.whole === false
-                            ? "Restore test passed, but this backup lacks files that a project uses."
-                            : "Restore test passed"}
+                            ? t(
+                                "Restore test passed, but this backup lacks files that a project uses.",
+                              )
+                            : t("Restore test passed")}
                       </p>
                     )}
                   </>
                 ) : (
                   <small>
-                    Create your first backup before making major changes.
+                    {t("Create your first backup before making major changes.")}
                   </small>
                 )}
               </section>
             )}
             <p>
-              Snapshots include all projects and images. Restore affects the
-              open project only.{" "}
+              {t(
+                "Snapshots include all projects and images. Restore affects the open project only.",
+              )}{" "}
               {desktop
-                ? "The app makes a safety copy before restoring and keeps the newest 20"
-                : "The server keeps a daily copy and the newest 20"}{" "}
-              manual or pre-restore copies.
+                ? t(
+                    "The app makes a safety copy before restoring and keeps the newest 20 manual or pre-restore copies.",
+                  )
+                : t(
+                    "The server keeps a daily copy and the newest 20 manual or pre-restore copies.",
+                  )}
             </p>
             {!desktop && (
               <label>
-                Owner password
+                {t("Owner password")}
                 <input
                   type="password"
                   value={backupPassword}
@@ -297,7 +318,7 @@ export function Controls({
               disabled={busy || (!desktop && !backupPassword)}
               onClick={() => copy()}
             >
-              Create backup
+              {t("Create backup")}
             </button>
             {preview && (
               <section className="stack">
@@ -305,8 +326,11 @@ export function Controls({
                   {preview.project.title} · {preview.name}
                 </h3>
                 <small>
-                  Verified SQLite copy · {outline(preview.project).length}{" "}
-                  scenes
+                  {t("Verified SQLite copy")} ·{" "}
+                  {plural(outline(preview.project).length, {
+                    one: "{n} scene",
+                    other: "{n} scenes",
+                  })}
                 </small>
                 <Compare
                   before={preview.project}
@@ -326,22 +350,24 @@ export function Controls({
                   return (
                     <details key={scene.id}>
                       <summary>
-                        {scene.title || "Scene " + (i + 1)} ·{" "}
+                        {scene.title || t("Scene {n}", { n: i + 1 })} ·{" "}
                         {current
-                          ? "changed"
-                          : "deleted · recover in first chapter"}
+                          ? t("changed")
+                          : t("deleted · recover in first chapter")}
                       </summary>
                       <p className="preserve">{sceneText(scene)}</p>
                       <button
                         disabled={busy || (!desktop && !backupPassword)}
                         onClick={() => copy(preview.name, scene.id)}
                       >
-                        Restore scene text
+                        {t("Restore scene text")}
                       </button>
                     </details>
                   );
                 })}
-                <button onClick={() => show(undefined)}>Close preview</button>
+                <button onClick={() => show(undefined)}>
+                  {t("Close preview")}
+                </button>
               </section>
             )}
             {files.map((f) => (
@@ -362,20 +388,20 @@ export function Controls({
                     })
                   }
                 >
-                  Verify and compare
+                  {t("Verify and compare")}
                 </button>
                 <button
                   disabled={busy || (!desktop && !backupPassword)}
                   onClick={() => copy(f)}
                 >
-                  Restore project
+                  {t("Restore project")}
                 </button>
                 <button
                   className="danger"
                   disabled={busy || (!desktop && !backupPassword)}
                   onClick={() => remove(f)}
                 >
-                  Delete
+                  {t("Delete")}
                 </button>
               </div>
             ))}
@@ -388,6 +414,49 @@ export function Controls({
   );
 }
 
+// What the audit log calls an event. Its details stay as they were recorded.
+// i18n
+const events = [
+  "Access token",
+  "Access tokens",
+  "Account",
+  "AI access",
+  "AI endpoint",
+  "Autosave",
+  "Backup",
+  "Check for new releases",
+  "Closed shared draft",
+  "Co-owners",
+  "Comment",
+  "Created",
+  "Deleted project",
+  "Import",
+  "Invitation",
+  "Off-site backups",
+  "Passkey",
+  "Passkey refused",
+  "Passkeys",
+  "Password",
+  "Reader link",
+  "Recovered",
+  "Removed media",
+  "Restore",
+  "Sessions",
+  "Shared draft",
+  "Sign in",
+  "Sign-in failed",
+  "Signed out",
+  "Snapshot",
+  "Universe",
+  "Uploaded",
+  "Webhook",
+];
+/** "Autosave #12" in the language of the interface. */
+function eventName(action: string) {
+  const [name, revision] = action.split(" #");
+  if (!events.includes(name)) return action;
+  return t(name) + (revision ? " #" + revision : "");
+}
 type Entry = {
   id: number;
   stamp: number;
@@ -415,13 +484,14 @@ function AuditLog({
     });
   return (
     <details
+      data-setting="audit"
       onToggle={(e) => {
         if (e.currentTarget.open) void load(show);
       }}
     >
-      <summary>Audit log</summary>
+      <summary>{t("Audit log")}</summary>
       <label>
-        Show
+        {t("Show")}
         <select
           value={show}
           onChange={(e) => {
@@ -429,24 +499,24 @@ function AuditLog({
             void load(e.target.value);
           }}
         >
-          <option value="">Everything</option>
-          <option value="account">Sign-ins, accounts and backups</option>
-          <option value="edits">Project edits</option>
+          <option value="">{t("Everything")}</option>
+          <option value="account">{t("Sign-ins, accounts and backups")}</option>
+          <option value="edits">{t("Project edits")}</option>
         </select>
       </label>
       {list.map((x) => (
         <section key={x.id}>
           <strong>
-            {x.actor} · {x.action}
+            {x.actor} · {eventName(x.action)}
           </strong>
           <p>{x.detail}</p>
-          <small>{new Date(x.stamp).toLocaleString()}</small>
+          <small>{exactly(x.stamp)}</small>
         </section>
       ))}
-      {!list.length && !busy && <p>No entries.</p>}
+      {!list.length && !busy && <p>{t("No entries.")}</p>}
       {more && (
         <button disabled={busy} onClick={() => void load(show, list)}>
-          Show older entries
+          {t("Show older entries")}
         </button>
       )}
     </details>

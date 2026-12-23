@@ -1,9 +1,9 @@
 // Changes one part of a project without copying the rest. Whatever stays the
 // same is the same object afterwards, so views and saving can skip it.
 
-import { speakers } from "./conversations.ts";
 import type { Project } from "./model.ts";
 import { copy } from "./patch.ts";
+import { speakers } from "./speakers.ts";
 
 type Part = Record<string, unknown>;
 const isObject = (x: unknown): x is Part => typeof x === "object" && x !== null;

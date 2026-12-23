@@ -21,6 +21,7 @@ import {
   type Activity,
 } from "./wordGoals";
 import { composing } from "./keys";
+import { number, plural, t } from "./i18n";
 
 const SprintStart = lazy(() =>
   import("./Sprint").then((m) => ({ default: m.SprintStart })),
@@ -94,7 +95,7 @@ export function GoalFields({ s, scene }: { s: Studio; scene?: Scene }) {
   return (
     <div className="goal-fields">
       <label>
-        Daily word goal
+        {t("Daily word goal")}
         <input
           type="number"
           min={0}
@@ -106,7 +107,7 @@ export function GoalFields({ s, scene }: { s: Studio; scene?: Scene }) {
       </label>
       {scene && (
         <label>
-          Scene word target
+          {t("Scene word target")}
           <input
             type="number"
             min={0}
@@ -126,7 +127,7 @@ export function GoalFields({ s, scene }: { s: Studio; scene?: Scene }) {
         </label>
       )}
       <label>
-        Manuscript word target
+        {t("Manuscript word target")}
         <input
           type="number"
           min={0}
@@ -143,7 +144,7 @@ export function GoalFields({ s, scene }: { s: Studio; scene?: Scene }) {
         />
       </label>
       <label>
-        Deadline
+        {t("Deadline")}
         <input
           type="date"
           value={s.p.deadline || ""}
@@ -177,24 +178,23 @@ export function paceText(
     today: day,
     writtenToday: today,
   });
-  const head =
-    "Manuscript " +
-    total.toLocaleString() +
-    " of " +
-    target.toLocaleString() +
-    " words";
+  const head = t("Manuscript {n} of {target} words", { n: total, target });
   if (!plan) return head;
-  if (!plan.remaining) return head + " · target reached";
-  if (plan.overdue) return head + " · deadline passed";
+  if (!plan.remaining) return head + " · " + t("target reached");
+  if (plan.overdue) return head + " · " + t("deadline passed");
   if (!Number.isFinite(plan.perDay))
-    return head + " · " + plan.remaining.toLocaleString() + " to go";
+    return head + " · " + t("{n} to go", { n: plan.remaining });
   return (
     head +
-    " · about " +
-    plan.perDay.toLocaleString() +
-    " words a day for " +
-    plan.days +
-    (plan.days === 1 ? " day" : " days")
+    " · " +
+    plural(
+      plan.days,
+      {
+        one: "about {words} words a day for {n} day",
+        other: "about {words} words a day for {n} days",
+      },
+      { words: plan.perDay },
+    )
   );
 }
 /** Goals belong to the people who write. */
@@ -229,12 +229,10 @@ function Meter({
   const plan = paceText(s, total, today, day);
   const summary = [
     goal
-      ? today.toLocaleString() + " of " + goal.toLocaleString() + " words today"
-      : signed(today) + " words today",
-    signed(session) + " this session",
-    target
-      ? "scene " + words.toLocaleString() + " of " + target.toLocaleString()
-      : "",
+      ? t("{n} of {goal} words today", { n: today, goal })
+      : t("{n} words today", { n: signed(today) }),
+    t("{n} this session", { n: signed(session) }),
+    target ? t("scene {n} of {target}", { n: words, target }) : "",
     plan,
   ]
     .filter(Boolean)
@@ -253,7 +251,7 @@ function Meter({
     >
       {goal > 0 && (
         <progress
-          aria-label="Daily word goal progress"
+          aria-label={t("Daily word goal progress")}
           max={goal}
           value={Math.max(0, Math.min(goal, today))}
           title={summary}
@@ -272,13 +270,12 @@ function Meter({
             say what they see. The summary describes it in words. */}
         {!goal && <Target aria-hidden="true" />}
         <span>
-          {goal
-            ? today.toLocaleString() + " / " + goal.toLocaleString()
-            : signed(today)}{" "}
-          today
+          {t("{n} today", {
+            n: goal ? number(today) + " / " + number(goal) : signed(today),
+          })}
         </span>{" "}
-        <small>{signed(session)} session</small>
-        <span className="sr-only">, writing goals</span>
+        <small>{t("{n} session", { n: signed(session) })}</small>
+        <span className="sr-only">{t(", writing goals")}</span>
       </button>
       <span id={id + "-summary"} hidden>
         {summary}
@@ -286,26 +283,30 @@ function Meter({
       {target > 0 && (
         <progress
           className="scene-goal"
-          aria-label={
-            "Scene word target progress: " +
-            words.toLocaleString() +
-            " of " +
-            target.toLocaleString()
-          }
+          aria-label={t("Scene word target progress: {n} of {target}", {
+            n: words,
+            target,
+          })}
           max={target}
           value={Math.min(target, words)}
-          title={"Scene " + Math.round(share(words, target) * 100) + "%"}
+          title={t("Scene {n}%", {
+            n: Math.round(share(words, target) * 100),
+          })}
           onClick={() => setOpen(!open)}
         />
       )}
       {open && (
-        <div className="goal-popover" role="dialog" aria-label="Writing goals">
+        <div
+          className="goal-popover"
+          role="dialog"
+          aria-label={t("Writing goals")}
+        >
           <div className="flow">
-            <strong>Writing goals</strong>
+            <strong>{t("Writing goals")}</strong>
             <div className="grow" />
             <button
-              title="Close goals"
-              aria-label="Close goals"
+              title={t("Close goals")}
+              aria-label={t("Close goals")}
               onClick={() => setOpen(false)}
             >
               <X />
@@ -313,23 +314,26 @@ function Meter({
           </div>
           <p>
             {goal
-              ? today.toLocaleString() +
-                " of " +
-                goal.toLocaleString() +
-                " words today"
-              : signed(today) + " net words today"}{" "}
-            · {signed(session)} this session
+              ? t("{n} of {goal} words today", { n: today, goal })
+              : t("{n} net words today", { n: signed(today) })}{" "}
+            · {t("{n} this session", { n: signed(session) })}
           </p>
           {target > 0 && (
             <p>
-              This scene: {words.toLocaleString()} of {target.toLocaleString()}{" "}
-              words
+              {t("This scene: {n} of {target} words", { n: words, target })}
             </p>
           )}
           <small>
-            {Math.floor((Date.now() - started) / 60000)} minutes since opening ·{" "}
-            {Math.round(session / Math.max(1, (Date.now() - started) / 60000))}{" "}
-            net words/min
+            {plural(Math.floor((Date.now() - started) / 60000), {
+              one: "{n} minute since opening",
+              other: "{n} minutes since opening",
+            })}{" "}
+            ·{" "}
+            {t("{n} net words/min", {
+              n: Math.round(
+                session / Math.max(1, (Date.now() - started) / 60000),
+              ),
+            })}
           </small>
           {plan && <p>{plan}</p>}
           <GoalFields s={s} scene={scene} />
@@ -337,7 +341,7 @@ function Meter({
             <SprintStart s={s} close={() => setOpen(false)} />
           </Suspense>
           <small>
-            Daily totals follow your own date and count net words saved.
+            {t("Daily totals follow your own date and count net words saved.")}
           </small>
         </div>
       )}

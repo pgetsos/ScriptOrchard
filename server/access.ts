@@ -26,6 +26,7 @@ export type User = {
  * What a role may do in a project. Code asks for an ability, never for a role
  * name, so a new role is one more line here.
  */
+// i18n: keys
 const abilities = {
   // Reads the copy that shared/reader.ts makes, and nothing else.
   viewer: ["read"],
@@ -54,6 +55,7 @@ export const can = (role: Role, ability: Ability) =>
   (abilities[role] as readonly Ability[] | undefined)?.includes(ability) ??
   false;
 
+// i18n
 export const refusals: Record<Ability | "account", string> = {
   read: "Your account has no access to this project.",
   comment: "Your account can read this project, but not its comments.",
@@ -126,6 +128,7 @@ export const routes: Record<string, Need | Rule> = {
   "PUT /api/writing-tools": "account",
   "PUT /api/prompts": "account",
   "PUT /api/dictionary": "account",
+  "PUT /api/language": "account",
   "GET /api/projects": "account",
   // Only ever about the person who asks.
   "GET /api/writing": "account",

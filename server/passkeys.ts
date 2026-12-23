@@ -10,6 +10,7 @@ import { z } from "zod";
 import { log } from "./log.ts";
 import { audit } from "./migrate.ts";
 import { hostName, isHttps, isLocalName, isLoopback } from "./network.ts";
+import { problem } from "../shared/message.ts";
 
 /** Loaded when somebody uses a passkey, because it takes a while. */
 const webauthn = () => import("@simplewebauthn/server");
@@ -45,6 +46,7 @@ export function siteOf(
       problem: `Passkeys need a name instead of a number. Open http://localhost${/:\d+$/.exec(host)?.[0] ?? ""} on this computer.`,
     };
   if (!isHttps(req) || !name || isIP(name))
+    // i18n
     return {
       problem:
         "Passkeys need HTTPS and a host name. Open the workspace at its https address, or at localhost on the server itself.",
@@ -282,8 +284,10 @@ export function passkeys(db: DatabaseSync, publicUrl = "") {
       const from = siteFor(req),
         list = rows(name);
       if (list.length >= passkeyLimit)
-        throw new PasskeyError(
-          `An account can have ${passkeyLimit} passkeys. Remove one first.`,
+        throw problem(
+          "An account can have {n} passkeys. Remove one first.",
+          { n: passkeyLimit },
+          PasskeyError,
         );
       // Tells accounts apart on the device without naming them.
       const handle = list.length

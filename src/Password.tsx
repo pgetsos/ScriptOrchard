@@ -1,9 +1,7 @@
 import "./accounts.css";
 import { useState } from "react";
 import { api } from "./store";
-
-const revoked = (n: number) =>
-  n === 1 ? "1 other session" : n + " other sessions";
+import { plural, T, t } from "./i18n";
 
 /** Changes the password of the signed-in account. */
 export function PasswordForm({
@@ -21,7 +19,7 @@ export function PasswordForm({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   async function change() {
-    if (next !== again) return fail("The new passwords do not match.");
+    if (next !== again) return fail(t("The new passwords do not match."));
     wait(true);
     fail("");
     say("");
@@ -33,10 +31,15 @@ export function PasswordForm({
       setCurrent("");
       setNext("");
       setAgain("");
-      say("Password changed. Signed out " + revoked(result.revoked) + ".");
+      say(
+        plural(result.revoked, {
+          one: "Password changed. Signed out {n} other session.",
+          other: "Password changed. Signed out {n} other sessions.",
+        }),
+      );
       done();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }
@@ -70,17 +73,20 @@ export function PasswordForm({
     >
       {owner && (
         <small>
-          The password you choose here replaces <code>WRITER_PASSWORD</code> for
-          signing in. If you forget it, set a new <code>WRITER_PASSWORD</code>{" "}
-          in the server’s environment and restart the server. That becomes your
-          password again and signs out every device.
+          <T
+            text="The password you choose here replaces <1/> for signing in. If you forget it, set a new <2/> in the server’s environment and restart the server. That becomes your password again and signs out every device."
+            parts={{
+              1: <code>WRITER_PASSWORD</code>,
+              2: <code>WRITER_PASSWORD</code>,
+            }}
+          />
         </small>
       )}
-      {field("Current password", current, setCurrent, false)}
-      {field("New password · 16+ characters", next, setNext)}
-      {field("Repeat new password", again, setAgain)}
+      {field(t("Current password"), current, setCurrent, false)}
+      {field(t("New password · 16+ characters"), next, setNext)}
+      {field(t("Repeat new password"), again, setAgain)}
       <button disabled={busy || !current || !next || !again}>
-        Change password
+        {t("Change password")}
       </button>
       {status && <small role="status">{status}</small>}
       {error && <p role="alert">{error}</p>}

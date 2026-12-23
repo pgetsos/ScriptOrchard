@@ -3,7 +3,9 @@ import type { Studio } from "./store";
 import { id, outline } from "../shared/model";
 import { sceneLabel, sceneNumber, sceneTitle } from "./ui";
 import { linesByScene, measures } from "./scenes";
+import { plural, T, t } from "./i18n";
 
+// i18n: name, low, high
 const series = [
   {
     field: "tension",
@@ -26,9 +28,9 @@ export function Pacing({ s }: { s: Studio }) {
   const set = (id: string) => s.setView("Pacing scene", id);
   const metrics = (
     [
-      { key: "seconds", label: "Dialogue seconds" },
-      { key: "branches", label: "Branch points" },
-      { key: "words", label: "Manuscript words" },
+      { key: "seconds", label: t("Dialogue seconds") },
+      { key: "branches", label: t("Branch points") },
+      { key: "words", label: t("Manuscript words") },
     ] as const
   ).filter((m) => s.gameTools || m.key === "words");
   const [metric, show] = useState<"seconds" | "branches" | "words" | "">("");
@@ -70,33 +72,34 @@ export function Pacing({ s }: { s: Studio }) {
   return (
     <section className="pacing stack">
       <div className="flow">
-        <h2 className="grow">Tension and tone</h2>
-        <div className="legend" aria-label="Legend">
+        <h2 className="grow">{t("Tension and tone")}</h2>
+        <div className="legend" aria-label={t("Legend")}>
           {series.map((x) => (
             <span key={x.field}>
-              <i style={{ background: x.color }} className={x.field} /> {x.name}{" "}
-              ({x.low} → {x.high})
+              <i style={{ background: x.color }} className={x.field} />{" "}
+              {t(x.name)} ({t(x.low)} → {t(x.high)})
             </span>
           ))}
           <span>
-            <i className="hollow" /> Not rated yet
+            <i className="hollow" /> {t("Not rated yet")}
           </span>
         </div>
       </div>
       {!rated && (
         <p className="hint-text">
-          No scene is rated yet. Choose a scene below, or click a column in the
-          chart, and set its tension and tone.
+          {t(
+            "No scene is rated yet. Choose a scene below, or click a column in the chart, and set its tension and tone.",
+          )}
         </p>
       )}
       <div className="scene-filters">
         <label>
-          Pacing overlay
+          {t("Pacing overlay")}
           <select
             value={metric}
             onChange={(e) => show(e.target.value as typeof metric)}
           >
-            <option value="">Ratings only</option>
+            <option value="">{t("Ratings only")}</option>
             {metrics.map((m) => (
               <option key={m.key} value={m.key}>
                 {m.label}
@@ -104,7 +107,11 @@ export function Pacing({ s }: { s: Studio }) {
             ))}
           </select>
         </label>
-        {metric && <small>Bars use a separate scale from 0 to {peak}.</small>}
+        {metric && (
+          <small>
+            {t("Bars use a separate scale from 0 to {n}.", { n: peak })}
+          </small>
+        )}
         <small role="status">
           {metrics
             .map((m) => m.label + " · " + values[rows.indexOf(row)][m.key])
@@ -115,8 +122,12 @@ export function Pacing({ s }: { s: Studio }) {
         <svg
           width={width}
           height={height}
+          direction="ltr"
           role="img"
-          aria-label={"Tension and tone across " + rows.length + " scenes"}
+          aria-label={plural(rows.length, {
+            one: "Tension and tone across {n} scene",
+            other: "Tension and tone across {n} scenes",
+          })}
         >
           {[0, 5, 10].map((v) => (
             <g key={v}>
@@ -267,11 +278,13 @@ export function Pacing({ s }: { s: Studio }) {
             ) : null,
           )}
         </svg>
-        <small>Scenes (chapter.scene) · dashed lines separate chapters</small>
+        <small>
+          {t("Scenes (chapter.scene) · dashed lines separate chapters")}
+        </small>
       </div>
       <div className="panel pace-editor">
         <label>
-          Scene
+          {t("Scene")}
           <select value={row.scene.id} onChange={(e) => set(e.target.value)}>
             {rows.map((r) => (
               <option key={r.scene.id} value={r.scene.id}>
@@ -287,8 +300,15 @@ export function Pacing({ s }: { s: Studio }) {
               <label>
                 <span>
                   <i style={{ background: sr.color }} className={sr.field} />{" "}
-                  {sr.name} · {sr.low} to {sr.high}:{" "}
-                  <strong>{v ?? "not rated"}</strong>
+                  <T
+                    text="{name} · {low} to {high}: <1/>"
+                    values={{
+                      name: t(sr.name),
+                      low: t(sr.low),
+                      high: t(sr.high),
+                    }}
+                    parts={{ 1: <strong>{v ?? t("not rated")}</strong> }}
+                  />
                 </span>
                 <input
                   type="range"
@@ -319,7 +339,7 @@ export function Pacing({ s }: { s: Studio }) {
                     })
                   }
                 >
-                  Clear
+                  {t("Clear")}
                 </button>
               )}
             </div>
@@ -329,7 +349,7 @@ export function Pacing({ s }: { s: Studio }) {
           className="secondary self-start"
           onClick={() => s.go(row.scene.id)}
         >
-          Open {sceneTitle(row.scene)}
+          {t("Open {name}", { name: sceneTitle(row.scene) })}
         </button>
       </div>
     </section>

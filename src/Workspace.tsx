@@ -3,14 +3,16 @@ import { Menu, PanelLeft } from "lucide-react";
 import { changeDesk, defaultLooks, ranges, useDesk } from "./desk";
 import { Resizer, useWindowWidth } from "./Resizer";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 // Parts of the frame around every page.
 
 export function SidebarToggle({ s }: { s: Studio }) {
   return (
     <button
-      title="Toggle sidebar"
-      aria-label={s.side ? "Hide sidebar" : "Show sidebar"}
+      data-sidebar-toggle=""
+      title={t("Toggle sidebar")}
+      aria-label={s.side ? t("Hide sidebar") : t("Show sidebar")}
       aria-expanded={s.side}
       aria-controls={s.side ? "navigation" : undefined}
       onClick={() => s.toggleSide(!s.side)}
@@ -35,8 +37,10 @@ export function Handle({ chat = false }: { chat?: boolean }) {
   return (
     <div className="grip" ref={root}>
       <button
-        title="Drag panel to either side"
-        aria-label={chat ? "Switch assistant side" : "Switch sidebar side"}
+        title={t("Drag panel to either side")}
+        aria-label={
+          chat ? t("Switch assistant side") : t("Switch sidebar side")
+        }
         onClick={() =>
           changeDesk({ [side]: desk[side] === "Left" ? "Right" : "Left" })
         }
@@ -49,7 +53,7 @@ export function Handle({ chat = false }: { chat?: boolean }) {
         ⠿
       </button>
       <Resizer
-        label={chat ? "Resize assistant" : "Resize outline"}
+        label={chat ? t("Resize assistant") : t("Resize outline")}
         controls={chat ? undefined : "outline-pane"}
         value={desk[size]}
         min={min}

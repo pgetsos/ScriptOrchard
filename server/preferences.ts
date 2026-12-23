@@ -1,4 +1,5 @@
-// Settings that belong to one writer: workspace presets, prompts and words.
+// Settings that belong to one writer: workspace presets, prompts, words and
+// the language of the interface.
 import type { DatabaseSync } from "node:sqlite";
 import {
   isPreset,
@@ -44,11 +45,23 @@ export function preferences(db: DatabaseSync) {
       JSON.parse(String(read("dictionary:" + name) ?? "[]")),
     setWords: (name: string, words: string[]) =>
       write("dictionary:" + name, JSON.stringify(words)),
+    /** The language of the interface. Null follows the browser. */
+    language: (name: string) => {
+      const code = read("language:" + name);
+      return code === undefined ? null : String(code);
+    },
+    setLanguage(name: string, code: string | null) {
+      if (code === null) drop("language:" + name);
+      else write("language:" + name, code);
+    },
     /** Everything above, when an account is removed. */
     forget: (name: string) =>
       db
-        .prepare("DELETE FROM settings WHERE key IN (?,?,?) OR instr(key,?)=1")
+        .prepare(
+          "DELETE FROM settings WHERE key IN (?,?,?,?) OR instr(key,?)=1",
+        )
         .run(
+          "language:" + name,
           "tools:" + name,
           "prompts:" + name,
           "dictionary:" + name,

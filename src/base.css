@@ -250,3 +250,17 @@ select:focus-visible {
   :is(button.link-entry, .appearances button, button.codex-back) {
   color: var(--accent);
 }
+/* Arrows that mean "back" and "on" turn around with the interface. Other
+   icons can have the class "mirror", see text.css. */
+:root[dir="rtl"]
+  :is(
+    .lucide-arrow-left,
+    .lucide-arrow-right,
+    .lucide-chevron-left,
+    .lucide-chevron-right,
+    .lucide-chevrons-left,
+    .lucide-chevrons-right,
+    .lucide-panel-left
+  ) {
+  transform: scaleX(-1);
+}

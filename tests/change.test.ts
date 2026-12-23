@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { change } from "../shared/change.ts";
-import { updateCast } from "../shared/conversations.ts";
+import { updateCast } from "../shared/speakers.ts";
 import { outline, type Project } from "../shared/model.ts";
 import { copy, same, share } from "../shared/patch.ts";
 import { random, randomEdit, sampleBook } from "./random.ts";

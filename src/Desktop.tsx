@@ -15,6 +15,15 @@ import type {
   Startup,
   Updates,
 } from "./orchard";
+import { exactly } from "./dates";
+import { t } from "./i18n";
+
+// i18n
+const transfers = {
+  export: "Export encrypted workspace…",
+  restore: "Restore workspace…",
+  move: "Move workspace on exit…",
+};
 
 export function DesktopPreferences({
   s,
@@ -38,7 +47,7 @@ export function DesktopPreferences({
     try {
       await task();
     } catch (e: any) {
-      notify(e.message, { tone: "error", seconds: 10 });
+      notify(t(e), { tone: "error", seconds: 10 });
     } finally {
       wait(false);
     }
@@ -65,7 +74,7 @@ export function DesktopPreferences({
         );
       }
     };
-    void load().catch((e) => fail(e.message));
+    void load().catch((e) => fail(t(e)));
   }, [desktop, backups]);
   async function orphan(
     item: RecoveryEntry,
@@ -84,12 +93,11 @@ export function DesktopPreferences({
     if (action === "discard") {
       if (
         !(await ask({
-          title: "Discard recovery draft?",
-          body:
-            "This permanently removes the unsaved draft for " +
-            item.title +
-            ".",
-          confirm: "Discard draft",
+          title: t("Discard recovery draft?"),
+          body: t("This permanently removes the unsaved draft for {title}.", {
+            title: item.title,
+          }),
+          confirm: t("Discard draft"),
           danger: true,
         }))
       )
@@ -115,7 +123,7 @@ export function DesktopPreferences({
       const changed = await desktop.configure({ schedule, keep, folderAction });
       if (changed) {
         set(changed);
-        notify("Saved. Reopen Script Orchard to apply backup changes.");
+        notify(t("Saved. Reopen Script Orchard to apply backup changes."));
       }
     });
   }
@@ -124,40 +132,44 @@ export function DesktopPreferences({
     return (
       <div className="stack" data-setting="desktop-backups">
         <Group
-          title="Automatic backups"
-          hint="Backups include every project, its revision history and media. Keep a second copy away from this computer."
+          title={t("Automatic backups")}
+          hint={t(
+            "Backups include every project, its revision history and media. Keep a second copy away from this computer.",
+          )}
           action={
             <button
               disabled={busy}
               onClick={() =>
                 run(async () => {
                   await backupNow(s);
-                  notify("Workspace backup created.");
+                  notify(t("Workspace backup created."));
                 })
               }
             >
-              Back up now
+              {t("Back up now")}
             </button>
           }
         >
           {active?.ok === false && (
             <p role="alert">
-              Automatic backup failed. Check folder permissions and free space.
+              {t(
+                "Automatic backup failed. Check folder permissions and free space.",
+              )}
             </p>
           )}
           <label>
-            Back up while the app is running
+            {t("Back up while the app is running")}
             <select
               value={settings.schedule}
               onChange={(e) => set({ ...settings, schedule: e.target.value })}
             >
-              <option value="hourly">Hourly</option>
-              <option value="daily">Daily</option>
-              <option value="off">Off</option>
+              <option value="hourly">{t("Hourly")}</option>
+              <option value="daily">{t("Daily")}</option>
+              <option value="off">{t("Off")}</option>
             </select>
           </label>
           <label>
-            Automatic copies to keep
+            {t("Automatic copies to keep")}
             <input
               type="number"
               min={1}
@@ -170,19 +182,21 @@ export function DesktopPreferences({
           </label>
           <div className="flow">
             <button className="primary" disabled={busy} onClick={() => apply()}>
-              Save schedule
+              {t("Save schedule")}
             </button>
-            <small>Applies the next time you open Script Orchard.</small>
+            <small>{t("Applies the next time you open Script Orchard.")}</small>
           </div>
         </Group>
         <Group
-          title="Backup folder"
-          hint="Changing the folder also saves the schedule. Earlier backups stay where they are."
+          title={t("Backup folder")}
+          hint={t(
+            "Changing the folder also saves the schedule. Earlier backups stay where they are.",
+          )}
         >
           {active && <Path>{active.folder}</Path>}
           {active && active.folder !== settings.folder && (
             <small>
-              On next launch · <Path>{settings.folder}</Path>
+              {t("On next launch")} · <Path>{settings.folder}</Path>
             </small>
           )}
           <div className="flow">
@@ -190,19 +204,21 @@ export function DesktopPreferences({
               disabled={busy}
               onClick={() => run(() => desktop.showBackups())}
             >
-              Show backup folder
+              {t("Show backup folder")}
             </button>
             <button disabled={busy} onClick={() => apply("choose")}>
-              Choose backup location…
+              {t("Choose backup location…")}
             </button>
             <button disabled={busy} onClick={() => apply("default")}>
-              Use default folder
+              {t("Use default folder")}
             </button>
           </div>
         </Group>
         <Group
-          title="Workspace transfer"
-          hint="Take everything to another computer: projects, media, history, account settings and saved credentials. Only open backups you trust. They are restored into a separate folder."
+          title={t("Workspace transfer")}
+          hint={t(
+            "Take everything to another computer: projects, media, history, account settings and saved credentials. Only open backups you trust. They are restored into a separate folder.",
+          )}
         >
           <div className="flow">
             {(["export", "restore", "move"] as const).map((action) => (
@@ -213,17 +229,11 @@ export function DesktopPreferences({
                   run(async () => {
                     await s.save();
                     const done = await desktop.archive(action);
-                    if (done) notify(done, { seconds: 10 });
+                    if (done) notify(t(done), { seconds: 10 });
                   })
                 }
               >
-                {
-                  {
-                    export: "Export encrypted workspace…",
-                    restore: "Restore workspace…",
-                    move: "Move workspace on exit…",
-                  }[action]
-                }
+                {t(transfers[action])}
               </button>
             ))}
           </div>
@@ -233,11 +243,13 @@ export function DesktopPreferences({
   return (
     <div className="stack" data-setting="desktop">
       <Group
-        title="Startup"
-        hint="Unsaved drafts from an interrupted session always open first."
+        title={t("Startup")}
+        hint={t(
+          "Unsaved drafts from an interrupted session always open first.",
+        )}
       >
         <label>
-          When Script Orchard opens
+          {t("When Script Orchard opens")}
           <select
             value={settings.startup}
             disabled={busy}
@@ -254,29 +266,32 @@ export function DesktopPreferences({
               )
               .map(([key, title]) => (
                 <option key={key} value={key}>
-                  {title}
+                  {t(title)}
                 </option>
               ))}
           </select>
         </label>
       </Group>
       <Group
-        title="Recovery drafts"
+        title={t("Recovery drafts")}
         name="recovery"
         hint={
           drafts.length
-            ? "These projects have changes that were not saved."
-            : "No other projects have unsaved drafts."
+            ? t("These projects have changes that were not saved.")
+            : t("No other projects have unsaved drafts.")
         }
       >
         {drafts.map((item) => (
           <div className="settings-item" key={item.book}>
             <div>
-              <strong>{item.title || "Untitled project"}</strong>
+              <strong>{item.title || t("Untitled project")}</strong>
               <small>
-                {new Date(item.time).toLocaleString()}
+                {exactly(item.time)}
                 {item.missing &&
-                  " · The original project is missing. You can recover the writing, but linked media may be unavailable."}
+                  " · " +
+                    t(
+                      "The original project is missing. You can recover the writing, but linked media may be unavailable.",
+                    )}
               </small>
             </div>
             <div className="flow">
@@ -286,29 +301,31 @@ export function DesktopPreferences({
                     disabled={busy}
                     onClick={() => run(() => orphan(item, "recover"))}
                   >
-                    Recover as new project
+                    {t("Recover as new project")}
                   </button>
                   <button
                     disabled={busy}
                     onClick={() => run(() => orphan(item, "export"))}
                   >
-                    Save draft as JSON…
+                    {t("Save draft as JSON…")}
                   </button>
                   <button
                     className="danger"
                     disabled={busy}
                     onClick={() => run(() => orphan(item, "discard"))}
                   >
-                    Discard draft…
+                    {t("Discard draft…")}
                   </button>
                 </>
               ) : (
                 <button
-                  aria-label={"Review " + (item.title || "Untitled project")}
+                  aria-label={t("Review {name}", {
+                    name: item.title || t("Untitled project"),
+                  })}
                   disabled={busy}
                   onClick={() => run(() => openBook(s, item.book))}
                 >
-                  Review
+                  {t("Review")}
                 </button>
               )}
             </div>
@@ -316,13 +333,13 @@ export function DesktopPreferences({
         ))}
       </Group>
       <Group
-        title="Desktop updates"
+        title={t("Desktop updates")}
         hint={
           update &&
-          "Version " +
-            update.current +
-            " installed" +
-            (update.version ? " · " + update.version + " available" : "")
+          t("Version {version} installed", { version: update.current }) +
+            (update.version
+              ? " · " + t("{version} available", { version: update.version })
+              : "")
         }
         action={
           <button
@@ -333,13 +350,17 @@ export function DesktopPreferences({
                 setUpdate(info);
                 notify(
                   info.version
-                    ? "Version " + info.version + " is available."
-                    : info.problem || "No newer verified package found.",
+                    ? t("Version {version} is available.", {
+                        version: info.version,
+                      })
+                    : info.problem
+                      ? t(info.problem)
+                      : t("No newer verified package found."),
                 );
               })
             }
           >
-            Check for updates
+            {t("Check for updates")}
           </button>
         }
       >
@@ -354,13 +375,14 @@ export function DesktopPreferences({
               )
             }
           />
-          Check GitHub at startup and daily
+          {t("Check GitHub at startup and daily")}
         </label>
-        {update?.problem && <p role="alert">{update.problem}</p>}
+        {update?.problem && <p role="alert">{t(update.problem)}</p>}
         {update?.signatures === false && (
           <p className="hint-text">
-            Update signatures are off in this build. Downloads are compared with
-            GitHub’s checksums only.
+            {t(
+              "Update signatures are off in this build. Downloads are compared with GitHub’s checksums only.",
+            )}
           </p>
         )}
         {update && (update.rollback || update.version) && (
@@ -377,15 +399,19 @@ export function DesktopPreferences({
                         await s.save();
                         if (await desktop.install(back))
                           notify(
-                            "Verified. Quit normally to install the selected version.",
+                            t(
+                              "Verified. Quit normally to install the selected version.",
+                            ),
                             { seconds: 10 },
                           );
                       })
                     }
                   >
                     {back
-                      ? "Roll back to " + update.rollback
-                      : "Install update on exit"}
+                      ? t("Roll back to {version}", {
+                          version: update.rollback!,
+                        })
+                      : t("Install update on exit")}
                   </button>
                 ),
             )}
@@ -397,21 +423,25 @@ export function DesktopPreferences({
                   run(async () => {
                     if (await desktop.getUpdate(name))
                       notify(
-                        "Download verified. Close Script Orchard before installing.",
+                        t(
+                          "Download verified. Close Script Orchard before installing.",
+                        ),
                         { seconds: 10 },
                       );
                   })
                 }
               >
-                Download {name}
+                {t("Download {name}", { name })}
               </button>
             ))}
           </div>
         )}
       </Group>
       <Group
-        title="Workspace folder"
-        hint="Your writing and revisions are stored on this computer. Choosing another folder opens a separate workspace on next launch and leaves this one in place."
+        title={t("Workspace folder")}
+        hint={t(
+          "Your writing and revisions are stored on this computer. Choosing another folder opens a separate workspace on next launch and leaves this one in place.",
+        )}
       >
         {folder && <Path>{folder}</Path>}
         <div className="flow">
@@ -423,26 +453,38 @@ export function DesktopPreferences({
                 run(async () => {
                   await s.save();
                   const path = await desktop.location(action);
-                  if (path) notify("Restart to use " + path, { seconds: 10 });
+                  if (path)
+                    notify(t("Restart to use {path}", { path }), {
+                      seconds: 10,
+                    });
                 })
               }
             >
               {action === "choose"
-                ? "Choose workspace folder…"
-                : "Use default on restart"}
+                ? t("Choose workspace folder…")
+                : t("Use default on restart")}
             </button>
           ))}
         </div>
       </Group>
       <Group
-        title="Protection"
+        title={t("Protection")}
         hint={
           (settings.lock
-            ? "A startup passphrase protects your workspace key and saved credentials."
+            ? t(
+                "A startup passphrase protects your workspace key and saved credentials.",
+              )
             : settings.system
-              ? "Your system sign-in protects your workspace key and saved credentials. Add a passphrase to ask for it every time the app opens."
-              : "This computer has no secure keyring, so a passphrase is required.") +
-          " Manuscripts and backups stay readable to anyone with access to the files."
+              ? t(
+                  "Your system sign-in protects your workspace key and saved credentials. Add a passphrase to ask for it every time the app opens.",
+                )
+              : t(
+                  "This computer has no secure keyring, so a passphrase is required.",
+                )) +
+          " " +
+          t(
+            "Manuscripts and backups stay readable to anyone with access to the files.",
+          )
         }
       >
         <div className="flow">
@@ -450,7 +492,9 @@ export function DesktopPreferences({
             disabled={busy}
             onClick={() => run(async () => set(await desktop.protect()))}
           >
-            {settings.lock ? "Manage passphrase…" : "Set startup passphrase…"}
+            {settings.lock
+              ? t("Manage passphrase…")
+              : t("Set startup passphrase…")}
           </button>
           <button
             disabled={busy}
@@ -458,39 +502,48 @@ export function DesktopPreferences({
               run(async () => {
                 if (await desktop.exportKey())
                   notify(
-                    "Recovery key saved. Store it separately from your backups.",
+                    t(
+                      "Recovery key saved. Store it separately from your backups.",
+                    ),
                     { seconds: 10 },
                   );
               })
             }
           >
-            Save recovery key…
+            {t("Save recovery key…")}
           </button>
         </div>
         <small>
-          Save a recovery key before you move to another computer or reset your
-          system keyring. Keep it private.
+          {t(
+            "Save a recovery key before you move to another computer or reset your system keyring. Keep it private.",
+          )}
         </small>
       </Group>
       <Group
-        title="Diagnostics"
-        hint="A report of app and system versions with recent failure types and times. It holds no manuscript text or paths, and is only shared if you send it."
+        title={t("Diagnostics")}
+        hint={t(
+          "A report of app and system versions with recent failure types and times. It holds no manuscript text or paths, and is only shared if you send it.",
+        )}
       >
         <button
           disabled={busy}
           onClick={() =>
             run(async () => {
               if (await desktop.diagnostics())
-                notify("Saved diagnostic report.");
+                notify(t("Saved diagnostic report."));
             })
           }
         >
-          Export local diagnostics…
+          {t("Export local diagnostics…")}
         </button>
       </Group>
     </div>
   );
 }
 function Path({ children }: { children: string }) {
-  return <code className="settings-path">{children}</code>;
+  return (
+    <code className="settings-path" dir="ltr">
+      {children}
+    </code>
+  );
 }

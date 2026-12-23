@@ -17,6 +17,7 @@ export type Route = {
   item?: string;
 };
 
+// i18n
 export const settingsSections = [
   "Account",
   "Appearance",
@@ -27,6 +28,7 @@ export const settingsSections = [
   "Server",
 ];
 
+// i18n
 const pages: Record<string, string> = {
   manuscript: "Manuscript",
   codex: "Codex",

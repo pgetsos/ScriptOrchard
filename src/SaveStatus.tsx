@@ -3,6 +3,7 @@ import { Check, RotateCw } from "lucide-react";
 import { findLockedCopy, lockedCopy } from "./offline";
 import { useSaveStatus, type Studio } from "./store";
 import { notify } from "./ui";
+import { t } from "./i18n";
 
 export function SaveButton({ s }: { s: Studio }) {
   const status = useSaveStatus(s);
@@ -10,12 +11,12 @@ export function SaveButton({ s }: { s: Studio }) {
     <button
       className="sync"
       onClick={s.saveNow}
-      title="Save now"
+      title={t("Save now")}
       data-sync={status}
-      aria-label={status}
+      aria-label={t(status)}
     >
       {status === "Saved" ? <Check /> : <RotateCw />}
-      <span>{status}</span>
+      <span>{t(status)}</span>
     </button>
   );
 }
@@ -42,7 +43,7 @@ export function SaveAnnouncer({ s }: { s: Studio }) {
   }, [status, asked]);
   return (
     <div className="sr-only" role="status">
-      {count > 0 && <span key={count}>All changes saved</span>}
+      {count > 0 && <span key={count}>{t("All changes saved")}</span>}
     </div>
   );
 }
@@ -59,7 +60,7 @@ export function OfflineNotice({ s }: { s: Studio }) {
   return (
     <form
       className="warning offline-notice"
-      aria-label="Offline copy"
+      aria-label={t("Offline copy")}
       data-waiting={copy === "paused"}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -68,9 +69,9 @@ export function OfflineNotice({ s }: { s: Studio }) {
         fail("");
         try {
           await s.reopenOffline(phrase);
-          notify("Offline copy unlocked. New changes are saved to it.");
+          notify(t("Offline copy unlocked. New changes are saved to it."));
         } catch (e: any) {
-          fail(e.message);
+          fail(t(e));
         } finally {
           wait(false);
         }
@@ -78,21 +79,23 @@ export function OfflineNotice({ s }: { s: Studio }) {
     >
       <span>
         {copy === "unsynced"
-          ? "This browser has offline changes that aren’t synced yet."
-          : "Offline saving is paused in this tab."}{" "}
-        Enter your offline passphrase to{" "}
-        {copy === "unsynced" ? "sync them." : "turn it back on."}
+          ? t(
+              "This browser has offline changes that aren’t synced yet. Enter your offline passphrase to sync them.",
+            )
+          : t(
+              "Offline saving is paused in this tab. Enter your offline passphrase to turn it back on.",
+            )}
       </span>
       <input
         name="phrase"
         type="password"
         required
         autoComplete="off"
-        placeholder="Offline passphrase"
-        aria-label="Passphrase to unlock the offline copy"
+        placeholder={t("Offline passphrase")}
+        aria-label={t("Passphrase to unlock the offline copy")}
         aria-describedby={error ? "offline-notice-error" : undefined}
       />
-      <button disabled={busy}>{busy ? "Unlocking…" : "Unlock"}</button>
+      <button disabled={busy}>{busy ? t("Unlocking…") : t("Unlock")}</button>
       <button
         type="button"
         onClick={() => {
@@ -101,10 +104,10 @@ export function OfflineNotice({ s }: { s: Studio }) {
           s.setView("Settings:focus", "offline");
         }}
       >
-        Offline settings
+        {t("Offline settings")}
       </button>
       <button type="button" onClick={() => lockedCopy.set("")}>
-        Not now
+        {t("Not now")}
       </button>
       {error && (
         <span role="alert" id="offline-notice-error">

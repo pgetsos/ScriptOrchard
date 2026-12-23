@@ -5,6 +5,7 @@ import { readPrompts } from "../../shared/prompts.ts";
 import { changeWords } from "../../shared/dictionary.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
+import { answer } from "../../shared/message.ts";
 
 export function preferenceRoutes(app: Express, tools: Services) {
   const { access, preferences, store } = tools;
@@ -34,6 +35,20 @@ export function preferenceRoutes(app: Express, tools: Services) {
     preferences.setPreset(user.name, choice);
     res.json({ gameTools: choice === "all", preset: choice });
   });
+  app.put("/api/language", json("1kb"), (req, res) => {
+    const language = req.body?.language;
+    // The browser knows which languages there are, see src/languages.ts.
+    if (
+      language !== null &&
+      !(
+        typeof language === "string" &&
+        /^[a-z]{2,3}(-[A-Za-z]{2,8})?$/.test(language)
+      )
+    )
+      return res.sendStatus(400);
+    preferences.setLanguage(res.locals.user.name, language);
+    res.json({ language });
+  });
   app.put("/api/prompts", json("8mb"), (req, res) => {
     const { preset, prompts } = req.body;
     if (!isPreset(preset)) return res.sendStatus(400);
@@ -45,7 +60,7 @@ export function preferenceRoutes(app: Express, tools: Services) {
       try {
         lists[preset] = readPrompts(prompts);
       } catch (error) {
-        return res.status(400).json({ error: (error as Error).message });
+        return res.status(400).json(answer(error));
       }
     preferences.setPrompts(name, lists);
     res.json({ prompts: lists });

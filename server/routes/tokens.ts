@@ -9,6 +9,7 @@ import { audit } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
 import { longest } from "../tokens.ts";
 import { rightPassword } from "./session.ts";
+import { answer } from "../../shared/message.ts";
 
 const wanted = z.object({
   label: z.string().trim().min(1).max(60),
@@ -66,7 +67,7 @@ export function tokenRoutes(app: Express, tools: Services) {
       try {
         made = tokens.create(name, input.data);
       } catch (error) {
-        return res.status(400).json({ error: (error as Error).message });
+        return res.status(400).json(answer(error));
       }
       const { label, book, scopes, days } = input.data;
       audit(

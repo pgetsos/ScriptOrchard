@@ -12,6 +12,7 @@ import { Reader } from "./Reader";
 import type { Studio } from "./store";
 import { Transfer } from "./Transfer";
 import { leaveDraft, Toasts } from "./ui";
+import { t } from "./i18n";
 
 const Shared = lazy(() =>
   import("./Shared").then((m) => ({ default: m.Shared })),
@@ -45,7 +46,7 @@ export function Dialogs({ s }: { s: Studio }) {
     <dialog
       data-workspace-dialog=""
       ref={ref}
-      aria-label={modal}
+      aria-label={t(modal)}
       onCancel={(e) => {
         e.preventDefault();
         void requestClose();
@@ -65,8 +66,8 @@ export function Dialogs({ s }: { s: Studio }) {
       }
     >
       <div className="bar">
-        <h2>{modal === "Export" ? "Export and import" : modal}</h2>
-        <button title="Close" onClick={() => void requestClose()}>
+        <h2>{modal === "Export" ? t("Export and import") : t(modal)}</h2>
+        <button title={t("Close")} onClick={() => void requestClose()}>
           <X />
         </button>
       </div>
@@ -75,7 +76,7 @@ export function Dialogs({ s }: { s: Studio }) {
       ) : modal === "Hosted workspace" ? (
         <HostedWorkspace close={close} />
       ) : modal === "Co-write" ? (
-        <Suspense fallback={<p role="status">Joining shared draft…</p>}>
+        <Suspense fallback={<p role="status">{t("Joining shared draft…")}</p>}>
           <Shared s={s} />
         </Suspense>
       ) : modal === "Writing statistics" ? (
@@ -83,7 +84,7 @@ export function Dialogs({ s }: { s: Studio }) {
           <Statistics s={s} />
         </Suspense>
       ) : modal === "Comments" ? (
-        <Suspense fallback={<p role="status">Opening comments…</p>}>
+        <Suspense fallback={<p role="status">{t("Opening comments…")}</p>}>
           <CommentList s={s} />
         </Suspense>
       ) : modal === "Drafts" ? (

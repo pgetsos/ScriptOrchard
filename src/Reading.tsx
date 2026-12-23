@@ -5,6 +5,7 @@ import type { Studio } from "./store";
 import { Virtual } from "./Virtual";
 import { nameMatcher } from "./names";
 import { sceneText, wordCount } from "../shared/text";
+import { plural, t } from "./i18n";
 
 /** Readability, repeated phrases, dialogue balance and the appearance heatmap. */
 function useAnalysis(s: Studio) {
@@ -59,45 +60,50 @@ function Report({ s }: { s: Studio }) {
   const characters = s.p.entries.filter(characterTest(s.p));
   return (
     <div className="stack">
-      <h3>Readability and pacing</h3>
+      <h3>{t("Readability and pacing")}</h3>
       <p>
-        {a.perSentence} words per sentence · {a.long}% long words
+        {plural(a.perSentence, {
+          one: "{n} word per sentence",
+          other: "{n} words per sentence",
+        })}{" "}
+        · {t("{n}% long words", { n: a.long })}
       </p>
       <Virtual
         items={a.rows}
         itemKey={(r) => r.id}
         estimate={38}
         gap={12}
-        label="Length of each scene"
+        label={t("Length of each scene")}
       >
         {(r) => (
           <button onClick={() => s.go(r.id)}>
             {r.name}
             <meter value={r.words} max={a.most} />
-            {Math.ceil(r.words / 210)} min
+            {t("{n} min", { n: Math.ceil(r.words / 210) })}
           </button>
         )}
       </Virtual>
-      <h3>Repeated phrases</h3>
+      <h3>{t("Repeated phrases")}</h3>
       {a.repeated.map(([k, n]) => (
         <small key={k}>
           {k} × {n}
         </small>
       ))}
-      {s.gameTools && <h3>Dialogue balance</h3>}
+      {s.gameTools && <h3>{t("Dialogue balance")}</h3>}
       {a.speakers.map(([k, n]) => (
         <p key={k}>
-          {k || "Narration"} · {n} lines
+          {k || t("Narration")} ·{" "}
+          {plural(n, { one: "{n} line", other: "{n} lines" })}
         </p>
       ))}
-      <h3>Appearance heatmap</h3>
+      <h3>{t("Appearance heatmap")}</h3>
       <div className="heat">
         <Virtual
           items={characters}
           itemKey={(e) => e.id}
           estimate={42}
           gap={6}
-          label="Characters"
+          label={t("Characters")}
         >
           {(e) => (
             <div
@@ -110,7 +116,9 @@ function Report({ s }: { s: Studio }) {
                   cast = r.cast.includes(e.id);
                 if (!n && !cast) return null;
                 const name =
-                  r.name + " · " + n + (n === 1 ? " mention" : " mentions");
+                  r.name +
+                  " · " +
+                  plural(n, { one: "{n} mention", other: "{n} mentions" });
                 return (
                   <button
                     key={r.id}
@@ -142,7 +150,9 @@ export function Analysis({ s }: { s: Studio }) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Pacing, repeated phrases and character appearances</summary>
+      <summary>
+        {t("Pacing, repeated phrases and character appearances")}
+      </summary>
       {open && <Report s={s} />}
     </details>
   );

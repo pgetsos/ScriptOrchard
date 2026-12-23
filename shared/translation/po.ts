@@ -2,6 +2,7 @@ import type { Incoming } from "../localization.ts";
 import type { Options } from "./files.ts";
 import { signs, hasRules } from "./placeholders.ts";
 import { notesOf, olderSource, plain, statusOf, type Unit } from "./units.ts";
+import { problem } from "../message.ts";
 
 const names: Record<string, string> = {
   "\\": "\\\\",
@@ -158,7 +159,9 @@ export function readPo(text: string, language: string): Incoming {
     n++;
     const row = raw.trim();
     const broken = () =>
-      Error("Row " + n + " of this file is damaged. Export the file again.");
+      problem("Row {n} of this file is damaged. Export the file again.", {
+        n: String(n),
+      });
     if (!row) continue;
     if (row.startsWith("#")) {
       // A comment after a text belongs to the next entry.
