@@ -54,6 +54,7 @@ import {
   type Run,
   type Table as Grid,
 } from "../../shared/doc.ts";
+import { locator } from "../../shared/anchor.ts";
 import { pageSizes } from "../../shared/exports.ts";
 import type { Scene } from "../../shared/model.ts";
 import {
@@ -195,7 +196,8 @@ const hasPicture = (grid: Grid): boolean =>
       ),
     ),
   );
-type Marked = { id: number; from: number; to: number };
+/** Where a comment starts and ends in one paragraph, if it does so there. */
+type Marked = { id: number; from?: number; to?: number };
 type Place = {
   /** How deep this is inside lists. */
   depth: number;
@@ -266,9 +268,9 @@ class Writer {
   private inline(source: Inline[], rtl: boolean): ParagraphChild[] {
     const out: ParagraphChild[] = [];
     const marks = this.marks.get(source) ?? [];
-    const cuts = [...new Set(marks.flatMap(({ from, to }) => [from, to]))].sort(
-      (a, b) => a - b,
-    );
+    const cuts = [...new Set(marks.flatMap(({ from, to }) => [from, to]))]
+      .filter((x) => x !== undefined)
+      .sort((a, b) => a - b);
     let link: { url: string; children: ParagraphChild[] } | undefined;
     const close = () => {
       if (link)
@@ -639,19 +641,24 @@ class Writer {
   /** Finds the words each comment is about, as the editor does. */
   private annotate({ comments }: Scene, blocks: Block[]) {
     if (!this.e.options.comments || !comments?.length) return;
-    const texts: { inline: Inline[]; text: string; start: number }[] = [];
+    const texts: { inline: Inline[]; text: string; at: number; in: number }[] =
+      [];
     // Positions as the editor counts them: one for each edge of a block.
     let at = 0;
+    const read = (inline: Inline[]) => {
+      let length = 0;
+      for (const part of inline)
+        if (isRun(part)) {
+          texts.push({ inline, text: part.text, at, in: length });
+          length += part.text.length;
+          at += part.text.length;
+        } else at++;
+    };
     const visit = (list: Block[]) => {
       for (const b of list) {
         at++;
-        if (b.type === "paragraph" || b.type === "heading") {
-          const text = b.inline
-            .map((part) => (isRun(part) ? part.text : ""))
-            .join("");
-          texts.push({ inline: b.inline, text, start: at });
-          at += text.length;
-        } else if (b.type === "quote") visit(b.blocks);
+        if (b.type === "paragraph" || b.type === "heading") read(b.inline);
+        else if (b.type === "quote") visit(b.blocks);
         else if (b.type === "list")
           for (const item of b.items) {
             at++;
@@ -669,39 +676,46 @@ class Writer {
             at++;
           }
         else if (b.type === "code") at += b.text.length;
-        else if (b.type === "image" && b.caption) {
-          const text = b.caption
-            .map((part) => (isRun(part) ? part.text : ""))
-            .join("");
-          texts.push({ inline: b.caption, text, start: at });
-          at += text.length;
+        else if (b.type === "image") {
+          at++;
+          read(b.caption ?? []);
+          at++;
         }
         at++;
       }
     };
     visit(blocks);
-    if (!texts.length) return;
+    const opening = texts.find((x) => x.text);
+    if (!opening) return;
+    const find = locator(texts);
+    /** The paragraph of the character at a place, and its number there. */
+    const inside = (place: number) => {
+      const x = texts.findLast((x) => x.text && x.at <= place)!;
+      return { inline: x.inline, n: x.in + place - x.at };
+    };
     for (const note of comments) {
       if (note.resolved) continue;
-      const quote = cleanText(note.quote);
-      let best: { inline: Inline[]; from: number; far: number } | undefined;
-      if (quote)
-        for (const { inline, text, start } of texts)
-          for (const from of [
-            text.lastIndexOf(quote, Math.max(0, note.from - start)),
-            text.indexOf(quote, Math.max(0, note.from - start)),
-          ]) {
-            const far = Math.abs(start + from - note.from);
-            if (from >= 0 && (!best || far < best.far))
-              best = { inline, from, far };
-          }
-      const { inline, from } = best ?? { inline: texts[0].inline, from: 0 };
-      const to = best ? from + quote.length : texts[0].text.length;
-      if (to <= from) continue;
+      const quote = cleanText(note.quote).trim(),
+        place = quote ? find(quote, note.from) : undefined;
+      const first = place
+        ? inside(place.from)
+        : { inline: opening.inline, n: 0 };
+      const last = place
+        ? inside(place.to - 1)
+        : {
+            inline: opening.inline,
+            n:
+              opening.inline.reduce(
+                (n, x) => n + (isRun(x) ? x.text.length : 0),
+                0,
+              ) - 1,
+          };
       // The words are gone from the text, so the comment quotes them.
       const gone =
-        quote && !best ? ["“" + quote.replace(/\s+/g, " ") + "”"] : [];
-      const first = this.comments.length;
+        quote && !place ? ["“" + quote.replace(/\s+/g, " ") + "”"] : [];
+      const start = this.comments.length;
+      const mark = (inline: Inline[], marked: Marked) =>
+        this.marks.set(inline, [...(this.marks.get(inline) ?? []), marked]);
       for (const x of [note, ...(note.replies ?? [])]) {
         const id = this.comments.length,
           author = cleanText(x.author).trim(),
@@ -709,20 +723,22 @@ class Writer {
           written = Date.parse(x.at ?? "");
         this.comments.push({
           id,
-          ...(id > first ? { parentId: first } : {}),
+          ...(id > start ? { parentId: start } : {}),
           author: author || "Reader",
           initials: Array.from(author || "R")[0],
           // Older comments have no date. Word wants one.
           date: written ? new Date(written) : this.e.date,
           children: [
-            ...(id === first ? gone : []),
+            ...(id === start ? gone : []),
             ...(body.length ? body : [""]),
           ].map((text) => this.plain(text, { style: "CommentText" })),
         });
-        this.marks.set(inline, [
-          ...(this.marks.get(inline) ?? []),
-          { id, from, to },
-        ]);
+        if (first.inline === last.inline)
+          mark(first.inline, { id, from: first.n, to: last.n + 1 });
+        else {
+          mark(first.inline, { id, from: first.n });
+          mark(last.inline, { id, to: last.n + 1 });
+        }
       }
     }
   }

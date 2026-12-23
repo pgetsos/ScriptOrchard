@@ -162,6 +162,13 @@ summary {
 summary {
   color: var(--accent);
 }
+/* What stands beside a heading goes below it before its words are cut. */
+@media (width <= 700px) {
+  .flow > :is(h2, h3).grow {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+}
 .flow > :is(input, select) {
   flex: 1;
   min-width: 100px;

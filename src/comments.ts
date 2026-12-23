@@ -32,21 +32,24 @@ const unreachable =
 export function createTalk(env: Env) {
   const about = channel<Known | undefined>(undefined);
   const drafts = env.drafts ?? new Map<string, Draft>();
+  const wanted = new Set<string>();
   let loading = false;
   return {
     about,
     drafts,
     /** Asks what is new when the project has comments this tab doesn't know. */
     async check(notes: readonly Note[]) {
-      const ids = new Set(
-        notes.flatMap((n) => [n.id, ...(n.replies ?? []).map((r) => r.id)]),
-      );
-      const known = about.get()?.ids;
-      if (loading || !ids.size || [...ids].every((x) => known?.has(x))) return;
+      for (const note of notes)
+        for (const { id } of [note, ...(note.replies ?? [])]) wanted.add(id);
+      if (loading) return;
       loading = true;
       try {
-        const { mine, seen } = await env.request("GET");
-        about.set({ mine, seen, ids });
+        // More can arrive while the server answers.
+        while ([...wanted].some((x) => !about.get()?.ids.has(x))) {
+          const ids = new Set(wanted);
+          const { mine, seen } = await env.request("GET");
+          about.set({ mine, seen, ids });
+        }
       } catch {
         // Without an answer nothing is marked as new.
       } finally {
@@ -86,12 +89,19 @@ export function createTalk(env: Env) {
 }
 export type Talk = ReturnType<typeof createTalk>;
 
-/** Somebody else wrote this, and this person has not seen it yet. */
-export function isNew(note: Note, about: About | undefined) {
+/**
+ * Somebody else wrote this, and this person has not seen it yet. A comment can
+ * arrive before the answer that says whose it is, and is not new until then.
+ */
+export function isNew(note: Note, about: Known | undefined) {
   if (!about) return false;
   const seen = about.seen[note.id] ?? "";
   return [note, ...(note.replies ?? [])].some(
-    (x) => !!x.at && x.at > seen && !about.mine.includes(x.id),
+    (x) =>
+      !!x.at &&
+      x.at > seen &&
+      about.ids.has(x.id) &&
+      !about.mine.includes(x.id),
   );
 }
 export const latest = (note: Note) => note.replies?.at(-1)?.at ?? note.at ?? "";

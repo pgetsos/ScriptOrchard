@@ -53,7 +53,7 @@ export function Pacing({ s }: { s: Studio }) {
     right = 12,
     top = 12,
     plot = 180,
-    height = top + plot + 46;
+    height = top + plot + 30;
   const x = (i: number) =>
     left +
     (rows.length < 2
@@ -266,10 +266,8 @@ export function Pacing({ s }: { s: Studio }) {
               </text>
             ) : null,
           )}
-          <text x={left} y={height - 6} className="axis">
-            Scenes (chapter.scene) · dashed lines separate chapters
-          </text>
         </svg>
+        <small>Scenes (chapter.scene) · dashed lines separate chapters</small>
       </div>
       <div className="panel pace-editor">
         <label>

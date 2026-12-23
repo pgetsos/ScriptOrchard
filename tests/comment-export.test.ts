@@ -1,5 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  CommentRangeEnd,
+  CommentRangeStart,
+  CommentReference,
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+} from "docx";
 import { strFromU8, unzipSync } from "fflate";
 import { word } from "../server/word.ts";
 import { fromWord } from "../server/read-word.ts";
@@ -51,6 +60,83 @@ test("Word files keep replies with their comment, and dates", async () => {
   const body = read("word/document.xml");
   assert.equal(body.match(/<w:commentReference /g)!.length, 4);
   assert.equal((await fromWord(file)).acts.length, 1);
+});
+
+test("a comment on two paragraphs keeps both in Word", async () => {
+  const p = written(
+    "Notes",
+    "<p></p><p>The gate was open.</p><blockquote><p>Nobody <em>came</em> in.</p></blockquote><p>Night.</p>",
+  );
+  const about = (id: string, quote: string, from: number) => ({
+    id,
+    quote,
+    from,
+    body: "Note " + id,
+    author: "Ann",
+    resolved: false,
+  });
+  p.acts[0].chapters[0].scenes[0].comments = [
+    about("a", "was open.\nNobody came", 12),
+    about("b", "came  in.", 30),
+    about("c", "", 0),
+  ];
+  const file = await word(p, { comments: true });
+  const body = parts(file)("word/document.xml");
+  const quoted = [0, 1, 2].map((n) =>
+    body
+      .split(`<w:commentRangeStart w:id="${n}"/>`)[1]
+      .split(`<w:commentRangeEnd w:id="${n}"/>`)[0]
+      .replace(/<\/w:p>/g, "|")
+      .replace(/<[^>]*>/g, ""),
+  );
+  // One about the whole scene stands at its first words.
+  assert.deepEqual(quoted, [
+    "was open.|Nobody came",
+    "came in.",
+    "The gate was open.",
+  ]);
+  assert.ok(!parts(file)("word/comments.xml").includes("“"));
+  const [scene] = (await fromWord(file)).acts[0].chapters[0].scenes;
+  assert.deepEqual(
+    scene.comments?.map((x) => x.quote.replace(/\s+/g, " ")),
+    ["The gate was open.", "was open. Nobody came", "came in."],
+  );
+});
+
+test("a Word comment over a heading is about words of its scene", async () => {
+  const text = (words: string) => new Paragraph(words);
+  const file = await Packer.toBuffer(
+    new Document({
+      comments: {
+        children: [{ id: 0, author: "Ann", children: [text("Both chapters")] }],
+      },
+      sections: [
+        {
+          children: [
+            new Paragraph({ text: "One", heading: "Heading1" }),
+            new Paragraph({
+              children: [new CommentRangeStart(0), new TextRun("Rain fell.")],
+            }),
+            new Paragraph({ text: "Two", heading: "Heading1" }),
+            new Paragraph({
+              children: [
+                new TextRun("Night came."),
+                new CommentRangeEnd(0),
+                new TextRun({ children: [new CommentReference(0)] }),
+              ],
+            }),
+          ],
+        },
+      ],
+    }),
+  );
+  const scenes = (await fromWord(file)).acts.flatMap((act) =>
+    act.chapters.flatMap((x) => x.scenes),
+  );
+  assert.deepEqual(
+    scenes.map((x) => x.comments?.map((note) => note.quote)),
+    [undefined, ["Night came."]],
+  );
 });
 
 test("each person's export has the comments they may see", async () => {

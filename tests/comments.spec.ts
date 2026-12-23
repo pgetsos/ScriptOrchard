@@ -152,3 +152,34 @@ test("a tab hears that its reader may comment from now on", async ({
   await vera.reload();
   await expect(named(vera, "Scene comments")).toBeVisible();
 });
+
+test("a person's own comment is never new to them", async ({ desk }) => {
+  const { page } = desk;
+  await desk.scenes({ body: "<p>The lantern went out.</p>" });
+  const ann = await desk.join("ann", "editor");
+  const write = async (who: Page, words: string) => {
+    await who.getByPlaceholder("Add a comment").fill(words);
+    await who.keyboard.press("Control+Enter");
+  };
+  await named(page, "Scene comments").click();
+  await write(page, "Whose lantern?");
+  await named(ann, "Scene comments, 1 open, 1 new").click();
+  await expect(panel(ann).getByRole("article")).toHaveCount(1);
+  // The text with the comment arrives before the answer to sending it.
+  await ann.route("**/api/comments*", async (route) => {
+    const answer = await route.fetch();
+    await ann.waitForTimeout(route.request().method() === "POST" ? 2500 : 500);
+    await route.fulfill({ response: answer });
+  });
+  await write(ann, "Which one?");
+  await expect(thread(ann, "ann")).toContainText("Which one?", {
+    timeout: 2000,
+  });
+  const news = thread(ann, "ann").getByText("New", { exact: true });
+  await expect(news).toHaveCount(0);
+  await expect(ann.getByPlaceholder("Add a comment")).toHaveValue("");
+  await expect(news).toHaveCount(0);
+  // Others see it as new.
+  await expect(thread(page, "ann")).toContainText("New");
+  await ann.unrouteAll({ behavior: "wait" });
+});

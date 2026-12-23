@@ -16,7 +16,8 @@ import {
   type Reading,
   type Tally,
 } from "../shared/imports.ts";
-import { blank, id, type Scene } from "../shared/model.ts";
+import { blank, id, outline, type Scene } from "../shared/model.ts";
+import { finder } from "../shared/reader.ts";
 import { decodeEntities, scanHtml } from "../shared/text.ts";
 import { markFor, placeMarks, withoutMarks } from "../shared/marks.ts";
 import {
@@ -161,15 +162,27 @@ const textOf = (xml: string) =>
       .map((m) => m[1])
       .join(""),
   );
-/** The first line that a comment is about. */
+/** What a comment is about, one line for each paragraph. */
 function quoteOf(xml: string, key: string) {
   const start = xml.indexOf(`<w:commentRangeStart w:id="${key}"/>`),
     end = xml.indexOf(`<w:commentRangeEnd w:id="${key}"/>`, start);
   if (start < 0 || end < 0) return "";
-  const [line] = xml
+  return xml
     .slice(start, Math.min(end, start + 20_000))
-    .split("</w:p>");
-  return textOf(line).slice(0, 300);
+    .split("</w:p>")
+    .map(textOf)
+    .filter((line) => line.trim())
+    .join("\n")
+    .slice(0, 300);
+}
+/** A passage can run over a heading or into the next scene, which cuts it. */
+function shorten(scene: Scene) {
+  const holds = finder(scene);
+  for (const note of scene.comments ?? []) {
+    const lines = note.quote.split("\n");
+    if (lines.length > 1 && !holds(note.quote))
+      note.quote = lines.find(holds) ?? lines[0];
+  }
 }
 
 /** The width of each picture as a percentage of the text's, in order. */
@@ -361,6 +374,7 @@ export async function readWord(
       return text;
     },
   });
+  for (const { scene } of outline(p)) shorten(scene);
   // Comments that the text doesn't refer to still are somebody's words.
   const loose = [...comments.values()].filter((x) => x.body);
   if (loose.length) (last.comments ??= []).push(...loose);
