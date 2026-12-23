@@ -1,3 +1,4 @@
+/* The scene editor, its toolbar, the reading window and tracked changes. */
 /* Shortcuts and tracked changes. */
 .shortcuts table {
   width: 100%;
@@ -30,4 +31,674 @@
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+.scene-title,
+.chapter {
+  font-family: var(--serif);
+}
+.canvas {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-gutter: stable both-edges;
+}
+.format {
+  display: flex;
+  position: relative;
+  align-items: center;
+  color: inherit;
+  font-size: var(--fs-md);
+}
+.format select {
+  appearance: none;
+  padding-block: 5px;
+  padding-inline: 10px 35px;
+  border: none;
+  background: var(--base);
+  min-width: 128px;
+}
+.format svg {
+  position: absolute;
+  inset-inline-end: 7px;
+  pointer-events: none;
+  width: 16px;
+}
+article {
+  width: min(86%, 910px);
+  margin: 0 auto;
+  padding: 26px 0 95px;
+  text-align: center;
+}
+.chapter {
+  text-transform: uppercase;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 3.3px;
+  color: var(--accent);
+}
+.ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+  margin: 24px auto 16px;
+  width: min(60%, 420px);
+}
+.ornament:before,
+.ornament:after {
+  content: "";
+  height: 1px;
+  background: var(--ornament);
+  flex: 1;
+}
+.ornament b {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  transform: rotate(45deg);
+}
+.scene-title,
+.more {
+  display: block;
+  color: var(--dim);
+  margin: auto;
+  font-size: var(--fs-2xl);
+  font-style: italic;
+  padding: 0 10px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.more {
+  font-size: var(--fs-xl);
+  height: 24px;
+  line-height: 1;
+  margin-bottom: 12px;
+}
+.summary {
+  display: block;
+  text-align: start;
+  margin-bottom: 22px;
+}
+.prose,
+.reader {
+  line-height: 1.58;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--prose);
+}
+.tiptap {
+  outline: 0;
+  min-height: 40vh;
+  white-space: pre-wrap;
+}
+.tiptap p,
+.reader p {
+  margin: 0 0 0.85em;
+}
+.tiptap li p {
+  margin: 0;
+}
+.tiptap h1 {
+  font-size: 1.7em;
+}
+.tiptap blockquote {
+  margin-inline-start: 0;
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 18px;
+}
+.tiptap pre {
+  white-space: pre-wrap;
+}
+.reference {
+  border-bottom: 1px dotted var(--reference);
+  cursor: pointer;
+}
+.reference:hover {
+  color: var(--accent);
+}
+.compare p {
+  white-space: pre-wrap;
+  padding: 6px 0;
+}
+.reader h2 {
+  margin: 22px 0 8px;
+}
+.compare {
+  position: sticky;
+  top: 0;
+  max-height: 66vh;
+  overflow: auto;
+  background: var(--card);
+  padding: 12px 20px;
+  overflow-wrap: anywhere;
+}
+.compare button {
+  float: inline-end;
+}
+.reader button {
+  color: var(--accent);
+}
+@media (width > 1200px) {
+  .prose {
+    letter-spacing: 0.13px;
+  }
+}
+@media (width <= 1200px) {
+  article {
+    width: 88%;
+  }
+}
+@media (width <= 940px) {
+  article {
+    width: 90%;
+  }
+}
+@media (width <= 700px) {
+  .format select {
+    min-width: 55px;
+    width: 55px;
+    padding-block: 6px;
+    padding-inline: 3px 17px;
+    text-overflow: ellipsis;
+    font-size: var(--fs-ui);
+  }
+  .format svg {
+    inset-inline-end: 1px;
+    width: 13px;
+  }
+}
+@container (width <= 740px) {
+  .format select {
+    min-width: 100px;
+    padding-block: 4px;
+    padding-inline: 4px 20px;
+    width: auto;
+    font-size: var(--fs-ui);
+  }
+}
+
+.papers,
+.paper {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+/* The selection actions float over the footer, never above the document. */
+.paper {
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+.paper + .paper {
+  border-inline-start: 1px solid var(--edge);
+}
+.split .toolbar,
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.selection-bar {
+  background: var(--active);
+  justify-content: center;
+}
+.selection-bar button {
+  color: var(--accent);
+  min-height: 36px;
+  font-size: var(--fs-ui);
+  white-space: nowrap;
+}
+.annotations {
+  background: var(--card);
+  padding: 12px 5%;
+  max-height: 32%;
+  overflow: auto;
+}
+.annotation {
+  background: var(--note-fill);
+  border-bottom: 1px dashed var(--note);
+}
+.preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 45vh;
+  overflow: auto;
+}
+ins {
+  background: var(--added);
+  color: var(--on-added);
+}
+del {
+  background: var(--removed);
+  color: var(--on-removed);
+}
+@media (width <= 940px) {
+  .paper .toolbar {
+    max-height: 28%;
+    overflow: auto;
+  }
+}
+@media (width <= 480px) {
+  .paper .toolbar {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .paper .toolbar button {
+    font-size: var(--fs-ui);
+    padding: 4px;
+    gap: 1px;
+  }
+  .paper .toolbar .format {
+    grid-column: span 2;
+  }
+}
+
+.summary textarea {
+  margin-block: 10px;
+}
+.summary small,
+.summary label {
+  display: block;
+}
+.summary p {
+  margin-top: 10px;
+}
+.peer {
+  position: relative;
+  border-inline-start: 2px solid var(--peer);
+  pointer-events: none;
+}
+.peer:before {
+  content: attr(data-name);
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: 0;
+  padding: 1px 5px;
+  background: var(--peer);
+  color: var(--on-peer);
+  border-radius: 4px;
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  z-index: 3;
+}
+.peer-range {
+  background: var(--peer-range);
+}
+.typewriter article {
+  padding-block: 46vh 55vh;
+}
+.typewriter .ProseMirror > p:not(:focus-within) {
+  transition: opacity 0.15s;
+}
+.prose mark {
+  background: var(--found);
+  color: var(--on-found);
+}
+.change {
+  white-space: pre-wrap;
+  display: inline;
+  padding: 1px 2px;
+  color: inherit;
+}
+.change[aria-pressed="false"] {
+  opacity: 0.45;
+}
+@media (width <= 700px) {
+  .read {
+    display: none;
+  }
+  article {
+    padding-top: 22px;
+    width: 92%;
+  }
+  .chapter {
+    font-size: var(--fs-ui);
+  }
+  .scene-title {
+    font-size: var(--fs-xl);
+  }
+  .ornament {
+    margin: 16px auto 10px;
+  }
+  .prose {
+    line-height: 1.5;
+  }
+  .compare {
+    order: -1;
+    position: static;
+  }
+  .format-more {
+    font-size: var(--fs-sm);
+    width: 100%;
+    grid-column: span 2;
+  }
+  .paper .toolbar {
+    max-height: 140px;
+  }
+}
+@media (width > 700px) {
+  .canvas article {
+    width: min(
+      calc(100% - var(--text-inset) - var(--text-inset)),
+      var(--measure)
+    );
+  }
+}
+
+.canvas .prose .ProseMirror > p {
+  margin-block: 0 var(--para-gap);
+}
+:root[data-highlight="Paragraph"] .canvas .ProseMirror:focus .active-line,
+:root[data-highlight="Sentence"] .canvas .ProseMirror:focus .active-sentence {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  border-radius: 3px;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="character"] {
+  margin-inline: 32% 5%;
+  text-transform: uppercase;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="dialogue"] {
+  margin-inline: 17%;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="aside"] {
+  margin-inline: 25%;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="transition"] {
+  text-align: end;
+}
+.canvas.screenwriter .ProseMirror p[data-cue="heading"] {
+  font-weight: bold;
+  text-transform: uppercase;
+}
+.prose .ProseMirror,
+.prose .ProseMirror p {
+  font-family: var(--reader);
+  line-height: var(--leading);
+}
+.shared .ProseMirror {
+  min-height: 45vh;
+  padding: 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+}
+.papers.split .paper:first-child {
+  flex: 0 0 var(--portion, 50%);
+}
+.prose .ProseMirror.is-blank:before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  color: var(--dim);
+  opacity: 0.75;
+  height: 0;
+  pointer-events: none;
+}
+.paper .format-more {
+  flex-shrink: 0;
+}
+.paper .toolbar {
+  scrollbar-width: thin;
+}
+@container (740px < width <= 1120px) {
+  .paper .toolbar {
+    gap: 2px;
+    flex-wrap: wrap;
+    padding: 6px 9px;
+  }
+  .paper .toolbar button {
+    font-size: var(--fs-body);
+    padding-inline: 7px;
+  }
+  .paper .toolbar .sep {
+    margin-inline-start: 7px;
+  }
+  .paper .toolbar i {
+    margin: 0 3px;
+  }
+  .paper .format select {
+    font-size: var(--fs-body);
+    min-width: 110px;
+    padding-block: 4px;
+    padding-inline: 5px 21px;
+  }
+}
+@container (740px < width <= 940px) {
+  .paper .toolbar {
+    gap: 1px;
+    padding-inline: 5px;
+  }
+  .paper .toolbar button {
+    padding-inline: 5px;
+  }
+  .paper .toolbar i {
+    margin-inline: 1px;
+  }
+}
+@container (width <= 480px) {
+  .format select {
+    min-width: 0;
+    width: 100%;
+  }
+  .format {
+    grid-row: 1;
+    grid-column: 2/7;
+  }
+  .paper .toolbar {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .paper .toolbar button {
+    padding-inline: 3px;
+    min-width: 0;
+  }
+}
+
+.ProseMirror:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.prose .ProseMirror:focus-visible {
+  outline-offset: 6px;
+  border-radius: 2px;
+  outline: 2px solid transparent;
+}
+.reader-scope select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--fs-ui);
+  padding: 8px 10px;
+}
+.reader-scope small {
+  font-size: var(--fs-sm);
+  color: var(--dim);
+  flex-basis: 100%;
+}
+.reader-scope {
+  padding: 8px 0 14px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--edge);
+}
+.prose:focus-within {
+  box-shadow: -2px 0 var(--accent);
+  padding-inline-start: 12px;
+  margin-inline-start: -12px;
+}
+.paper .mobile-format {
+  display: none;
+}
+@container (width <= 740px) {
+  .format svg {
+    inset-inline-end: 4px;
+    width: 13px;
+  }
+  .read {
+    display: none;
+  }
+  .paper .toolbar button[title="Co-write this scene"] {
+    grid-column: span 2;
+  }
+  .paper .toolbar .format-more {
+    grid-column: span 2;
+  }
+  .paper .toolbar .mobile-format {
+    display: inline-flex;
+    color: var(--accent);
+    white-space: nowrap;
+    gap: 4px;
+  }
+  .paper .toolbar[data-expanded="false"] {
+    display: flex;
+    flex-flow: row nowrap;
+    justify-content: space-between;
+    overflow: auto;
+    gap: 2px;
+  }
+  .paper .toolbar[data-expanded="false"] > button {
+    flex: none;
+    padding: 6px;
+    min-height: 38px;
+  }
+  .paper .toolbar[data-expanded="true"] .mobile-format {
+    grid-column: span 2;
+  }
+}
+
+.paper .selection-bar {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-width: 100%;
+  width: max-content;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  border-radius: 12px;
+  box-shadow: 0 3px 14px var(--shadow-soft);
+  padding: 2px;
+}
+.paper:has(.selection-bar) footer {
+  visibility: hidden;
+}
+dialog:has(.reader-scope) {
+  width: min(100vw, 900px);
+  max-height: 96dvh;
+  padding: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+dialog[open]:has(.reader-scope) {
+  display: flex;
+}
+dialog:has(.reader-scope) > .bar {
+  margin: 0;
+  padding: 12px 18px 0;
+}
+dialog .reader-scope {
+  padding: 10px 18px;
+  gap: 6px;
+}
+.reader-scope select:first-of-type {
+  flex: 1;
+  min-width: 90px;
+}
+dialog .reader {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 20px clamp(18px, 5vw, 62px) 60px;
+  line-height: 1.75;
+  color: var(--ink);
+  font-family: var(--reader);
+  flex: 1;
+}
+.reader section {
+  max-width: 63ch;
+  margin: auto;
+}
+.reader-scope select[aria-label="Reading background"] {
+  flex: 0 0 94px;
+}
+@media (width <= 940px) {
+  .papers.split {
+    flex-direction: column;
+  }
+  .split .paper {
+    border-bottom: 1px solid var(--edge);
+  }
+  .selection-bar {
+    font-size: var(--fs-ui);
+  }
+  .papers.split .paper:first-child {
+    flex-basis: var(--portion, 49%);
+  }
+  .shared .ProseMirror {
+    min-height: 32dvh;
+  }
+  .reader-scope button {
+    min-height: 44px;
+  }
+  dialog:has(.reader-scope) {
+    height: 100dvh;
+    max-height: 100dvh;
+    max-width: 100vw;
+    border: 0;
+    border-radius: 0;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  dialog .reader-scope select {
+    font-size: var(--fs-md);
+  }
+  .reader-scope select[aria-label="Reading scope"] {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .reader-scope small {
+    font-size: var(--fs-xs);
+  }
+}
+
+/* Rich text transferred from Assistant uses the manuscript's own typography. */
+:is(.tiptap, .reader) table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-block: 0.8em;
+}
+:is(.tiptap, .reader) :is(td, th) {
+  border: 1px solid var(--edge);
+  padding: 0.35em 0.6em;
+  vertical-align: top;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+:is(.tiptap, .reader) th,
+.tiptap .selectedCell {
+  background: var(--active);
+}
+:is(.tiptap, .reader) :is(th, td) > :last-child {
+  margin-bottom: 0;
+}
+:is(.tiptap, .reader) a[href] {
+  color: var(--accent);
+  text-decoration: underline;
+}
+article.codex-editor {
+  width: auto;
+  margin: 0;
+  padding: 0 0 40px;
+  text-align: start;
+}
+.canvas.screenwriter .ProseMirror {
+  font:
+    1rem/1.6 "Courier New",
+    monospace;
+  max-width: 64ch;
+  margin: auto;
+}
+.canvas.screenwriter .chapter {
+  letter-spacing: 0.14em;
 }

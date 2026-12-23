@@ -127,9 +127,11 @@ export function Tabs({
       >
         <Plus />
       </button>
-      <button onClick={() => s.open("Drafts")}>
-        {s.row.scene.tracking ? "Review edits" : "Drafts"}
-      </button>
+      {s.user.role !== "viewer" && (
+        <button className="drafts" onClick={() => s.open("Drafts")}>
+          {s.row.scene.tracking ? "Review edits" : "Drafts"}
+        </button>
+      )}
     </div>
   );
 }

@@ -32,7 +32,7 @@ const chapterName = (chapter: ReadingChapter) =>
   chapter.title.trim() || "Chapter " + chapter.n;
 const notesOf = (chapter: ReadingChapter) =>
   chapter.scenes.flatMap((scene) => scene.comments ?? []);
-const wide = () => matchMedia("(min-width: 1100px)").matches;
+const wide = () => matchMedia("(width >= 1200px)").matches;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The number of the chapter in the address, as in #3. */
 const inAddress = () => Number(/^#(\d{1,6})$/.exec(location.hash)?.[1]) || 0;

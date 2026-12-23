@@ -173,7 +173,7 @@ dialog:has(.export-builder) > .bar {
   content: "";
   width: 4px;
   height: 8px;
-  margin-top: -2px;
+  margin-block-start: -2px;
   border: solid currentColor;
   border-width: 0 2px 2px 0;
   rotate: 45deg;
@@ -259,7 +259,7 @@ dialog:has(.export-builder) > .bar {
 }
 .export-sheets > li {
   position: relative;
-  background: #fff;
+  background: var(--page);
   box-shadow: 0 1px 5px var(--shadow);
 }
 .export-sheets img {
@@ -297,7 +297,7 @@ dialog:has(.export-builder) > .bar {
 }
 
 /* One column at a time where both don't fit. */
-@media (max-width: 800px), (max-height: 500px) {
+@media (width <= 940px), (height <= 500px) {
   dialog:has(.export-builder) {
     width: 100vw;
     max-width: 100vw;
@@ -331,7 +331,7 @@ dialog:has(.export-builder) > .bar {
     display: none;
   }
 }
-@media (max-height: 500px) {
+@media (height <= 500px) {
   dialog:has(.export-builder) > .bar {
     padding-block: 2px 0;
   }

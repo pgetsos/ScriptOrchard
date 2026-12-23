@@ -16,7 +16,6 @@ import {
   ChevronDown,
   Ellipsis,
   Upload,
-  X,
 } from "lucide-react";
 import type { Position, Scene } from "../shared/model";
 import { composing } from "./keys";
@@ -121,78 +120,15 @@ export function Reorder({
   );
 }
 
-type Toast = {
-  id: number;
-  message: string;
-  tone?: "error";
-  undo?: () => void;
-};
-const toasts = channel<Toast[]>([]);
-let counter = 0;
-/** Show a short notice. Pass undo to offer a one-click reversal. */
-export function notify(
-  message: string,
-  options: { undo?: () => void; tone?: "error"; seconds?: number } = {},
-) {
-  const toast = { id: ++counter, message, ...options };
-  toasts.set([...toasts.get().slice(-2), toast]);
-  const ms = (options.seconds ?? (options.undo ? 9 : 6)) * 1000;
-  setTimeout(() => dismiss(toast.id), ms);
-}
-function dismiss(id: number) {
-  toasts.set(toasts.get().filter((t) => t.id !== id));
-}
-export function Toasts() {
-  const list = useSyncExternalStore(toasts.subscribe, toasts.get);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The host mounts inside any workspace dialog so Undo is not inert.
-    const el = ref.current;
-    if (!el || !("showPopover" in el)) return;
-    try {
-      if (el.matches(":popover-open")) el.hidePopover();
-      if (list.length) el.showPopover();
-    } catch {}
-  }, [list]);
-  return (
-    <>
-      <div className="sr-only" role="status" aria-live="polite">
-        {list.at(-1)?.message}
-      </div>
-      <div ref={ref} popover="manual" className="toasts">
-        {list.map((t) => (
-          <div key={t.id} className="toast" data-tone={t.tone}>
-            <span>{t.message}</span>
-            {t.undo && (
-              <button
-                className="toast-undo"
-                onClick={() => {
-                  t.undo!();
-                  dismiss(t.id);
-                }}
-              >
-                Undo
-              </button>
-            )}
-            <button
-              aria-label="Dismiss notice"
-              className="icon"
-              onClick={() => dismiss(t.id)}
-            >
-              <X />
-            </button>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
+export { notify, showNotices, Toasts } from "./Notices";
 
 type Question = {
   title: string;
   body?: string;
-  confirm?: string;
+  /** What the button does, as in "Delete backup". */
+  confirm: string;
   cancel?: string;
+  /** Something is lost. Cancel then has the focus, so Enter does no harm. */
   danger?: boolean;
   resolve: (ok: boolean) => void;
 };
@@ -232,12 +168,15 @@ export const onEscape =
   };
 export function AskHost() {
   const q = useSyncExternalStore(questions.subscribe, questions.get);
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null),
+    no = useRef<HTMLButtonElement>(null),
+    yes = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     if (!q || !dialog) return;
     const trigger = document.activeElement;
     dialog.showModal();
+    (q.danger ? no : yes).current?.focus();
     return () => {
       if (dialog.open) dialog.close();
       if (trigger instanceof HTMLElement && trigger.isConnected)
@@ -267,15 +206,21 @@ export function AskHost() {
       {q.body && <p>{q.body}</p>}
       <div className="buttons">
         <div className="grow" />
-        <button className="secondary" onClick={() => answer(false)}>
+        <button
+          ref={no}
+          type="button"
+          className="secondary"
+          onClick={() => answer(false)}
+        >
           {q.cancel || "Cancel"}
         </button>
         <button
-          autoFocus
+          ref={yes}
+          type="button"
           className={q.danger ? "danger-fill" : "primary"}
           onClick={() => answer(true)}
         >
-          {q.confirm || "Confirm"}
+          {q.confirm}
         </button>
       </div>
     </dialog>

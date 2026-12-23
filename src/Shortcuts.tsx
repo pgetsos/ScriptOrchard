@@ -1,4 +1,3 @@
-import "./editor.css";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { changeDesk, record, resetKeys, useDesk } from "./desk";
 import { comboOf, composing, keyLabel } from "./keys";

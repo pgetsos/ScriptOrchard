@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { book } from "./store";
 export function Summary({
   sceneId,
@@ -23,8 +24,9 @@ export function Summary({
       setOver(
         p.scrollHeight > parseFloat(getComputedStyle(p).lineHeight) * 3 + 1,
       );
-    measure();
-    const observer = new ResizeObserver(measure);
+    // Calls before the first paint, and for a card out of sight once it shows.
+    // The answer counts at once, or the card would grow after it appeared.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(p);
     return () => observer.disconnect();
   }, [text, editing]);

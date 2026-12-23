@@ -1,0 +1,278 @@
+/* Sign-in and the first questions. */
+.login form {
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 13px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 18px 80px var(--shadow);
+  display: grid;
+  gap: 17px;
+  padding: clamp(20px, 5vw, 36px);
+  width: 100%;
+  min-width: 0;
+}
+.login {
+  --night: #102c29;
+  --glow: #245447;
+  --moon: #f9f4e7;
+  --moon-bright: #fffaf0;
+  --mist: #c5dcd3;
+  --lamp: #f0c283;
+  /* The two choices on first sign-in are cards of light paper. */
+  --leaf: #185346;
+  --leaf-soft: #dcefe4;
+  --leaf-edge: #81cfaa;
+  --leaf-paper: #fbfaf4;
+  --leaf-paper-hover: #e2f2e8;
+  --leaf-ink: #40544b;
+  --leaf-strong: #163d34;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 18% 0%, var(--glow), transparent 70%),
+    var(--night);
+  grid-template-columns: minmax(0, 490px) minmax(0, 416px);
+  justify-content: center;
+  align-items: safe center;
+  gap: clamp(32px, 7vw, 112px);
+  padding: 38px 5vw;
+}
+dialog.sign-in-again {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.login .brand {
+  margin: auto;
+}
+.login details > input {
+  margin-top: 8px;
+}
+.login-intro {
+  text-align: center;
+  color: var(--dim);
+  margin: -4px 0 6px;
+}
+.login details {
+  font-size: var(--fs-ui);
+}
+.login details p,
+.login details label {
+  display: block;
+  color: var(--dim);
+  margin: 10px 0 0;
+}
+.login details input {
+  margin-top: 7px;
+}
+.login form > .primary {
+  min-height: 44px;
+}
+.login-help {
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+@media (width <= 700px) {
+  .login input {
+    font-size: var(--fs-md);
+  }
+}
+
+.login h1 {
+  margin: auto;
+}
+.login .connection-card {
+  width: min(92vw, 416px);
+  display: grid;
+  padding: clamp(20px, 5vw, 36px);
+  gap: 16px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.login details button {
+  margin-top: 12px;
+  color: var(--accent);
+}
+.login details [role="alert"] {
+  color: var(--ink);
+}
+.login-secret > div {
+  position: relative;
+  margin-top: 5px;
+}
+.login-secret input {
+  padding-inline-end: 46px;
+}
+.login-secret button {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  color: var(--dim);
+}
+.story-intro {
+  color: var(--moon);
+  max-width: 490px;
+}
+.story-intro .motto {
+  font:
+    520 clamp(40px, 4.5vw, 67px)/1.07 "Source Serif 4 Variable",
+    Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  margin: 0;
+  color: inherit;
+}
+.story-intro em {
+  color: var(--lamp);
+}
+.story-intro p {
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+  margin: 20px 0 30px;
+}
+.story-intro ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 18px;
+}
+.story-intro li {
+  display: flex;
+  gap: 16px;
+  font-size: var(--fs-ui);
+  line-height: 1.55;
+  color: var(--mist);
+}
+.story-intro svg {
+  color: var(--lamp);
+  margin-top: 3px;
+  flex: none;
+  width: 23px;
+  height: 23px;
+}
+.story-intro strong {
+  display: block;
+  font-size: var(--fs-md);
+  color: var(--moon-bright);
+}
+@media (width <= 940px) {
+  .login {
+    grid-template-columns: minmax(0, 416px);
+    padding: 24px 4vw 45px;
+    align-content: safe center;
+  }
+  .login form {
+    grid-row: 1;
+  }
+  .story-intro {
+    padding: 0 8px;
+  }
+}
+
+.login.tool-choice {
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  overflow: auto;
+  padding: clamp(20px, 5vw, 56px);
+}
+.tool-choice > section {
+  max-width: 580px;
+  color: var(--moon);
+  display: grid;
+  gap: 20px;
+}
+.tool-choice .brand {
+  color: inherit;
+  font-size: var(--fs-lg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tool-choice .brand img {
+  width: 36px;
+  height: 36px;
+}
+.tool-choice h1 {
+  margin: 8px 0 -8px;
+  font: 530 clamp(32px, 5vw, 48px)/1.1 var(--serif);
+}
+.tool-choice p,
+.tool-choice small {
+  margin: 0;
+  color: var(--mist);
+  line-height: 1.55;
+}
+.tool-choice small {
+  font-size: var(--fs-sm);
+}
+.tool-options {
+  display: grid;
+  gap: 12px;
+}
+.tool-options button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  padding: 20px;
+  align-items: center;
+  text-align: start;
+  color: var(--leaf-ink);
+  background: var(--leaf-paper);
+  border: 2px solid transparent;
+  border-radius: 14px;
+  white-space: normal;
+  font-size: var(--fs-ui);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.tool-options button:hover {
+  background: var(--leaf-paper-hover);
+  border-color: var(--leaf-edge);
+}
+.tool-options button:focus-visible {
+  outline: 3px solid var(--lamp);
+  outline-offset: 3px;
+}
+.tool-options strong {
+  display: block;
+  font-size: var(--fs-lg);
+  color: var(--leaf-strong);
+  margin-bottom: 3px;
+}
+.tool-options button svg:first-child {
+  color: var(--leaf);
+  background: var(--leaf-soft);
+  padding: 10px;
+  height: 46px;
+  width: 46px;
+  border-radius: 12px;
+}
+@media (width <= 480px) {
+  .tool-options button {
+    padding: 14px;
+    gap: 10px;
+    grid-template-columns: auto 1fr;
+  }
+  .tool-options button svg:first-child {
+    width: 36px;
+    height: 36px;
+    padding: 7px;
+    align-self: start;
+  }
+  .tool-options button svg:last-child {
+    display: none;
+  }
+}

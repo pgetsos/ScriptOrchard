@@ -65,7 +65,7 @@
   outline: 2px solid var(--accent);
 }
 .scene-line > button:first-child {
-  text-align: left;
+  text-align: start;
   min-width: 0;
   flex: 1 1 200px;
   display: block;
@@ -115,7 +115,7 @@
 .scene-history summary {
   font-weight: 600;
 }
-@container overview (max-width: 740px) {
+@container overview (width <= 740px) {
   .scene-columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;

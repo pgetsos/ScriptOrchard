@@ -1,4 +1,3 @@
-import "./assistant.css";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 

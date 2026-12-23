@@ -1,4 +1,5 @@
 import { changeDesk, ranges, resetLooks, useDesk, type Looks } from "./desk";
+import { useNavigation } from "./navigation";
 import { Shortcuts } from "./Shortcuts";
 import type { Studio } from "./store";
 
@@ -20,6 +21,7 @@ const sizes = {
 /** The look of the workspace in this browser, and its shortcuts. */
 export function Preferences({ s }: { s: Studio }) {
   const desk = useDesk();
+  const navigation = useNavigation(s);
   const change = (patch: Partial<Looks>) => changeDesk(patch);
   const slider = (name: keyof typeof sizes) => {
     const [title, step, unit] = sizes[name];
@@ -74,8 +76,8 @@ export function Preferences({ s }: { s: Studio }) {
         <label>
           <input
             type="checkbox"
-            checked={!s.sidebarCollapsed}
-            onChange={(e) => s.collapseSidebar(!e.target.checked)}
+            checked={!navigation.iconsOnly}
+            onChange={(e) => navigation.showIconsOnly(!e.target.checked)}
           />
           Show destination names in the desktop sidebar
         </label>
@@ -91,7 +93,7 @@ export function Preferences({ s }: { s: Studio }) {
         <button
           onClick={() => {
             resetLooks();
-            s.collapseSidebar(false);
+            navigation.reset();
             s.showOutline(true);
           }}
         >

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
-import { takeImport } from "./Desktop";
+import { takeImport } from "./desktopMenu";
 import { ExportManuscript, SaveProject, useChoices } from "./Export";
 import { ImportFile, ImportPreview, UnlockFile } from "./Import";
 import { openFile, type Opened } from "./importing";

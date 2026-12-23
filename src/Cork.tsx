@@ -78,7 +78,6 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
                     };
                 });
               }}
-              aria-label={"Move card " + n + "." + (si + 1)}
               onPointerDown={(e) => {
                 ref.current = { x: e.clientX - x, y: e.clientY - y };
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -94,14 +93,18 @@ export function Cork({ s, visible }: { s: Studio; visible: Set<string> }) {
               onPointerCancel={() => set(undefined)}
               onPointerUp={() => {
                 if (moving)
-                  s.update((p) => {
+                  s.undoable("Moved card " + n + "." + (si + 1), (p) => {
                     const r = outline(p).find((r) => r.scene.id === moving.id);
                     if (r) r.scene.pin = { x: moving.x, y: moving.y };
                   });
                 set(undefined);
               }}
             >
-              ⠿ {n}.{si + 1} · {scene.status || "Planned"}
+              <span aria-hidden="true">⠿</span>
+              <span>
+                <span className="sr-only">Move card </span>
+                {n}.{si + 1} · {scene.status || "Planned"}
+              </span>
             </button>
             <button onClick={() => s.go(scene.id)}>{sceneTitle(scene)}</button>
             <Summary

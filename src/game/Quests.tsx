@@ -63,6 +63,7 @@ export function Quests({
             g.lines.some((l) => l.choices.some((c) => c.quest === q.id));
           return (
             <section key={q.id} id={"record-" + q.id}>
+              <h2 className="sr-only">{q.title || "Untitled quest"}</h2>
               <label>
                 Quest title
                 <input

@@ -39,6 +39,7 @@ import {
   useGameViewport,
 } from "./GameLayout";
 import { Production } from "./Production";
+import { offers } from "./pages";
 import { Sections } from "./Sections";
 import type { Studio } from "./store";
 import { notify } from "./ui";
@@ -410,6 +411,7 @@ export function GameStudio({ s }: { s: Studio }) {
         }}
         value={page}
         select={navigate}
+        has={(tab) => offers(s, "Game", tab)}
       />
       {page === "Readiness" && (
         <Readiness s={s} g={g} source={source} go={drill} />

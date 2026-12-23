@@ -19,6 +19,7 @@ export const actions = {
   settings: ["Settings", "mod+alt+s"],
   search: ["Search, second shortcut", "mod+alt+h"],
   exportFile: ["Export", "mod+alt+e"],
+  notices: ["Recent messages and Undo", "f8"],
 } as const;
 export type Action = keyof typeof actions;
 export const actionNames = Object.keys(actions) as Action[];

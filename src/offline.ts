@@ -1,8 +1,8 @@
-import { createDrafts, together, type Sealed } from "./drafts";
+import { createDrafts, together, type Sealed } from "./tabCopies";
 import type { Snapshot } from "./store";
 import { startBook } from "./route";
 import { keep, recallText } from "./local";
-import { channel } from "./ui";
+import { channel } from "./channel";
 declare global {
   interface Window {
     readonly orchardTemporarySession?: boolean;
@@ -40,6 +40,40 @@ async function access<T>(
     });
   } finally {
     connection.close();
+  }
+}
+/** Why the pages could not be stored for use without a connection, or "". */
+export const offlineProblem = channel("");
+let preparing: Promise<void> | undefined;
+/** Stores the pages for use without a connection. Throws when it can't. */
+export function prepareOffline() {
+  return (preparing ??= install().finally(() => (preparing = undefined)));
+}
+async function install() {
+  offlineProblem.set("");
+  try {
+    const { active, waiting, installing } =
+      await navigator.serviceWorker.register("/sw.js");
+    const worker = active ?? waiting ?? installing;
+    if (!worker || worker.state === "activated") return;
+    await new Promise<void>((resolve, reject) => {
+      const look = () => {
+        if (worker.state === "activated") resolve();
+        // The browser gives no reason when a page could not be stored.
+        if (worker.state === "redundant")
+          reject(
+            Error("Check your connection and the free space on this device."),
+          );
+      };
+      worker.addEventListener("statechange", look);
+      look();
+    });
+  } catch (error) {
+    const problem =
+      "This browser couldn’t store the pages for offline use. " +
+      (error as Error).message;
+    offlineProblem.set(problem);
+    throw Error(problem);
   }
 }
 const lock = "offline:",

@@ -96,17 +96,17 @@
   font-weight: 600;
 }
 .game .story-chart .node .chart-grip:not(:disabled) {
-  padding-right: 108px;
+  padding-inline-end: 108px;
 }
 .game .story-chart .node .chart-grip:disabled {
   opacity: 1;
   cursor: default;
-  padding-right: 42px;
+  padding-inline-end: 42px;
 }
 .game .story-chart .node .chart-controls {
   position: absolute;
   top: 0;
-  right: 3px;
+  inset-inline-end: 3px;
   height: 40px;
   display: flex;
   align-items: center;
@@ -160,7 +160,7 @@
   color: var(--active-ink);
 }
 .game .story-chart .node .chart-title span {
-  text-align: left;
+  text-align: start;
 }
 .game .story-chart .node small {
   max-width: 100%;
@@ -169,7 +169,7 @@
 .game .story-chart .chart-minimap {
   position: absolute;
   bottom: 15px;
-  right: 15px;
+  inset-inline-end: 15px;
   width: 158px;
   height: 92px;
   background: var(--rail);
@@ -186,15 +186,16 @@
   max-width: none;
   max-height: none;
 }
-@media (max-width: 650px) {
+@media (width <= 700px) {
   .game .story-chart .chart-minimap {
     width: 95px;
     height: 60px;
-    right: 10px;
+    inset-inline-end: 10px;
     bottom: 10px;
   }
   .chart-context small {
     text-align: start;
+    flex-basis: 100%;
   }
   .chart-tools > .flow {
     gap: 4px;

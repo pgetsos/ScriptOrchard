@@ -25,8 +25,7 @@ import {
   saveExport,
 } from "./exporting";
 import { saveFile, seal } from "./portable";
-import { api, download, type Studio } from "./store";
-import { localDay } from "./wordGoals";
+import { api, download, today, type Studio } from "./store";
 import { useTask } from "./useTask";
 import "./transfer.css";
 
@@ -316,7 +315,7 @@ export function SaveProject({ s }: { s: Studio }) {
         ? await seal(raw, phrase)
         : new Blob([raw], { type: "application/octet-stream" }),
       "ScriptOrchard-" +
-        localDay() +
+        today() +
         (encrypted ? "-locked" : "") +
         ".scriptorchard",
     );

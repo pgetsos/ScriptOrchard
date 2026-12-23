@@ -1,0 +1,451 @@
+/* Codex entries, mentions, lists and search fields. */
+.filters,
+.snippet {
+  display: flex;
+  align-items: center;
+}
+.library {
+  width: min(92%, 950px);
+  margin: 0 auto;
+  padding: 32px 0 80px;
+}
+.filters {
+  gap: 14px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.filters label {
+  position: relative;
+  flex: 1;
+  min-width: 185px;
+}
+.filters label svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 13px;
+}
+.filters input {
+  margin: 0;
+  padding-inline-start: 40px;
+}
+.filters select {
+  width: auto;
+  max-width: 100%;
+}
+.library h2 {
+  margin: 22px 0 8px;
+}
+.library h2 small {
+  margin-inline-start: 8px;
+}
+.result {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  text-align: start;
+  border-bottom: 1px solid var(--edge);
+  border-radius: 0;
+  padding: 16px 4px;
+  gap: 4px 13px;
+  overflow-wrap: anywhere;
+  align-items: center;
+  min-width: 0;
+  justify-items: start;
+}
+.result span {
+  grid-column: 1/-1;
+  color: var(--dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+}
+.result strong {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.result strong svg {
+  color: var(--accent);
+  vertical-align: middle;
+}
+.pairs {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+.pairs section {
+  flex: 1;
+  min-width: 0;
+}
+@media (width <= 700px) {
+  .library {
+    padding-top: 15px;
+  }
+  .filters {
+    gap: 8px;
+  }
+  .result {
+    grid-template-columns: 1fr;
+  }
+  .pairs {
+    flex-direction: column;
+  }
+  .pairs section {
+    width: 100%;
+  }
+}
+
+.portrait {
+  width: min(220px, 100%);
+  border-radius: 8px;
+}
+.library-empty {
+  text-align: center;
+  max-width: 440px;
+  margin: clamp(28px, 10vh, 90px) auto 0;
+  padding-inline: 12px;
+}
+.library-empty > svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.4;
+  color: var(--accent);
+}
+.library-empty h2 {
+  margin-top: 12px;
+  font-size: var(--fs-2xl);
+}
+.library-empty p {
+  color: var(--dim);
+  line-height: 1.65;
+}
+.library-empty button {
+  color: var(--accent);
+  font-weight: 550;
+  margin-top: 12px;
+}
+.entry-tabs small {
+  color: var(--dim);
+  font-size: var(--fs-2xs);
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+/* ── Codex page ─────────────────────────────────────────────────── */
+.codex {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.codex-list,
+.codex-detail {
+  overflow: auto;
+  min-height: 0;
+  padding: 18px;
+}
+.codex-list {
+  border-inline-end: 1px solid var(--edge-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.codex-detail {
+  padding: clamp(16px, 3vw, 36px);
+}
+.codex-detail > * {
+  max-width: 860px;
+}
+.codex-tools {
+  display: flex;
+  gap: 8px;
+}
+.search-field {
+  position: relative;
+  flex: 1;
+}
+.search-field svg {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  color: var(--dim);
+}
+.search-field input {
+  margin: 0;
+  padding-inline-start: 32px;
+}
+.codex-view {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.codex-back {
+  display: none;
+}
+/* Long names must not widen list rows past the column. */
+.entries.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.entry-card {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 10px;
+  padding: 7px 8px;
+}
+.entry-card[aria-current="true"] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+/* Inside the card, as nothing is painted beyond a contained box. */
+.entries.grid .entry-card:focus-visible {
+  outline-offset: -2px;
+}
+.entries.grid > div {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 160px;
+}
+.entries.grid .entry-card {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 6px;
+  gap: 6px;
+  position: relative;
+}
+.entry-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.entry-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.entries.grid .entry-name {
+  max-width: 100%;
+}
+.entries.grid .entry-name strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entry-name small,
+.mentions,
+.unmentioned {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry-name .always {
+  width: 13px;
+  height: 13px;
+  margin-inline-start: 5px;
+  vertical-align: -1px;
+  color: var(--accent);
+}
+.mentions {
+  min-width: 22px;
+  text-align: center;
+  border-radius: 999px;
+  background: var(--hover);
+  padding: 1px 6px;
+}
+.unmentioned {
+  font-style: italic;
+}
+.entries.grid .mentions,
+.entries.grid .unmentioned {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+}
+.entries.grid .unmentioned {
+  font-size: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--dim);
+  padding: 0;
+}
+.avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatar.initial {
+  display: inline-grid;
+  place-items: center;
+  background: var(--active);
+  color: var(--active-ink);
+  font-weight: 600;
+}
+.entries.grid .avatar {
+  border-radius: var(--radius-lg);
+}
+.codex-placeholder {
+  margin-top: 12vh;
+}
+.codex-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.entry-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.entry-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+input.entry-name-input {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 6px;
+  margin: 0;
+}
+input.entry-name-input:hover,
+input.entry-name-input:focus {
+  border-color: var(--control-edge);
+}
+.entry-title .inline-label input {
+  width: 220px;
+  padding: 4px 8px;
+}
+.entry-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--edge);
+  overflow-x: auto;
+}
+.entry-tabs [role="tab"] {
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.entry-tabs [role="tab"][aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.entry-panel {
+  gap: 12px;
+}
+.entry-panel h3 {
+  margin: 10px 0 0;
+  font-size: var(--fs-md);
+}
+.portrait-row {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-lg);
+}
+.portrait-row .portrait {
+  width: 140px;
+}
+.field-row,
+.arc-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr auto;
+  gap: 8px;
+  align-items: start;
+}
+.field-row input,
+.arc-row select,
+.arc-row textarea {
+  margin: 0;
+}
+.appearances {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.appearances li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.appearances li button {
+  color: var(--accent);
+  padding: 3px 6px;
+}
+.appearances small {
+  color: var(--dim);
+  padding-inline-start: 6px;
+}
+.new-entry {
+  max-width: 640px;
+}
+dialog .codex-editor {
+  min-width: min(760px, 86vw);
+}
+@media (width <= 940px) {
+  .codex {
+    grid-template-columns: 1fr;
+  }
+  .codex[data-detail] .codex-list,
+  .codex:not([data-detail]) .codex-detail {
+    display: none;
+  }
+  .codex-back {
+    display: inline-flex;
+    margin-bottom: 10px;
+    color: var(--accent);
+  }
+  .field-row,
+  .arc-row {
+    grid-template-columns: 1fr auto;
+  }
+  .field-row > :nth-child(2),
+  .arc-row > :nth-child(2) {
+    grid-column: 1;
+  }
+}
+
+.entries > div {
+  min-width: 0;
+}
+.codex-view .inline-label {
+  min-width: 0;
+}
+.codex-view .inline-label select {
+  max-width: 150px;
+  min-width: 0;
+}
+.codex-view .secondary {
+  padding: 5px 10px;
+}
+.mentions,
+.unmentioned {
+  flex: none;
+}
+.name-taken {
+  color: var(--dim);
+  line-height: 1.5;
+}
+.name-taken:empty {
+  display: none;
+}

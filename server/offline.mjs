@@ -37,6 +37,7 @@ writeFileSync(
 const files = [
   "/",
   "/manifest.webmanifest",
+  "/theme.js",
   "/writer.svg",
   "/icon-180.png",
   "/icon-192.png",

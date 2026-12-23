@@ -1,43 +1,4 @@
-/* ── Header on narrow screens ───────────────────────────────────────
-   The project title takes the free space and labelled actions become
-   icons. Each keeps its accessible name. */
-header .header-action {
-  white-space: nowrap;
-}
-header .short-label {
-  display: none;
-}
-/* Leave the project title room before the labels turn into icons. */
-@media (max-width: 1180px) {
-  header .jump kbd,
-  header .full-label {
-    display: none;
-  }
-  header .short-label {
-    display: inline;
-  }
-}
-@media (max-width: 940px) {
-  header > :not(.project) {
-    flex: none;
-  }
-  header .project {
-    flex: 1 1 auto;
-    justify-content: flex-start;
-  }
-  header .header-action {
-    padding-inline: 9px;
-  }
-  header .header-action span {
-    display: none;
-  }
-}
-
-/* Nothing to separate while no project is open. */
-header .brand:not(:has(+ .project)) {
-  border-right-color: transparent;
-}
-
+/* Settings, providers and the project library. */
 /* ── Settings and Projects pages ────────────────────────────────── */
 :is(.settings-page, .projects-page).scroll {
   --divider: 1px solid var(--edge);
@@ -58,6 +19,10 @@ header .brand:not(:has(+ .project)) {
 .game.settings-page .section-list {
   justify-content: flex-start;
   gap: clamp(8px, 2cqw, 28px);
+  padding-inline: max(
+    var(--gutter),
+    calc((100% - var(--column)) / 2 + var(--gutter) - 6px)
+  );
 }
 .game.settings-page .section-list button {
   white-space: nowrap;
@@ -67,8 +32,8 @@ header .brand:not(:has(+ .project)) {
   background: none;
 }
 .game.settings-page .section-list button[aria-pressed="true"] {
-  box-shadow: inset 0 -3px var(--accent);
   /* A heavier weight would push the other tabs aside. */
+  box-shadow: inset 0 -3px var(--accent);
   font-weight: inherit;
   color: var(--accent);
 }
@@ -79,12 +44,6 @@ header .brand:not(:has(+ .project)) {
 .settings-page.scroll {
   --column: 760px;
   scrollbar-gutter: stable;
-}
-.game.settings-page .section-list {
-  padding-inline: max(
-    var(--gutter),
-    calc((100% - var(--column)) / 2 + var(--gutter) - 6px)
-  );
 }
 .settings-page > :is(.settings-panel, .release-info) {
   width: min(100%, var(--column));
@@ -131,12 +90,10 @@ header .brand:not(:has(+ .project)) {
   border: 0;
   padding: 0;
 }
-
 /* Hidden labels position against the page, so they never stretch the window. */
 .game.settings-page {
   position: relative;
 }
-
 /* Every group and disclosure is one card. */
 .settings-page .settings-group,
 .settings-page .settings-panel details {
@@ -198,7 +155,6 @@ header .brand:not(:has(+ .project)) {
   flex: 1 1 260px;
   min-width: 0;
 }
-
 /* Buttons keep one size and outline wherever they sit. */
 .settings-page .settings-panel button {
   width: auto;
@@ -231,7 +187,6 @@ header .brand:not(:has(+ .project)) {
   background: var(--active);
   border-color: var(--accent);
 }
-
 /* Name on the left, control on the right. */
 .settings-page .settings-panel label {
   margin: 0;
@@ -284,7 +239,7 @@ header .brand:not(:has(+ .project)) {
   height: 16px;
   margin: 3px 0 0;
 }
-@container (max-width: 560px) {
+@container (width <= 740px) {
   .settings-page .settings-group {
     padding-inline: 14px;
   }
@@ -322,7 +277,7 @@ header .brand:not(:has(+ .project)) {
   flex: none;
   width: 7px;
   height: 7px;
-  margin-right: 3px;
+  margin-inline-end: 3px;
   border: solid var(--dim);
   border-width: 0 1.75px 1.75px 0;
   rotate: 45deg;
@@ -359,28 +314,6 @@ header .brand:not(:has(+ .project)) {
 .settings-panel details > .flow > :first-child {
   flex: 1 1 200px;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .settings-panel {
-    interpolate-size: allow-keywords;
-  }
-  .settings-panel summary::after {
-    transition:
-      rotate 0.18s,
-      translate 0.18s;
-  }
-  .settings-panel details::details-content {
-    block-size: 0;
-    overflow: clip;
-    overflow-clip-margin: 5px;
-    transition:
-      block-size 0.18s ease-out,
-      content-visibility 0.18s allow-discrete;
-  }
-  .settings-panel details[open]::details-content {
-    block-size: auto;
-  }
-}
-
 /* ── Assistant connections, in Settings and the assistant panels ── */
 .provider-info,
 .provider-body,
@@ -466,7 +399,7 @@ header .brand:not(:has(+ .project)) {
   content: "";
   width: 8px;
   height: 8px;
-  margin-right: 8px;
+  margin-inline-end: 8px;
   border-radius: 50%;
   background: var(--tone);
 }
@@ -535,10 +468,30 @@ header .brand:not(:has(+ .project)) {
   grid-column: 1 / -1;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .settings-panel {
+    interpolate-size: allow-keywords;
+  }
+  .settings-panel summary::after {
+    transition:
+      rotate 0.18s,
+      translate 0.18s;
+  }
+  .settings-panel details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 5px;
+    transition:
+      block-size 0.18s ease-out,
+      content-visibility 0.18s allow-discrete;
+  }
+  .settings-panel details[open]::details-content {
+    block-size: auto;
+  }
   .recheck[aria-busy="true"] svg {
     animation: chat-spin 1.2s linear infinite;
   }
 }
+
 .projects-page > section {
   max-width: 760px;
 }
@@ -602,7 +555,6 @@ header .brand:not(:has(+ .project)) {
   border-top: 1px solid var(--edge);
   padding-top: 10px;
 }
-
 /* ── First-run sample offer ─────────────────────────────────────── */
 .sample-offer {
   display: flex;
@@ -619,103 +571,6 @@ header .brand:not(:has(+ .project)) {
   flex: 1 1 280px;
   margin: 0;
 }
-
-.login.tool-choice {
-  display: flex;
-  align-items: safe center;
-  justify-content: center;
-  overflow: auto;
-  padding: clamp(20px, 5vw, 56px);
-}
-.tool-choice > section {
-  max-width: 580px;
-  color: #faf6ed;
-  display: grid;
-  gap: 20px;
-}
-.tool-choice .brand {
-  color: inherit;
-  font-size: var(--fs-lg);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.tool-choice .brand img {
-  width: 36px;
-  height: 36px;
-}
-.tool-choice h1 {
-  margin: 8px 0 -8px;
-  font: 530 clamp(32px, 5vw, 48px)/1.1 var(--serif);
-}
-.tool-choice p,
-.tool-choice small {
-  margin: 0;
-  color: #d1e4dc;
-  line-height: 1.55;
-}
-.tool-choice small {
-  font-size: var(--fs-sm);
-}
-.tool-options {
-  display: grid;
-  gap: 12px;
-}
-.tool-options button {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 16px;
-  padding: 20px;
-  align-items: center;
-  text-align: left;
-  color: #40544b;
-  background: #fbfaf4;
-  border: 2px solid transparent;
-  border-radius: 14px;
-  white-space: normal;
-  font-size: var(--fs-ui);
-  font-weight: 400;
-  line-height: 1.5;
-}
-.tool-options button:hover {
-  background: #e2f2e8;
-  border-color: #81cfaa;
-}
-.tool-options button:focus-visible {
-  outline: 3px solid #f4cd86;
-  outline-offset: 3px;
-}
-.tool-options strong {
-  display: block;
-  font-size: var(--fs-lg);
-  color: #163d34;
-  margin-bottom: 3px;
-}
-.tool-options button svg:first-child {
-  color: #185346;
-  background: #dcefe4;
-  padding: 10px;
-  height: 46px;
-  width: 46px;
-  border-radius: 12px;
-}
-@media (max-width: 480px) {
-  .tool-options button {
-    padding: 14px;
-    gap: 10px;
-    grid-template-columns: auto 1fr;
-  }
-  .tool-options button svg:first-child {
-    width: 36px;
-    height: 36px;
-    padding: 7px;
-    align-self: start;
-  }
-  .tool-options button svg:last-child {
-    display: none;
-  }
-}
-
 .projects-page .welcome-band {
   padding: 24px;
   border-radius: var(--radius-lg);
@@ -758,7 +613,7 @@ header .brand:not(:has(+ .project)) {
   justify-content: flex-start;
   gap: 14px;
   padding: 13px 16px;
-  text-align: left;
+  text-align: start;
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -783,22 +638,29 @@ header .brand:not(:has(+ .project)) {
 }
 .project-cards .project-card {
   position: relative;
-  padding-left: 89px;
+  padding-inline-start: 89px;
   min-height: 118px;
 }
 .book-thumbnail {
+  --cover: #226352;
+  --on-cover: #fff4db;
+  --fold: #0002;
+  --gilt: #fff6;
   position: absolute;
-  left: 16px;
+  inset-inline-start: 16px;
   top: 17px;
   width: 55px;
   height: 78px;
-  border-radius: 3px 6px 6px 3px;
+  border-start-start-radius: 3px;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+  border-end-start-radius: 3px;
   box-shadow:
-    inset 4px 0 #0002,
-    inset 6px 0 #fff2,
-    0 3px 5px #0002;
-  background: #226352;
-  color: #fff4db;
+    inset 4px 0 var(--fold),
+    inset 6px 0 color-mix(in srgb, var(--gilt) 33%, transparent),
+    0 3px 5px var(--shadow-soft);
+  background: var(--cover);
+  color: var(--on-cover);
   display: grid;
   place-items: center;
   font: italic 600 26px var(--serif);
@@ -806,29 +668,19 @@ header .brand:not(:has(+ .project)) {
 .book-thumbnail:after {
   content: "";
   position: absolute;
-  inset: 7px 5px 7px 9px;
-  border: 1px solid #fff6;
+  inset-block: 7px;
+  inset-inline: 9px 5px;
+  border: 1px solid var(--gilt);
 }
 .book-thumbnail[data-hue="1"] {
-  background: #90492f;
+  --cover: #90492f;
 }
 .book-thumbnail[data-hue="2"] {
-  background: #455783;
+  --cover: #455783;
 }
 .book-thumbnail[data-hue="3"] {
-  background: #6e4371;
+  --cover: #6e4371;
 }
-.canvas.screenwriter .ProseMirror {
-  font:
-    1rem/1.6 "Courier New",
-    monospace;
-  max-width: 64ch;
-  margin: auto;
-}
-.canvas.screenwriter .chapter {
-  letter-spacing: 0.14em;
-}
-
 .projects-page > :is(section, form) {
   width: min(100%, 960px);
   max-width: 960px;
@@ -838,7 +690,7 @@ header .brand:not(:has(+ .project)) {
   margin-top: 20px;
   padding: 24px;
 }
-@media (min-width: 1200px) {
+@media (width > 1200px) {
   .project-cards {
     grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
   }
@@ -846,7 +698,7 @@ header .brand:not(:has(+ .project)) {
     margin-top: auto;
   }
 }
-@media (max-width: 600px) {
+@media (width <= 700px) {
   .project-cards .project-card {
     padding: 12px;
   }
@@ -868,8 +720,8 @@ header .brand:not(:has(+ .project)) {
 .settings-page .settings-panel .arrange-row .arrange-name {
   align-items: flex-start;
   padding: 5px 8px;
-  margin-left: -8px;
-  text-align: left;
+  margin-inline-start: -8px;
+  text-align: start;
 }
 .settings-page .settings-panel .arrange-form details {
   padding: 0 14px;

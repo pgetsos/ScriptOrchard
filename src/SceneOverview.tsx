@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
 import { outline, type Scene } from "../shared/model";
+import { ownText } from "./direction";
 import type { Studio } from "./store";
 import {
   addDependency,
@@ -12,7 +13,6 @@ import {
   speakerMatches,
 } from "./scenes";
 import { sceneLabel, sceneTitle } from "./ui";
-import "./scenes.css";
 
 export function openOverview(s: Studio, scene: string) {
   s.setView("Scene overview", scene);
@@ -64,6 +64,7 @@ export function BeatEditor({ s, scene }: { s: Studio; scene: Scene }) {
       <label>
         Story beats · one per line
         <textarea
+          {...ownText(s.p)}
           value={raw}
           rows={3}
           readOnly={viewer}
@@ -314,24 +315,26 @@ export function SceneOverview({ s }: { s: Studio }) {
               </select>
             </div>
           </section>
-          <section className="panel stack">
-            <h3>Beats and dependencies</h3>
-            <BeatEditor key={scene.id} s={s} scene={scene} />
-            {dependents.length > 0 && (
-              <div className="flow">
-                Required by
-                {dependents.map((r) => (
-                  <button
-                    className="link-entry"
-                    key={r.scene.id}
-                    onClick={() => openOverview(s, r.scene.id)}
-                  >
-                    {sceneLabel(r)}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          {!viewer && (
+            <section className="panel stack">
+              <h3>Beats and dependencies</h3>
+              <BeatEditor key={scene.id} s={s} scene={scene} />
+              {dependents.length > 0 && (
+                <div className="flow">
+                  Required by
+                  {dependents.map((r) => (
+                    <button
+                      className="link-entry"
+                      key={r.scene.id}
+                      onClick={() => openOverview(s, r.scene.id)}
+                    >
+                      {sceneLabel(r)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
         <div className="stack">
           <section className="panel stack">
@@ -406,17 +409,19 @@ export function SceneOverview({ s }: { s: Studio }) {
                   Open comment · {c.body}
                 </button>
               ))}
-            <div className="flow">
-              <button onClick={() => board("Threads")}>Plot threads</button>
-              <button
-                onClick={() => {
-                  s.setView("Pacing scene", scene.id);
-                  board("Pacing");
-                }}
-              >
-                Review pacing
-              </button>
-            </div>
+            {!viewer && (
+              <div className="flow">
+                <button onClick={() => board("Threads")}>Plot threads</button>
+                <button
+                  onClick={() => {
+                    s.setView("Pacing scene", scene.id);
+                    board("Pacing");
+                  }}
+                >
+                  Review pacing
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </div>

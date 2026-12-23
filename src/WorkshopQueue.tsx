@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { id, outline, type Project } from "../shared/model";
 import { visibleJob } from "./AutoTeam";
-import { RevisionChanges } from "./generation";
+import { RevisionChanges } from "./Changes";
 import { useKept } from "./kept";
 import { editorHTML, sceneHTML } from "./markdown";
 import { ask } from "./ui";
-import type { Studio } from "./store";
+import { today, type Studio } from "./store";
 import type { useWorkshop } from "./useWorkshop";
 import { note, preview, run } from "./workQueue";
-import { localDay } from "./wordGoals";
 import { chapterSource, type Job } from "./workTasks";
 
 function rows(p: Project) {
@@ -98,7 +97,7 @@ export function WorkshopQueue({
           id: id(),
           title: j.label,
           body: text,
-          date: localDay(),
+          date: today(),
           pinned: false,
         }),
       );

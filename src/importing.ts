@@ -2,7 +2,7 @@ import policy from "../packaging/standalone/policy.json";
 import { contentsOf, type Found } from "../shared/imports";
 import { blank, type Project } from "../shared/model";
 import { isNewer, leftOut, newerFile } from "../shared/newer";
-import { fileTokens } from "./Desktop";
+import { fileTokens } from "./desktopMenu";
 import { locked, unlock } from "./portable";
 import { uploadMedia } from "./media";
 import { api } from "./store";

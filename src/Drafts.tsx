@@ -1,7 +1,7 @@
-import "./editor.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { id, outline, type Scene } from "../shared/model";
 import { sceneText } from "../shared/text";
+import { day } from "./dates";
 import { safeBody } from "./manuscript";
 import { today, type Studio } from "./store";
 import { assemble, compareVersions } from "./tracked";
@@ -30,8 +30,8 @@ export function Drafts({ s }: { s: Studio }) {
       {t ? (
         <>
           <small>
-            Tracking since {t.date} · started by {t.author}. Decide on changes
-            one by one, on a selection or on the entire scene.
+            Tracking since {day(t.date)} · started by {t.author}. Decide on
+            changes one by one, on a selection or on the entire scene.
           </small>
           <Changes s={s} scene={scene} find={find} />
           <button

@@ -2,7 +2,7 @@
 // Version 4. Works with Amazon S3 and with services that follow it.
 import { createHash, createHmac } from "node:crypto";
 import { open } from "node:fs/promises";
-import type { Answer, Outbound } from "./outbound.ts";
+import { OutboundError, type Answer, type Outbound } from "./outbound.ts";
 import {
   good,
   elements,
@@ -179,8 +179,12 @@ export function s3(
         if (!error.again || attempt === 3) throw error;
       } catch (error) {
         signal.throwIfAborted();
-        if (attempt === 3 || (error instanceof RemoteError && !error.again))
-          throw error;
+        // Without a cause, the address was refused here and always will be.
+        const final =
+          error instanceof RemoteError
+            ? !error.again
+            : error instanceof OutboundError && !error.cause;
+        if (attempt === 3 || final) throw error;
       }
       await new Promise((done) => setTimeout(done, pause * attempt));
       signal.throwIfAborted();

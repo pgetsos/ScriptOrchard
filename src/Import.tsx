@@ -18,7 +18,7 @@ import {
 import { encodings, type Encoding } from "../shared/encodings";
 import { lossText } from "../shared/newer";
 import { actName, chapterName } from "../shared/scenes";
-import { desktopFile } from "./Desktop";
+import { desktopFile } from "./desktopMenu";
 import {
   openFile,
   storePictures,

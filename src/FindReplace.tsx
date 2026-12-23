@@ -1,4 +1,3 @@
-import "./writing-tools.css";
 import "./find.css";
 import {
   memo,
@@ -717,7 +716,9 @@ export function RenameEverywhere({
       ref={ref}
       className="wide find-replace"
       aria-label={"Rename " + (old || "entry") + " everywhere"}
-      onClose={close}
+      onClose={() => {
+        if (ref.current?.isConnected && !ref.current.open) close();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         leave();

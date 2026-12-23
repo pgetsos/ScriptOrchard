@@ -1,3 +1,5 @@
+import { ownText } from "./direction";
+import { offers } from "./pages";
 import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { mediaSrc, uploadMedia } from "./media";
 import {
@@ -15,13 +17,15 @@ import {
 } from "lucide-react";
 import { id, type Entry, type Position, type Project } from "../shared/model";
 import { api, book, type Studio } from "./store";
+import { Virtual } from "./Virtual";
 import { FilePicker, Menu, sceneLabel, notify } from "./ui";
 import { EntryRelations } from "./Relations";
 import { speakerMatches } from "./scenes";
-import { discard } from "./Workspace";
+import { discard } from "./Trash";
 import { categoriesOf, categoryOrder } from "../shared/categories";
 import { Categories, CategoryField } from "./Categories";
 import { nameMatcher, namesKey } from "./names";
+import { sameName } from "./entryNames";
 import { sceneText } from "../shared/text";
 import { RenameEverywhere } from "./FindReplace";
 
@@ -81,6 +85,50 @@ function Avatar({ e, size = 36 }: { e: Entry; size?: number }) {
   );
 }
 
+function EntryCard({
+  e,
+  grid,
+  scenes: n,
+  current,
+  open,
+}: {
+  e: Entry;
+  grid: boolean;
+  scenes: number;
+  current: boolean;
+  open: (id: string) => void;
+}) {
+  return (
+    <button
+      className="entry-card"
+      aria-current={current || undefined}
+      onClick={() => open(e.id)}
+    >
+      <Avatar e={e} size={grid ? 96 : 38} />
+      <span className="entry-name">
+        <strong>
+          {e.title || "Untitled entry"}
+          {e.always && (
+            <Globe aria-label="Always in AI context" className="always" />
+          )}
+        </strong>
+        <small>{[e.category, ...e.aliases].filter(Boolean).join(" · ")}</small>
+      </span>
+      {n ? (
+        <small
+          className="mentions"
+          title={"Appears in " + n + (n === 1 ? " scene" : " scenes")}
+        >
+          {n}
+          <span className="sr-only">{n === 1 ? " scene" : " scenes"}</span>
+        </small>
+      ) : (
+        <small className="unmentioned">Not mentioned</small>
+      )}
+    </button>
+  );
+}
+
 export function CodexPage({ s }: { s: Studio }) {
   const { p } = s;
   const [query, setQuery] = useState("");
@@ -133,14 +181,12 @@ export function CodexPage({ s }: { s: Studio }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <button
-            className="primary"
-            disabled={viewer}
-            onClick={() => s.setEntry("new")}
-          >
-            <Plus />
-            New entry
-          </button>
+          {!viewer && (
+            <button className="primary" onClick={() => s.setEntry("new")}>
+              <Plus />
+              New entry
+            </button>
+          )}
         </div>
         <div className="chips" role="group" aria-label="Filter by category">
           <button aria-pressed={!category} onClick={() => setCategory("")}>
@@ -201,15 +247,17 @@ export function CodexPage({ s }: { s: Studio }) {
           >
             <LayoutGrid />
           </button>
-          <button
-            className="secondary"
-            aria-pressed={selected === "templates"}
-            onClick={() =>
-              s.setEntry(selected === "templates" ? "" : "templates")
-            }
-          >
-            Templates
-          </button>
+          {offers(s, "Codex", "templates") && (
+            <button
+              className="secondary"
+              aria-pressed={selected === "templates"}
+              onClick={() =>
+                s.setEntry(selected === "templates" ? "" : "templates")
+              }
+            >
+              Templates
+            </button>
+          )}
         </div>
         {!p.entries.length && !q && !category ? (
           <div className="library-empty">
@@ -235,51 +283,28 @@ export function CodexPage({ s }: { s: Studio }) {
             </button>
           </div>
         ) : (
-          <ul className={"entries " + layout.toLowerCase()}>
-            {list.map((e) => {
-              const n = seen.get(e.id)?.length || 0;
-              return (
-                <li key={e.id}>
-                  <button
-                    className="entry-card"
-                    aria-current={e.id === selected || undefined}
-                    onClick={() => s.setEntry(e.id)}
-                  >
-                    <Avatar e={e} size={layout === "Grid" ? 96 : 38} />
-                    <span className="entry-name">
-                      <strong>
-                        {e.title || "Untitled entry"}
-                        {e.always && (
-                          <Globe
-                            aria-label="Always in AI context"
-                            className="always"
-                          />
-                        )}
-                      </strong>
-                      <small>
-                        {[e.category, ...e.aliases].filter(Boolean).join(" · ")}
-                      </small>
-                    </span>
-                    {n ? (
-                      <small
-                        className="mentions"
-                        title={
-                          "Appears in " + n + (n === 1 ? " scene" : " scenes")
-                        }
-                      >
-                        {n}
-                        <span className="sr-only">
-                          {n === 1 ? " scene" : " scenes"}
-                        </span>
-                      </small>
-                    ) : (
-                      <small className="unmentioned">Not mentioned</small>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <Virtual
+            key={layout}
+            className={"entries " + layout.toLowerCase()}
+            items={list}
+            itemKey={(e) => e.id}
+            // The grid has several in a row, so its cards are only skipped
+            // while they are painted.
+            whole={layout === "Grid" ? Infinity : undefined}
+            estimate={54}
+            gap={layout === "Grid" ? undefined : 2}
+            label="Entries"
+          >
+            {(e) => (
+              <EntryCard
+                e={e}
+                grid={layout === "Grid"}
+                scenes={seen.get(e.id)?.length || 0}
+                current={e.id === selected}
+                open={s.setEntry}
+              />
+            )}
+          </Virtual>
         )}
       </section>
       <section className="codex-detail" aria-label="Entry details">
@@ -308,6 +333,41 @@ export function CodexPage({ s }: { s: Studio }) {
         ) : null}
       </section>
     </div>
+  );
+}
+
+/** Says that a name is taken. Two entries may share one, so it only informs. */
+function NameTaken({
+  s,
+  title,
+  except,
+  id,
+}: {
+  s: Studio;
+  title: string;
+  except?: string;
+  id: string;
+}) {
+  const same = sameName(s.p.entries, title, except);
+  return (
+    <small className="name-taken" id={id} role="status">
+      {same && (
+        <>
+          {same.alias
+            ? "“" + title.trim() + "” is also an alias of “"
+            : "There is already an entry named “"}
+          {same.entry.title}” in {same.entry.category}. Mentions in your scenes
+          link to both.{" "}
+          <button
+            type="button"
+            className="link-entry"
+            onClick={() => s.showEntry(same.entry.id)}
+          >
+            Open that entry
+          </button>
+        </>
+      )}
+    </small>
   );
 }
 
@@ -382,10 +442,13 @@ export function NewEntry({
         <input
           autoFocus
           required
+          {...ownText(s.p)}
           value={title}
+          aria-describedby="name-taken"
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
+      <NameTaken s={s} title={title} id="name-taken" />
       <div className="twins">
         <CategoryField p={s.p} value={category} change={setCategory} />
         {!!s.p.templates?.length && (
@@ -416,6 +479,7 @@ export function NewEntry({
         Aliases, comma separated
         <input
           placeholder="Nicknames, titles or other spellings your scenes use"
+          {...ownText(s.p)}
           value={aliases}
           onChange={(e) => setAliases(e.target.value)}
         />
@@ -424,6 +488,7 @@ export function NewEntry({
         Description
         <textarea
           rows={6}
+          {...ownText(s.p)}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
@@ -550,7 +615,7 @@ export function CodexEditor({
   ));
   return (
     <article className="codex-editor" aria-label={"Codex entry " + e.title}>
-      <header className="entry-head">
+      <div className="entry-head">
         <Avatar e={e} size={64} />
         <div className="entry-title">
           <label>
@@ -558,11 +623,14 @@ export function CodexEditor({
             <input
               className="entry-name-input"
               aria-label="Name"
+              {...ownText(s.p)}
               value={e.title}
               disabled={viewer}
+              aria-describedby="name-shared"
               onChange={(ev) => change((x) => (x.title = ev.target.value))}
             />
           </label>
+          <NameTaken s={s} title={e.title} except={key} id="name-shared" />
           <CategoryField
             className="inline-label"
             p={s.p}
@@ -616,7 +684,7 @@ export function CodexEditor({
         {renaming && (
           <RenameEverywhere s={s} entry={e} close={() => setRenaming(false)} />
         )}
-      </header>
+      </div>
       <div
         className="entry-tabs"
         role="tablist"
@@ -661,12 +729,15 @@ export function CodexEditor({
         id="entry-panel"
         aria-labelledby={"entry-tab-" + tabs.indexOf(tab)}
       >
+        {/* The name on the page is a field, which screen readers don't list. */}
+        <h2 className="sr-only">{e.title || "Untitled entry"}</h2>
         {tab === "Overview" && (
           <>
             <label>
               Description
               <textarea
                 rows={compact ? 7 : 10}
+                {...ownText(s.p)}
                 value={e.body}
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.body = ev.target.value))}
@@ -782,6 +853,7 @@ export function CodexEditor({
                 <input
                   aria-label={(f.name || "Field") + " value"}
                   placeholder="Field value"
+                  {...ownText(s.p)}
                   value={f.value}
                   disabled={viewer}
                   onChange={(ev) =>
@@ -938,6 +1010,7 @@ export function CodexEditor({
               <textarea
                 rows={3}
                 placeholder="Vocabulary, cadence, favourite expressions, jokes to avoid…"
+                {...ownText(s.p)}
                 value={e.voice || ""}
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.voice = ev.target.value))}
@@ -967,6 +1040,7 @@ export function CodexEditor({
                   aria-label="What changes here?"
                   placeholder="What changes here?"
                   rows={2}
+                  {...ownText(s.p)}
                   value={r.body}
                   disabled={viewer}
                   onChange={(ev) =>
@@ -1033,6 +1107,7 @@ export function CodexEditor({
                   aria-label="Fact learned here"
                   placeholder="Fact learned here"
                   rows={2}
+                  {...ownText(s.p)}
                   value={f.body}
                   disabled={viewer}
                   onChange={(ev) =>

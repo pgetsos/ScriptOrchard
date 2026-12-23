@@ -1,10 +1,21 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ask } from "./ui";
 import type { Studio } from "./store";
-import { activate, forget, isUnlocked } from "./offline";
+import {
+  activate,
+  forget,
+  isUnlocked,
+  offlineProblem,
+  prepareOffline,
+} from "./offline";
 export function LocalCopy({ s }: { s: Studio }) {
   const [phrase, set] = useState(""),
-    [status, info] = useState("");
+    [status, info] = useState(""),
+    [busy, wait] = useState(false);
+  const problem = useSyncExternalStore(
+    offlineProblem.subscribe,
+    offlineProblem.get,
+  );
   if (window.orchardTemporarySession)
     return (
       <small>
@@ -26,6 +37,22 @@ export function LocalCopy({ s }: { s: Studio }) {
         your own offline passphrase. Changes sync when your connection and
         account are available.
       </p>
+      {problem && status !== problem && (
+        <p role="alert">
+          {problem}{" "}
+          <button
+            disabled={busy}
+            onClick={async () => {
+              wait(true);
+              info("");
+              await prepareOffline().catch(() => {});
+              wait(false);
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      )}
       {!isUnlocked() && (
         <>
           <input
@@ -36,25 +63,27 @@ export function LocalCopy({ s }: { s: Studio }) {
             onChange={(e) => set(e.target.value)}
           />
           <button
+            disabled={busy}
             onClick={async () => {
+              wait(true);
+              info("Preparing offline writing…");
               try {
-                if (!(await navigator.serviceWorker.getRegistration("/")))
-                  throw Error(
-                    "Offline tools are still loading. Reload this page while connected and try again.",
-                  );
-                await navigator.serviceWorker.ready;
+                await prepareOffline();
                 await activate(phrase);
                 await s.cache();
                 info("Offline writing enabled in this tab");
                 set("");
               } catch (e: any) {
                 info(e.message);
+              } finally {
+                wait(false);
               }
             }}
           >
             Enable offline writing
           </button>
           <button
+            disabled={busy}
             onClick={async () => {
               try {
                 await s.reopenOffline(phrase);
@@ -86,7 +115,7 @@ export function LocalCopy({ s }: { s: Studio }) {
       >
         Remove offline copy
       </button>
-      <small>{status}</small>
+      <small role="status">{status}</small>
     </details>
   );
 }

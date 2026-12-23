@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { sceneLabel } from "./ui";
 import { characterTest } from "../shared/categories";
 import type { Studio } from "./store";
+import { Virtual } from "./Virtual";
 import { nameMatcher } from "./names";
 import { sceneText, wordCount } from "../shared/text";
 
@@ -62,13 +63,21 @@ function Report({ s }: { s: Studio }) {
       <p>
         {a.perSentence} words per sentence · {a.long}% long words
       </p>
-      {a.rows.map((r) => (
-        <button key={r.id} onClick={() => s.go(r.id)}>
-          {r.name}
-          <meter value={r.words} max={a.most} />
-          {Math.ceil(r.words / 210)} min
-        </button>
-      ))}
+      <Virtual
+        items={a.rows}
+        itemKey={(r) => r.id}
+        estimate={38}
+        gap={12}
+        label="Length of each scene"
+      >
+        {(r) => (
+          <button onClick={() => s.go(r.id)}>
+            {r.name}
+            <meter value={r.words} max={a.most} />
+            {Math.ceil(r.words / 210)} min
+          </button>
+        )}
+      </Virtual>
       <h3>Repeated phrases</h3>
       {a.repeated.map(([k, n]) => (
         <small key={k}>
@@ -83,32 +92,46 @@ function Report({ s }: { s: Studio }) {
       ))}
       <h3>Appearance heatmap</h3>
       <div className="heat">
-        {characters.map((e) => (
-          <div key={e.id}>
-            <span>{e.title}</span>
-            {a.rows.map((r, i) => {
-              const n = a.heat[i]?.get(e.id) || 0;
-              return (
-                <button
-                  key={r.id}
-                  title={r.name + " · " + n + " mentions"}
-                  onClick={() => s.go(r.id)}
-                  style={{
-                    background:
-                      "rgba(159,119,215," +
-                      Math.min(
-                        0.95,
-                        0.09 + 0.17 * n + (r.cast.includes(e.id) ? 0.15 : 0),
-                      ) +
-                      ")",
-                  }}
-                >
-                  {n || "·"}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        <Virtual
+          items={characters}
+          itemKey={(e) => e.id}
+          estimate={42}
+          gap={6}
+          label="Characters"
+        >
+          {(e) => (
+            <div
+              className="heat-row"
+              style={{ "--scenes": a.rows.length } as CSSProperties}
+            >
+              <span>{e.title}</span>
+              {a.rows.map((r, i) => {
+                const n = a.heat[i]?.get(e.id) || 0,
+                  cast = r.cast.includes(e.id);
+                if (!n && !cast) return null;
+                const name =
+                  r.name + " · " + n + (n === 1 ? " mention" : " mentions");
+                return (
+                  <button
+                    key={r.id}
+                    title={name}
+                    aria-label={name}
+                    onClick={() => s.go(r.id)}
+                    style={
+                      {
+                        "--at": i,
+                        "--share":
+                          Math.min(95, 9 + 17 * n + (cast ? 15 : 0)) + "%",
+                      } as CSSProperties
+                    }
+                  >
+                    {n || "·"}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Virtual>
       </div>
     </div>
   );

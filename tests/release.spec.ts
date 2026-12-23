@@ -170,7 +170,7 @@ test("permissions, offline sync, world timeline, memory and voice tools", async 
     await expect(input("Scene text")).toContainText("lighthouse");
     await btn("Board").click();
     await btn("Corkboard").click();
-    await expect(btn("Move card 1.1")).toBeVisible();
+    await expect(btn("Move card 1.1 · Planned")).toBeVisible();
     await btn("World").click();
     await btn("Add event").click();
     await input("Event title").fill("Winter tide");

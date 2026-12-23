@@ -36,7 +36,7 @@
 .goal-popover {
   position: absolute;
   bottom: calc(100% + 10px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 20;
   width: min(330px, 86vw);
   white-space: normal;
@@ -69,16 +69,6 @@
   width: 100%;
   min-width: 0;
 }
-@media (max-width: 660px) {
-  .paper footer .goals .goal-meter small,
-  .paper footer .goals progress.scene-goal {
-    display: none;
-  }
-  .paper footer .goals progress {
-    width: 40px;
-  }
-}
-
 /* Board cards: words toward a scene target. */
 .scene-target {
   display: flex;
@@ -92,7 +82,6 @@
   min-width: 40px;
   height: 6px;
 }
-
 /* Find and replace inside the scene editor. */
 .find-bar {
   display: flex;
@@ -128,6 +117,10 @@
   color: var(--dim);
   white-space: nowrap;
 }
+/* Clear of the focus ring of the field. */
+.find-bar output {
+  margin-inline: 5px;
+}
 .tiptap .find-match {
   background: color-mix(in srgb, var(--series-4) 38%, transparent);
   border-radius: 2px;
@@ -136,7 +129,6 @@
   background: color-mix(in srgb, var(--series-1) 70%, transparent);
   outline: 1px solid var(--series-1);
 }
-
 /* Proofreading: marks in the scene, and a card that floats above the footer
    so opening it never moves the text. */
 .tiptap .proof-mark {
@@ -153,9 +145,6 @@
 }
 .tiptap .proof-review {
   cursor: pointer;
-}
-.proof-menu {
-  position: absolute;
 }
 .proof-menu [role="menu"] .proof-fix {
   color: var(--accent);
@@ -186,7 +175,8 @@
   width: min(640px, calc(100% - 24px));
   display: grid;
   gap: 8px;
-  padding: 10px 12px 10px 16px;
+  padding-block: 10px;
+  padding-inline: 16px 12px;
   border: 1px solid var(--edge);
   border-radius: 14px;
   background: var(--card);
@@ -196,7 +186,7 @@
 .proof-card:focus {
   outline: none;
 }
-.proof-card button {
+:where(.proof-card) button {
   min-height: 34px;
   padding: 4px 12px;
   white-space: nowrap;
@@ -289,7 +279,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 0 6px;
+  margin-block: 0;
+  margin-inline: 6px 0;
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
@@ -301,7 +292,7 @@
   color: var(--dim);
 }
 .proof-actions small {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -312,7 +303,7 @@
 .proof-count {
   position: absolute;
   top: 1px;
-  left: calc(50% + 3px);
+  inset-inline-start: calc(50% + 3px);
   min-width: 16px;
   padding: 0 4px;
   border-radius: 99px;
@@ -329,12 +320,20 @@
 .paper:has(.proof-card) .tiptap {
   padding-bottom: 180px;
 }
-@media (max-width: 660px) {
+@media (width <= 700px) {
+  .paper footer .goals .goal-meter small,
+  .paper footer .goals progress.scene-goal {
+    display: none;
+  }
+  .paper footer .goals progress {
+    width: 40px;
+  }
   .proof-card {
     bottom: 8px;
     width: calc(100% - 16px);
     gap: 4px;
-    padding: 6px 6px 6px 12px;
+    padding-block: 6px;
+    padding-inline: 12px 6px;
   }
   .proof-about {
     flex-wrap: wrap;
@@ -354,11 +353,11 @@
     min-height: 40px;
   }
 }
+
 /* The keyboard leaves little room, so the card gives way to the selection bar. */
 .shell.writing-now .paper:has(.selection-bar) .proof-card {
   display: none;
 }
-
 /* Languages, and the project and general dictionaries. */
 .stack.dictionaries {
   gap: 26px;
@@ -414,12 +413,12 @@
   min-width: 0;
   field-sizing: content;
   margin: 0;
-  padding: 5px 2px 5px 10px;
+  padding-block: 5px;
+  padding-inline: 10px 2px;
   border: 0;
   background: none;
 }
-.settings-page .settings-panel .word-list button.icon,
-.word-list button.icon {
+.settings-page .settings-panel .word-list button.icon {
   min-height: 30px;
   border: 0;
   background: none;
@@ -430,7 +429,6 @@
   width: 14px;
   height: 14px;
 }
-
 /* Project-wide find and replace in Review and Codex renames. */
 .find-replace .find-options {
   display: flex;
@@ -473,9 +471,8 @@
   padding: 0;
   font-size: var(--fs-xs);
   color: var(--dim);
-  text-align: left;
+  text-align: start;
 }
-
 /* Estimated request size before sending to a model. */
 .context-meter {
   font-size: var(--fs-xs);
@@ -489,7 +486,7 @@
 }
 .context-meter ul {
   margin: 4px 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .reference-picker {
   display: flex;
@@ -498,7 +495,6 @@
   max-height: 220px;
   overflow: auto;
 }
-
 /* Reviewing a Workshop revision paragraph by paragraph. */
 .revision-review {
   display: flex;
@@ -513,7 +509,7 @@
   gap: 6px;
 }
 .revision-review .revision-hunk {
-  border-left: 3px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
   padding: 2px 8px;
   white-space: pre-wrap;
   font-size: var(--fs-sm);

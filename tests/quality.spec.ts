@@ -40,6 +40,20 @@ test("source, keyboard access, responsive navigation and live update recovery", 
     page.getByRole("button", { name, exact: true });
   async function audit(label: string) {
     if (browserName !== "chromium") return;
+    // Lists that still load push the rest down, halfway out of the window.
+    let height = -1;
+    await expect
+      .poll(() =>
+        page
+          .evaluate(() =>
+            [...document.querySelectorAll("main, main *")].reduce(
+              (most, el) => Math.max(most, el.scrollHeight),
+              0,
+            ),
+          )
+          .then((now) => now === height || ((height = now), false)),
+      )
+      .toBe(true);
     const report = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

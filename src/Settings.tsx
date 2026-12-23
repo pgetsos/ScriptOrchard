@@ -11,9 +11,11 @@ import { DesktopPreferences } from "./Desktop";
 import { desktopVersion } from "../packaging/standalone/policy.json";
 import { version } from "../package.json";
 import { Sections } from "./Sections";
+import { ManuscriptLanguage } from "./ManuscriptLanguage";
 import { settingsNavigation } from "./settingItems";
 import { Install } from "./Mobile";
-import { Preferences, Trash } from "./Workspace";
+import { Preferences } from "./Preferences";
+import { Trash } from "./Trash";
 import { Controls } from "./Controls";
 import { Account as PasswordAndDevices } from "./Account";
 import { may } from "./access";
@@ -35,10 +37,10 @@ import { Group, leaveDraft } from "./ui";
 
 const Passkeys = lazy(() => import("./Passkeys"));
 const Server = lazy(() => import("./Server"));
+const Tokens = lazy(() => import("./AccessTokens"));
 const TeamPage = lazy(() =>
   import("./TeamPage").then((m) => ({ default: m.TeamPage })),
 );
-const Tokens = lazy(() => import("./Tokens"));
 
 // Search can open one item. Collapsible settings are found by their summary.
 function reveal(key: string, label?: string) {
@@ -76,11 +78,10 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 export function SettingsPage({ s }: { s: Studio }) {
   const desktop = !!window.orchard;
   const owner = s.user.role === "owner";
-  const { sections, label, items } = settingsNavigation(
-    owner,
-    desktop,
-    may(s, "people"),
-  );
+  const { sections, label, items } = settingsNavigation(owner, desktop, {
+    viewer: !may(s, "write"),
+    people: may(s, "people"),
+  });
   const chosen = s.view("Settings", "Account");
   const section = sections.includes(chosen) ? chosen : "Account";
   const focus = s.view("Settings:focus", "");
@@ -191,6 +192,8 @@ export function SettingsPage({ s }: { s: Studio }) {
 }
 
 function Account({ s }: { s: Studio }) {
+  const [leaving, leave] = useState(false),
+    [error, fail] = useState("");
   return (
     <Panel title="Account">
       <Group
@@ -199,18 +202,33 @@ function Account({ s }: { s: Studio }) {
         name="sign-out"
         action={
           <button
+            disabled={leaving}
             onClick={async () => {
+              leave(true);
+              fail("");
+              let saved = false;
               try {
                 await saveAndLeave(s);
+                saved = true;
                 await api("logout", "POST");
                 location.reload();
-              } catch {}
+              } catch (e: any) {
+                fail(
+                  (saved
+                    ? "Couldn’t sign out. "
+                    : "Your latest changes couldn’t be saved, so you are still signed in. ") +
+                    e.message,
+                );
+                leave(false);
+              }
             }}
           >
-            Sign out
+            {leaving ? "Signing out…" : "Sign out"}
           </button>
         }
-      />
+      >
+        {error && <p role="alert">{error}</p>}
+      </Group>
       <Group title="Collaboration" name="name">
         <label>
           Collaboration display name
@@ -314,30 +332,32 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
       <GamePreference s={s} />
       <Preferences s={s} />
       <Group title="Editor">
-        <Item name="autosave">
-          <label>
-            Autosave interval
-            <select
-              defaultValue={
-                autosaveChoices.findLast((n) => n <= autosaveInterval()) ??
-                autosaveChoices[0]
-              }
-              onChange={(e) =>
-                localStorage.setItem("autosave-ms", e.target.value)
-              }
-            >
-              {autosaveChoices.map((n) => (
-                <option key={n} value={n}>
-                  {n === 60000 ? "1 minute" : n / 1000 + " seconds"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <small>
-            How soon a change is saved. The save button in the top bar saves
-            straight away.
-          </small>
-        </Item>
+        {s.user.role !== "viewer" && (
+          <Item name="autosave">
+            <label>
+              Autosave interval
+              <select
+                defaultValue={
+                  autosaveChoices.findLast((n) => n <= autosaveInterval()) ??
+                  autosaveChoices[0]
+                }
+                onChange={(e) =>
+                  localStorage.setItem("autosave-ms", e.target.value)
+                }
+              >
+                {autosaveChoices.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 60000 ? "1 minute" : n / 1000 + " seconds"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small>
+              How soon a change is saved. The save button in the top bar saves
+              straight away.
+            </small>
+          </Item>
+        )}
         <Item name="text-size">
           <label>
             Text size · {s.size}px
@@ -407,6 +427,7 @@ function Appearance({ s, install }: { s: Studio; install: boolean }) {
 }
 
 function ProjectSettings({ s, offline }: { s: Studio; offline: boolean }) {
+  const writes = s.user.role !== "viewer";
   return (
     <Panel title="Project">
       <Group
@@ -415,15 +436,20 @@ function ProjectSettings({ s, offline }: { s: Studio; offline: boolean }) {
         hint="Switch, create or delete projects under Projects."
       >
         <div className="flow">
-          <button onClick={() => s.open("Project")}>Edit project</button>
+          {writes && (
+            <button onClick={() => s.open("Project")}>Edit project</button>
+          )}
           <button onClick={() => s.open("Export")}>Import or export</button>
-          <button onClick={() => s.open("History")}>Revision history</button>
+          {writes && (
+            <button onClick={() => s.open("History")}>Revision history</button>
+          )}
           <button onClick={() => s.open("Full manuscript")}>
             Read full manuscript
           </button>
         </div>
       </Group>
-      <Trash s={s} />
+      <ManuscriptLanguage s={s} />
+      {writes && <Trash s={s} />}
       {offline && <LocalCopy s={s} />}
     </Panel>
   );

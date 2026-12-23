@@ -1,3 +1,4 @@
+import { day } from "./dates";
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { recall, upToDate } from "./generation";
@@ -17,36 +18,41 @@ export function Insights({ s }: { s: Studio }) {
     plan = paceText(s, activity.total, written, activity.day);
   return (
     <section className="stack">
-      <h2>Daily progress</h2>
-      <GoalFields s={s} />
-      <progress
-        aria-label="Daily word goal progress"
-        max={goal || 1}
-        value={Math.max(0, Math.min(goal || 1, written))}
-      />
-      <small>
-        {written.toLocaleString()} net words today
-        {goal ? " of " + goal.toLocaleString() : ""} · UTC ·{" "}
-        {signed(activity.session)} this session
-      </small>
-      {plan && (
+      {/* Goals and what was written each day stay with the writers. */}
+      {s.user.role !== "viewer" && (
         <>
+          <h2>Daily progress</h2>
+          <GoalFields s={s} />
           <progress
-            aria-label="Manuscript word target progress"
-            max={s.p.totalTarget || 1}
-            value={Math.min(s.p.totalTarget || 1, activity.total)}
+            aria-label="Daily word goal progress"
+            max={goal || 1}
+            value={Math.max(0, Math.min(goal || 1, written))}
           />
-          <small>{plan}</small>
+          <small>
+            {written.toLocaleString()} net words today
+            {goal ? " of " + goal.toLocaleString() : ""} · UTC ·{" "}
+            {signed(activity.session)} this session
+          </small>
+          {plan && (
+            <>
+              <progress
+                aria-label="Manuscript word target progress"
+                max={s.p.totalTarget || 1}
+                value={Math.min(s.p.totalTarget || 1, activity.total)}
+              />
+              <small>{plan}</small>
+            </>
+          )}
+          <details>
+            <summary>Daily totals</summary>
+            {stats.map((row) => (
+              <p key={row.day}>
+                {day(row.day)} · {row.words}
+              </p>
+            ))}
+          </details>
         </>
       )}
-      <details>
-        <summary>Daily totals</summary>
-        {stats.map((row) => (
-          <p key={row.day}>
-            {row.day} · {row.words}
-          </p>
-        ))}
-      </details>
       <MemorySearch s={s} />
       <PlotCheck s={s} />
     </section>

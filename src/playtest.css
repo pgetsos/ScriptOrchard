@@ -123,7 +123,7 @@
 .playtest .play-replies button {
   width: 100%;
   justify-content: space-between;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   min-height: 44px;
   background: var(--field);
@@ -171,18 +171,18 @@
 }
 .playtest .save-play-path summary svg {
   vertical-align: middle;
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 .playtest summary,
 .playtest label {
   overflow-wrap: anywhere;
 }
-@media (max-width: 1040px) {
+@media (width <= 1200px) {
   .playtest .play-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 590px) {
+@media (width <= 700px) {
   .playtest .play-actions,
   .playtest .play-preferences {
     gap: 4px;

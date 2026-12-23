@@ -76,7 +76,7 @@
 .chart-tools .picker {
   flex: 0 1 230px;
 }
-@media (max-width: 650px) {
+@media (width <= 700px) {
   .chart-tools .picker {
     flex-basis: 100%;
   }

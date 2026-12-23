@@ -126,7 +126,7 @@
 }
 .author-note span {
   color: var(--accent);
-  margin-right: 7px;
+  margin-inline-end: 7px;
   font-style: normal;
 }
 .game .author .author-turn > textarea {
@@ -139,7 +139,7 @@
   resize: vertical;
   padding: 8px 10px;
   background: var(--card);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   overflow-wrap: anywhere;
   scroll-margin-block: 80px;
 }
@@ -161,11 +161,12 @@
 .game .author[data-script="true"] .author-turn:focus-within .author-link {
   display: flex;
 }
-@container author (min-width: 640px) {
+@container author (width > 740px) {
   .game .author[data-script="true"] .author-turn {
     padding-inline: clamp(24px, 9cqi, 132px);
   }
 }
+
 .game .author[data-script="true"] .author-turn > textarea,
 .game .author[data-script="true"] .author-answer > input {
   background: transparent;
@@ -180,7 +181,7 @@
   margin-top: -5px;
 }
 .game .author :is(input, textarea):not([readonly]):is(:hover, :focus) {
-  border-color: var(--edge);
+  border-color: var(--control-edge);
   background: var(--field);
 }
 .game .author :is(input, textarea, button, summary):focus-visible {
@@ -220,7 +221,7 @@
 .author-voices:empty {
   display: none;
 }
-@container author (max-width: 490px) {
+@container author (width <= 480px) {
   .game .author-turn .author-speaker {
     gap: 3px;
   }

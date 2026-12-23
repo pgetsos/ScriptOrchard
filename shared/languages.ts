@@ -21,6 +21,14 @@ export const readLanguages = (value: unknown): Language[] =>
   Array.isArray(value)
     ? languages.map((l) => l.code).filter((code) => value.includes(code))
     : [];
+/** What proofreading checks a manuscript language with, if it can. */
+export function proofLanguage(tag = ""): Language | undefined {
+  const code = tag.toLowerCase();
+  return (
+    languages.find((l) => l.code === code) ??
+    languages.find((l) => l.code === code.split("-")[0])
+  )?.code;
+}
 
 const set = (words: string) => new Set(words.split(" "));
 // Short words found in nearly every paragraph of a language.

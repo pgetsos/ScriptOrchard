@@ -1,5 +1,5 @@
 import { ArrowDownToLine, RefreshCw } from "lucide-react";
-import { Changes } from "./generation";
+import { Changes } from "./Changes";
 import type { Suggestion } from "./useDrafts";
 import { Versions } from "./Versions";
 

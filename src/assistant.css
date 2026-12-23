@@ -1,8 +1,621 @@
+/* The assistant panel, its replies and Workshop. */
+.model {
+  display: flex;
+  align-items: center;
+}
+.assistant {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  width: clamp(315px, 27vw, 435px);
+  background: var(--rail);
+  border-inline-start: 1px solid var(--edge);
+  padding: 12px 16px 16px;
+  gap: 10px;
+  flex: none;
+}
+.conversation,
+.context {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.message {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.message strong {
+  color: var(--accent);
+}
+.message p {
+  white-space: pre-wrap;
+  padding: 6px 0;
+}
+.message button {
+  float: inline-end;
+  padding: 2px 7px;
+}
+.starters {
+  padding-top: 2vh;
+  display: grid;
+  gap: 12px;
+}
+.starters h2 {
+  font-size: var(--fs-lg);
+  color: var(--accent);
+}
+.starters button {
+  background: var(--tint);
+  justify-content: flex-start;
+  text-align: start;
+  padding: 12px;
+}
+.starters button:hover {
+  background: var(--tint-hover);
+}
+.context {
+  border-block: 1px solid var(--edge);
+  padding: 10px 0;
+  max-height: 30%;
+  overflow: auto;
+}
+.context label,
+.context small {
+  display: block;
+  margin: 7px 0;
+}
+.prompt {
+  position: relative;
+}
+.prompt textarea {
+  padding-block: 10px;
+  padding-inline: 10px 48px;
+  background: var(--card);
+}
+.prompt button {
+  position: absolute;
+  inset-inline-end: 9px;
+  bottom: 10px;
+  padding: 9px;
+}
+.prompt button svg {
+  fill: none;
+}
+.compose > .flow {
+  margin-bottom: 20px;
+}
+.compose .stack {
+  gap: 12px;
+}
+.compose .twins section {
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+  border-radius: 10px;
+  padding: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.compose textarea {
+  margin-bottom: 10px;
+}
+.compose .twins:last-child {
+  grid-template-columns: repeat(auto-fit, minmax(min(275px, 100%), 1fr));
+}
+.compose details:not([open]) {
+  padding-block: 0;
+}
+.compose .twins section h3 {
+  margin-bottom: 10px;
+}
+.compose details[open] .flow {
+  margin-block: 8px;
+}
+@media (width > 940px) {
+  .compose .twins:last-child:has(section:nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+:root[data-theme="Paper"] :is(.sidebar, .assistant) {
+  background: var(--rail);
+}
+@media (width > 1200px) {
+  .workspace > .assistant {
+    width: var(--chat-size);
+  }
+}
+
+.model-help {
+  font-size: var(--fs-ui);
+  background: var(--rail);
+  color: var(--dim);
+  padding: 12px;
+  border-radius: 7px;
+}
+.model-help button {
+  color: var(--accent);
+  padding-inline-start: 0;
+}
+.connection-card h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.connection-card p {
+  color: var(--dim);
+}
+.model-note button {
+  color: var(--accent);
+  font-weight: 550;
+  flex: none;
+  font-size: var(--fs-ui);
+  padding: 8px 0;
+}
+.model-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+}
+.connection-guide {
+  overflow-wrap: anywhere;
+}
+.connection-guide :is(ol, p) {
+  line-height: 1.6;
+}
+.connection-guide ol {
+  padding-inline-start: 22px;
+  margin: 0;
+}
+.connection-guide li {
+  margin: 8px 0;
+}
+.connection-guide code {
+  font-size: 0.92em;
+  color: var(--accent);
+}
+@media (max-height: 720px) {
+  .assistant {
+    gap: 6px;
+    overflow: auto;
+  }
+  .assistant .conversation {
+    min-height: 110px;
+  }
+  .assistant .prompt textarea {
+    min-height: 68px;
+    height: 68px;
+  }
+  .assistant .starters {
+    padding-top: 0;
+    gap: 5px;
+  }
+  .assistant .starters button {
+    padding: 8px;
+  }
+}
+@container (width <= 740px) {
+  .paper
+    .toolbar[data-expanded="false"]
+    > :is(
+      i,
+      .format,
+      .format-more,
+      .grow,
+      button:not(
+        .mobile-format,
+        [title="Toggle sidebar"],
+        [title="Undo"],
+        [title="Redo"],
+        [title="Writing assistant"],
+        [title="Scene comments"],
+        [title="Focus mode"],
+        [title="Exit focus"]
+      )
+    ) {
+    display: none;
+  }
+}
+
+.codex-picker {
+  position: fixed;
+  z-index: 1200;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px var(--shadow-soft);
+  font:
+    500 15px/1.35 "Inter Variable",
+    system-ui,
+    sans-serif;
+}
+.codex-picker [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 8px 10px;
+  gap: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.codex-picker small {
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.codex-picker [role="option"] > small {
+  max-width: 40%;
+  text-align: end;
+}
+.codex-picker [aria-selected="true"] {
+  background: var(--active);
+  color: var(--accent);
+}
+.codex-picker [role="option"]:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* Keep the conversation and the message field in the same column at any width. */
+.assistant .chat-bar {
+  margin: 0;
+  gap: 4px;
+  font-size: var(--fs-md);
+}
+.assistant .chat-bar button {
+  min-height: 36px;
+  gap: 4px;
+  padding: 6px;
+  font-size: var(--fs-ui);
+}
+.assistant .chat-bar button[title="New conversation"] {
+  color: var(--accent);
+}
+.assistant .chat-bar svg,
+.assistant .reply-heading svg {
+  width: 17px;
+  height: 17px;
+}
+.assistant .conversation {
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+  position: relative;
+}
+.assistant .starters {
+  gap: 8px;
+  padding: 14px 0;
+}
+.assistant .starters small {
+  margin-bottom: 5px;
+}
+.assistant .starters button {
+  border: 1px solid var(--edge);
+  line-height: 1.4;
+}
+.assistant .starters button:hover {
+  background: var(--active);
+}
+.assistant .message {
+  border: 0;
+  margin: 10px 0;
+  padding: 4px 1px;
+}
+.assistant .thread-question {
+  width: fit-content;
+  max-width: 90%;
+  margin-inline-start: auto;
+  padding: 10px 14px;
+  border-start-start-radius: 15px;
+  border-start-end-radius: 15px;
+  border-end-end-radius: 3px;
+  border-end-start-radius: 15px;
+  background: var(--active);
+}
+.assistant .thread-question strong {
+  font-size: var(--fs-sm);
+}
+.assistant .thread-question p {
+  padding: 2px 0 0;
+}
+.reply-heading,
+.chat-activity > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reply-heading {
+  margin-bottom: 7px;
+}
+.reply-heading strong {
+  flex: 1;
+}
+.assistant .reply-heading button {
+  color: var(--dim);
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px;
+}
+.reply-body {
+  line-height: 1.65;
+  user-select: text;
+}
+.reply-body :is(h1, h2, h3, h4, h5, h6) {
+  font:
+    650 1.08em/1.35 "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  margin: 1.15em 0 0.45em;
+  letter-spacing: normal;
+}
+.reply-body :is(h1, h2) {
+  font-size: 1.23em;
+}
+.message .reply-body p {
+  white-space: normal;
+  padding: 0;
+  margin: 0.7em 0;
+}
+.message .reply-body strong {
+  color: inherit;
+}
+.reply-body :is(ul, ol) {
+  padding-inline-start: 1.6em;
+  margin: 0.6em 0;
+}
+.reply-body li {
+  margin: 0.28em 0;
+}
+.reply-body li::marker {
+  color: var(--accent);
+}
+.reply-body blockquote {
+  margin: 0.7em 0;
+  padding-block: 2px;
+  padding-inline: 14px 0;
+  border-inline-start: 3px solid var(--accent);
+}
+.reply-body a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.reply-body pre,
+.reply-body :not(pre) > code {
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.reply-body code {
+  font-size: 0.92em;
+}
+.reply-body :not(pre) > code {
+  padding: 0.1em 0.3em;
+}
+.reply-body pre {
+  padding: 12px;
+  overflow: auto;
+  max-width: 100%;
+  line-height: 1.45;
+}
+.reply-body table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.reply-body :is(th, td) {
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+  text-align: start;
+  min-width: 6em;
+}
+.reply-body th {
+  background: var(--active);
+}
+.reply-body > :first-child {
+  margin-top: 0;
+}
+.reply-body > :last-child {
+  margin-bottom: 0;
+}
+.chat-notice {
+  display: block;
+  padding-block: 6px;
+}
+.chat-activity {
+  padding: 9px 12px;
+  background: var(--active);
+  border-radius: 10px;
+  font-size: var(--fs-ui);
+  color: var(--accent);
+}
+.chat-activity time {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.chat-activity svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.chat-activity small {
+  display: block;
+  margin-top: 4px;
+}
+@keyframes chat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity svg {
+    animation: chat-spin 1.2s linear infinite;
+  }
+}
+
+.reply-progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  background: var(--active);
+  border-radius: 10px;
+  padding-inline-end: 6px;
+}
+.reply-progress .chat-activity {
+  flex: 1;
+}
+.reply-progress button {
+  gap: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+.reply-progress button svg {
+  width: 15px;
+  height: 15px;
+}
+.reply-progress button:hover:not(:disabled) {
+  background: var(--rail);
+}
+.assistant .manual-prompt {
+  font-size: var(--fs-sm);
+  padding: 4px;
+  color: var(--dim);
+}
+dialog.chat-window {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--base);
+  border: 0;
+  border-radius: 0;
+}
+.chat-window .assistant.expanded-chat {
+  position: static;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border: 0;
+  box-shadow: none;
+  padding: max(12px, env(safe-area-inset-top))
+    max(16px, calc((100% - 800px) / 2)) max(12px, env(safe-area-inset-bottom));
+}
+.expanded-chat .conversation {
+  font-size: var(--fs-md);
+  padding-inline: 5px 12px;
+}
+.expanded-chat .chat-bar {
+  font-size: var(--fs-lg);
+}
+.expanded-chat .reply-body {
+  line-height: 1.7;
+}
+.expanded-chat .starters {
+  max-width: 560px;
+  margin: auto;
+  padding-top: min(6vh, 60px);
+}
+.expanded-chat .starters h2 {
+  font-size: var(--fs-2xl);
+}
+@media (width <= 940px) {
+  .assistant {
+    position: fixed;
+    z-index: 3;
+    top: 60px;
+    bottom: 0;
+    box-shadow: 0 18px 30px var(--shadow);
+    inset-inline-end: 0;
+    width: min(100%, 390px);
+  }
+  .workspace > .assistant {
+    z-index: 12;
+    top: 0;
+    height: 100%;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .assistant .reply-heading button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+@media (max-height: 600px) {
+  .assistant .chat-bar,
+  .assistant .model,
+  .assistant .context,
+  .assistant .prompt,
+  .assistant > select,
+  .assistant .chat-activity {
+    flex-shrink: 0;
+  }
+  .assistant .conversation {
+    min-height: 90px;
+  }
+  .assistant .prompt textarea {
+    min-height: 52px;
+    height: 52px;
+  }
+  .assistant .context:not([open]) {
+    padding: 5px 0;
+  }
+}
+
+.reply-insert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.assistant .reply-insert button {
+  float: none;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  color: var(--accent);
+  font-size: var(--fs-ui);
+}
+.reply-insert button svg {
+  width: 16px;
+  height: 16px;
+}
+.reply-insert small {
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .assistant .reply-insert button {
+    min-height: 44px;
+  }
+}
+
+.assistant .starters .starters-edit {
+  width: auto;
+  align-self: flex-start;
+  justify-self: start;
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.starters-edit svg {
+  width: 14px;
+  height: 14px;
+}
 /* Replies that ended early, and the answers to one request. */
 :is(.assistant, .compose) .reply-ended {
   margin: 10px 0 0;
   padding: 6px 10px;
-  border-left: 3px solid var(--series-4);
+  border-inline-start: 3px solid var(--series-4);
   background: var(--active);
   color: var(--active-ink);
   font-size: var(--fs-sm);
@@ -37,7 +650,7 @@
 .reply-versions {
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--fs-sm);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
@@ -45,14 +658,6 @@
 .assistant .conversation:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-@media (pointer: coarse) {
-  .reply-more button {
-    min-height: 44px;
-  }
-  .reply-more .reply-versions button {
-    min-width: 44px;
-  }
 }
 .compose .reply-more {
   margin-block: 10px;

@@ -1,3 +1,4 @@
+import { offers } from "./pages";
 import { useState, useEffect, useRef } from "react";
 import { ask } from "./ui";
 import {
@@ -349,11 +350,13 @@ export function Mobile({ s, compact }: { s: Studio; compact: boolean }) {
               ...(s.gameTools ? ["Game"] : []),
               "Workshop",
               "Chats",
-            ].map((k) => (
-              <button key={k} onClick={() => go(k)}>
-                {k}
-              </button>
-            ))}
+            ]
+              .filter((k) => offers(s, k))
+              .map((k) => (
+                <button key={k} onClick={() => go(k)}>
+                  {k}
+                </button>
+              ))}
             <button onClick={() => action("Projects")}>Projects</button>
             <button onClick={() => action("Settings")}>Settings</button>
           </div>

@@ -2,69 +2,39 @@ import { may } from "./access";
 import { composing } from "./keys";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { book, type Studio } from "./store";
-import { leaveDraft, sceneLabel } from "./ui";
+import { leaveDraft, sceneLabel, showNotices } from "./ui";
 import { settingsNavigation } from "./settingItems";
+import { boardViews, gameTabs, offers, sections, worldTabs } from "./pages";
 
-export const worldTabs = ["Timeline", "Relationships", "Maps"];
-export const boardViews = [
-  "Chapters",
-  "Outline",
-  "Corkboard",
-  "Pacing",
-  "Threads",
-];
-export const gameTabs = [
-  "Dialogue",
-  "Cutscenes",
-  "Scene overview",
-  "Flowchart",
-  "Story map",
-  "State",
-  "Quests",
-  "Schedules",
-  "Routes",
-  "Play",
-  "Readiness",
-  "Localization",
-  "Production",
-  "Export",
-];
-const sections = [
-  "Manuscript",
-  "Codex",
-  "Snippets",
-  "Chats",
-  "Board",
-  "World",
-  "Game",
-  "Workshop",
-  "Review",
-];
 type Item = { group: string; label: string; hint?: string; run: () => void };
 
 function items(s: Studio): Item[] {
   const list: Item[] = [];
-  for (const name of sections.filter((name) => s.gameTools || name !== "Game"))
+  const go = (page: string) => (tab: string) => offers(s, page, tab);
+  for (const name of sections.filter(
+    (name) => (s.gameTools || name !== "Game") && offers(s, name),
+  ))
     list.push({ group: "Go to", label: name, run: () => s.jump(name) });
   list.push({
     group: "Go to",
     label: "Projects",
     run: () => s.open("Projects"),
   });
-  for (const t of worldTabs)
+  for (const t of worldTabs.filter(go("World")))
     list.push({
       group: "Go to",
       label: "World › " + t,
       run: () => s.jump("World", t),
     });
-  list.push({
-    group: "Go to",
-    label: "Codex › Templates",
-    run: () => {
-      s.jump("Codex");
-      s.setEntry("templates");
-    },
-  });
+  if (offers(s, "Codex", "templates"))
+    list.push({
+      group: "Go to",
+      label: "Codex › Templates",
+      run: () => {
+        s.jump("Codex");
+        s.setEntry("templates");
+      },
+    });
   list.push({
     group: "Go to",
     label: "Codex › Categories",
@@ -82,7 +52,7 @@ function items(s: Studio): Item[] {
         s.jump("World", "Relationships");
       },
     });
-  for (const v of boardViews)
+  for (const v of boardViews.filter(go("Board")))
     list.push({
       group: "Go to",
       label: "Board › " + v,
@@ -92,7 +62,7 @@ function items(s: Studio): Item[] {
       },
     });
   if (s.gameTools)
-    for (const t of gameTabs)
+    for (const t of gameTabs.filter(go("Game")))
       list.push({
         group: "Go to",
         label: "Game › " + t,
@@ -122,6 +92,11 @@ function items(s: Studio): Item[] {
         group: "Actions",
         label: "Add scene, chapter or act",
         run: () => s.open("Add to outline"),
+      },
+      {
+        group: "Actions",
+        label: "Revision history",
+        run: () => s.open("History"),
       },
     );
     if (s.gameTools)
@@ -160,12 +135,8 @@ function items(s: Studio): Item[] {
           },
         ]
       : []),
-    {
-      group: "Actions",
-      label: "Revision history",
-      run: () => s.open("History"),
-    },
     { group: "Actions", label: "Settings", run: () => s.open("Settings") },
+    { group: "Actions", label: "Recent messages", run: showNotices },
     {
       group: "Actions",
       label: "Find and replace",
@@ -177,7 +148,10 @@ function items(s: Studio): Item[] {
     sections: settingSections,
     label: sectionLabel,
     items: settingActions,
-  } = settingsNavigation(owner, !!window.orchard, may(s, "people"));
+  } = settingsNavigation(owner, !!window.orchard, {
+    viewer: !write,
+    people: may(s, "people"),
+  });
   for (const section of settingSections)
     list.push({
       group: "Go to",

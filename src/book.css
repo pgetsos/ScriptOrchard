@@ -143,6 +143,7 @@
 }
 
 .book-chapters {
+  display: block;
   position: fixed;
   z-index: 4;
   top: calc(env(safe-area-inset-top) + var(--bar));
@@ -296,10 +297,10 @@
   margin: 1.4em auto;
 }
 .book-text figure[data-align="left"] {
-  margin-left: 0;
+  margin: 1.4em auto 1.4em 0;
 }
 .book-text figure[data-align="right"] {
-  margin-right: 0;
+  margin: 1.4em 0 1.4em auto;
 }
 .book-text [data-scene] img {
   display: block;
@@ -388,12 +389,12 @@
   outline-offset: 2px;
 }
 ::highlight(commented) {
-  background-color: #e8c85b3d;
+  background-color: var(--note-fill);
   text-decoration: underline;
-  text-decoration-color: #c9a02c;
+  text-decoration-color: var(--note);
 }
 ::highlight(current-comment) {
-  background-color: #e8c85b80;
+  background-color: var(--note-chosen);
 }
 
 .book-comment {
@@ -427,7 +428,7 @@
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -8px 24px var(--shadow);
 }
-@media (max-width: 699px) {
+@media (width < 700px) {
   .book-bar button > span:not([aria-hidden], .sr-only) {
     position: absolute;
     clip-path: inset(50%);
@@ -436,7 +437,7 @@
     overflow: hidden;
   }
 }
-@media (min-width: 700px) {
+@media (width >= 700px) {
   .book-chapters {
     inset-inline-end: auto;
     width: 320px;
@@ -454,7 +455,7 @@
   }
 }
 /* There is room for the panels beside the text. */
-@media (min-width: 1100px) {
+@media (width >= 1200px) {
   .book[data-chapters] .book-text {
     padding-inline-start: 340px;
   }
@@ -462,7 +463,7 @@
     padding-inline-end: 370px;
   }
 }
-@media (min-width: 700px) and (max-width: 1099px) {
+@media (width >= 700px) and (width < 1200px) {
   .book[data-talking] .book-text {
     padding-inline-end: 370px;
   }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { ariaKeys, keyLabel, shortcut, type KeyPress } from "./keys";
 import { keep, recall } from "./local";
 import { actionNames, bindings, type Action, type Bindings } from "./bindings";
-import { channel } from "./ui";
+import { channel } from "./channel";
 
 // How this browser shows the desk: theme, layout and keyboard shortcuts. Only
 // what someone chose is stored, under "desk-v1", so new defaults can follow.
@@ -59,6 +59,13 @@ function apply(c: Looks) {
         ? "Midnight"
         : "Paper"
       : c.theme;
+  // The browser's own bars take the colour of the header.
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute(
+      "content",
+      getComputedStyle(root).getPropertyValue("--header").trim() || "#18191d",
+    );
   root.dataset.highlight = c.highlight;
   root.style.setProperty("--measure", c.measure + "px");
   root.style.setProperty("--text-inset", c.gutter + "%");

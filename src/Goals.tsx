@@ -1,4 +1,3 @@
-import "./writing-tools.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Target, X } from "lucide-react";
 import { outline, type Scene } from "../shared/model";
@@ -186,9 +185,12 @@ export function paceText(
     (plan.days === 1 ? " day" : " days")
   );
 }
+/** Goals belong to the people who write. */
+export const GoalMeter = (props: Parameters<typeof Meter>[0]) =>
+  props.s.user.role === "viewer" ? null : <Meter {...props} />;
 
 /** Daily goal, session and scene progress below the editor. */
-export function GoalMeter({
+function Meter({
   s,
   scene,
   words,

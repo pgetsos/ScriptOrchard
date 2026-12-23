@@ -1,4 +1,3 @@
-import "./writing-tools.css";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -17,6 +16,7 @@ import {
   type Issue,
 } from "./proofMarks";
 import { ProofMenu } from "./ProofMenu";
+import { proofLanguage } from "../shared/languages";
 import type { Studio } from "./store";
 import { useCheck } from "./useCheck";
 
@@ -94,7 +94,13 @@ export function Proofread({
     reveal(editor);
   }, [open, editor]);
 
-  const check = useCheck(editor, { open, marks, vocabulary, chosen });
+  const check = useCheck(editor, {
+    open,
+    marks,
+    vocabulary,
+    chosen,
+    main: proofLanguage(s.p.language),
+  });
   const fixes = useFixes(
     asked ?? (open ? issue : undefined),
     open && !asked ? issues[current + 1] : undefined,

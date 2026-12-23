@@ -1,4 +1,3 @@
-import "./assistant.css";
 import { memo, useEffect, useMemo, useState } from "react";
 import {
   ArrowDownToLine,

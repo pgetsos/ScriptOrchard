@@ -30,3 +30,9 @@ export const textLanguage = ({ language }: { language?: string }) => ({
   lang: language || undefined,
   dir: languageDirection(language),
 });
+/** Attributes for fields and labels with text of the project. */
+export const ownText = ({ language }: { language?: string }) => ({
+  lang: language || undefined,
+  // Names and notes can be in another script than the manuscript.
+  dir: "auto" as const,
+});

@@ -1,4 +1,3 @@
-import "./writing-tools.css";
 import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { changeWords, readWords, wordKey } from "../shared/dictionary";

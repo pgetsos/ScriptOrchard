@@ -6,7 +6,7 @@ import {
   type Copy,
   type Sealed,
   type Shelf,
-} from "../src/drafts.ts";
+} from "../src/tabCopies.ts";
 import { outline, type Project } from "../shared/model.ts";
 import { copy, same } from "../shared/patch.ts";
 import { random, sampleBook } from "./random.ts";

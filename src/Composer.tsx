@@ -79,12 +79,13 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     }
   }
   const load = useEffectEvent(() => void refresh());
+  // Asked before the dialog takes the focus.
+  const [back] = useState(focusBack);
   useEffect(() => {
-    const back = focusBack();
     ref.current?.showModal();
     load();
     return back;
-  }, []);
+  }, [back]);
   const close = () => s.compose(null);
   async function keep(list: Prompt[], message: string) {
     try {

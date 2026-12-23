@@ -3,11 +3,12 @@ import { ChevronLeft, ChevronRight, Play, type LucideIcon } from "lucide-react";
 
 export function Sections({
   name,
-  items,
+  items: all,
   icons,
   groups,
   value,
   select,
+  has = () => true,
 }: {
   name: string;
   items: string[];
@@ -15,14 +16,18 @@ export function Sections({
   icons?: Record<string, LucideIcon>;
   value: string;
   select: (value: string) => void;
+  /** Leaves out items that have nothing for this person. */
+  has?: (item: string) => boolean;
 }) {
-  const index = items.indexOf(value);
-  const blocks: { name: string; items: string[] }[] = [];
-  for (const item of items) {
-    if (!blocks.length || groups?.[item])
-      blocks.push({ name: groups?.[item] || "", items: [] });
-    blocks.at(-1)!.items.push(item);
+  const every: { name: string; items: string[] }[] = [];
+  for (const item of all) {
+    if (!every.length || groups?.[item])
+      every.push({ name: groups?.[item] || "", items: [] });
+    if (has(item)) every.at(-1)!.items.push(item);
   }
+  const blocks = every.filter((b) => b.items.length);
+  const items = blocks.flatMap((b) => b.items);
+  const index = items.indexOf(value);
   const last = useRef<Record<string, string>>({});
   const active = blocks.find((b) => b.items.includes(value));
   const block = active?.name;

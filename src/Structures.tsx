@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { id, newAct, newChapter, newScene } from "../shared/model";
+import { ownText } from "./direction";
 import type { Studio } from "./store";
 
 /** Templates for scenes, chapters and whole outlines. */
@@ -21,6 +22,7 @@ export function Structures({ s }: { s: Studio }) {
         </select>
         <input
           placeholder="Outline template title"
+          {...ownText(s.p)}
           value={title}
           onChange={(e) => name(e.target.value)}
         />
@@ -28,6 +30,7 @@ export function Structures({ s }: { s: Studio }) {
           placeholder={
             kind === "Scene" ? "Scene beats" : "Scene titles, one per line"
           }
+          {...ownText(s.p)}
           value={body}
           onChange={(e) => write(e.target.value)}
         />

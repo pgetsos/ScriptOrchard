@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { proof, review, suggest } from "../server/proof.ts";
-import { languagesOf, readLanguages } from "../shared/languages.ts";
+import {
+  languagesOf,
+  proofLanguage,
+  readLanguages,
+} from "../shared/languages.ts";
 import { changeWords, readWords } from "../shared/dictionary.ts";
 import { blank } from "../shared/model.ts";
 import { schema } from "../shared/schema.ts";
@@ -272,4 +276,15 @@ test("a language choice is saved with the project and merges", () => {
   assert.deepEqual(schema.parse(local).proofLanguages, ["el"]);
   assert.deepEqual(reconcile(base, local, base).proofLanguages, ["el"]);
   assert.deepEqual(reconcile(base, local, remote).proofLanguages, ["el"]);
+});
+
+test("a project's language is checked with the closest dictionary", () => {
+  assert.equal(proofLanguage("en-GB"), "en");
+  assert.equal(proofLanguage("pt-BR"), "pt");
+  assert.equal(proofLanguage("pt-PT"), "pt-pt");
+  assert.equal(proofLanguage("EL"), "el");
+  assert.equal(proofLanguage("pl"), undefined);
+  assert.equal(proofLanguage(), undefined);
+  // A line too short to recognise is read in the project's language.
+  assert.deepEqual(languagesOf("Anna.", ["fr"]), ["fr"]);
 });

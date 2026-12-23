@@ -425,3 +425,20 @@ export const readerProject = (project: Project) =>
 /** The same with open comments, for people who may comment. */
 export const commenterProject = (project: Project) =>
   read(project, commenterRules) as Project;
+
+/**
+ * Whether readers can receive anything from a field, such as "chats" or
+ * "acts.chapters.scenes.threads". The pages ask, so that they never offer
+ * readers a list that is always empty.
+ */
+export function sentToReaders(path: string): boolean {
+  let rule: Rule = readerRules;
+  for (const name of path.split(".")) {
+    while (typeof rule === "object" && "each" in rule) rule = rule.each;
+    if (typeof rule !== "object" || !("fields" in rule)) return rule === keep;
+    const next: Rule | undefined = rule.fields[name];
+    if (next === undefined) throw Error("Unknown field: " + path);
+    rule = next;
+  }
+  return rule !== drop && !(typeof rule === "object" && "instead" in rule);
+}

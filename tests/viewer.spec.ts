@@ -42,6 +42,7 @@ function fill(g: Game, scene: string) {
   const b = { ...line(scene), id: "b", speaker: "Rin", text: "Well met" };
   g.lines = [a, b];
 }
+// Readiness and Production are not offered to readers. See reading.spec.ts.
 const pages = [
   ["Write", "Dialogue"],
   ["Write", "Cutscenes"],
@@ -52,8 +53,6 @@ const pages = [
   ["Playtest", "Routes"],
   ["Playtest", "Play"],
   ["Deliver", "Localization"],
-  ["Deliver", "Production"],
-  ["Deliver", "Readiness"],
   ["Deliver", "Export"],
 ];
 /** Uses every control that looks usable, except those that leave the page. */

@@ -38,6 +38,7 @@
 !packaging
 !playwright.config.ts
 !providers.mjs
+!public
 !read.html
 !server
 !setup.mjs

@@ -7,7 +7,6 @@ test("a tab from before an upgrade reloads once for a missing screen", async ({
   desk,
 }) => {
   const { page } = desk;
-  await desk.scenes({ title: "One", body: "<p>The tide turned.</p>" });
   // The server has another build now, without the screens of this one.
   const missing = /\/assets\/Settings-[^/]*\.js$/;
   let asked = 0,
@@ -16,6 +15,8 @@ test("a tab from before an upgrade reloads once for a missing screen", async ({
     asked++;
     return route.fulfill({ status: 404, body: "Not found" });
   });
+  // Opens the page again, before Settings can arrive ahead.
+  await desk.scenes({ title: "One", body: "<p>The tide turned.</p>" });
   page.on("load", () => loads++);
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.first().click();

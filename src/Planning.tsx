@@ -4,11 +4,15 @@ import { BeatEditor, openOverview } from "./SceneOverview";
 import { scenePlace } from "./scenes";
 import { Analysis } from "./Reading";
 import { Cork } from "./Cork";
+import { moveNotice, placeScene } from "./moves";
 import { Insights } from "./Insights";
-import { Pacing, Threads } from "./StoryLab";
-import { boardViews } from "./Palette";
+import { Pacing } from "./Pacing";
+import { Threads } from "./PlotThreads";
+import { boardViews, offers } from "./pages";
+import { ownText } from "./direction";
 import { useState, useEffect, useId, useMemo, useDeferredValue } from "react";
 import { api, book, recentBooks, type Studio } from "./store";
+import { Virtual } from "./Virtual";
 import { saveAndLeave } from "./leaving";
 import { projectAddress } from "./route";
 import {
@@ -32,7 +36,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { openDesktopFile } from "./Desktop";
+import { openDesktopFile } from "./desktopMenu";
 import { nameMatcher } from "./names";
 import { excerpt, lowerText, sceneText, wordCount } from "../shared/text";
 import { FindReplace } from "./FindReplace";
@@ -107,37 +111,28 @@ export function Board({ s }: { s: Studio }) {
   const charts = board.view === "Pacing" || board.view === "Threads";
   const statuses = ["Planned", "Draft", "Review", "Complete"];
   const chapters = s.p.acts.flatMap((a) => a.chapters);
+  const viewer = s.user.role === "viewer";
   function move(key: string, to: string, before = "") {
-    if (key === before || s.user.role === "viewer") return;
-    s.update((p) => {
-      const src = outline(p).find((r) => r.scene.id === key),
-        dest = p.acts.flatMap((a) => a.chapters).find((c) => c.id === to);
-      if (!src || !dest) return;
-      src.chapter.scenes.splice(src.si, 1);
-      dest.scenes.splice(
-        before
-          ? dest.scenes.findIndex((x) => x.id === before)
-          : dest.scenes.length,
-        0,
-        src.scene,
-      );
-      if (!src.chapter.scenes.length) src.chapter.scenes.push(newScene());
-    });
+    // A drop where the card already was moves nothing.
+    if (viewer || !placeScene(structuredClone(s.p), key, to, before)) return;
+    s.undoable(moveNotice(s.p, key, to), (p) => placeScene(p, key, to, before));
   }
   return (
     <>
       <div className="flow modes board-tools">
-        <div className="board-switch">
-          {boardViews.map((view) => (
-            <button
-              key={view}
-              aria-label={view === "Outline" ? "Outline view" : view}
-              aria-pressed={board.view === view}
-              onClick={() => setBoard({ ...board, view })}
-            >
-              {view}
-            </button>
-          ))}
+        <div className="board-switch" role="group" aria-label="Board view">
+          {boardViews
+            .filter((view) => offers(s, "Board", view))
+            .map((view) => (
+              <button
+                key={view}
+                aria-label={view === "Outline" ? "Outline view" : view}
+                aria-pressed={board.view === view}
+                onClick={() => setBoard({ ...board, view })}
+              >
+                {view}
+              </button>
+            ))}
         </div>
         {!charts && (
           <>
@@ -186,10 +181,10 @@ export function Board({ s }: { s: Studio }) {
           {matches.map(({ r, status, words }, i) => (
             <section key={r.scene.id}>
               {matches[i - 1]?.r.chapter !== r.chapter && (
-                <h3>
+                <h2>
                   Act {r.ai + 1} · Chapter {r.n}
                   {r.chapter.title && " — " + r.chapter.title}
-                </h3>
+                </h2>
               )}
               <button onClick={() => s.go(r.scene.id)}>
                 <span>
@@ -233,21 +228,23 @@ export function Board({ s }: { s: Studio }) {
                       .toLocaleString()}{" "}
                     words
                   </small>
-                  <button
-                    title="New scene"
-                    onClick={() => {
-                      reset();
-                      s.update((p) =>
-                        p.acts
-                          .flatMap((a) => a.chapters)
-                          [i].scenes.push(newScene()),
-                      );
-                    }}
-                  >
-                    <Plus />
-                  </button>
+                  {!viewer && (
+                    <button
+                      title="New scene"
+                      onClick={() => {
+                        reset();
+                        s.update((p) =>
+                          p.acts
+                            .flatMap((a) => a.chapters)
+                            [i].scenes.push(newScene()),
+                        );
+                      }}
+                    >
+                      <Plus />
+                    </button>
+                  )}
                 </div>
-                <h2>{c.title}</h2>
+                {c.title && <h2>{c.title}</h2>}
                 {visible.map(({ r, cast, words }) => {
                   const x = r.scene;
                   const edit = (patch: Partial<Scene>) =>
@@ -279,6 +276,7 @@ export function Board({ s }: { s: Studio }) {
                       </div>
                       <select
                         aria-label="Status"
+                        disabled={viewer}
                         value={x.status || "Planned"}
                         onChange={(e) => edit({ status: e.target.value })}
                       >
@@ -331,125 +329,133 @@ export function Board({ s }: { s: Studio }) {
                           >
                             Open scene overview
                           </button>
-                          <details
-                            onToggle={(ev) => {
-                              const open = ev.currentTarget.open;
-                              arrange((previous) => {
-                                const next = new Set(previous);
-                                if (open) next.add(x.id);
-                                else next.delete(x.id);
-                                return next;
-                              });
-                            }}
-                          >
-                            <summary>Arrange beats and prerequisites</summary>
-                            {arranging.has(x.id) && (
-                              <BeatEditor s={s} scene={x} />
-                            )}
-                          </details>
+                          {/* Beats and plans stay with the writers. */}
+                          {!viewer && (
+                            <details
+                              onToggle={(ev) => {
+                                const open = ev.currentTarget.open;
+                                arrange((previous) => {
+                                  const next = new Set(previous);
+                                  if (open) next.add(x.id);
+                                  else next.delete(x.id);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <summary>Arrange beats and prerequisites</summary>
+                              {arranging.has(x.id) && (
+                                <BeatEditor s={s} scene={x} />
+                              )}
+                            </details>
+                          )}
                         </>
                       )}
-                      <details
-                        data-remember={"details:" + x.id}
-                        onToggle={showDetails(x.id)}
-                      >
-                        <summary>Scene details</summary>
-                        {detailed.has(x.id) && (
-                          <>
-                            {(
-                              [
-                                "title",
-                                "location",
-                                "labels",
-                                "threads",
-                                "beats",
-                              ] as const
-                            ).map((k) => (
-                              <label key={k}>
-                                {
+                      {!viewer && (
+                        <details
+                          data-remember={"details:" + x.id}
+                          onToggle={showDetails(x.id)}
+                        >
+                          <summary>Scene details</summary>
+                          {detailed.has(x.id) && (
+                            <>
+                              {(
+                                [
+                                  "title",
+                                  "location",
+                                  "labels",
+                                  "threads",
+                                  "beats",
+                                ] as const
+                              ).map((k) => (
+                                <label key={k}>
                                   {
-                                    title: "Title",
-                                    location: "Location",
-                                    labels: "Labels",
-                                    threads: "Plot threads",
-                                    beats: "Scene beats",
-                                  }[k]
-                                }
-                                <textarea
-                                  rows={k === "beats" ? 4 : 1}
-                                  value={
-                                    k === "location"
-                                      ? scenePlace(s.p, x)?.title ||
-                                        x.location ||
-                                        ""
-                                      : x[k] || ""
+                                    {
+                                      title: "Title",
+                                      location: "Location",
+                                      labels: "Labels",
+                                      threads: "Plot threads",
+                                      beats: "Scene beats",
+                                    }[k]
                                   }
+                                  <textarea
+                                    {...ownText(s.p)}
+                                    rows={k === "beats" ? 4 : 1}
+                                    value={
+                                      k === "location"
+                                        ? scenePlace(s.p, x)?.title ||
+                                          x.location ||
+                                          ""
+                                        : x[k] || ""
+                                    }
+                                    readOnly={s.user.role === "viewer"}
+                                    onChange={(e) =>
+                                      edit({ [k]: e.target.value })
+                                    }
+                                  />
+                                </label>
+                              ))}
+                              <label>
+                                Word target
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={50}
+                                  value={x.target || 0}
                                   readOnly={s.user.role === "viewer"}
-                                  onChange={(e) =>
-                                    edit({ [k]: e.target.value })
-                                  }
+                                  onChange={(e) => {
+                                    const value = Math.max(
+                                      0,
+                                      Math.round(Number(e.target.value) || 0),
+                                    );
+                                    s.update((p) => {
+                                      const y = outline(p).find(
+                                        (y) => y.scene.id === x.id,
+                                      )!.scene;
+                                      if (value) y.target = value;
+                                      else delete y.target;
+                                    });
+                                  }}
                                 />
                               </label>
-                            ))}
-                            <label>
-                              Word target
-                              <input
-                                type="number"
-                                min={0}
-                                step={50}
-                                value={x.target || 0}
-                                readOnly={s.user.role === "viewer"}
-                                onChange={(e) => {
-                                  const value = Math.max(
-                                    0,
-                                    Math.round(Number(e.target.value) || 0),
-                                  );
-                                  s.update((p) => {
-                                    const y = outline(p).find(
-                                      (y) => y.scene.id === x.id,
-                                    )!.scene;
-                                    if (value) y.target = value;
-                                    else delete y.target;
-                                  });
-                                }}
-                              />
-                            </label>
-                            <details onToggle={showDetails("cast:" + x.id)}>
-                              <summary>Assign cast</summary>
-                              {detailed.has("cast:" + x.id) &&
-                                s.p.entries.map((e) => (
-                                  <label key={e.id}>
-                                    <input
-                                      type="checkbox"
-                                      checked={!!x.cast?.includes(e.id)}
-                                      onChange={(ev) =>
-                                        edit({
-                                          cast: ev.target.checked
-                                            ? [...(x.cast || []), e.id]
-                                            : x.cast?.filter((k) => k !== e.id),
-                                        })
-                                      }
-                                    />
-                                    {e.title}
-                                  </label>
-                                ))}
-                            </details>
-                            <label>
-                              Move to chapter
-                              <select
-                                value={c.id}
-                                onChange={(e) => move(x.id, e.target.value)}
-                              >
-                                {chapters.map((ch, j) => (
-                                  <option key={ch.id} value={ch.id}>
-                                    {j + 1} {ch.title}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </>
-                        )}
-                      </details>
+                              <details onToggle={showDetails("cast:" + x.id)}>
+                                <summary>Assign cast</summary>
+                                {detailed.has("cast:" + x.id) &&
+                                  s.p.entries.map((e) => (
+                                    <label key={e.id}>
+                                      <input
+                                        type="checkbox"
+                                        checked={!!x.cast?.includes(e.id)}
+                                        onChange={(ev) =>
+                                          edit({
+                                            cast: ev.target.checked
+                                              ? [...(x.cast || []), e.id]
+                                              : x.cast?.filter(
+                                                  (k) => k !== e.id,
+                                                ),
+                                          })
+                                        }
+                                      />
+                                      {e.title}
+                                    </label>
+                                  ))}
+                              </details>
+                              <label>
+                                Move to chapter
+                                <select
+                                  value={c.id}
+                                  onChange={(e) => move(x.id, e.target.value)}
+                                >
+                                  {chapters.map((ch, j) => (
+                                    <option key={ch.id} value={ch.id}>
+                                      {j + 1} {ch.title}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </>
+                          )}
+                        </details>
+                      )}
                     </section>
                   );
                 })}
@@ -521,7 +527,7 @@ export function Desk({ s }: { s: Studio }) {
         <section>
           <h2>Writing statistics</h2>
           <Analysis s={s} />
-          <h1>{total.toLocaleString()} words</h1>
+          <p className="total">{total.toLocaleString()} words</p>
           <small>
             {Math.ceil(total / 210)} min read ·{" "}
             {data.filter((x) => x.scene.status === "Complete").length} of{" "}
@@ -529,37 +535,43 @@ export function Desk({ s }: { s: Studio }) {
             {s.gameTools &&
               " · " + (s.p.game?.lines.length || 0) + " dialogue lines"}
           </small>
-          {data.map((r) => (
-            <button
-              key={r.scene.id}
-              className="meter"
-              onClick={() => s.go(r.scene.id)}
-            >
-              <span>{label(r)}</span>
-              <meter min={0} max={most} value={r.words} />
-              {r.words}
-            </button>
-          ))}
+          <Virtual
+            items={data}
+            itemKey={(r) => r.scene.id}
+            estimate={38}
+            label="Words in each scene"
+            className="meters"
+          >
+            {(r) => (
+              <button className="meter" onClick={() => s.go(r.scene.id)}>
+                <span>{label(r)}</span>
+                <meter min={0} max={most} value={r.words} />
+                {r.words}
+              </button>
+            )}
+          </Virtual>
           <h2>Continuity</h2>
           {issues.length ? (
             issues.map((x) => <p key={x}>{x}</p>)
           ) : (
             <small>No conflicting fields or broken references found.</small>
           )}
-          <button
-            onClick={async () => {
-              const scene = data.at(-1)!.scene.id;
-              if (!(await loreCheckFits(s, scene))) return;
-              s.compose({
-                title: "Check consistency with lore",
-                scene,
-                scope: "Full manuscript",
-              });
-            }}
-          >
-            <Sparkles />
-            Check script against lore
-          </button>
+          {s.user.role !== "viewer" && (
+            <button
+              onClick={async () => {
+                const scene = data.at(-1)!.scene.id;
+                if (!(await loreCheckFits(s, scene))) return;
+                s.compose({
+                  title: "Check consistency with lore",
+                  scene,
+                  scope: "Full manuscript",
+                });
+              }}
+            >
+              <Sparkles />
+              Check script against lore
+            </button>
+          )}
         </section>
         <FindReplace s={s} />
         <Insights s={s} />{" "}

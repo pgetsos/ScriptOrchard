@@ -38,6 +38,7 @@ export function useCheck(
     marks,
     vocabulary,
     chosen,
+    main,
   }: {
     open: boolean;
     marks: boolean;
@@ -45,6 +46,8 @@ export function useCheck(
     vocabulary: string;
     /** The languages to check, with commas, or "" to recognise them. */
     chosen: string;
+    /** The language of the project, which counts whatever is recognised. */
+    main: Language | undefined;
   },
 ) {
   const [failed, fail] = useState(""),
@@ -118,7 +121,7 @@ export function useCheck(
                 text: text.slice(0, 200_000),
                 ignore: vocabulary.split("\n"),
                 languages: chosen ? chosen.split(",") : [],
-                before: whole ? [] : before,
+                before: whole ? (main ? [main] : []) : before,
               },
               mine.signal,
             )
@@ -204,7 +207,7 @@ export function useCheck(
       clearTimeout(soon);
       running?.abort();
     };
-  }, [active, editor, vocabulary, chosen, attempt]);
+  }, [active, editor, vocabulary, chosen, main, attempt]);
 
   function remember(set: Set<string>) {
     ignored.current = set;

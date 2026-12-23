@@ -1,0 +1,123 @@
+/* What a person's device asks for: less motion, their own colours, room for
+   fingers. More contrast is a matter of colours: see tokens.css. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows contrast themes replace every colour, so what is chosen needs the
+   system's own pair, and marks that are only a colour have to keep theirs. */
+@media (forced-colors: active) {
+  :root
+    :is(
+      button[aria-pressed="true"],
+      [role="tab"][aria-selected="true"],
+      [role="option"][aria-selected="true"],
+      button:is(.active, [aria-current]:not([aria-current="false"])),
+      .branch.active
+    ) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  :root
+    :is(
+      button[aria-pressed="true"],
+      [role="tab"][aria-selected="true"],
+      [role="option"][aria-selected="true"],
+      button:is(.active, [aria-current]:not([aria-current="false"])),
+      .branch.active
+    )
+    * {
+    background: none;
+    color: inherit !important;
+  }
+  :root [aria-current]:not([aria-current="false"], button) {
+    outline: 2px solid Highlight;
+  }
+  /* Icons keep a colour of their own, which may not show on this ground. */
+  :root svg.lucide {
+    color: inherit !important;
+  }
+  .swatch,
+  .cursor,
+  progress,
+  meter {
+    forced-color-adjust: none;
+  }
+  dialog {
+    border: 2px solid CanvasText;
+  }
+}
+
+/* Fingers need 44 px. Dense desktop layouts stay as they are: these sizes only
+   apply where the main pointer is a finger, on phones and most tablets. */
+@media (pointer: coarse) {
+  :root
+    :is(button, select, summary, [role="tab"], [role="menuitem"]):not(
+      .link-entry,
+      .node *
+    ),
+  :root
+    :is(input, .file-picker > span):not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="file"],
+      .node *
+    ) {
+    min-height: 44px;
+  }
+  /* Only for buttons that are just an icon: a minimum width on the others
+     would let a row squeeze them until their words overlap. */
+  :root
+    :is(button.icon, button[aria-label], button[title], .toolbar > button):not(
+      .link-entry,
+      .node *
+    ) {
+    min-width: 44px;
+  }
+  /* These have a size of their own for the mouse. */
+  :root .shell select:not([multiple]):not([size]) {
+    min-height: max(44px, 2.45em);
+  }
+  :root .settings-page .settings-panel .arrange-row button.icon,
+  :root .paper .toolbar[data-expanded] > button,
+  :root .game-workspace .writing-actions button,
+  :root .game-workspace .game-layout-tools button,
+  :root .game .chart-tools .zoom-controls button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :root [type="range"] {
+    min-height: 44px;
+  }
+  /* A summary keeps its triangle on the line of its text. */
+  :root summary:not(.node *) {
+    align-content: center;
+  }
+  /* The label around a box is part of the target. */
+  :root label:has(> :is([type="checkbox"], [type="radio"])):not(.node *) {
+    align-content: center;
+    min-height: 44px;
+  }
+  /* Links between words get a taller target without moving the lines apart. It
+     lies behind the text, so it never covers part of the link next to it. */
+  :has(> button.link-entry) {
+    isolation: isolate;
+  }
+  button.link-entry {
+    position: relative;
+  }
+  button.link-entry::after {
+    position: absolute;
+    z-index: -1;
+    inset: -10px -4px;
+    content: "";
+  }
+}

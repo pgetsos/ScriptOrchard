@@ -36,6 +36,7 @@ export const settingItems: {
   },
   { key: "install", label: "Install Script Orchard", section: "Appearance" },
   { key: "project", label: "Edit project", section: "Project" },
+  { key: "language", label: "Manuscript language", section: "Project" },
   { key: "trash", label: "Trash", section: "Project" },
   { key: "offline", label: "Offline writing", section: "Project" },
   { key: "connect", label: "Connect AI", section: "AI" },
@@ -93,15 +94,22 @@ export const settingItems: {
 export function settingsNavigation(
   owner: boolean,
   desktop: boolean,
-  /** Whether this person looks after the people of the open project. */
-  people = owner,
+  {
+    viewer = false,
+    people = owner,
+  }: {
+    /** Whether this person only reads. */
+    viewer?: boolean;
+    /** Whether this person looks after the people of the open project. */
+    people?: boolean;
+  } = {},
 ) {
   const sections = settingsSections.filter((x) =>
     x === "Team"
       ? people && !desktop
       : x === "Server"
         ? owner && !desktop
-        : owner || x !== "Workspace",
+        : (owner || x !== "Workspace") && !(viewer && x === "AI"),
   );
   const label = (section: string) =>
     desktop && section === "Account" ? "Desktop" : section;
@@ -115,12 +123,15 @@ export function settingsNavigation(
     "offline",
     "ai-access",
   ]);
+  // What the server refuses people who only read.
+  const refused = new Set(["project", "language", "trash", "autosave"]);
   const items = settingItems
     .filter(
       (item) =>
-        (owner || !item.owner) &&
         sections.includes(item.section) &&
-        !(desktop && hidden.has(item.key)),
+        (owner || !item.owner) &&
+        !(desktop && hidden.has(item.key)) &&
+        !(viewer && refused.has(item.key)),
     )
     .map((item) =>
       desktop && item.key === "backups"

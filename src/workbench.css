@@ -85,7 +85,7 @@
 }
 .game-workspace .line-index {
   grid-column: 1;
-  padding-right: 10px;
+  padding-inline-end: 10px;
   border: 0;
 }
 .game-workspace .line-index .line-list {
@@ -167,7 +167,8 @@
 }
 .orchard-inspector {
   grid-column: 5;
-  padding: 0 6px 24px 12px;
+  padding-block: 0 24px;
+  padding-inline: 12px 6px;
   min-width: 0;
   gap: 14px;
   scroll-padding-top: 64px;
@@ -261,7 +262,7 @@
 .shell.focused .game-workspace .writing-pane {
   max-width: 880px;
 }
-@container (max-width:1100px) {
+@container (width <= 1120px) {
   .game-workspace .activity-tools button {
     font-size: var(--fs-sm);
     padding-inline: 6px;
@@ -277,7 +278,7 @@
     display: none;
   }
 }
-@container (max-width:940px) {
+@container (width <= 940px) {
   .game-workspace .section-picker {
     margin-bottom: 14px;
   }
@@ -288,7 +289,7 @@
     padding-inline: 9px;
   }
 }
-@container (max-width:760px) {
+@container (width <= 740px) {
   .game-workspace .dialogues,
   .game-workspace .dialogues[data-details="true"] {
     display: flex;
@@ -377,7 +378,7 @@
     top: 0;
   }
 }
-@media (max-width: 700px) {
+@media (width <= 700px) {
   .shell:has(.game-workspace[data-typing]) .thumb-nav {
     display: none;
   }

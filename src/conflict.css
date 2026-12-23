@@ -98,7 +98,7 @@
 .decision-all {
   justify-content: flex-end;
 }
-@media (max-width: 700px) {
+@media (width <= 700px) {
   .decision {
     padding: 12px;
   }

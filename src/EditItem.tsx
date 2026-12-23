@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { id, outline } from "../shared/model";
+import { ownText } from "./direction";
 import { CodexEditor, NewEntry } from "./Codex";
-import { move } from "./Library";
+import { moveItem as move } from "./moves";
 import { today, type Studio } from "./store";
 import { discard } from "./Trash";
 import { leaveDraft, notify } from "./ui";
@@ -80,6 +81,7 @@ export function EditItem({
         Title
         <input
           autoFocus
+          {...ownText(s.p)}
           value={k === "Project" ? p.title : record?.title || ""}
           disabled={viewer}
           onChange={(e) => set("title", e.target.value)}
@@ -90,6 +92,7 @@ export function EditItem({
           <label>
             Author
             <input
+              {...ownText(s.p)}
               value={p.author}
               disabled={viewer}
               onChange={(e) => set("author", e.target.value)}
@@ -109,6 +112,7 @@ export function EditItem({
           Summary
           <textarea
             rows={6}
+            {...ownText(s.p)}
             value={scene.summary}
             disabled={viewer}
             onChange={(e) => set("summary", e.target.value)}
@@ -131,6 +135,7 @@ export function EditItem({
           Text
           <textarea
             rows={13}
+            {...ownText(s.p)}
             value={note.body}
             disabled={viewer}
             onChange={(e) => set("body", e.target.value)}
@@ -212,6 +217,7 @@ function NewSnippet({
         Title
         <input
           autoFocus
+          {...ownText(s.p)}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
@@ -228,6 +234,7 @@ function NewSnippet({
         Text
         <textarea
           rows={13}
+          {...ownText(s.p)}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />

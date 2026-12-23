@@ -4,12 +4,7 @@ import { changeDesk, defaultLooks, ranges, useDesk } from "./desk";
 import { Resizer, useWindowWidth } from "./Resizer";
 import type { Studio } from "./store";
 
-// Parts of the frame around every page. The rest lives in its own file and is
-// passed on here for the screens that already import it from this one.
-export { Preferences } from "./Preferences";
-export { Structures } from "./Structures";
-export { Tabs } from "./Tabs";
-export { Trash, discard } from "./Trash";
+// Parts of the frame around every page.
 
 export function SidebarToggle({ s }: { s: Studio }) {
   return (

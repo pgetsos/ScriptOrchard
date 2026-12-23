@@ -260,16 +260,17 @@ function createDocument(initial: Snapshot) {
 }
 type Document = ReturnType<typeof createDocument>;
 /** One name per tab, so that a reload doesn't count as another writer. */
+let tab = "";
 function tabName() {
+  if (tab) return tab;
   // New tabs can inherit sessionStorage from their opener, so reuse the name
   // only on a reload.
   const key = "presence:" + book;
   const navigation = performance.getEntriesByType("navigation")[0] as
     PerformanceNavigationTiming | undefined;
-  const name =
-    (navigation?.type === "reload" && sessionStorage.getItem(key)) || id();
-  sessionStorage.setItem(key, name);
-  return name;
+  tab = (navigation?.type === "reload" && sessionStorage.getItem(key)) || id();
+  sessionStorage.setItem(key, tab);
+  return tab;
 }
 export function useDocument(
   initial: Snapshot,
@@ -772,7 +773,7 @@ export function useWorkspace(initial: Snapshot, start?: Route) {
     if (key !== undefined) setChat(key);
     toggleAI(true);
     setFocus(false);
-    if (innerWidth <= 1150) toggleSide(false);
+    if (innerWidth <= 1200) toggleSide(false);
   }
   /** Accept a word in this project, or in all of the writer's projects. */
   async function addWord(word: string, where: "project" | "general") {

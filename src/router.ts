@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { boardViews, gameTabs, worldTabs } from "./Palette";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { boardViews, gameTabs, instead, worldTabs } from "./pages";
 import {
   format,
   isNewDestination,
@@ -120,6 +120,11 @@ export function useRouter(s: Studio) {
   const latest = useRef(s);
   latest.current = s;
   const url = format(routeOf(s));
+  // An address, or a page remembered from before, that this person can't use.
+  useLayoutEffect(() => {
+    const to = instead(latest.current, routeOf(latest.current));
+    if (to) latest.current.follow(to);
+  });
   useBackClose(!!s.modal, (stay) =>
     leaveDraft(latest.current.modalDirty, () => latest.current.show(""), stay),
   );
@@ -127,13 +132,17 @@ export function useRouter(s: Studio) {
     if (location.hash === url && location.search === query()) return;
     const target = location.pathname + query() + url;
     const id = marker();
-    if (!latest.current.gameTools && readRoute()?.page === "Game")
+    const from = readRoute();
+    if (
+      (!latest.current.gameTools && from?.page === "Game") ||
+      (from && instead(latest.current, from))
+    )
       history.replaceState(null, "", target);
     else if (id !== undefined && !owned(id))
       history.replaceState(null, "", target);
     else if (
       id !== undefined ||
-      !isNewDestination(readRoute() || null, routeOf(latest.current))
+      !isNewDestination(from || null, routeOf(latest.current))
     )
       history.replaceState(history.state, "", target);
     else history.pushState(null, "", target);
@@ -172,9 +181,12 @@ export function useRouter(s: Studio) {
       const restore = () => history.pushState(null, "", shown);
       if (parsed.book && parsed.book !== book)
         return guard(() => location.reload(), restore);
-      const target = readRoute();
+      const address = readRoute();
+      const target = (address && instead(s, address)) || address;
       if (target?.page === "Game" && !s.gameTools) return resync();
-      if (!target || format(target) === format(routeOf(s))) return;
+      if (!target) return;
+      if (format(target) === format(routeOf(s)))
+        return target === address ? undefined : resync();
       guard(() => s.follow(target), restore);
     }
     window.addEventListener("popstate", pop);

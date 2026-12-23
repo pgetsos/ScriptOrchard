@@ -89,7 +89,9 @@ export function Assistant({ s }: { s: Studio }) {
   });
   const back = useRef<() => void>(undefined);
   useLayoutEffect(() => {
-    if (shown) back.current = focusBack();
+    // Not from inside: effects can run twice.
+    if (shown && !document.activeElement?.closest(".assistant"))
+      back.current = focusBack();
   }, [shown]);
   useEffect(() => (shown ? () => back.current?.() : undefined), [shown]);
   useLayoutEffect(() => {
