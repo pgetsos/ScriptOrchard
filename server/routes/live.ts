@@ -1,8 +1,10 @@
 // Change notices and presence for the open project.
 import type { Express, RequestHandler } from "express";
 import { can } from "../access.ts";
+import { extend } from "../answers.ts";
 import type { Services } from "../app.ts";
 import { presence } from "../live.ts";
+import { changesText } from "./changes.ts";
 
 /**
  * Any change may sign somebody out or take away their access, so afterwards
@@ -28,6 +30,7 @@ export function liveRoutes(app: Express, tools: Services) {
       book,
       session,
       name: user.guest?.person ?? user.name,
+      link: user.guest?.link,
       role: () =>
         user.guest
           ? links.role(session)
@@ -58,16 +61,20 @@ export function liveRoutes(app: Express, tools: Services) {
             : user.name,
         book,
       });
-    const { rev, project } = store.head(book)!;
+    const { rev } = store.head(book)!;
     const { names, cursors } = peers.others(book, session, tab),
       { role, access: now } = access.told(user, book);
-    res.json({
-      names,
-      cursors: desk ? cursors : [],
-      rev,
-      role,
-      access: now,
-      ...(rev > Number(req.query.rev) ? { project: view(user, project) } : {}),
-    });
+    const here = { names, cursors: desk ? cursors : [], role, access: now };
+    // Pages from 0.12.0 ask for the project here.
+    if (rev > Number(req.query.rev))
+      res.type("json").send(
+        extend(
+          changesText(tools, { book, user }, "project", (project) =>
+            view(user, project),
+          )!,
+          here,
+        ),
+      );
+    else res.json({ ...here, rev });
   });
 }

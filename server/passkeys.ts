@@ -374,6 +374,9 @@ export function passkeys(db: DatabaseSync, publicUrl = "") {
         .get(name, id);
       return row && String(row.label);
     },
+    /** Removes all of somebody's passkeys and returns how many there were. */
+    removeAll: (name: string) =>
+      Number(db.prepare("DELETE FROM passkeys WHERE name=?").run(name).changes),
     ask: (req: Request) => ask("alone", "", siteFor(req)),
     /** Undefined when the account has no passkey for this address. */
     async askSecond(name: string, req: Request) {

@@ -228,8 +228,17 @@ export function sessionRoutes(app: Express, tools: Services) {
         return res
           .status(400)
           .json({ error: "Choose a password you have not used here." });
-      if (name === "owner") await owner.set(next);
-      else await users.setPassword(name, next);
+      // The owner may reset the password while this one is prepared, which
+      // ends the session.
+      const allowed = () => sessions.valid(res.locals.session);
+      const changed =
+        name === "owner"
+          ? await owner.set(next, allowed)
+          : await users.setPassword(name, next, allowed);
+      if (!changed)
+        return res
+          .status(401)
+          .json({ error: "You were signed out. Sign in and try again." });
       const revoked = sessions.endOthers(name, res.locals.session);
       audit(db, "*", name, "Password", "Changed · other sessions signed out");
       log("info", "Password changed", {

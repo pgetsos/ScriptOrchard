@@ -1,11 +1,13 @@
 // Reader links: making and ending them, and coming in with one.
-import type { Express, Response } from "express";
-import { rateLimit } from "express-rate-limit";
+import type { Express, Request, Response } from "express";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { refusals } from "../access.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { clearLink, readLink, setLink } from "../cookies.ts";
 import { linkDays, linksPerProject, type LinkState } from "../links.ts";
+import { counter } from "../limits.ts";
 import { log } from "../log.ts";
 import { audit } from "../migrate.ts";
 import { plainName } from "../linkTokens.ts";
@@ -28,8 +30,21 @@ const wanted = z.object({
   chapters: z.array(z.string().min(1).max(100)).min(1).max(2000).optional(),
 });
 
+/** Tells people behind one address apart from others, in IPv6 as well. */
+const addressOf = (req: Request) => ipKeyGenerator(req.ip ?? "");
+const hour = 3600000;
+const refuseReader = (res: Response, error: string) =>
+  res.status(429).set("Retry-After", "600").json({ error });
+
 /** Coming in with a link. This comes before anybody is signed in. */
 export function linkEntry(app: Express, { guesses, links }: Services) {
+  // New readers of a link. Whoever was here before comes in without this.
+  const arrivals = [
+    counter({ windowMs: hour, limit: 60 }),
+    counter({ windowMs: hour, limit: 300 }),
+  ];
+  // Wrong passcodes from everywhere together, far above honest mistakes.
+  const mistakes = counter({ windowMs: hour, limit: 5000 });
   app.post(
     "/api/link",
     rateLimit({ windowMs: 60000, limit: 20, skipSuccessfulRequests: true }),
@@ -54,13 +69,16 @@ export function linkEntry(app: Express, { guesses, links }: Services) {
           needs: { name: !link.name, passcode: !!link.salt },
         });
       if (link.salt) {
-        const right = await guesses.turn("link:" + id);
+        // Someone who tries passcodes only slows down their own address.
+        const right =
+          mistakes.has(id) && (await guesses.turn(id + " " + addressOf(req)));
         if (!right)
           return res
             .status(429)
             .set("Retry-After", "60")
             .json({ error: "Too many attempts. Wait a minute and try again." });
         if (!(await links.unlocks(link, String(passcode).slice(0, 200)))) {
+          mistakes.add(id);
           log("warn", "Reader link passcode refused", {
             requestId: res.locals.requestId,
             link: id,
@@ -74,14 +92,32 @@ export function linkEntry(app: Express, { guesses, links }: Services) {
         if (!now || links.stateOf(now) !== "open")
           return refuseLink(res, now ? "revoked" : "unknown");
       }
-      setLink(req, res, id, links.enter(link, name), link.expires);
+      const [here, everywhere] = arrivals,
+        place = id + " " + addressOf(req);
+      if (!here.has(place) || !everywhere.has(id))
+        return refuseReader(
+          res,
+          "Many new readers came with this link in the last hour. Try again later.",
+        );
+      const secret = links.enter(link, name);
+      if (!secret)
+        return refuseReader(
+          res,
+          "This link has as many readers as it can have. Ask the person who sent it for another one.",
+        );
+      here.add(place);
+      everywhere.add(id);
+      setLink(req, res, id, secret, link.expires);
       res.json({ link: id });
     },
   );
 }
 
 /** Making and ending links, for people who look after a project. */
-export function linkRoutes(app: Express, { db, links, store }: Services) {
+export function linkRoutes(
+  app: Express,
+  { access, db, links, sessions, store }: Services,
+) {
   app.delete("/api/link", (req, res) => {
     const { guest } = res.locals.user;
     if (!guest)
@@ -117,15 +153,20 @@ export function linkRoutes(app: Express, { db, links, store }: Services) {
       return res.status(409).json({
         error: `This project has ${linksPerProject} links that work, which is the most it can have. End some of them first.`,
       });
-    const made = await links.create({
-      book,
-      creator: user.name,
-      name,
-      role,
-      days,
-      passcode,
-      chapters: chapters && [...new Set(chapters)],
-    });
+    const made = await links.create(
+      {
+        book,
+        creator: user.name,
+        name,
+        role,
+        days,
+        passcode,
+        chapters: chapters && [...new Set(chapters)],
+      },
+      () =>
+        sessions.valid(res.locals.session) && access.may(user, book, "people"),
+    );
+    if (!made) return res.status(403).json({ error: refusals.people });
     audit(db, book, user.name, "Reader link", about({ name, role }) + "made");
     res.json(made);
   });

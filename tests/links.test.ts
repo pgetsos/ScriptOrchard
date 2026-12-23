@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { blank, newChapter } from "../shared/model.ts";
 import type { Book } from "../shared/reading.ts";
 import { apply } from "../shared/patch.ts";
-import { links } from "../server/links.ts";
+import { links, visitors } from "../server/links.ts";
 import { isToken, newToken, plainName } from "../server/linkTokens.ts";
 import { figure, pictures } from "./illustrated.ts";
 import { startApp, type RunningApp } from "./inProcess.ts";
@@ -607,6 +607,79 @@ test("pictures are for those who see the scene they stand in", async () => {
       (await as(app, part.id, ben, "/api/media/" + first)).status,
       401,
     );
+  } finally {
+    await app.stop();
+  }
+});
+
+test("wrong passcodes slow down only their own address", async () => {
+  const app = await startApp({ trustProxy: "1" });
+  try {
+    const owner = await app.login();
+    const made = await app.call("/api/links", owner, {
+      role: "viewer",
+      passcode: "right passcode",
+    });
+    const { token } = (await made.json()) as { token: string };
+    const come = (passcode: string, address: string) =>
+      enter(app, token, { name: "Mara", passcode }, "", {
+        "X-Forwarded-For": address,
+      });
+    // Ten at once: five are checked, three wait and the others are refused.
+    const wrong = Array.from({ length: 10 }, (_, i) =>
+      come("wrong passcode " + i, "192.0.2.1"),
+    );
+    assert.equal((await come("right passcode", "192.0.2.2")).status, 200);
+    const codes = (await Promise.all(wrong)).map((x) => x.status);
+    assert.deepEqual(new Set(codes), new Set([403, 429]));
+  } finally {
+    await app.stop();
+  }
+});
+
+test("new readers never take the place of others", async () => {
+  const { app, make } = await studio();
+  try {
+    const { id, token } = await make({ role: "commenter" });
+    const mara = only((await enter(app, token, { name: "Mara" })).cookie);
+    const { db } = app.store,
+      list = app.services.links,
+      link = list.byToken(token)!;
+    const now = Date.now();
+    const seen = () => db.prepare("UPDATE reader_visits SET used=?").run(now);
+    for (let i = 1; i < visitors; i++) assert.ok(list.enter(link, "R" + i));
+    db.prepare("UPDATE reader_visits SET created=?").run(now - 3 * DAY);
+    seen();
+    assert.equal(list.enter(link, "One more"), undefined);
+    const refused = await enter(app, token, { name: "One more" });
+    assert.equal(refused.status, 429);
+    assert.match(refused.body.error, /as many readers as it can have/);
+    assert.equal((await as(app, id, mara, "/api/reading")).status, 200);
+    // Whoever never came back after the first day makes room.
+    db.prepare("UPDATE reader_visits SET used=created WHERE name='R7'").run();
+    assert.ok(list.enter(link, "One more"));
+    assert.equal(list.enter(link, "Another"), undefined);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a link is not made for somebody who lost the project meanwhile", async () => {
+  const { app } = await studio();
+  try {
+    const link = {
+      book: "main",
+      creator: "ann",
+      name: "",
+      role: "viewer" as const,
+      days: 1,
+      passcode: "a passcode",
+    };
+    let allowed = true;
+    const made = app.services.links.create(link, () => allowed);
+    allowed = false;
+    assert.equal(await made, undefined);
+    assert.equal(app.services.links.count("main"), 0);
   } finally {
     await app.stop();
   }

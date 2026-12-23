@@ -268,3 +268,32 @@ test("devices get a name people recognise", () => {
   ])
     assert.equal(deviceName(agent), name);
 });
+
+test("a reset by the owner wins over a password change on its way", async (t) => {
+  const s = await started(t);
+  const owner = await s.login();
+  await s.add(owner, "anna");
+  const anna = await s.login("anna"),
+    { users } = s.services;
+  // Both start at the same time, and hers is ready later.
+  const wait = users.setPassword;
+  let ready = () => {};
+  const held = new Promise<void>((done) => (ready = done));
+  users.setPassword = async (name, password, allowed) => {
+    if (allowed) await held;
+    return wait(name, password, allowed);
+  };
+  const hers = s.call("password", anna, {
+    current: writerPassword,
+    password: "the password she wants",
+  });
+  const reset = await s.call("accounts/password", owner, {
+    name: "anna",
+    password: "the password from the owner",
+  });
+  assert.equal(reset.status, 200);
+  ready();
+  assert.equal((await hers).status, 401);
+  assert.ok(await users.verify("anna", "the password from the owner"));
+  assert.equal(await users.verify("anna", "the password she wants"), null);
+});

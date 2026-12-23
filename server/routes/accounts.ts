@@ -27,7 +27,8 @@ export function accountRoutes(app: Express, tools: Services) {
       .filter((u) => everyone || u.projects.some((p) => p.role !== "none"));
   }
   app.get("/api/accounts", (_req, res) => res.json(list(res.locals.user)));
-  // Owner reset: keeps project access and two-step sign-in, ends all sessions.
+  // Owner reset: keeps project access and two-step sign-in. Ends all sessions
+  // and removes passkeys.
   app.post(
     "/api/accounts/password",
     express.json({ limit: "4kb" }),
@@ -47,20 +48,22 @@ export function accountRoutes(app: Express, tools: Services) {
       // Whoever was guessing codes knew the password that just changed.
       factors.unlock(name);
       tools.tokens.forget(name);
+      // A passkey signs in without the password, so it would outlive this.
+      const passkeys = tools.passkeys.removeAll(name);
       const revoked = sessions.endAll(name);
       audit(
         db,
         "*",
         res.locals.user.name,
         "Account",
-        name + " · password reset",
+        name + " · password reset" + (passkeys ? ", passkeys removed" : ""),
       );
       log("info", "Password reset by owner", {
         requestId: res.locals.requestId,
         user: name,
         revoked,
       });
-      res.json({ ok: true, revoked });
+      res.json({ ok: true, revoked, passkeys });
     },
   );
   app.post(

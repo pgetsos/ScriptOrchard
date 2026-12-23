@@ -6,11 +6,13 @@ import type { AddressInfo } from "node:net";
 import express, { type Response } from "express";
 import {
   exportPaths,
+  filesInTransit,
   limitRequests,
   rules,
   takeTurns,
 } from "../server/limits.ts";
-import { liveHub } from "../server/live.ts";
+import { answers, extend } from "../server/answers.ts";
+import { liveHub, streamLimits } from "../server/live.ts";
 import { startApp, until } from "./inProcess.ts";
 
 /** A small application whose user is named by a header. */
@@ -80,7 +82,7 @@ test("exports wait for their turn and one person cannot take them all", async ()
     });
     app.use(
       takeTurns({
-        running: 3,
+        total: 3,
         each: 2,
         waiting: 4,
         waitingEach: 2,
@@ -139,7 +141,7 @@ test("exports wait for their turn and one person cannot take them all", async ()
 test("an export that waits too long is told to come back", async () => {
   let first: Response | undefined;
   const app = await serve((app) => {
-    app.use(takeTurns({ running: 1, patience: 50 }));
+    app.use(takeTurns({ total: 1, patience: 50 }));
     app.get("/", (_req, res) => (first = res));
   });
   try {
@@ -186,7 +188,12 @@ test("streams are limited for each session, person and server", async () => {
 });
 
 test("many sessions of one person, and many people, have a limit too", () => {
-  const hub = liveHub(() => "u", { session: 2, person: 3, server: 4 });
+  const hub = liveHub(() => "u", {
+    ...streamLimits,
+    session: 2,
+    person: 3,
+    server: 4,
+  });
   const res = () =>
     ({ set() {}, write() {}, on() {}, end() {} }) as unknown as Response;
   const open = (name: string, session: string) =>
@@ -279,4 +286,130 @@ test("one person cannot fill the queue of the export worker", async () => {
   } finally {
     await app.stop();
   }
+});
+
+test("readers with a link leave places for people with an account", () => {
+  const hub = liveHub(() => "u", { ...streamLimits, link: 2, links: 3 });
+  const res = () =>
+    ({ set() {}, write() {}, on() {}, end() {} }) as unknown as Response;
+  let n = 0;
+  const open = (link?: string) =>
+    hub.open(res(), {
+      book: "main",
+      name: "person " + ++n,
+      session: "session " + n,
+      link,
+      role: () => "viewer",
+    });
+  try {
+    assert.deepEqual([open("a"), open("a"), open("a")], [true, true, false]);
+    assert.deepEqual([open("b"), open("c")], [true, false]);
+    assert.deepEqual([open(), open(), open(), open()], Array(4).fill(true));
+  } finally {
+    hub.close();
+  }
+});
+
+test("each reader of a link has an allowance, and the link has one too", async () => {
+  const app = await serve((app) => {
+    app.use((req, res, next) => {
+      res.locals.session = res.locals.user.name;
+      res.locals.user.guest = {
+        link: String(req.get("x-link")),
+        person: "",
+        book: "",
+        role: "viewer",
+      };
+      next();
+    });
+    app.use(
+      ...limitRequests([
+        { what: "updates", limit: 2, link: 3, method: "GET", path: /./ },
+      ]),
+    );
+    app.get("/", (_req, res) => res.send("ok"));
+  });
+  const ask = async (name: string, link: string) =>
+    (await app.get("/", name, { headers: { "x-name": name, "x-link": link } }))
+      .status;
+  try {
+    assert.deepEqual(
+      [await ask("ann", "a"), await ask("ann", "a"), await ask("ann", "a")],
+      [200, 200, 429],
+    );
+    assert.deepEqual(
+      [await ask("ben", "a"), await ask("ben", "a")],
+      [200, 429],
+    );
+    assert.equal(await ask("cleo", "b"), 200);
+  } finally {
+    app.stop();
+  }
+});
+
+test("large files wait for room, and slow ones give it back", async () => {
+  const open: { name: string; res: Response }[] = [];
+  const app = await serve((app) => {
+    const inTransit = filesInTransit({
+      total: 10,
+      each: 6,
+      patience: 80,
+    });
+    app.get("/:size", (req, res) =>
+      inTransit(res, Number(req.params.size), () =>
+        open.push({ name: res.locals.user.name, res }),
+      ),
+    );
+  });
+  const names = () => open.map((x) => x.name).join(" ");
+  try {
+    // One file larger than a share still gets through, alone.
+    const large = app.get("/99", "ann");
+    await until(() => names() === "ann");
+    const second = app.get("/1", "ann"),
+      ben = app.get("/4", "ben");
+    await until(() => names() === "ann ben");
+    const late = await second;
+    assert.equal(late.status, 429);
+    assert.match((await late.json()).error, /Too many files/);
+    for (const { res } of open) res.send("done");
+    assert.equal((await large).status, 200);
+    assert.equal((await ben).status, 200);
+    assert.equal(
+      (
+        await Promise.all([
+          app.get("/6", "ann"),
+          until(() => open.length === 3).then(() => open[2].res.send("done")),
+        ])
+      )[0].status,
+      200,
+    );
+  } finally {
+    app.stop();
+  }
+});
+
+test("an answer is prepared once for each version", () => {
+  const text = answers({ projects: 2, room: 10 });
+  let made = 0;
+  const ask = (book: string, project: object, key: string, size = 4) =>
+    text(book, project, key, () => String(++made).padStart(size, "0"));
+  const first = {},
+    second = {};
+  assert.equal(ask("a", first, "x"), "0001");
+  assert.equal(ask("a", first, "x"), "0001");
+  assert.equal(ask("a", first, "y"), "0002");
+  // What doesn't fit takes the place of the oldest.
+  assert.equal(ask("a", first, "z"), "0003");
+  assert.equal(ask("a", first, "y"), "0002");
+  assert.equal(ask("a", first, "x"), "0004");
+  // A new version, and projects nobody opened for a while.
+  assert.equal(ask("a", second, "x"), "0005");
+  ask("b", first, "x");
+  ask("c", first, "x");
+  assert.equal(ask("a", second, "x"), "0008");
+  assert.deepEqual(JSON.parse(extend('{"rev":1}', { more: "ä" })), {
+    rev: 1,
+    more: "ä",
+  });
 });

@@ -43,10 +43,17 @@ export function ResetPassword({ name }: { name: string }) {
         e.preventDefault();
         wait(true);
         try {
-          await api("accounts/password", "POST", { name, password });
+          const { passkeys } = await api("accounts/password", "POST", {
+            name,
+            password,
+          });
           set("");
           toggle(false);
-          say(name + " must sign in with the new password.");
+          say(
+            name +
+              " must sign in with the new password." +
+              (passkeys ? " Their passkeys were removed." : ""),
+          );
         } catch (err: any) {
           say(err.message);
         } finally {

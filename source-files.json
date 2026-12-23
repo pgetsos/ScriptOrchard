@@ -136,6 +136,7 @@
   "server/access.ts",
   "server/accounts.ts",
   "server/ai.ts",
+  "server/answers.ts",
   "server/app.ts",
   "server/authors.ts",
   "server/backupFiles.ts",

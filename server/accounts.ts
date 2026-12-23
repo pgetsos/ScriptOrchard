@@ -59,16 +59,22 @@ export function accounts(db: DatabaseSync) {
         : (db
             .prepare("SELECT name,role FROM writers WHERE name=?")
             .get(name) as Identity | undefined),
-    // Keeps the role, project access and two-step sign-in of the account.
-    async setPassword(name: string, password: string) {
+    /**
+     * Keeps the role, project access and two-step sign-in of the account. Asks
+     * whether the change is still `allowed` right before it counts, and tells
+     * whether it was.
+     */
+    async setPassword(name: string, password: string, allowed = () => true) {
       if (!strongPassword(password)) throw Error("Invalid password");
       const { salt, digest } = await seal(password);
+      if (!allowed()) return false;
       if (
         !db
           .prepare("UPDATE writers SET salt=?,digest=? WHERE name=?")
           .run(salt, digest, name).changes
       )
         throw Error("Unknown account");
+      return true;
     },
     async add(name: string, password: string, role: string) {
       if (
@@ -124,13 +130,13 @@ export function ownerPassword(db: DatabaseSync, first: string) {
         chosen()?.salt === saved.salt
       );
     },
-    async set(password: string) {
+    /** Like setPassword above. */
+    async set(password: string, allowed = () => true) {
       if (!strongPassword(password)) throw Error("Invalid password");
-      const salt = randomBytes(16).toString("hex");
-      write("owner-password", {
-        salt,
-        digest: (await hash(password, salt)).toString("hex"),
-      });
+      const { salt, digest } = await seal(password);
+      if (!allowed()) return false;
+      write("owner-password", { salt, digest: digest.toString("hex") });
+      return true;
     },
     forget: () => drop("owner-password"),
   };

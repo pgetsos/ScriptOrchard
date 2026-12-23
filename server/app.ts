@@ -8,6 +8,7 @@ import type { Project } from "../shared/model.ts";
 import { commenterProject, readerProject } from "../shared/reader.ts";
 import { linkProject } from "../shared/reading.ts";
 import pkg from "../package.json" with { type: "json" };
+import { answers } from "./answers.ts";
 import { comments } from "./comments.ts";
 import { can, guard, permissions, type User } from "./access.ts";
 import { accounts, ownerPassword, same } from "./accounts.ts";
@@ -155,6 +156,15 @@ function createServices(
       : readerProject(project);
     return guest ? linkProject(copy, guest.chapters) : copy;
   };
+  /** The same for everybody who gets the same from `view`. */
+  const seenAs = ({ role, guest }: User) =>
+    guest
+      ? guest.link
+      : can(role, "desk")
+        ? "writer"
+        : can(role, "comment")
+          ? "commenter"
+          : "reader";
   const access = permissions(db);
   const optional = features(db),
     web = outbound(options.lookup);
@@ -242,6 +252,8 @@ function createServices(
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
     owner,
     view,
+    seenAs,
+    answers: answers(),
     comments: comments(store, view),
     /** Asks for the owner password again. The Desktop window has none. */
     confirm: async (value: string) => !!local || owner.verify(value),

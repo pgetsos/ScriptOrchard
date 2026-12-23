@@ -3,6 +3,7 @@ import type { Express } from "express";
 import type { Project } from "../../shared/model.ts";
 import { diff, digest, type Op } from "../../shared/patch.ts";
 import { can, type User } from "../access.ts";
+import { extend } from "../answers.ts";
 import type { Services } from "../app.ts";
 
 /** What a person sees of a project. Someone who only reads gets less of it. */
@@ -38,26 +39,53 @@ export function changesSince<T extends object = Project>(
   return { rev, from, patch, sum: digest(project) };
 }
 
-export function changeRoutes(
-  app: Express,
-  { access, store }: Services,
-  view?: View,
+/**
+ * The same as text, for `user`. `kind` tells apart what different pages get.
+ * Without a revision it is the whole project.
+ */
+export function changesText<T extends object>(
+  { answers, seenAs, store }: Services,
+  { book, user }: { book: string; user: User },
+  kind: string,
+  view: (project: Project) => T,
+  from = 0,
 ) {
+  const head = store.head(book);
+  if (!head) return;
+  // Putting an old version together takes a while. Guests get the whole book
+  // instead, which is ready.
+  const known =
+    from >= 1 && from <= head.rev && (!user.guest || store.atHand(book, from));
+  const since = known ? from : 0;
+  return answers(
+    book,
+    head.project,
+    [kind, seenAs(user), since].join(" "),
+    () => JSON.stringify(changesSince(store, book, since, view)),
+  );
+}
+
+export function changeRoutes(app: Express, tools: Services, view?: View) {
+  const { access } = tools;
   // /api/changes is the event stream that says when to ask here.
   app.get("/api/project/changes", (req, res) => {
     const { book, user } = res.locals;
     // Without a view for them, readers have to fetch what /api/project gives.
     if (!view && !can(user.role, "write"))
       return res.status(403).json({ error: "Reload the whole project." });
-    const changes = changesSince(
-      store,
-      book,
+    const changes = changesText(
+      tools,
+      { book, user },
+      "project",
+      (project) => (view ? view(project, user) : project),
       Number(req.query.from),
-      view && ((project) => view(project, user)),
     );
     // Readers get less. The page must not mix that with a writer's version.
     // It knows the role by the same name that /api/project gave it.
-    if (changes) res.json({ ...changes, role: access.told(user, book).role });
+    if (changes)
+      res
+        .type("json")
+        .send(extend(changes, { role: access.told(user, book).role }));
     else res.status(404).json({ error: "Project unavailable" });
   });
 }

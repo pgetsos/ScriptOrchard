@@ -15,6 +15,7 @@ import {
 import { outline, type Project, type Scene } from "../shared/model.ts";
 import { accepted, finder } from "../shared/reader.ts";
 import { can, type User } from "./access.ts";
+import { transaction } from "./migrate.ts";
 import type { openStore } from "./storage.ts";
 
 const key = z.string().min(1).max(100);
@@ -120,6 +121,14 @@ END;
       return !names.has(author) && !author.endsWith(")");
     };
   }
+  /** When somebody last saw each comment. */
+  const seenBy = (person: string, book: string) =>
+    new Map(
+      db
+        .prepare("SELECT id,at FROM comment_seen WHERE book=? AND person=?")
+        .all(book, person)
+        .map((row) => [String(row.id), String(row.at)]),
+    );
   function about(user: User, book: string): About {
     const project = view(user, store.head(book)!.project),
       own = owns(user, book);
@@ -131,12 +140,11 @@ END;
         for (const x of [note, ...(note.replies ?? [])])
           if (own(x)) mine.push(x.id);
       }
-    const seen = db
-      .prepare("SELECT id,at FROM comment_seen WHERE book=? AND person=?")
-      .all(book, personOf(user))
-      .map((row) => [String(row.id), String(row.at)] as const)
-      .filter(([id]) => here.has(id));
-    return { mine, seen: Object.fromEntries(seen) };
+    const seen = [...seenBy(personOf(user), book)];
+    return {
+      mine,
+      seen: Object.fromEntries(seen.filter(([id]) => here.has(id))),
+    };
   }
 
   /** Does what somebody asked for, or says why not. */
@@ -167,10 +175,19 @@ END;
     const at = now.toISOString(),
       me = personOf(user);
     if (ask.action === "seen") {
+      const before = seenBy(me, book),
+        news: [string, string][] = [];
       for (const scene of visible)
-        for (const { id } of scene.comments ?? [])
-          if (Object.hasOwn(ask.seen, id))
-            look.run(book, me, id, ask.seen[id] < at ? ask.seen[id] : at);
+        for (const { id } of scene.comments ?? []) {
+          if (!Object.hasOwn(ask.seen, id)) continue;
+          const seen = ask.seen[id] < at ? ask.seen[id] : at;
+          if (seen > (before.get(id) ?? "")) news.push([id, seen]);
+        }
+      // All at once, as every write of its own waits for the disk.
+      if (news.length)
+        transaction(db, () => {
+          for (const [id, seen] of news) look.run(book, me, id, seen);
+        });
       return { rev };
     }
 

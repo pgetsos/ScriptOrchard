@@ -230,6 +230,11 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       markDamaged(db, book, rev, error);
     }
   }
+  /** Whether a version is at hand, without putting it together again. */
+  function atHand(book: string, rev: number) {
+    const now = head(book);
+    return !!now && (rev === now.rev || now.recent.has(rev));
+  }
   /** A copy of a revision, or of the newest one, that can be changed. */
   function load(rev?: number, book = "main") {
     const now = head(book);
@@ -705,6 +710,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
   return {
     db,
     head,
+    atHand,
     version,
     load,
     latest,

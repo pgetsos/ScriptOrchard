@@ -283,6 +283,27 @@ test("a new WRITER_PASSWORD also ends the owner's passkeys", async (t) => {
   );
 });
 
+test("a password reset by the owner removes the passkeys of the account", async (t) => {
+  const s = await started(t);
+  await s.call("accounts", s.owner, {
+    name: "anna",
+    role: "editor",
+    password: writerPassword,
+  });
+  const anna = await s.login("anna", writerPassword);
+  const key = await s.add(anna, writerPassword);
+  assert.equal(await s.enter(key.get(await s.ask(), publicUrl)), "anna");
+  const reset = await s.post("accounts/password", s.owner, {
+    name: "anna",
+    password: "the password from the owner",
+  });
+  assert.deepEqual([reset.status, reset.body.passkeys], [200, 1]);
+  assert.match(
+    String(await s.enter(key.get(await s.ask(), publicUrl))),
+    /not known here/,
+  );
+});
+
 test("only addresses that browsers accept get passkeys", () => {
   const at = (host: string, proto = "", url = "") =>
     siteOf(

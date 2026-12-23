@@ -258,7 +258,8 @@ function CoOwners() {
       </label>
       <small>
         They can then change roles, invite people and make reader links there.
-        Only you choose who is a co-owner.
+        Only you choose who is a co-owner. Links they made stay open after you
+        turn this off, until you end them.
       </small>
       {error && <p role="alert">{error}</p>}
     </Group>

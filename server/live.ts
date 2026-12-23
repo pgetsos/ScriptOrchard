@@ -8,13 +8,24 @@ export type Listener = {
   /** Fingerprint of the session that opened the stream. */
   session: string;
   name: string;
+  /** The link that a reader without an account came with. */
+  link?: string;
   /** What this person may do now. "none" once the session or access ended. */
   role: () => Role | "none";
 };
 type Stream = Listener & { opened: Role };
 
-/** Browsers open one stream per tab, and a second one for a shared draft. */
-export const streamLimits = { session: 6, person: 30, server: 1000 };
+/**
+ * Browsers open one stream per tab, and a second one for a shared draft.
+ * Readers with a link can't take the places of people with an account.
+ */
+export const streamLimits = {
+  session: 6,
+  person: 30,
+  link: 250,
+  links: 600,
+  server: 1000,
+};
 /** A connection this far behind is closed. The browser opens a new one. */
 const backlog = 16 * 1024 * 1024;
 
@@ -48,14 +59,19 @@ export function liveHub(
       const role = listener.role();
       if (role === "none") return false;
       let session = 0,
-        person = 0;
+        person = 0,
+        link = 0,
+        links = 0;
       for (const other of streams.values()) {
+        if (other.link) links++;
+        if (other.link === listener.link) link++;
         if (other.session === listener.session) session++;
         if (other.name === listener.name) person++;
       }
       if (
         session >= limits.session ||
         person >= limits.person ||
+        (listener.link && (link >= limits.link || links >= limits.links)) ||
         streams.size >= limits.server
       )
         return false;

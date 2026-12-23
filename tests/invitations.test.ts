@@ -247,6 +247,31 @@ test("a co-owner invites into their projects, below their own role", async () =>
   }
 });
 
+test("the list keeps the title of a project somebody lost to itself", async () => {
+  const app = await startApp();
+  try {
+    const { access, store } = app.services;
+    const cora = await app.person("cora", "editor");
+    const second = store.create("Second book");
+    access.delegate(true);
+    for (const book of ["main", second])
+      access.assign("cora", book, "co-owner");
+    const { token } = await invite(app, cora, {
+      projects: [{ id: second, role: "viewer" }],
+    });
+    assert.equal((await accept(app, { token, name: "eve" })).status, 200);
+    const titles = async () =>
+      (await (await app.call("/api/invitations", cora)).json()).invitations
+        .flatMap((x: any) => x.projects)
+        .map((x: any) => x.title);
+    assert.deepEqual(await titles(), ["Second book"]);
+    access.assign("cora", second, "none");
+    assert.deepEqual(await titles(), ["Another project"]);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("invitations expire, and old ones are forgotten", async () => {
   const app = await startApp();
   try {

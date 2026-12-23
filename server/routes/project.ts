@@ -7,6 +7,7 @@ import { isEncoding } from "../../shared/encodings.ts";
 import { isHeadingChoice } from "../../shared/imports.ts";
 import type { Project } from "../../shared/model.ts";
 import { can } from "../access.ts";
+import { extend } from "../answers.ts";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { signed } from "../authors.ts";
@@ -14,26 +15,30 @@ import { ImportError } from "../imports/problem.ts";
 import { keepsVersion, labelOf } from "../labels.ts";
 import { embeddedSize } from "../mediaLibrary.ts";
 import { passages, recall } from "../memory.ts";
+import { changesText } from "./changes.ts";
 
 export const conflict =
   "A newer revision exists. Download your unsaved copy before reloading.";
 
 export function projectRoutes(app: Express, tools: Services) {
   const { access, db, live, media, preferences, relay, store, view } = tools;
-  /** The newest version, as the person who asks may see it. */
-  function current({ book, user }: Response["locals"]) {
-    const { rev, project } = store.head(book)!;
-    return {
-      rev,
-      project: view(user, project),
-      user: { name: user.name, ...access.told(user, book) },
-    };
+  /** The newest version, as the person who asks may see it, and `more`. */
+  function current(res: Response, more = {}) {
+    const { book, user } = res.locals;
+    const text = changesText(tools, { book, user }, "project", (project) =>
+      view(user, project),
+    )!;
+    res.type("json").send(
+      extend(text, {
+        user: { name: user.name, ...access.told(user, book) },
+        ...more,
+      }),
+    );
   }
-  app.get("/api/project", (_req, res) => res.json(current(res.locals)));
+  app.get("/api/project", (_req, res) => current(res));
   app.get("/api/workspace", (_req, res) => {
     const { book, user } = res.locals;
-    res.json({
-      ...current(res.locals),
+    current(res, {
       gameTools: preferences.gameTools(user.name, book),
       preset:
         preferences.preset(user.name, book) ?? preferences.preset(user.name),

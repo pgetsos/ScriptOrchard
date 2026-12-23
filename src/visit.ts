@@ -116,6 +116,22 @@ function close(e: Refused) {
   });
 }
 
+/** Readers of a busy project get its changes together, this far apart. */
+const pace = 8000;
+let next = 0,
+  due = Infinity,
+  timer: ReturnType<typeof setTimeout> | undefined;
+/** Gets what is new soon. Not all readers ask at the same moment. */
+function loadSoon(wait = Math.max(next - Date.now(), Math.random() * 1000)) {
+  if (Date.now() + wait >= due) return;
+  due = Date.now() + wait;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    due = Infinity;
+    void load();
+  }, wait);
+}
+
 let loading: Promise<void> | undefined,
   again = false;
 /** Gets what is new. Calls that come together share one request. */
@@ -133,6 +149,7 @@ export function load(): Promise<void> {
   })());
 }
 async function fetchBook(whole = false): Promise<void> {
+  next = Date.now() + pace;
   const now = status.get(),
     old = now.state === "open" ? now : undefined;
   try {
@@ -152,8 +169,10 @@ async function fetchBook(whole = false): Promise<void> {
   } catch (e) {
     if (e instanceof Refused && [401, 403, 404].includes(e.status)) close(e);
     // What was read stays on the page while the server is away.
-    else if (old) status.set({ ...old, away: true });
-    else throw e;
+    else if (old) {
+      status.set({ ...old, away: true });
+      loadSoon(20000 + Math.random() * 10000);
+    } else throw e;
   }
 }
 
@@ -162,15 +181,14 @@ let stream: EventSource | undefined;
 function listen() {
   if (stream && stream.readyState !== EventSource.CLOSED) return;
   stream = new EventSource("/api/changes?" + pass());
-  stream.onmessage = () => void load();
+  stream.onmessage = () => loadSoon();
   stream.onopen = () => {
     const now = status.get();
     if (now.state === "open" && now.away) void load();
   };
   stream.onerror = () => {
     // The browser tries again by itself unless the server refused.
-    if (stream?.readyState === EventSource.CLOSED)
-      setTimeout(() => void load(), 1000);
+    if (stream?.readyState === EventSource.CLOSED) loadSoon(1000);
   };
 }
 document.addEventListener("visibilitychange", () => {

@@ -13,8 +13,8 @@ export const linkDays = { usual: 30, most: 365 };
 /** Links that ended stay in the list and explain themselves for a while. */
 const remembered = 90 * DAY;
 const useInterval = 5 * 60000;
-/** Browsers that one link remembers. The least recently used go first. */
-const visitors = 500;
+/** Browsers that one link remembers. */
+export const visitors = 500;
 export const linksPerProject = 200;
 
 export type LinkRole = Guest["role"];
@@ -89,13 +89,18 @@ END;
           )
           .get(book, now)!.n,
       ),
-    /** Makes a link. The token is in the answer and nowhere else. */
-    async create(link: NewLink, now = Date.now()) {
+    /**
+     * Makes a link. The token is in the answer and nowhere else. Asks whether
+     * it is still `allowed` right before.
+     */
+    async create(link: NewLink, allowed = () => true, now = Date.now()) {
       const { book, creator, name, role, chapters, days, passcode } = link;
       const id = newId(),
         token = newToken();
       const salt = passcode ? randomBytes(16).toString("hex") : null;
       const digest = passcode ? await hash(passcode, salt!) : null;
+      // Its maker may have lost the project meanwhile.
+      if (!allowed()) return;
       db.prepare(
         "INSERT INTO reader_links VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)",
       ).run(
@@ -162,13 +167,25 @@ END;
       if (!salt || !digest) return true;
       return timingSafeEqual(digest, await hash(passcode, salt));
     },
-    /** Starts a session for a browser that opened a link. */
+    /**
+     * Starts a session for a browser that opened a link. Nothing when the link
+     * has all the readers it can have: nobody who reads loses their place.
+     */
     enter(link: Link, name: string, now = Date.now()) {
+      const count = () =>
+        Number(
+          db
+            .prepare("SELECT count(*) AS n FROM reader_visits WHERE link=?")
+            .get(link.id)!.n,
+        );
+      if (count() >= visitors) {
+        // Except those who never came back, or not for a long time.
+        db.prepare(
+          "DELETE FROM reader_visits WHERE link=? AND (used<? OR (used=created AND created<?))",
+        ).run(link.id, now - 60 * DAY, now - DAY);
+        if (count() >= visitors) return;
+      }
       const secret = newToken();
-      db.prepare(
-        `DELETE FROM reader_visits WHERE link=?1 AND session NOT IN
-         (SELECT session FROM reader_visits WHERE link=?1 ORDER BY used DESC LIMIT ${visitors - 1})`,
-      ).run(link.id);
       db.prepare("INSERT INTO reader_visits VALUES(?,?,?,?,?,?)").run(
         fingerprint(secret),
         link.id,

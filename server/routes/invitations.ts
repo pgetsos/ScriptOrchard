@@ -201,7 +201,11 @@ export function invitationRoutes(app: Express, tools: Services) {
           projects: (invitation.used ? invitation.places : places).map(
             ({ book, role }) => ({
               id: book,
-              title: projectSummary(store, book).title,
+              // Whoever made it may have lost the project since.
+              title:
+                can(user.role, "manage") || access.role(user, book) !== "none"
+                  ? projectSummary(store, book).title
+                  : "Another project",
               role,
             }),
           ),
@@ -232,7 +236,8 @@ export function invitationRoutes(app: Express, tools: Services) {
     windowMs: 3600000,
     limit: 30,
     keyGenerator: (_req, res) => String((res as Response).locals.user.name),
-    skip: (req) => req.method !== "POST",
+    // An invitation without an address is only a link to copy.
+    skip: (req) => !!req.body && !req.body.email,
     message: {
       error: "You sent many invitations in the last hour. Try again later.",
     },
@@ -263,9 +268,13 @@ export function invitationRoutes(app: Express, tools: Services) {
       )
     )
       return res.status(403).json({ error: refusals.people });
-    if (invitations.list().filter((x) => x.state === "open").length >= open)
+    // One co-owner can't use up the places of the others.
+    const waiting = (creator?: string) =>
+      invitations.list(creator).filter((x) => x.state === "open").length;
+    const own = can(user.role, "manage") ? open : open / 4;
+    if (waiting(user.name) >= own || waiting() >= open)
       return res.status(409).json({
-        error: `${open} invitations are waiting for an answer, which is the most there can be. Withdraw some first.`,
+        error: `Too many invitations are waiting for an answer. Each person can have ${own}, and the server ${open}. Withdraw some first.`,
       });
     // Others can't write in the name of somebody else.
     const sender =
