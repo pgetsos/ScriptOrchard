@@ -9,6 +9,7 @@ import {
   type Role,
   type Scope,
 } from "./access.ts";
+import { spare } from "./spare.ts";
 
 const DAY = 86400000;
 export const tokenLimit = 20,
@@ -119,11 +120,13 @@ export function tokens(
       const role = roleOf(found.name, found.book);
       // It doesn't come back to life when the person gets their role again.
       if (found.expiry <= now || role === "none" || !can(role, "program")) {
-        drop(found.id);
+        spare(db, "access tokens", () => drop(found.id));
         return;
       }
       if (!found.used || now - found.used > useInterval || found.used > now)
-        db.prepare("UPDATE tokens SET used=? WHERE id=?").run(now, found.id);
+        spare(db, "access tokens", () =>
+          db.prepare("UPDATE tokens SET used=? WHERE id=?").run(now, found.id),
+        );
       return { ...found, role };
     },
     list: (name: string, now = Date.now()) =>

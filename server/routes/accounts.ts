@@ -5,7 +5,7 @@ import { accountRole, can, isGiven, refusals, type User } from "../access.ts";
 import type { Services } from "../app.ts";
 import { needsBody } from "../body.ts";
 import { log } from "../log.ts";
-import { audit } from "../migrate.ts";
+import { audit, transaction } from "../migrate.ts";
 import { projectSummary } from "../projects.ts";
 
 export function accountRoutes(app: Express, tools: Services) {
@@ -79,6 +79,7 @@ export function accountRoutes(app: Express, tools: Services) {
       const target = String(body.project || res.locals.book);
       if (!store.universe(target))
         return res.status(400).json({ error: "Unknown project." });
+      let change = () => {};
       if (body.permission) {
         const from = access.role({ name, role: "viewer" }, target),
           to = String(body.permission);
@@ -101,37 +102,48 @@ export function accountRoutes(app: Express, tools: Services) {
         return res.status(403).json({ error: refusals.manage });
       else if (body.remove) {
         if (name === "owner") return res.sendStatus(400);
-        access.forget(name);
-        users.remove(name);
-        factors.remove(name);
-        preferences.forget(name);
-        tools.ai.forget(name);
-        tools.writing.forget(name);
-        sessions.endAll(name);
-      } else
-        try {
-          if (!isGiven(body.role)) throw Error("Invalid role");
-          await users.add(
-            name,
-            String(body.password || ""),
-            accountRole(body.role),
-          );
-          access.assign(name, target, body.role);
-        } catch {
-          res.status(400).json({
+        change = () => {
+          access.forget(name);
+          users.remove(name);
+          factors.remove(name);
+          preferences.forget(name);
+          tools.ai.forget(name);
+          tools.writing.forget(name);
+          sessions.endAll(name);
+        };
+      } else {
+        const { role } = body,
+          password = String(body.password || "");
+        const sealed =
+          isGiven(role) &&
+          users.fits(name) &&
+          strongPassword(password) &&
+          (await users.seal(password));
+        // Nothing below waits, so the name is still free when it is used.
+        if (!sealed || users.exists(name))
+          return res.status(400).json({
             error:
               "Use a unique username and at least 16 characters for the password.",
           });
-          return;
-        }
-      tools.tokens.recheck();
-      audit(
-        db,
-        target,
-        user.name,
-        "Account",
-        name + " · " + (body.remove ? "removed" : body.permission || body.role),
-      );
+        change = () => {
+          users.insert(name, accountRole(role), sealed);
+          access.assign(name, target, role);
+        };
+      }
+      // All of it or nothing, with a line in the log.
+      transaction(db, () => {
+        change();
+        tools.tokens.recheck();
+        audit(
+          db,
+          target,
+          user.name,
+          "Account",
+          name +
+            " · " +
+            (body.remove ? "removed" : body.permission || body.role),
+        );
+      });
       res.json(list(user));
     },
   );

@@ -235,8 +235,14 @@
           "404": {
             "$ref": "#/components/responses/404"
           },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
           "429": {
             "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       },
@@ -283,8 +289,14 @@
           "413": {
             "$ref": "#/components/responses/413"
           },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
           "429": {
             "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
           }
         }
       }
@@ -568,7 +580,7 @@
         }
       },
       "422": {
-        "description": "The file can’t be made from this manuscript.",
+        "description": "The file can’t be made from this manuscript, or the text is too long to convert.",
         "content": {
           "application/json": {
             "schema": {
@@ -588,7 +600,7 @@
         }
       },
       "503": {
-        "description": "Too many exports at the moment. Retry-After says how many seconds to wait.",
+        "description": "Too many exports or long texts at the moment. Retry-After says how many seconds to wait.",
         "content": {
           "application/json": {
             "schema": {

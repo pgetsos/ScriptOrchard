@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { User } from "./access.ts";
 import { transaction } from "./migrate.ts";
+import { spare } from "./spare.ts";
 
 const DAY = 86400000;
 export const sessionAge = 30 * DAY;
@@ -85,12 +86,12 @@ CREATE TRIGGER IF NOT EXISTS session_ended AFTER DELETE ON sessions BEGIN DELETE
       return { token, session, expiry: now + sessionAge };
     },
     find(token: string, device = ""): Session | undefined {
-      const session = fingerprint(token, key);
-      let row = get(session);
+      let session = fingerprint(token, key),
+        row = get(session);
       if (!row && earlier) {
         const old = fingerprint(token, earlier);
         row = get(old);
-        if (row)
+        const renew = () =>
           transaction(db, () => {
             for (const table of ["sessions", "session_details"])
               db.prepare(`UPDATE ${table} SET token=? WHERE token=?`).run(
@@ -98,12 +99,17 @@ CREATE TRIGGER IF NOT EXISTS session_ended AFTER DELETE ON sessions BEGIN DELETE
                 old,
               );
           });
+        if (row && !spare(db, "sessions", renew)) session = old;
       }
       if (!row) return;
       if (Number(row.used) < Date.now() - useInterval || !row.device)
-        db.prepare(
-          "UPDATE session_details SET used=?,device=CASE device WHEN '' THEN ? ELSE device END WHERE token=?",
-        ).run(Date.now(), device, session);
+        spare(db, "sessions", () =>
+          db
+            .prepare(
+              "UPDATE session_details SET used=?,device=CASE device WHEN '' THEN ? ELSE device END WHERE token=?",
+            )
+            .run(Date.now(), device, session),
+        );
       return {
         user: { name: String(row.name), role: row.role as User["role"] },
         session,

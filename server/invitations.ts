@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { givenRoles, isGiven, type GivenRole } from "./access.ts";
 import { fingerprint, isToken, newId, newToken } from "./linkTokens.ts";
+import { spare } from "./spare.ts";
 
 const DAY = 86400000;
 /** How long an invitation works. */
@@ -104,7 +105,7 @@ END;
     },
     /** All of them, or those that one person made. The newest first. */
     list(creator?: string, now = Date.now()) {
-      purge(now);
+      spare(db, "invitations", () => purge(now));
       return (
         db
           .prepare(

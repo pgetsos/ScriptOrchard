@@ -19,6 +19,12 @@ const envelope = z.object({
   project: schema,
   media: z.array(media),
 });
+/** Why there is no file, in words for the person who asked. */
+export class PackError extends Error {}
+const tooLarge = (limit: number) =>
+  new PackError(
+    `With its images and recordings this project is larger than ${Math.ceil(limit / 1024 / 1024)} MiB, the most a portable file can hold. Remove files it no longer uses, or ask the owner for a backup of the workspace.`,
+  );
 const digest = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 export function pack(
@@ -30,28 +36,37 @@ export function pack(
   const rows = db.prepare(
     "SELECT title,mime,body FROM media WHERE book=? AND id=?",
   );
-  const files = [];
+  const measure = db.prepare(
+    "SELECT length(body) AS size FROM media WHERE book=? AND id=?",
+  );
   let total = Buffer.byteLength(JSON.stringify(project));
-  const needed = mediaIds(project);
+  const needed = mediaIds(project),
+    ids: string[] = [];
   for (const id of new Set([...needed, ...scenePictures(project)])) {
-    const row = rows.get(book, id);
-    if (!row && !needed.has(id)) continue;
-    if (!row) throw Error("A linked media file is missing.");
-    const bytes = row.body as Uint8Array;
-    total += Math.ceil(bytes.byteLength / 3) * 4;
-    if (total > limit)
-      throw Error("This project exceeds the portable file limit.");
-    files.push({
+    const size = measure.get(book, id)?.size;
+    if (size === undefined && !needed.has(id)) continue;
+    if (size === undefined)
+      throw new PackError(
+        "An image or recording that this project uses is missing. Choose another one in its place, or remove it there, and try again.",
+      );
+    total += Math.ceil(Number(size) / 3) * 4;
+    ids.push(id);
+  }
+  // Before any file is read.
+  if (total > limit) throw tooLarge(limit);
+  const files = ids.map((id) => {
+    const row = rows.get(book, id)!,
+      bytes = row.body as Uint8Array;
+    return {
       id,
       title: String(row.title),
       mime: String(row.mime),
       data: Buffer.from(bytes).toString("base64"),
       checksum: digest(bytes),
-    });
-  }
+    };
+  });
   const archive = JSON.stringify({ format, project, media: files });
-  if (Buffer.byteLength(archive) > limit)
-    throw Error("This project exceeds the portable file limit.");
+  if (Buffer.byteLength(archive) > limit) throw tooLarge(limit);
   return archive;
 }
 export function unpack(input: unknown) {

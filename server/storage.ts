@@ -30,6 +30,7 @@ import {
 } from "./revisions.ts";
 import { externalize, copyMedia, hasInlineMedia, referenced } from "./media.ts";
 import { log } from "./log.ts";
+import { spare } from "./spare.ts";
 import { writing } from "./writing.ts";
 import type { Saved } from "./webhooks.ts";
 
@@ -121,6 +122,14 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
   );
   /** The newest readable revision of a project, 0 without one. */
   const latest = (book = "main") => Number(newest.get(book)?.id ?? 0);
+  const earlier = db.prepare(
+    "SELECT id FROM revisions WHERE book=? AND damaged=0 AND id<? ORDER BY id DESC LIMIT 1",
+  );
+  /** Leaves a revision out from now on. The next one is read either way. */
+  const skip = (book: string, rev: number, error: unknown) =>
+    void spare(db, "damaged revisions", () =>
+      markDamaged(db, book, rev, error),
+    );
 
   const people = writing(db);
   const versions = new Map<string, Version>();
@@ -195,7 +204,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       versions.clear();
       dataVersion = seen;
     }
-    for (let rev = latest(book); rev; rev = latest(book)) {
+    let rev = latest(book);
+    while (rev) {
       const known = versions.get(book);
       if (known?.rev === rev) {
         known.used = Date.now();
@@ -207,7 +217,8 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       } catch (error) {
         // Continue with the newest revision that can be read.
         if (!(error instanceof Unreadable)) throw error;
-        markDamaged(db, book, rev, error);
+        skip(book, rev, error);
+        rev = Number(earlier.get(book, rev)?.id ?? 0);
       }
     }
   }
@@ -229,7 +240,7 @@ function initializeStore(db: DatabaseSync, path: string, seed?: string) {
       return checked(follow(base, row.content));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      markDamaged(db, book, rev, error);
+      skip(book, rev, error);
     }
   }
   /** Whether a version is at hand, without putting it together again. */

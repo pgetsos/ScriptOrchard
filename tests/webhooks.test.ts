@@ -23,6 +23,8 @@ async function receiver() {
     url: "",
     status: 200 as number | "cut" | "silent",
     close: async () => {},
+    /** Answers wait for this. */
+    hold: undefined as Promise<void> | undefined,
   };
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -34,6 +36,7 @@ async function receiver() {
       body: JSON.parse(raw),
       url: req.url!,
     });
+    await stub.hold;
     if (stub.status === "cut") return req.socket.destroy();
     if (stub.status === "silent") return;
     res.writeHead(stub.status, { location: stub.url + "/elsewhere" }).end("ok");
@@ -292,6 +295,76 @@ test("saves, finished chapters and comments are reported with a signature", asyn
   assert.equal(
     new Set(listener.got.map((x) => x.headers["webhook-id"])).size,
     before,
+  );
+});
+
+test("a scene saved while a message is on its way goes into the next one", async (t) => {
+  const c = await start(t);
+  const { listener, make, pass, edit } = c;
+  const run = () => c.s.services.background.run("webhooks");
+  await make({ events: ["scene.saved"] });
+  edit((p) => {
+    p.acts[0].chapters[0].scenes.push(
+      { ...first(p), id: "second" },
+      { ...first(p), id: "third" },
+    );
+  });
+  pass(61000);
+  await run();
+  listener.got.length = 0;
+  const save = (scene: number, title: string) =>
+    edit((p) => void (p.acts[0].chapters[0].scenes[scene].title = title));
+  const told = () =>
+    listener.got.map(({ body }) => body.data.scenes.map((x: any) => x.title));
+  const underWay = async (count: number) => {
+    while (listener.got.length < count)
+      await new Promise((done) => setTimeout(done, 10));
+  };
+
+  for (const [status, name] of [
+    [200, "arrives"],
+    [503, "is refused"],
+  ] as const) {
+    listener.got.length = 0;
+    listener.status = status;
+    let answer = () => {};
+    listener.hold = new Promise((done) => (answer = done));
+    save(0, "First " + name);
+    pass(61000);
+    const going = run();
+    await underWay(1);
+    save(1, "Second " + name);
+    save(2, "Third " + name);
+    answer();
+    await going;
+    listener.status = 200;
+    pass(61000);
+    await run();
+    assert.deepEqual(told(), [
+      ["First " + name],
+      // It is sent again as it was.
+      ...(status === 200 ? [] : [["First " + name]]),
+      ["Second " + name, "Third " + name],
+    ]);
+  }
+
+  // A restart in the middle: the receiver may have this message already.
+  listener.got.length = 0;
+  listener.status = "silent";
+  save(0, "Fourth");
+  pass(61000);
+  const going = run();
+  await underWay(1);
+  await c.restart();
+  await going;
+  listener.status = 200;
+  save(1, "Fifth");
+  pass(61000);
+  await run();
+  assert.deepEqual(told(), [["Fourth"], ["Fourth", "Fifth"]]);
+  assert.notEqual(
+    listener.got[1].headers["webhook-id"],
+    listener.got[0].headers["webhook-id"],
   );
 });
 

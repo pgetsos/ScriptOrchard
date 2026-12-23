@@ -17,8 +17,8 @@ import { restore, status } from "../server/database.ts";
 import { apply, diff } from "../shared/patch.ts";
 import {
   externalize,
-  internalize,
   referenced,
+  selfContained,
   sniff,
 } from "../server/media.ts";
 import { withVoiceFiles, readInline } from "../shared/voice.ts";
@@ -88,7 +88,7 @@ test("patches rebuild projects from changed paths and keyed arrays", () => {
   assert.throws(() => apply(a, "nope"));
 });
 
-test("embedded recordings and portraits move to media and back", () => {
+test("embedded recordings and portraits move to media and back", async () => {
   const db = new DatabaseSync(":memory:");
   db.exec(
     "CREATE TABLE media(book TEXT,id TEXT,title TEXT,mime TEXT,body BLOB,PRIMARY KEY(book,id))",
@@ -128,8 +128,10 @@ test("embedded recordings and portraits move to media and back", () => {
     Number(db.prepare("SELECT count(*) AS n FROM media").get()!.n),
     2,
   );
-  internalize(db, "main", p);
-  assert.equal(p.game.lines[0].audio, sound);
+  let text = "";
+  for await (const piece of selfContained(db, "main", p).pieces())
+    text += piece;
+  assert.equal(JSON.parse(text).game.lines[0].audio, sound);
 });
 
 test("revisions are compressed, legacy rows are compacted and history thins by age", () => {

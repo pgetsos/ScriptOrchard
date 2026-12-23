@@ -353,6 +353,5 @@ export const exportPaths = [
   "/api/manuscript",
   "/api/chapters",
   "/api/text",
-  "/api/backup",
   "/api/portable",
 ];

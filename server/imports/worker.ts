@@ -5,6 +5,7 @@ import {
   workerData,
 } from "node:worker_threads";
 import { log } from "../log.ts";
+import type { Conversion } from "../sceneText.ts";
 import { ImportError } from "./problem.ts";
 import type { How } from "./read.ts";
 
@@ -13,9 +14,9 @@ import type { How } from "./read.ts";
 // time it takes, away from everyone else's requests. Each file gets a worker
 // of its own, one at a time.
 
+type Work = { file: Uint8Array; how: How } | Conversion;
 type Job = {
-  file: Uint8Array;
-  how: How;
+  work: Work;
   /** The account that asked. */
   who: string;
   resolve: (found: Uint8Array) => void;
@@ -43,7 +44,7 @@ export function importer({
     const job = waiting.shift();
     if (!job) return;
     const worker = new Worker(new URL(import.meta.url), {
-      workerData: { role, file: job.file, how: job.how },
+      workerData: { role, work: job.work },
       resourceLimits,
       // An inherited --env-file or --input-type does not apply to a worker.
       execArgv: [],
@@ -94,37 +95,43 @@ export function importer({
     );
     worker.once("exit", () => finish(() => job.reject(stopped())));
   }
+  const start = (work: Work, who: string, signal?: AbortSignal) =>
+    new Promise<Uint8Array>((resolve, reject) => {
+      if (closed || signal?.aborted) return reject(stopped());
+      if (
+        waiting.length >= most ||
+        waiting.filter((x) => x.who === who).length >= each
+      )
+        return reject(
+          new ImportError(
+            "Other files are still being read. Try again in a moment.",
+            true,
+          ),
+        );
+      const job = { work, who, resolve, reject };
+      waiting.push(job);
+      // Nobody waits for the answer any more.
+      signal?.addEventListener(
+        "abort",
+        () => {
+          const at = waiting.indexOf(job);
+          if (at >= 0) waiting.splice(at, 1);
+          else if (running?.job === job) void running.worker.terminate();
+          reject(stopped());
+        },
+        { once: true },
+      );
+      next();
+    });
   return {
     /** Reads a file. Gives what shared/imports.ts calls `Found`, as JSON. */
-    read(file: Uint8Array, how: How, who = "", signal?: AbortSignal) {
-      return new Promise<Uint8Array>((resolve, reject) => {
-        if (closed || signal?.aborted) return reject(stopped());
-        if (
-          waiting.length >= most ||
-          waiting.filter((x) => x.who === who).length >= each
-        )
-          return reject(
-            new ImportError(
-              "Other files are still being read. Try again in a moment.",
-              true,
-            ),
-          );
-        const job = { file, how, who, resolve, reject };
-        waiting.push(job);
-        // Nobody waits for the answer any more.
-        signal?.addEventListener(
-          "abort",
-          () => {
-            const at = waiting.indexOf(job);
-            if (at >= 0) waiting.splice(at, 1);
-            else if (running?.job === job) void running.worker.terminate();
-            reject(stopped());
-          },
-          { once: true },
-        );
-        next();
-      });
-    },
+    read: (file: Uint8Array, how: How, who = "", signal?: AbortSignal) =>
+      start({ file, how }, who, signal),
+    /** Does what `convert` in sceneText.ts does. */
+    convert: async (work: Conversion, who = "", signal?: AbortSignal) =>
+      JSON.parse(
+        new TextDecoder().decode(await start(work, who, signal)),
+      ) as string,
     async close() {
       closed = true;
       for (const job of waiting.splice(0)) job.reject(stopped());
@@ -134,14 +141,20 @@ export function importer({
 }
 
 if (!isMainThread && workerData?.role === role) {
-  const { read } = await import("./read.ts");
-  const { file, how } = workerData as Pick<Job, "file" | "how">;
-  let answer: Answer;
-  try {
-    const found = await read(
+  const { work } = workerData as Job;
+  const result = async () => {
+    if (!("file" in work))
+      return (await import("../sceneText.ts")).convert(work);
+    const { file, how } = work;
+    const { read } = await import("./read.ts");
+    return read(
       Buffer.from(file.buffer, file.byteOffset, file.byteLength),
       how,
     );
+  };
+  let answer: Answer;
+  try {
+    const found = await result();
     // A copy of its own can move to the other thread without copying again.
     answer = { found: new TextEncoder().encode(JSON.stringify(found)) };
   } catch (error) {

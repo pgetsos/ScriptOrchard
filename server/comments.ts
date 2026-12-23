@@ -54,8 +54,10 @@ const envelope = z.object({
 
 /** Most comments and replies one reader, or all readers of a link, may leave. */
 const each = 1000,
-  repliesPerNote = 500,
-  notesPerScene = 2000;
+  repliesPerNote = 500;
+/** Most comments of one scene: those still open, and with the resolved ones. */
+const openPerScene = 2000,
+  notesPerScene = 10_000;
 
 type Failure = { status: number; error: string };
 const failure = (status: number, error: string): Failure => ({ status, error });
@@ -242,10 +244,19 @@ END;
             404,
             "This scene is no longer here. Copy your comment and reload the page.",
           );
-        if ((scene.comments?.length ?? 0) >= notesPerScene)
+        // Not from `visible`, where commenters see only the open ones.
+        const all =
+          outline(project).find((row) => row.scene.id === scene.id)!.scene
+            .comments ?? [];
+        if (all.filter((x) => !x.resolved).length >= openPerScene)
           return failure(
             409,
             "This scene has too many open comments. Resolve some of them first.",
+          );
+        if (all.length >= notesPerScene)
+          return failure(
+            409,
+            `This scene has ${notesPerScene.toLocaleString("en")} comments, which is the most it can hold. The owner can delete resolved ones.`,
           );
         // Writers can also quote what the reading page shows, which is the
         // text without open suggestions.

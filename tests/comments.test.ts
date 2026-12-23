@@ -289,6 +289,43 @@ test("sending a comment twice adds it once", async () => {
   }
 });
 
+test("resolved comments leave room for new ones", async () => {
+  const { app, owner, ann, cleo } = await studio();
+  try {
+    const fill = (open: number, resolved: number) => {
+      const p = copy(app.store.head()!.project);
+      first(p).comments = Array.from({ length: open + resolved }, (_, i) =>
+        note("n" + i, { resolved: i >= open }),
+      );
+      // Under any other label a save takes no comment away.
+      app.store.save(app.store.latest(), p, "Comment");
+    };
+    fill(1997, 2001);
+    for (const who of [cleo, ann, owner])
+      assert.equal((await send(app, who, add("Fits"))).status, 200);
+    for (const who of [cleo, ann, owner]) {
+      const full = await send(app, who, add("One too many"));
+      assert.equal(full.status, 409);
+      assert.match(full.error!, /too many open comments. Resolve some/);
+    }
+    await send(app, ann, { action: "resolve", id: "n0", resolved: true });
+    assert.equal((await send(app, cleo, add("Fits again"))).status, 200);
+
+    // Together they have a limit too, and resolving doesn't help there.
+    fill(5, 9994);
+    assert.equal((await send(app, cleo, add("The last"))).status, 200);
+    for (const who of [cleo, ann, owner]) {
+      const full = await send(app, who, add("One too many"));
+      assert.equal(full.status, 409);
+      assert.match(full.error!, /10,000 comments.*owner can delete resolved/);
+    }
+    await send(app, owner, { action: "delete", id: "n9000" });
+    assert.equal((await send(app, cleo, add("Fits"))).status, 200);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("people change their own comments, writers resolve and leads delete", async () => {
   const { app, owner, ann, cleo, carl } = await studio();
   try {

@@ -43,7 +43,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes, jobQueue } from "./routes/ai.ts";
 import { changeRoutes } from "./routes/changes.ts";
 import { commentRoutes } from "./routes/comments.ts";
-import { exportRoutes } from "./routes/exports.ts";
+import { backupRoute, exportRoutes } from "./routes/exports.ts";
 import { invitationEntry, invitationRoutes } from "./routes/invitations.ts";
 import { linkEntry, linkRoutes } from "./routes/links.ts";
 import { endLostStreams, liveRoutes } from "./routes/live.ts";
@@ -253,6 +253,8 @@ function createServices(
     proofs: proofreader(),
     exports: exporter(),
     imports: importer(),
+    /** Long texts of programs, which don't wait for somebody's import. */
+    texts: importer({ timeout: 20_000, most: 20, each: 10 }),
     endpoint,
     relay,
     jobs: jobQueue({ queue: local?.queue || db, endpoint, local, relay }),
@@ -400,6 +402,7 @@ export function createApp(options: Options) {
   preferenceRoutes(app, services);
   writingRoutes(app, services);
   thesaurusRoutes(app, services);
+  backupRoute(app, services);
   app.use(exportPaths, turns);
   adminRoutes(app, services);
   mediaRoutes(app, services);
@@ -435,6 +438,7 @@ export function createApp(options: Options) {
         services.proofs.close(),
         services.exports.close(),
         services.imports.close(),
+        services.texts.close(),
         services.jobs.close(),
       ]);
       services.thesaurus.close();

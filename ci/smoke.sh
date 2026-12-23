@@ -7,7 +7,9 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
+import {compact} from './server/housekeeping.ts'
 const url = 'http://127.0.0.1:3000'
 for (let i=0; i<60; i++) {
   if ((await fetch(url+'/health').catch(()=>null))?.ok) break
@@ -32,5 +34,12 @@ for(const route of ['/sw.js','/license.txt','/godot-license.txt','/api/source','
  assert.equal(r.status,200,route)
  assert.ok((await r.arrayBuffer()).byteLength)
 }
-console.log('Verified HTTP, login, empty database and private API access control.')
+// Shrinking a database takes a temporary file, and the system is read-only.
+const db = new DatabaseSync(process.env.DATA_DIR+'/smoke.sqlite')
+db.exec(`CREATE TABLE rooms(x); CREATE TABLE t(id INTEGER PRIMARY KEY,b BLOB);
+  INSERT INTO t(b) SELECT randomblob(100000) FROM (WITH n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<200) SELECT i FROM n);
+  DELETE FROM t WHERE id%2`)
+assert.equal(compact(db),true)
+db.close()
+console.log('Verified HTTP, login, empty database, private API access control and temporary files.')
 JS

@@ -15,6 +15,10 @@ RUN npm test && npm run build && npm prune --omit=dev
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data SEED_PATH=/import/project.zip
+# SQLite needs files for large sorts, upgrades and to shrink the database, up to
+# the size of the database. The system is read-only, and a folder in memory
+# would count against the memory limit. These files have no name once open.
+ENV SQLITE_TMPDIR=/data
 RUN mkdir /data /backups && chown node:node /data /backups
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

@@ -146,21 +146,66 @@ export function externalize(db: DatabaseSync, book: string, project: unknown) {
   return moved;
 }
 
-/** Replaces references with data URIs, in place, for self-contained exports. */
-export function internalize(db: DatabaseSync, book: string, project: unknown) {
-  const read = db.prepare("SELECT mime,body FROM media WHERE book=? AND id=?");
-  eachMedia(project, (holder, key, value) => {
-    const id = mediaId(value);
-    if (!id) return;
-    const row = read.get(book, id);
-    if (!row) return;
-    holder[key] =
-      "data:" +
-      String(row.mime) +
-      ";base64," +
-      Buffer.from(row.body as Uint8Array).toString("base64");
+/**
+ * References under the keys above in the JSON of a project. A quotation mark
+ * inside a text has a backslash before it there, so no text looks like one.
+ */
+const written = new RegExp(
+  `media:(?<=[{,]"(?:${[...MEDIA_KEYS].join("|")})":"media:)([A-Za-z0-9-]{8,64})(?=")`,
+  "g",
+);
+/** Bytes that are encoded at a time. A multiple of three, as base64 needs. */
+const portion = 768 * 1024;
+
+/**
+ * The JSON of a project with data URIs in place of references, for
+ * self-contained exports. It comes in pieces, with one file in memory at a
+ * time. `repeated` tells how many bytes are there because the project names a
+ * file more than once.
+ */
+export function selfContained(
+  db: DatabaseSync,
+  book: string,
+  project: unknown,
+) {
+  const text = JSON.stringify(project);
+  const measure = db.prepare(
+    "SELECT length(body) AS size FROM media WHERE book=? AND id=?",
+  );
+  const sizes = new Map<string, number | undefined>();
+  let repeated = 0;
+  // One that is missing stays a reference.
+  const found = [...text.matchAll(written)].filter(({ 1: id }) => {
+    if (sizes.has(id)) repeated += sizes.get(id) ?? 0;
+    else sizes.set(id, measure.get(book, id)?.size as number | undefined);
+    return sizes.get(id) !== undefined;
   });
-  return project;
+  async function* pieces() {
+    const read = db.prepare(
+      "SELECT id,mime,body FROM media WHERE book=? AND id=?",
+    );
+    let at = 0,
+      row: ReturnType<typeof read.get>;
+    for (const { 0: whole, 1: id, index } of found) {
+      yield text.slice(at, index);
+      at = index + whole.length;
+      if (row?.id !== id) row = read.get(book, id);
+      if (!row) throw Error("A file was removed during the download.");
+      yield `data:${row.mime};base64,`;
+      const body = row.body as Uint8Array;
+      for (let from = 0; from < body.length; from += portion) {
+        yield Buffer.from(
+          body.buffer,
+          body.byteOffset + from,
+          Math.min(portion, body.length - from),
+        ).toString("base64");
+        // Everybody else gets a turn, also when the client takes it at once.
+        await new Promise((done) => setImmediate(done));
+      }
+    }
+    yield text.slice(at);
+  }
+  return { repeated, pieces };
 }
 
 /** Copies media rows between projects, e.g. for shared Codex portraits. */

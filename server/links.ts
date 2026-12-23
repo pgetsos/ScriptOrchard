@@ -6,6 +6,7 @@ import type { Guest, User } from "./access.ts";
 import { hash } from "./accounts.ts";
 import { guestMark } from "../shared/comments.ts";
 import { fingerprint, isToken, newId, newToken } from "./linkTokens.ts";
+import { spare } from "./spare.ts";
 
 const DAY = 86400000;
 /** How long a link works, in days. */
@@ -120,7 +121,7 @@ END;
     },
     /** The links of a project, the newest first. */
     list(book: string, now = Date.now()) {
-      purge(now);
+      spare(db, "reader links", () => purge(now));
       const people = db.prepare(
         "SELECT name,used FROM reader_visits WHERE link=? ORDER BY used DESC LIMIT 50",
       );
@@ -205,13 +206,14 @@ END;
       if (!row || row.id !== id) return;
       const state = stateOf(row, now);
       if (state !== "open") return { state };
-      if (row.seen < now - useInterval) {
-        db.prepare("UPDATE reader_visits SET used=? WHERE session=?").run(
-          now,
-          session,
-        );
-        db.prepare("UPDATE reader_links SET used=? WHERE id=?").run(now, id);
-      }
+      if (row.seen < now - useInterval)
+        spare(db, "reader links", () => {
+          db.prepare("UPDATE reader_visits SET used=? WHERE session=?").run(
+            now,
+            session,
+          );
+          db.prepare("UPDATE reader_links SET used=? WHERE id=?").run(now, id);
+        });
       const user: User = {
         name: row.visitor + guestMark,
         role: row.role,

@@ -7,6 +7,7 @@ import { gunzip, gunzipSync } from "node:zlib";
 import { log } from "./log.ts";
 import { eachMedia, mediaIds } from "./media.ts";
 import { audit } from "./migrate.ts";
+import { spare } from "./spare.ts";
 import type { openStore } from "./storage.ts";
 
 const DAY = 86400000,
@@ -134,16 +135,25 @@ export function mediaLibrary(
       files(book).map((file) => file.id),
     );
     const list = JSON.stringify([...ids]);
-    db.prepare(
-      "DELETE FROM media_unused WHERE book=? AND id NOT IN (SELECT value FROM json_each(?))",
-    ).run(book, list);
-    db.prepare(
-      "INSERT OR IGNORE INTO media_unused SELECT ?,value,? FROM json_each(?)",
-    ).run(book, now, list);
-    const since = db
-      .prepare("SELECT id,since FROM media_unused WHERE book=?")
-      .all(book) as { id: string; since: number }[];
-    return { last, since: new Map(since.map((row) => [row.id, row.since])) };
+    // Somebody with a full disk wants to see what can go.
+    spare(db, "unused media", () => {
+      db.prepare(
+        "DELETE FROM media_unused WHERE book=? AND id NOT IN (SELECT value FROM json_each(?))",
+      ).run(book, list);
+      db.prepare(
+        "INSERT OR IGNORE INTO media_unused SELECT ?,value,? FROM json_each(?)",
+      ).run(book, now, list);
+    });
+    const known = new Map(
+      db
+        .prepare("SELECT id,since FROM media_unused WHERE book=?")
+        .all(book)
+        .map((row) => [String(row.id), Number(row.since)]),
+    );
+    return {
+      last,
+      since: new Map([...ids].map((id) => [id, known.get(id) ?? now])),
+    };
   }
   /** Removes files that nothing has used for a month, in every project. */
   async function tidy(now = Date.now()) {

@@ -1,50 +1,26 @@
 // The interface for programs, version 1. docs/api.md and docs/openapi.json
 // describe it. Fields may be added. Nothing here is removed or changes its
 // meaning without a new version, because people's scripts depend on it.
-import express, { type Express, type RequestHandler } from "express";
+import express, {
+  type Express,
+  type RequestHandler,
+  type Response,
+} from "express";
 import { rateLimit } from "express-rate-limit";
 import { cleanProject, mapScenes } from "../../shared/clean.ts";
-import { toHtml } from "../../shared/doc.ts";
 import type { Format } from "../../shared/exports.ts";
-import { fromMarkdown } from "../../shared/fromMarkdown.ts";
-import { outline, type Project, type Scene } from "../../shared/model.ts";
-import { sceneBlocks } from "../../shared/scenes.ts";
-import {
-  encodeText,
-  manuscriptWords,
-  sceneText,
-  wordCount,
-} from "../../shared/text.ts";
-import { toMarkdown } from "../../shared/toMarkdown.ts";
+import { outline, type Project } from "../../shared/model.ts";
+import { manuscriptWords, wordCount } from "../../shared/text.ts";
 import { scopeFor } from "../access.ts";
 import type { Services } from "../app.ts";
 import { signed } from "../authors.ts";
 import { json } from "../body.ts";
 import { onError } from "../http.ts";
+import { ImportError } from "../imports/problem.ts";
 import { embeddedSize } from "../mediaLibrary.ts";
+import { convert, isFormat, isLong, type Conversion } from "../sceneText.ts";
 import { manuscripts } from "./exports.ts";
 
-const textFormats = {
-  html: (scene: Scene) =>
-    scene.html ? scene.body : toHtml(sceneBlocks(scene)),
-  markdown: (scene: Scene) => toMarkdown(sceneBlocks(scene)),
-  text: (scene: Scene) => sceneText(scene).trim(),
-};
-type TextFormat = keyof typeof textFormats;
-const isFormat = (value: unknown): value is TextFormat =>
-  typeof value === "string" && Object.hasOwn(textFormats, value);
-/** Each line of plain text becomes a paragraph. */
-const paragraphs = (text: string) =>
-  text
-    .split(/\r\n?|\n/)
-    .filter((line) => line.trim())
-    .map((line) => `<p>${encodeText(line)}</p>`)
-    .join("");
-const readText: Record<TextFormat, (text: string) => string> = {
-  html: (text) => text,
-  markdown: (text) => toHtml(fromMarkdown(text)),
-  text: paragraphs,
-};
 const files: Record<string, Format> = {
   epub: "epub",
   pdf: "pdf",
@@ -91,7 +67,7 @@ export function apiRoutes(
     message: { error: "Too many refused requests. Try again in a minute." },
   });
   // Cookies are never looked at, so no website can use somebody's session.
-  api.use((req, res, next) => {
+  const known: RequestHandler = (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (!features.on("tokens"))
       return void res.status(403).json({
@@ -113,7 +89,8 @@ export function apiRoutes(
     res.locals.user = { name: token.name, role: token.role };
     res.locals.book = token.book;
     next();
-  });
+  };
+  api.use(known);
   // The table in access.ts says which permission an address needs.
   const allowed: RequestHandler = (req, res, next) => {
     const scope = scopeFor(req.method, req.baseUrl + req.path);
@@ -134,6 +111,29 @@ export function apiRoutes(
   const reading = perMinute(600, allowed),
     writing = perMinute(120, allowed),
     exporting = perMinute(30, allowed);
+  /** The converted text, or nothing after an answer that says why not. */
+  async function converted(work: Conversion, res: Response) {
+    if (!isLong(work)) return convert(work);
+    const { signal } = tools.controller(res);
+    try {
+      return await tools.texts.convert(work, res.locals.token.id, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!(error instanceof ImportError)) throw error;
+      if (error.busy)
+        res.status(503).set("Retry-After", "10").json({
+          error:
+            "Other long texts are still being read. Try again in a moment.",
+        });
+      else
+        res.status(422).json({
+          error:
+            "to" in work
+              ? "This scene is too long to convert. Ask for its text, or split it."
+              : "This text is too long to read as Markdown. Send HTML, or split the scene.",
+        });
+    }
+  }
   /** The newest version, as the person behind the token may see it. */
   function current({ book, user }: express.Response["locals"]) {
     const { rev, project } = store.head(book)!;
@@ -187,36 +187,42 @@ export function apiRoutes(
         .all(res.locals.book),
     });
   });
-  api.get("/projects/:project/scenes/:scene", reading, ours, (req, res) => {
-    const { revision, project } = current(res.locals),
-      scene = sceneOf(project, String(req.params.scene)),
-      format = req.query.format ?? "html";
-    if (!isFormat(format))
-      return void res
-        .status(400)
-        .json({ error: "Use html, markdown or text as the format." });
-    if (!scene)
-      return void res
-        .status(404)
-        .json({ error: "There is no scene with this id." });
-    res.json({
-      id: scene.id,
-      title: scene.title,
-      status: scene.status || null,
-      words: wordCount(scene),
-      revision,
-      format,
-      text: textFormats[format](scene),
-    });
-  });
+  api.get(
+    "/projects/:project/scenes/:scene",
+    reading,
+    ours,
+    async (req, res) => {
+      const { revision, project } = current(res.locals),
+        scene = sceneOf(project, String(req.params.scene)),
+        format = req.query.format ?? "html";
+      if (!isFormat(format))
+        return void res
+          .status(400)
+          .json({ error: "Use html, markdown or text as the format." });
+      if (!scene)
+        return void res
+          .status(404)
+          .json({ error: "There is no scene with this id." });
+      const { body, html } = scene;
+      const text = await converted({ scene: { body, html }, to: format }, res);
+      if (text === undefined) return;
+      res.json({
+        id: scene.id,
+        title: scene.title,
+        status: scene.status || null,
+        words: wordCount(scene),
+        revision,
+        format,
+        text,
+      });
+    },
+  );
   api.put(
     "/projects/:project/scenes/:scene",
     writing,
     ours,
     json("8mb"),
-    (req, res) => {
-      const { book, user, token } = res.locals,
-        id = String(req.params.scene);
+    async (req, res, next) => {
       const { revision, format, text } = req.body;
       if (!isFormat(format) || typeof text !== "string")
         return void res.status(400).json({
@@ -226,6 +232,19 @@ export function apiRoutes(
         return void res
           .status(400)
           .json({ error: "Send the revision that you read the scene with." });
+      const body = await converted({ text, from: format }, res);
+      if (body === undefined) return;
+      req.body = { revision, body };
+      next();
+    },
+    // The token, or what its person may do, can have ended meanwhile.
+    known,
+    allowed,
+    ours,
+    (req, res) => {
+      const { book, user, token } = res.locals,
+        id = String(req.params.scene);
+      const { revision, body } = req.body;
       const head = store.head(book)!,
         now = sceneOf(head.project, id);
       if (!now)
@@ -249,7 +268,6 @@ export function apiRoutes(
           error: "People are writing in a shared draft of this scene.",
           revision: head.rev,
         });
-      const body = readText[format](text);
       const received = store.receive(book, {
         project: mapScenes(head.project, (scene) =>
           scene.id === id ? { ...scene, body, html: true } : scene,

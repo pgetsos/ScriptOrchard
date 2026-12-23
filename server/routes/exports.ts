@@ -1,6 +1,7 @@
 // The manuscript, and the whole project, as files to download.
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { pipeline } from "node:stream/promises";
 import express, {
   type Express,
   type Request,
@@ -21,14 +22,15 @@ import {
   type Format,
 } from "../../shared/exports.ts";
 import type { Project } from "../../shared/model.ts";
-import { copy } from "../../shared/patch.ts";
 import { can } from "../access.ts";
 import type { Services } from "../app.ts";
 import { manuscriptOf } from "../export/edition.ts";
 import { loadPictures } from "../export/pictures.ts";
 import { ExportError } from "../export/worker.ts";
-import { internalize, mediaId } from "../media.ts";
-import { pack } from "../portable.ts";
+import { takeTurns } from "../limits.ts";
+import { mediaId, selfContained } from "../media.ts";
+import { pack, PackError } from "../portable.ts";
+import { spare } from "../spare.ts";
 
 const types: Record<Format, string> = {
   epub: "application/epub+zip",
@@ -48,13 +50,13 @@ const types: Record<Format, string> = {
 function bookId(db: DatabaseSync, book: string) {
   if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(book)) return book;
   const key = "export-id:" + book;
-  db.prepare("INSERT OR IGNORE INTO settings VALUES(?,?)").run(
-    key,
-    randomUUID(),
+  const saved = db.prepare("SELECT value FROM settings WHERE key=?").get(key);
+  if (saved) return String(saved.value);
+  const id = randomUUID();
+  spare(db, "export id", () =>
+    db.prepare("INSERT INTO settings VALUES(?,?)").run(key, id),
   );
-  return String(
-    db.prepare("SELECT value FROM settings WHERE key=?").get(key)!.value,
-  );
+  return id;
 }
 function coverOf(db: DatabaseSync, book: string, p: Project) {
   const cover = p.publishing?.cover;
@@ -193,11 +195,49 @@ export function manuscripts({ db, store, view, exports }: Services) {
   return { link, ask };
 }
 
+/** The newest version, as the person who asks may see it. */
+const newest = (
+  { store, view }: Services,
+  { book, user }: Response["locals"],
+) => view(user, store.head(book)!.project);
+
+/** Bytes a backup may hold a second time. Once, every file fits. */
+const repeats = 1024 ** 3;
+/** How long a download waits for a client that takes nothing. */
+const stalled = 10 * 60000;
+/**
+ * The whole project as JSON that needs nothing else. It takes as long as the
+ * connection needs, so it has places of its own next to the other exports.
+ */
+export function backupRoute(app: Express, tools: Services) {
+  app.get("/api/backup", takeTurns({ total: 4, each: 1 }), async (req, res) => {
+    const { signal } = tools.controller(res);
+    const { repeated, pieces } = selfContained(
+      tools.db,
+      res.locals.book,
+      newest(tools, res.locals),
+    );
+    if (repeated > repeats)
+      return void res.status(413).json({
+        error:
+          "This project uses the same large files in many places, and this backup would hold a copy for each. Save a portable project instead, or ask the owner for a backup of the workspace.",
+      });
+    res.attachment("script-orchard.json");
+    if (req.method === "HEAD") return void res.end();
+    res.setTimeout(stalled, () => res.destroy());
+    // The log, the metrics and the turns listen too, and Node warns above 10.
+    res.setMaxListeners(20);
+    try {
+      await pipeline(pieces, res, { signal });
+    } catch (error) {
+      // Not when the client left or the server stops.
+      if (!signal.aborted) throw error;
+    }
+  });
+}
+
 export function exportRoutes(app: Express, tools: Services) {
-  const { db, store, view } = tools;
-  /** The newest version, as the person who asks may see it. */
-  const project = ({ book, user }: Response["locals"]) =>
-    view(user, store.head(book)!.project);
+  const { db } = tools;
   const { link, ask } = manuscripts(tools);
   const body = express.json({ limit: "2mb" });
   app.post("/api/export", body, ask(false));
@@ -210,28 +250,21 @@ export function exportRoutes(app: Express, tools: Services) {
   app.get("/api/chapters", link("chapters"));
   app.get("/api/text", link("text"));
 
-  // These two hold the whole project. A reader's copy would look like a backup
-  // and lose everything else when somebody restored it.
-  app.get("/api/backup", (_req, res) => {
-    const { book } = res.locals;
-    res
-      .attachment("script-orchard.json")
-      .json(internalize(db, book, copy(project(res.locals))));
-  });
+  // Like the backup, this holds the whole project. A reader's copy would look
+  // complete and lose everything else when somebody restored it.
   app.get("/api/portable", (_req, res) => {
     const { book } = res.locals;
     try {
       const data = pack(
         db,
         book,
-        project(res.locals),
+        newest(tools, res.locals),
         policy.portableLimit - 128,
       );
       res.set("Cache-Control", "no-store").type("application/json").send(data);
-    } catch {
-      res.status(400).json({
-        error: "Check for missing media and the 128 MiB portable size limit.",
-      });
+    } catch (error) {
+      if (!(error instanceof PackError)) throw error;
+      res.status(400).json({ error: error.message });
     }
   });
 }

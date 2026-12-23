@@ -174,6 +174,8 @@ export function happened(
   return found;
 }
 
+const messageId = () => "msg_" + randomUUID();
+
 export function webhooks({
   db,
   secrets,
@@ -224,7 +226,7 @@ export function webhooks({
     now: number,
     due: number | null,
   ) {
-    const id = "msg_" + randomUUID();
+    const id = messageId();
     const body = JSON.stringify({
       type: event,
       timestamp: new Date(now).toISOString(),
@@ -235,13 +237,16 @@ export function webhooks({
     ).run(id, hook, event, book, body, now, due);
     return { id, event, body, created: now, attempts: 0 };
   }
+  /** Messages on their way. What happens meanwhile goes into another one. */
+  const sending = new Set<string>();
   /** Adds scenes to a message that has not been sent yet. */
   function merge(hook: string, book: string, data: any, now: number) {
     const row = db
       .prepare(
         "SELECT id,body,created FROM webhook_deliveries WHERE hook=? AND book=? AND event='scene.saved' AND due IS NOT NULL AND attempts=0",
       )
-      .get(hook, book);
+      .all(hook, book)
+      .find((x) => !sending.has(String(x.id)));
     if (!row) return false;
     const earlier = JSON.parse(String(row.body)).data;
     const scenes = new Map(
@@ -255,7 +260,12 @@ export function webhooks({
         scenes: [...scenes.values()].slice(0, webhookLimits.listed),
       },
     });
-    db.prepare("UPDATE webhook_deliveries SET body=?,due=? WHERE id=?").run(
+    // With an id of its own: one that was cut off by a restart may have arrived,
+    // and receivers skip an id that they know.
+    db.prepare(
+      "UPDATE webhook_deliveries SET id=?,body=?,due=? WHERE id=?",
+    ).run(
+      messageId(),
       body,
       Math.min(now + quiet, Number(row.created) + longest),
       row.id!,
@@ -295,6 +305,7 @@ export function webhooks({
   async function deliver(hook: Hook, row: Row, signal: AbortSignal) {
     let status: number | null = null,
       error: string | null = null;
+    sending.add(row.id);
     try {
       const to = target(hook.id);
       if (!to)
@@ -325,6 +336,8 @@ export function webhooks({
       // Stopping the server is not a failure. The next start sends it.
       if (signal.aborted) return false;
       error = (cause as Error).message;
+    } finally {
+      sending.delete(row.id);
     }
     const now = Date.now(),
       attempts = row.attempts + 1;

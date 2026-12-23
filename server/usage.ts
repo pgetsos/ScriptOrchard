@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { can, type Role, type User } from "./access.ts";
 import { settings } from "./settings.ts";
+import { spare } from "./spare.ts";
 
 const DAY = 86400000,
   keepDays = 90;
@@ -85,7 +86,9 @@ export function aiAccess(db: DatabaseSync) {
     },
     /** Requests per person, for the owner. */
     usage() {
-      db.prepare("DELETE FROM ai_usage WHERE day<?").run(today(keepDays));
+      spare(db, "AI requests", () =>
+        db.prepare("DELETE FROM ai_usage WHERE day<?").run(today(keepDays)),
+      );
       return db
         .prepare(
           `SELECT name,sum(CASE WHEN day=? THEN requests ELSE 0 END) AS today,
