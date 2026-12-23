@@ -85,7 +85,7 @@
     "@tiptap/starter-kit": "^3.35.2",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "@types/nspell": "^2.1.6",
     "@types/pdfkit": "^0.17.7",
