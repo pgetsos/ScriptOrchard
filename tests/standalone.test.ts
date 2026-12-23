@@ -594,7 +594,8 @@ test("update checks compare preview numbers and ignore bridge files and missing 
   );
   const linux = release(10);
   linux.assets[0].name =
-    "ScriptOrchard-Desktop-0.10.0-preview.10-linux-x64.AppImage";
+    "ScriptOrchard-Desktop-0.10.0-preview.10-linux-" +
+    (process.arch === "x64" ? "x64.AppImage" : process.arch + ".tar.gz");
   assert.equal(
     candidate([linux], "0.10.0-preview.4", "linux").assets[0].name,
     linux.assets[0].name,

@@ -17,10 +17,17 @@ import updates from "./standalone/updates.cjs";
 const { candidate, check, tidy } = updates;
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const pair = () => generateKeyPairSync("ed25519");
-const packageName = (version) =>
-  process.platform === "win32"
-    ? "ScriptOrchard-Desktop-" + version + "-windows-x64-Setup.exe"
-    : "ScriptOrchard-Desktop-" + version + "-linux-x64.AppImage";
+/** The file that Desktop looks for on the computer that runs the tests. */
+const { arch, platform } = process;
+const ending =
+  platform === "win32"
+    ? "-windows-x64-Setup.exe"
+    : platform === "darwin"
+      ? "-macos-" + arch + ".zip"
+      : arch === "x64"
+        ? "-linux-x64.AppImage"
+        : "-linux-" + arch + ".tar.gz";
+const packageName = (version) => "ScriptOrchard-Desktop-" + version + ending;
 
 /** Published releases, newest last, answered through a stand-in for fetch. */
 function github(t, releases) {
@@ -68,7 +75,6 @@ test("a stable Desktop is never offered a preview, a preview gets both", (t) => 
     release("1.0.0"),
     { ...release("1.1.0-rc.1"), prerelease: true },
   ]);
-  const { platform } = process;
   assert.equal(candidate(list, "1.0.0", platform), undefined);
   assert.equal(candidate(list, "0.9.0", platform).version, "1.0.0");
   assert.equal(candidate(list, "1.0.0-rc.2", platform).version, "1.1.0-rc.1");
