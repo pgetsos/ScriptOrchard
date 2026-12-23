@@ -647,7 +647,10 @@ test("new readers never take the place of others", async () => {
       link = list.byToken(token)!;
     const now = Date.now();
     const seen = () => db.prepare("UPDATE reader_visits SET used=?").run(now);
+    // Written at once. A slow disk would need longer than connections wait.
+    db.exec("BEGIN");
     for (let i = 1; i < visitors; i++) assert.ok(list.enter(link, "R" + i));
+    db.exec("COMMIT");
     db.prepare("UPDATE reader_visits SET created=?").run(now - 3 * DAY);
     seen();
     assert.equal(list.enter(link, "One more"), undefined);
