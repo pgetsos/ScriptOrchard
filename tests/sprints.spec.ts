@@ -85,10 +85,14 @@ test("a sprint counts what this person writes, and ends quietly", async ({
     .getByRole("button", { name: "Codex", exact: true })
     .click();
   await expect(clock).toHaveCount(0);
-  await page.clock.runFor(8 * 60_000);
-  await expect(
-    page.getByText("Sprint finished: 4 words in 10 minutes.").last(),
-  ).toBeVisible();
+  // Small steps: how much time is left depends on the computer, and the
+  // message goes away by itself.
+  await expect(async () => {
+    await page.clock.runFor(5000);
+    await expect(
+      page.getByText("Sprint finished: 4 words in 10 minutes.").last(),
+    ).toBeVisible({ timeout: 100 });
+  }).toPass({ intervals: [0] });
   await expect.poll(async () => (await mine()).sprints.length).toBe(1);
   expect((await mine()).sprints[0]).toMatchObject({ minutes: 10, words: 4 });
   const theirList = async (): Promise<Writing> =>
