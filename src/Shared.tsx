@@ -27,6 +27,7 @@ import { Figure, FigureCaption } from "./figure";
 import { footnote, FootnoteText } from "./footnote";
 import { RedoKeys } from "./redoKeys";
 import { notesBefore } from "./sceneText";
+import { shareNotes } from "./sharedNotes";
 import { wroteWords } from "./sprintState";
 import { TextTools } from "./TextTools";
 import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
@@ -137,6 +138,7 @@ function SharedDraft({
   useEffect(() => {
     if (!editor) return;
     const ed = editor;
+    const separate = shareNotes(ed, doc);
     const current = createRoom(sceneId, doc, {
       api: request,
       clock,
@@ -166,6 +168,7 @@ function SharedDraft({
     return () => {
       stop();
       current.leave();
+      separate();
     };
   }, [editor, doc, sceneId, live, store]);
   const ready = state.phase === "open" || state.phase === "waiting",

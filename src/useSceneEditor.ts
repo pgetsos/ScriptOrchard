@@ -34,6 +34,7 @@ import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
 import { CodexLink } from "./Mentions";
 import { wikiLinked } from "./names";
 import { acceptedWords, ownWords, type Accepted } from "./ownWords";
+import { byOthers, OthersWords } from "./othersWords";
 import { RedoKeys } from "./redoKeys";
 import { keepPictures } from "./pictureSource";
 import { nativeSpelling } from "./proofMarks";
@@ -59,6 +60,7 @@ type Live = {
 const extensions = (live: { current: Live }, open: (entry: string) => void) => [
   StarterKit.configure({ link: manuscriptLinks }),
   RedoKeys,
+  OthersWords,
   TableKit,
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   Highlight,
@@ -102,7 +104,7 @@ function showText(editor: Editor, html: string, others: boolean) {
   const tr = changeTo(state, createDocument(html, state.schema, keepSpaces));
   if (!tr.docChanged) return;
   closeHistory(tr).setMeta("preventUpdate", true);
-  view.dispatch(others ? tr.setMeta("addToHistory", false) : tr);
+  view.dispatch(others ? byOthers(tr).setMeta("addToHistory", false) : tr);
 }
 
 /** The editor of one scene, kept in step with the project both ways. */

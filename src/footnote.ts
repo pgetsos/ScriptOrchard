@@ -132,6 +132,18 @@ export function insertFootnote(editor: Editor) {
 }
 /** The card in which someone writes a note of this editor. */
 export const noteBeingWritten = new WeakMap<Editor, EditorView>();
+/**
+ * What a note of a shared draft says when everyone's letters are in it. The
+ * text in the document can be the one of a single writer for a moment.
+ */
+export const sharedNotes = new WeakMap<
+  Editor,
+  {
+    html: (note: string) => string | undefined;
+    /** Holds a place in a note while others write. */
+    hold: (note: string, pos: number) => () => number;
+  }
+>();
 /** Whether an input method has a word open, in the text or in a note. */
 export const isComposing = (editor: Editor) =>
   editor.view.composing || !!noteBeingWritten.get(editor)?.composing;
@@ -141,8 +153,16 @@ export function addFootnote(editor: Editor) {
   if (editor.isEditable && !insertFootnote(editor))
     notify("A footnote needs a line of text. Put the caret in one first.");
 }
-/** Stores the text of a note. Returns whether the note is still there. */
-export function writeNote(editor: Editor, note: string, html: string) {
+/**
+ * Stores the text of a note. Returns whether the note is still there. `others`
+ * says that nobody wrote it here, so Undo leaves it alone.
+ */
+export function writeNote(
+  editor: Editor,
+  note: string,
+  html: string,
+  others = false,
+) {
   const { state, view } = editor;
   const found = findNote(state.doc, note);
   if (!found) return false;
@@ -161,7 +181,7 @@ export function writeNote(editor: Editor, note: string, html: string) {
         ? TextSelection.create(tr.doc, selection.anchor, selection.head)
         : selection.map(tr.doc, tr.mapping),
   );
-  view.dispatch(tr);
+  view.dispatch(others ? tr.setMeta("addToHistory", false) : tr);
   return true;
 }
 export function removeNote(editor: Editor, note: string) {
@@ -269,6 +289,21 @@ function behindNote(view: EditorView) {
   if (!(selection instanceof NodeSelection) || !isFootnote(selection.node))
     return false;
   view.dispatch(tr.setSelection(TextSelection.create(doc, selection.to)));
+  return true;
+}
+
+/** Opens the note whose number someone clicked. */
+function clickedNote(
+  view: EditorView,
+  _pos: number,
+  node: PMNode,
+  nodePos: number,
+  event: MouseEvent,
+) {
+  if (!isFootnote(node) || event.button) return false;
+  const { tr } = view.state;
+  view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, nodePos)));
+  openNote(view, footnoteOf(node).id);
   return true;
 }
 
@@ -408,15 +443,10 @@ export const footnote = (before: () => number) =>
             },
             transformPasted: freshNotes,
             clipboardTextSerializer: plainText,
-            handleClickOn(view, _pos, node, nodePos, event) {
-              if (!isFootnote(node) || event.button) return false;
-              const { tr } = view.state;
-              view.dispatch(
-                tr.setSelection(NodeSelection.create(tr.doc, nodePos)),
-              );
-              openNote(view, footnoteOf(node).id);
-              return true;
-            },
+            handleClickOn: clickedNote,
+            // The second click closes the card, so it opens it again.
+            handleDoubleClickOn: clickedNote,
+            handleTripleClickOn: clickedNote,
             handleTextInput: (view, _from, _to, text) =>
               typedAtNote(view, text),
             handleDOMEvents: {

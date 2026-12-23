@@ -235,6 +235,14 @@ test("a revision keeps the footnotes and pictures of the scene", () => {
     ),
     original,
   );
+  // A paragraph right below the notes belongs to the scene, a wrapped note
+  // doesn't.
+  assert.equal(
+    answer(
+      `The lantern[^1] went out.\n\n${media}\n\nThe door\n\nRain fell.[^2] He slept.\n\n[^1]: A *storm*\nlantern.\n[^2]: All night.\nThe end came.`,
+    ),
+    original.replace("<p>End.</p>", "<p>The end came.</p>"),
+  );
 });
 
 test("names and searches read notes, counts don't", () => {

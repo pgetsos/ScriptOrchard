@@ -9,17 +9,24 @@ const sign = (kind: "note" | "picture", n: number) =>
   (kind === "note" ? "\ue000" : "\ue002") + n + "\ue001";
 const words = (html: string) => htmlText(html).replace(/\s+/g, " ").trim();
 
-/** Leaves out the texts of footnotes, which stand below the scene. */
-function withoutNoteTexts(markdown: string) {
+const onlyLetters = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ");
+/**
+ * Leaves out the texts of footnotes, which stand below the scene. `notes` holds
+ * the words of the original ones.
+ */
+function withoutNoteTexts(markdown: string, notes: string[]) {
+  const known = notes.map((x) => " " + onlyLetters(x) + " ");
   let inside = false;
   return markdown
     .split("\n")
     .filter((line) => {
       if (/^ {0,3}\[\^\d{1,4}\]:/.test(line)) return !(inside = true);
-      // A long one goes on in the lines below it.
-      if (inside && line.trim()) return false;
-      inside = false;
-      return true;
+      if (!line.trim()) return !(inside = false);
+      // A long one goes on in the lines below it. Anything else there is a
+      // paragraph of the scene that lacks its empty line.
+      const part = " " + onlyLetters(line).trim() + " ";
+      inside &&= /^\s/.test(line) || known.some((x) => x.includes(part));
+      return !inside;
     })
     .join("\n");
 }
@@ -34,15 +41,15 @@ export function withOriginals(
     pictures = pictureParts(original);
   if (!notes.length && !pictures.length) return toHtml(markdown);
   const used = new Set<number>();
-  let text = withoutNoteTexts(markdown).replace(
-    /\[\^(\d{1,4})\]/g,
-    (_, number: string) => {
-      const n = Number(number);
-      if (!notes[n - 1] || used.has(n)) return "";
-      used.add(n);
-      return sign("note", n);
-    },
-  );
+  let text = withoutNoteTexts(
+    markdown,
+    notes.map((x) => words(noteInner(x.html))),
+  ).replace(/\[\^(\d{1,4})\]/g, (_, number: string) => {
+    const n = Number(number);
+    if (!notes[n - 1] || used.has(n)) return "";
+    used.add(n);
+    return sign("note", n);
+  });
   const shown = new Set<number>();
   text = text.replace(
     /!\[(?:\\.|[^\]\\\n]){0,2000}\]\(\/api\/media\/([A-Za-z0-9-]{8,64})\)/g,

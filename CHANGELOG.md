@@ -67,6 +67,7 @@
 ### Fixed
 
 - Redo with nothing left to redo no longer takes words away, and Undo in a shared draft no longer empties it.
+- Undo and Redo no longer remove what somebody else wrote between your own words. They say so and leave the text as it is.
 - Spaces and tabs stay as you typed them, also while someone else writes in the same scene.
 - Letters typed right after opening the search no longer land in the text.
 - Recovering from the trash, deciding between versions, undoing an import and restoring one scene no longer remove newer writing or stop saving.

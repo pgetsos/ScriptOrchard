@@ -9,7 +9,12 @@ import {
 } from "@tiptap/pm/inputrules";
 import { keymap } from "@tiptap/pm/keymap";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
-import { EditorState, TextSelection, type Command } from "@tiptap/pm/state";
+import {
+  EditorState,
+  TextSelection,
+  type Command,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { EditorView } from "@tiptap/pm/view";
 import { Bold, ChevronDown, ChevronUp, Italic, X } from "lucide-react";
 import {
@@ -31,6 +36,7 @@ import {
   notesOf,
   noteText,
   removeNote,
+  sharedNotes,
   writeNote,
 } from "./footnote";
 import { changeTo } from "./showText";
@@ -87,7 +93,9 @@ export function FootnoteCard({
 }) {
   const card = useRef<HTMLElement>(null),
     box = useRef<HTMLDivElement>(null),
-    view = useRef<EditorView>(null);
+    view = useRef<EditorView>(null),
+    /** The two ends of the selection in a note that others write in too. */
+    held = useRef<(() => number)[]>(undefined);
   const [shown, showMarks] = useState({ bold: false, italic: false });
   const { schema } = editor;
   const notes = notesOf(editor.state.doc);
@@ -165,6 +173,10 @@ export function FootnoteCard({
           const next = inner.state.apply(tr);
           inner.updateState(next);
           dispatch(next, tr.docChanged && !tr.getMeta("shown"));
+          const { anchor, head } = next.selection,
+            shared = sharedNotes.get(editor);
+          held.current =
+            shared && [anchor, head].map((pos) => shared.hold(note, pos));
         },
       },
     );
@@ -189,13 +201,37 @@ export function FootnoteCard({
   }, [editor, note, editable, schema]);
 
   // Undo and other writers change the note while it is open.
+  // At once, or the next letter typed here would be all that is left of it.
   useEffect(() => {
-    const inner = view.current;
-    if (html === undefined) return done(false);
-    if (!inner || noteHtml(schema, inner.state.doc) === html) return;
-    const tr = changeTo(inner.state, noteText(schema, html));
-    if (tr.docChanged) inner.dispatch(tr.setMeta("shown", true));
-  }, [html, schema]);
+    const follow = (by?: { transaction: Transaction }) => {
+      const inner = view.current,
+        now = findNote(editor.state.doc, note);
+      if (!now) return done(false);
+      const html =
+        sharedNotes.get(editor)?.html(note) ?? footnoteOf(now.node).html;
+      if (!inner || noteHtml(schema, inner.state.doc) === html) return;
+      const tr = changeTo(inner.state, noteText(schema, html));
+      if (!tr.docChanged) return;
+      const undone =
+        by?.transaction.getMeta("history$") ??
+        by?.transaction.getMeta("y-sync$")?.isUndoRedoOperation;
+      // What others write at the caret stays behind it, or the letters of two
+      // people who write in the same place would mix.
+      if (!undone) {
+        const { anchor, head } = inner.state.selection,
+          [from, to] = held.current ?? [];
+        const at = (pos: number, now?: () => number) =>
+          Math.min(now?.() ?? tr.mapping.map(pos, -1), tr.doc.content.size);
+        tr.setSelection(
+          TextSelection.create(tr.doc, at(anchor, from), at(head, to)),
+        );
+      }
+      inner.dispatch(tr.setMeta("shown", true));
+    };
+    follow();
+    editor.on("transaction", follow);
+    return () => void editor.off("transaction", follow);
+  }, [editor, note, schema]);
   // Someone who goes on in the text is done here.
   useEffect(() => {
     const away = () => done(false);
