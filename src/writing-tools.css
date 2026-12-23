@@ -4,7 +4,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
 }
 .paper footer .goals progress {
   width: 64px;
@@ -14,10 +13,32 @@
 .paper footer .goals progress.scene-goal {
   width: 40px;
 }
+/* Beside a second scene the line is much narrower than the page. */
+.paper footer {
+  container-type: inline-size;
+  position: relative;
+}
+/* What doesn't fit in the line moves to a second one, out of sight: first the
+   time to read, then the words of this session. */
+.paper footer .read {
+  display: flex;
+  flex: 0 99 auto;
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: hidden;
+}
+.paper footer .read::before {
+  content: "";
+  height: 1lh;
+}
 .paper footer .goals .goal-meter {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
+  height: calc(1lh + 14px);
+  overflow: hidden;
   font-weight: 500;
 }
 .paper footer .goals .goal-meter span {
@@ -284,6 +305,12 @@
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
+.proof-actions {
+  flex-wrap: wrap;
+}
+.proof-actions > span {
+  flex: none;
+}
 .proof-actions button {
   min-height: 30px;
   font-size: var(--fs-sm);
@@ -320,6 +347,26 @@
 .paper:has(.proof-card) .tiptap {
   padding-bottom: 180px;
 }
+@container (width <= 480px) {
+  .find-bar .find-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .find-bar input {
+    flex-basis: 200px;
+  }
+  /* The numbers say what the bar shows. */
+  .paper footer :is(i, .read, .goals progress) {
+    display: none;
+  }
+  .paper footer .goals {
+    position: static;
+  }
+  .goal-popover {
+    inset-inline: 8px;
+    width: auto;
+  }
+}
 @media (width <= 700px) {
   .paper footer .goals .goal-meter small,
   .paper footer .goals progress.scene-goal {
@@ -342,6 +389,7 @@
   .proof-about > span {
     flex-basis: 100%;
     font-size: var(--fs-sm);
+    white-space: normal;
   }
   .proof-actions .grow + button {
     padding-inline: 6px;

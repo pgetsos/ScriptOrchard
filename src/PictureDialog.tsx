@@ -13,11 +13,13 @@ import {
 import { movesOf } from "./changedText";
 import { pictureSource } from "./pictureSource";
 import { onEscape } from "./ui";
+import { t } from "./i18n";
 
+// i18n: name
 const sides = [
-  ["left", "Left", AlignLeft],
-  ["center", "Centered", AlignCenter],
-  ["right", "Right", AlignRight],
+  { value: "left", name: "Left", Icon: AlignLeft },
+  { value: "center", name: "Centered", Icon: AlignCenter },
+  { value: "right", name: "Right", Icon: AlignRight },
 ] as const;
 
 /** What a picture shows, and its size and place on the page. */
@@ -73,7 +75,7 @@ export function PictureDialog({
     <dialog
       ref={dialog}
       className="picture-dialog"
-      aria-label="Picture"
+      aria-label={t("Picture")}
       onKeyDown={onEscape(leave)}
       onCancel={(e) => {
         e.preventDefault();
@@ -94,14 +96,14 @@ export function PictureDialog({
         }}
       >
         <div className="bar">
-          <h2>Picture</h2>
-          <button type="button" title="Close" onClick={leave}>
+          <h2>{t("Picture")}</h2>
+          <button type="button" title={t("Close")} onClick={leave}>
             <X />
           </button>
         </div>
         {src && <img src={src} alt={picture.alt ?? ""} />}
         <label>
-          Description
+          {t("Description")}
           <textarea
             autoFocus
             rows={3}
@@ -114,9 +116,9 @@ export function PictureDialog({
           />
         </label>
         <small id={hint}>
-          Say what the picture shows. Screen readers and e-readers read this
-          aloud to people who can’t see it. A caption is part of the page, and
-          you write it below the picture.
+          {t(
+            "Say what the picture shows. Screen readers and e-readers read this aloud to people who can’t see it. A caption is part of the page, and you write it below the picture.",
+          )}
         </small>
         <label className="check">
           <input
@@ -124,23 +126,23 @@ export function PictureDialog({
             checked={plain}
             onChange={(e) => decorate(e.target.checked)}
           />
-          Only decoration, needs no description
+          {t("Only decoration, needs no description")}
         </label>
         <label>
-          Width: {percent}% of the text
+          {t("Width: {n}% of the text", { n: percent })}
           <input
             type="range"
             min={10}
             max={100}
             step={5}
             value={percent}
-            aria-valuetext={percent + " percent"}
+            aria-valuetext={t("{n} percent", { n: percent })}
             onChange={(e) => resize(Number(e.target.value))}
           />
         </label>
         <fieldset className="picture-sides">
-          <legend>Position</legend>
-          {sides.map(([value, name, Icon]) => (
+          <legend>{t("Position")}</legend>
+          {sides.map(({ value, name, Icon }) => (
             <label key={value}>
               <input
                 type="radio"
@@ -150,7 +152,7 @@ export function PictureDialog({
                 onChange={() => move(value)}
               />
               <Icon aria-hidden="true" />
-              {name}
+              {t(name)}
             </label>
           ))}
         </fieldset>
@@ -164,13 +166,13 @@ export function PictureDialog({
               removePicture(editor, place.current);
             }}
           >
-            Remove picture
+            {t("Remove picture")}
           </button>
           <div className="grow" />
           <button type="button" className="secondary" onClick={leave}>
-            Cancel
+            {t("Cancel")}
           </button>
-          <button className="primary">Save</button>
+          <button className="primary">{t("Save")}</button>
         </div>
       </form>
     </dialog>

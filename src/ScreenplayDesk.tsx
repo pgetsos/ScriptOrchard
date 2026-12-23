@@ -2,19 +2,21 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownToLine, Clapperboard, UserRound } from "lucide-react";
 import { estimateShot } from "../shared/storyboard";
 import { speakerLine, type parseScript } from "../shared/screenplay";
+import { plural, t } from "./i18n";
 
 type Parsed = ReturnType<typeof parseScript>;
+// i18n: label
 const commands = [
-  ["SCENE", "Location"],
-  ["ENTER", "Entrance"],
-  ["ACTION", "Movement"],
-  ["CAMERA", "Camera"],
-  ["ANIMATION", "Animation"],
-  ["MUSIC", "Music"],
-  ["SFX", "Sound"],
-  ["WAIT", "Wait"],
-  ["TRANSITION", "Transition"],
-  ["NARRATE", "Narration"],
+  { code: "SCENE", label: "Location" },
+  { code: "ENTER", label: "Entrance" },
+  { code: "ACTION", label: "Movement" },
+  { code: "CAMERA", label: "Camera" },
+  { code: "ANIMATION", label: "Animation" },
+  { code: "MUSIC", label: "Music" },
+  { code: "SFX", label: "Sound" },
+  { code: "WAIT", label: "Wait" },
+  { code: "TRANSITION", label: "Transition" },
+  { code: "NARRATE", label: "Narration" },
 ];
 
 export function ScreenplayDesk({
@@ -149,18 +151,24 @@ export function ScreenplayDesk({
   return (
     <div className="screenplay-desk">
       <div className="desk-tools">
-        <h3>Screenplay draft</h3>
+        <h3>{t("Screenplay draft")}</h3>
         <label className="sync-scroll">
           <input
             type="checkbox"
             checked={linked}
             onChange={(e) => link(e.target.checked)}
           />
-          Sync scrolling
+          {t("Sync scrolling")}
         </label>
         <small>
-          {parsed.beats.length} {parsed.beats.length === 1 ? "beat" : "beats"} ·
-          about {duration}s
+          {plural(
+            parsed.beats.length,
+            {
+              one: "{n} beat · about {seconds}s",
+              other: "{n} beats · about {seconds}s",
+            },
+            { seconds: duration },
+          )}
         </small>
       </div>
       {!viewer && (
@@ -172,25 +180,27 @@ export function ScreenplayDesk({
             }}
           >
             <input
-              aria-label="Screenplay speaker"
-              placeholder="Speaker"
+              aria-label={t("Screenplay speaker")}
+              placeholder={t("Speaker")}
               list="draft-speakers"
               value={speaker}
               onChange={(e) => setSpeaker(e.target.value)}
             />
             <datalist id="draft-speakers">
               {speakers.map((n) => (
-                <option key={n}>{n}</option>
+                <option key={n} value={n}>
+                  {n}
+                </option>
               ))}
             </datalist>
             <input
-              aria-label="Screenplay emotion"
-              placeholder="Emotion"
+              aria-label={t("Screenplay emotion")}
+              placeholder={t("Emotion")}
               value={emotion}
               onChange={(e) => setEmotion(e.target.value)}
             />
             <button type="submit" className="secondary" disabled={!spoken}>
-              <UserRound /> Insert speaker
+              <UserRound /> {t("Insert speaker")}
             </button>
           </form>
           <form
@@ -201,24 +211,24 @@ export function ScreenplayDesk({
             }}
           >
             <select
-              aria-label="Cue type"
+              aria-label={t("Cue type")}
               value={cue}
               onChange={(e) => setCue(e.target.value)}
             >
-              {commands.map(([code, label]) => (
+              {commands.map(({ code, label }) => (
                 <option key={code} value={code}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
             <input
-              aria-label="Cue value"
-              placeholder={cue === "WAIT" ? "Seconds" : "Direction"}
+              aria-label={t("Cue value")}
+              placeholder={cue === "WAIT" ? t("Seconds") : t("Direction")}
               value={value}
               onChange={(e) => setValue(e.target.value)}
             />
             <button type="submit" className="secondary">
-              <Clapperboard /> Insert cue
+              <Clapperboard /> {t("Insert cue")}
             </button>
           </form>
         </div>
@@ -228,7 +238,7 @@ export function ScreenplayDesk({
           <div className="desk-paper">
             <textarea
               ref={draft}
-              aria-label="Screenplay draft"
+              aria-label={t("Screenplay draft")}
               aria-describedby="script-help script-errors"
               aria-invalid={parsed.issues.length > 0}
               readOnly={viewer}
@@ -245,28 +255,27 @@ export function ScreenplayDesk({
             </div>
           </div>
           <div id="script-errors" aria-live="polite">
-            {[...parsed.issues, ...parsed.warnings].map((x, i) => {
-              const line = Number(/^Line (\d+)/.exec(x)?.[1] || 1) - 1;
-              return (
+            {parsed.remarks
+              .toSorted((a, b) => Number(b.wrong) - Number(a.wrong))
+              .map(({ row, about, wrong }) => (
                 <button
-                  key={x}
-                  className={i < parsed.issues.length ? "script-error" : ""}
-                  onClick={() => go(line)}
+                  key={row + t(about)}
+                  className={wrong ? "script-error" : ""}
+                  onClick={() => go(row)}
                 >
                   <ArrowDownToLine />
-                  {x}
+                  {t(about)}
                 </button>
-              );
-            })}
+              ))}
           </div>
           <small id="script-help">
-            Write Speaker [emotion] followed by a colon and the line. Cues apply
-            to the following beat. Creating a conversation leaves the manuscript
-            intact.
+            {t(
+              "Write Speaker [emotion] followed by a colon and the line. Cues apply to the following beat. Creating a conversation leaves the manuscript intact.",
+            )}
           </small>
         </div>
         <div className="desk-preview">
-          <h3>Screenplay preview</h3>
+          <h3>{t("Screenplay preview")}</h3>
           <ol ref={preview} onScroll={() => sync(false)}>
             {parsed.beats.map((b, i) => (
               <li key={i}>
@@ -278,15 +287,15 @@ export function ScreenplayDesk({
                   }}
                 >
                   <small>
-                    {i + 1} · {Math.ceil(totals[i])}s
+                    {i + 1} · {t("{n}s", { n: Math.ceil(totals[i]) })}
                   </small>
                   {b.cues.map((c, j) => (
                     <small key={j}>
-                      {c.at}s · {c.kind} · {c.value}
+                      {t("{n}s", { n: c.at })} · {t(c.kind)} · {c.value}
                     </small>
                   ))}
                   <strong>
-                    {b.speaker || (b.text ? "Narration" : "Visual beat")}
+                    {b.speaker || (b.text ? t("Narration") : t("Visual beat"))}
                     {b.emotion && " · " + b.emotion}
                   </strong>
                   {b.text && <span>{b.text}</span>}
@@ -295,7 +304,7 @@ export function ScreenplayDesk({
             ))}
           </ol>
           {!parsed.beats.length && (
-            <small>Enter a line or direction to preview it here.</small>
+            <small>{t("Enter a line or direction to preview it here.")}</small>
           )}
         </div>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { goOnFrom, work, type Draft, type Place, type Plan } from "./drafting";
 import { replyText, upToDate } from "./generation";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 /** What one model wrote for the writing assistant. */
 export type Suggestion = {
@@ -76,7 +77,7 @@ export function useDrafts(s: Studio, notify: (message: string) => void) {
       change(model, (x) => ({
         ...x,
         writing: undefined,
-        error: signal.aborted ? "Stopped" : e.message,
+        error: signal.aborted ? t("Stopped") : t(e),
         failed: plan,
       }));
     }
@@ -107,7 +108,7 @@ export function useDrafts(s: Studio, notify: (message: string) => void) {
       ]);
       await Promise.all(models.map((m) => write(m, plan, control)));
     } catch (e: any) {
-      fail(control.signal.aborted ? "Stopped" : e.message);
+      fail(control.signal.aborted ? t("Stopped") : t(e));
     } finally {
       prepare(false);
     }

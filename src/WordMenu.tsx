@@ -3,9 +3,15 @@ import { TextSelection } from "@tiptap/pm/state";
 import { isMac } from "./keys";
 import { MenuPanel, notify } from "./ui";
 import type { WordAt } from "./wordAt";
+import { t } from "./i18n";
 
 const sayKeys = () =>
-  notify("Press " + (isMac ? "⌘V" : "Ctrl+V") + " to paste here.");
+  notify(
+    t("Press {keys} to paste here.", {
+      // not translated: keys
+      keys: isMac ? "⌘V" : "Ctrl+V",
+    }),
+  );
 async function paste(editor: Editor) {
   let html = "",
     text = "";
@@ -45,7 +51,7 @@ export function WordMenu({
   return (
     <div className="menu">
       <MenuPanel
-        label={"“" + word.text + "”"}
+        label={t("“{title}”", { title: word.text })}
         anchor={() => {
           const from = editor.view.coordsAtPos(word.from, 1),
             to = editor.view.coordsAtPos(word.to, -1);
@@ -61,7 +67,7 @@ export function WordMenu({
             synonyms();
           }}
         >
-          Synonyms
+          {t("Synonyms")}
         </button>
         <button
           role="menuitem"
@@ -79,9 +85,9 @@ export function WordMenu({
             void paste(editor);
           }}
         >
-          Paste
+          {t("Paste")}
         </button>
-        <small>Shift and right click: menu of the browser</small>
+        <small>{t("Shift and right click: menu of the browser")}</small>
       </MenuPanel>
     </div>
   );

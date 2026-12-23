@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import * as english from "./english.ts";
 import { createChecker, type Checker } from "./hunspell.ts";
 import type { Language } from "../shared/languages.ts";
+import { message } from "../shared/message.ts";
 
 export type Speller = {
   known(word: string): boolean;
@@ -222,17 +223,17 @@ export function greekSlip(word: string) {
   if (usual)
     return {
       fixes: [/^\p{Lu}/u.test(word) ? upper(usual) : usual],
-      hint: "Check the spelling",
+      hint: message("Check the spelling"),
     };
   if (word.endsWith("σ") && known(word.slice(0, -1) + "ς"))
     return {
       fixes: [word.slice(0, -1) + "ς"],
-      hint: "Use “ς” at the end of a word",
+      hint: message("Use “ς” at the end of a word"),
     };
   const plain = bare(word),
     missing = plain === word;
   if (!missing && known(plain))
-    return { fixes: [plain], hint: "This word has no accent" };
+    return { fixes: [plain], hint: message("This word has no accent") };
   // A name with an unusual accent is still a name.
   if (!missing && /^\p{Lu}/u.test(word)) return null;
   const fixes: string[] = [];
@@ -249,8 +250,8 @@ export function greekSlip(word: string) {
     ? {
         fixes,
         hint: missing
-          ? "The accent is missing"
-          : "The accent is in the wrong place",
+          ? message("The accent is missing")
+          : message("The accent is in the wrong place"),
       }
     : null;
 }

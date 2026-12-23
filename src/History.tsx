@@ -2,9 +2,25 @@ import { Plus } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { outline, type Project } from "../shared/model";
 import { restoreWords } from "../shared/recover";
+import { exactly } from "./dates";
 import { ProjectPreview, replaceNote } from "./ProjectPreview";
 import { api, type Snapshot, type Studio } from "./store";
 import { useTask } from "./useTask";
+import { t } from "./i18n";
+
+/** What the server calls a version. Projects keep these names in English. */
+// i18n
+const labels = [
+  "Autosave",
+  "Snapshot",
+  "Import",
+  "Restore",
+  "New project",
+  "NovelCrafter import",
+  "Comment",
+  "Universe",
+  "Shared draft",
+];
 
 /** Earlier versions of this project. */
 export function History({ s }: { s: Studio }) {
@@ -24,8 +40,10 @@ export function History({ s }: { s: Studio }) {
       (r) => r.scene.id === s.row.scene.id,
     )!.scene;
     await s.save("Snapshot");
-    s.undoable("Restored " + (old.title.trim() || "the scene"), (p) =>
-      restoreWords(p, old),
+    const name = old.title.trim();
+    s.undoable(
+      name ? t("Restored {name}", { name }) : t("Restored the scene"),
+      (p) => restoreWords(p, old),
     );
     await s.save("Snapshot");
     s.show("");
@@ -44,12 +62,12 @@ export function History({ s }: { s: Studio }) {
                 disabled={busy}
                 onClick={() => run(() => restoreScene(preview))}
               >
-                Restore current scene only
+                {t("Restore current scene only")}
               </button>
             )
           }
         >
-          <p>{replaceNote}</p>
+          <p>{t(replaceNote)}</p>
           <button
             className="primary"
             disabled={busy}
@@ -60,7 +78,7 @@ export function History({ s }: { s: Studio }) {
               })
             }
           >
-            Restore project
+            {t("Restore project")}
           </button>
         </ProjectPreview>
       ) : (
@@ -70,7 +88,7 @@ export function History({ s }: { s: Studio }) {
             onClick={() => run(() => refresh("Snapshot"))}
           >
             <Plus />
-            Keep a snapshot
+            {t("Keep a snapshot")}
           </button>
           {history.map((h) => (
             <button
@@ -90,10 +108,10 @@ export function History({ s }: { s: Studio }) {
                 })
               }
             >
-              #{h.id} · {h.label}{" "}
+              #{h.id} · {labels.includes(h.label) ? t(h.label) : h.label}{" "}
               <small>
-                {new Date(h.created).toLocaleString()}
-                {h.unreadable && " · Damaged, can't be opened"}
+                {exactly(h.created)}
+                {h.unreadable && " · " + t("Damaged, can't be opened")}
               </small>
             </button>
           ))}

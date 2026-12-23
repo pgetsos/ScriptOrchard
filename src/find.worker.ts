@@ -1,5 +1,5 @@
 import type { Project } from "../shared/model.ts";
-import type { Answer, Job, Question } from "./finder.ts";
+import { problems, type Answer, type Job, type Question } from "./finder.ts";
 import {
   compile,
   corpus,
@@ -82,6 +82,6 @@ self.onmessage = async ({ data }: MessageEvent<Question>) => {
       pause = performance.now() + 40;
     }
   } catch (e) {
-    reply({ error: (e as Error).message || "The search failed." });
+    reply({ error: (e as Error).message || problems.failed });
   }
 };

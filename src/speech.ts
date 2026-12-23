@@ -60,6 +60,7 @@ export function say(reader: Reader, text: string, { voice, speed }: Manner) {
     spoken.onend = next;
     spoken.onerror = (e) => fail(e.error);
     // Some browsers say nothing at all when they can't speak.
+    // not translated: a code, like those the browser gives
     timer = window.setTimeout(() => fail("silent"), 8000);
     speechSynthesis.speak(spoken);
   }

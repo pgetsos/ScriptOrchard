@@ -43,6 +43,7 @@ import { changeTo } from "./showText";
 import { wroteWords } from "./sprintState";
 import { useCursors, type Cursor, type Studio } from "./store";
 import { notify } from "./ui";
+import { t } from "./i18n";
 
 /** What the editor draws, read through refs because its options never change. */
 type Live = {
@@ -209,7 +210,9 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
       });
       if (!fits)
         notify(
-          "Someone changed the same words. Yours stayed, and the other version is in the drafts of this scene.",
+          t(
+            "Someone changed the same words. Yours stayed, and the other version is in the drafts of this scene.",
+          ),
         );
     });
     const now = Date.now();
@@ -227,7 +230,7 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
     parseOptions: keepSpaces,
     editorProps: {
       attributes: (state: EditorState) => ({
-        "aria-label": second ? "Second scene text" : "Scene text",
+        "aria-label": second ? t("Second scene text") : t("Scene text"),
         role: "textbox",
         "aria-multiline": "true",
         // Text that can only be read is still reached with the keyboard.
@@ -315,8 +318,9 @@ export function useSceneEditor(s: Studio, scene: Scene, second = false) {
     const node = editor.view.dom;
     const updateHint = () =>
       node.classList.toggle("is-blank", editor.isEmpty && editor.isEditable);
-    node.dataset.placeholder =
-      "Start writing, or type @ to link a Codex entry…";
+    node.dataset.placeholder = t(
+      "Start writing, or type @ to link a Codex entry…",
+    );
     updateHint();
     editor.on("update", updateHint);
     return () => {

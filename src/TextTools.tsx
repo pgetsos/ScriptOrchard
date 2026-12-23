@@ -18,6 +18,7 @@ import { addFootnote, askNote, earlyText, isComposing } from "./footnote";
 import { nativeSpelling } from "./proofMarks";
 import { notify } from "./ui";
 import { askSynonyms, openSynonyms, wordAt, type WordAt } from "./wordAt";
+import { t } from "./i18n";
 
 // Tools for pictures, footnotes and words. Each is loaded when someone needs it.
 
@@ -34,7 +35,7 @@ let FootnoteCard: typeof Card | undefined;
 const loadCard = () =>
   import("./FootnoteCard").then((m) => void (FootnoteCard = m.FootnoteCard));
 const unavailable = () =>
-  notify("This part of the workspace could not be loaded. Try again.", {
+  notify(t("This part of the workspace could not be loaded. Try again."), {
     tone: "error",
   });
 
@@ -197,10 +198,10 @@ function PictureBar({
     onClick: run,
   });
   return (
-    <div className="selection-bar" role="group" aria-label="Picture">
-      <button {...press(() => open(pos))}>Picture options</button>
+    <div className="selection-bar" role="group" aria-label={t("Picture")}>
+      <button {...press(() => open(pos))}>{t("Picture options")}</button>
       <button {...press(() => removePicture(editor, pos))}>
-        Remove picture
+        {t("Remove picture")}
       </button>
     </div>
   );

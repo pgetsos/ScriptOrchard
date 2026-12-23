@@ -9,6 +9,7 @@ import {
 import type { EditorView } from "@tiptap/pm/view";
 import { pictureId } from "../shared/doc";
 import { figurePaste } from "./figurePaste";
+import { language, t } from "./i18n";
 import { pictureSource } from "./pictureSource";
 
 // A picture in the text of a scene: a block of its own with a caption. Its
@@ -326,10 +327,11 @@ class FigureView {
     this.hint.type = "button";
     this.hint.className = "picture-hint";
     this.hint.contentEditable = "false";
-    this.hint.textContent = "Describe this picture";
+    this.hint.textContent = t("Describe this picture");
+    this.contentDOM.dataset.placeholder = t("Write a caption");
     // The words around it can be in another language and direction.
-    this.hint.lang = this.gone.lang = "en";
-    this.hint.dir = this.gone.dir = "ltr";
+    this.hint.lang = this.gone.lang = language;
+    this.hint.dir = this.gone.dir = document.documentElement.dir || "ltr";
     this.hint.onclick = () => {
       const pos = getPos();
       if (pos !== undefined) openPicture(editor.view, pos);
@@ -350,8 +352,9 @@ class FigureView {
     const { alt } = pictureOf(this.node);
     this.gone.textContent =
       (navigator.onLine
-        ? "This picture is missing."
-        : "This picture shows when you are online.") + (alt ? " " + alt : "");
+        ? t("This picture is missing.")
+        : t("This picture shows when you are online.")) +
+      (alt ? " " + alt : "");
   }
   private draw() {
     const { src, alt, width, height, percent, align } = pictureOf(this.node);

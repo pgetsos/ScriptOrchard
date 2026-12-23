@@ -65,6 +65,7 @@ const doubled = new Set(
   ),
 );
 
+// i18n
 export const wordKinds = ["noun", "verb", "adjective", "adverb"] as const;
 export type WordKind = (typeof wordKinds)[number];
 export type Form =

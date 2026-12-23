@@ -19,6 +19,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { id } from "../shared/model";
 import { noteId } from "../shared/text";
 import { notify } from "./ui";
+import { t } from "./i18n";
 
 // A footnote stands in the text as one sign that carries its own text. So the
 // caret, counts, search and everything else that looks at a paragraph see the
@@ -151,7 +152,7 @@ export const isComposing = (editor: Editor) =>
 /** The command behind the menu and the shortcut. */
 export function addFootnote(editor: Editor) {
   if (editor.isEditable && !insertFootnote(editor))
-    notify("A footnote needs a line of text. Put the caret in one first.");
+    notify(t("A footnote needs a line of text. Put the caret in one first."));
 }
 /**
  * Stores the text of a note. Returns whether the note is still there. `others`
@@ -355,7 +356,10 @@ export const footnote = (before: () => number) =>
         const draw = (list: typeof decorations) => {
           const number = list.find((x) => x.spec.footnote)?.spec.footnote ?? "";
           dom.textContent = String(number);
-          dom.setAttribute("aria-label", "Footnote " + number);
+          dom.setAttribute(
+            "aria-label",
+            t("Footnote {n}", { n: String(number) }),
+          );
         };
         dom.className = "footnote-number";
         dom.setAttribute("role", "doc-noteref");

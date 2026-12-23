@@ -26,6 +26,7 @@ import type { Studio } from "./store";
 import { Menu } from "./ui";
 import { openSynonyms } from "./wordAt";
 import { SidebarToggle } from "./Workspace";
+import { t } from "./i18n";
 
 /** Formatting, and everything else someone can do with a scene. */
 export function SceneToolbar({
@@ -89,6 +90,7 @@ export function SceneToolbar({
     else if (k === "continue") compose(true);
     else if (k === "typewriter") toggleTypewriter();
   }
+  // i18n: title
   const actions = [
     {
       title: "Bold",
@@ -140,13 +142,13 @@ export function SceneToolbar({
         aria-expanded={tools}
         onClick={() => showTools(!tools)}
       >
-        {tools ? "Hide tools" : "Format"}
+        {tools ? t("Hide tools") : t("Format")}
         <ChevronDown />
       </button>
       {s.preset === "screen" && editable && (
         <select
           style={{ maxWidth: "9em" }}
-          aria-label="Screenplay cue"
+          aria-label={t("Screenplay cue")}
           value=""
           onChange={(e) => {
             editor
@@ -162,8 +164,9 @@ export function SceneToolbar({
           }}
         >
           <option value="" disabled>
-            Insert cue
+            {t("Insert cue", {}, "screenplay")}
           </option>
+          {/* not translated: they go into the text */}
           {["INT. ", "EXT. ", "CUT TO:", "FADE OUT.", "(beat)"].map((cue) => (
             <option key={cue} value={cue}>
               {cue}
@@ -174,14 +177,16 @@ export function SceneToolbar({
       {editable && (
         <>
           <button
-            title="Undo"
+            className="undo"
+            title={t("Undo")}
             disabled={!editor.can().undo()}
             onClick={() => editor.chain().focus().undo().run()}
           >
             <Undo2 className="mirror" />
           </button>
           <button
-            title="Redo"
+            className="redo"
+            title={t("Redo")}
             disabled={!editor.can().redo()}
             onClick={() => editor.chain().focus().redo().run()}
           >
@@ -190,7 +195,7 @@ export function SceneToolbar({
           <i />
           <label className="format">
             <select
-              aria-label="Block format"
+              aria-label={t("Block format")}
               value={editor.getAttributes("heading").level || 0}
               onChange={(e) => {
                 const v = Number(e.target.value) as 1 | 2 | 3;
@@ -199,10 +204,10 @@ export function SceneToolbar({
                 else chain.setParagraph().run();
               }}
             >
-              <option value={0}>Paragraph</option>
+              <option value={0}>{t("Paragraph")}</option>
               {[1, 2, 3].map((n) => (
                 <option key={n} value={n}>
-                  Heading {n}
+                  {t("Heading {n}", { n })}
                 </option>
               ))}
             </select>
@@ -213,7 +218,7 @@ export function SceneToolbar({
               className={i % 3 === 0 ? "sep" : ""}
               key={key}
               aria-pressed={editor.isActive(key)}
-              title={title}
+              title={t(title)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={run}
             >
@@ -223,30 +228,36 @@ export function SceneToolbar({
         </>
       )}
       <div className="grow" />
-      <Menu className="format-more" label="More writing tools" text="More">
+      <Menu
+        className="format-more"
+        label={t("More writing tools")}
+        text={t("More", {}, "tools")}
+      >
         {(close) =>
           Object.entries({
-            continue: "Continue at cursor",
-            find: "Find and replace" + replaceKeys.hint,
-            aloud: "Read aloud" + aloudKeys.hint,
-            drafts: "Track edits and drafts",
+            continue: t("Continue at cursor"),
+            find: t("Find and replace") + replaceKeys.hint,
+            aloud: t("Read aloud") + aloudKeys.hint,
+            drafts: t("Track edits and drafts"),
             inline: inline
-              ? "Disable autocomplete"
-              : "Autocomplete with Ollama",
-            typewriter: typewriter ? "Leave typewriter" : "Typewriter mode",
-            left: "Align left",
-            center: "Center",
-            right: "Align right",
-            justify: "Justify",
-            highlight: "Highlight",
-            strike: "Strikethrough",
-            super: "Superscript",
-            sub: "Subscript",
-            rule: "Scene break",
-            picture: "Insert picture…",
-            footnote: "Footnote" + noteKeys.hint,
-            synonyms: "Synonyms" + wordKeys.hint,
-            clear: "Clear formatting",
+              ? t("Disable autocomplete")
+              : t("Autocomplete with Ollama"),
+            typewriter: typewriter
+              ? t("Leave typewriter")
+              : t("Typewriter mode"),
+            left: t("Align left"),
+            center: t("Center"),
+            right: t("Align right"),
+            justify: t("Justify"),
+            highlight: t("Highlight"),
+            strike: t("Strikethrough"),
+            super: t("Superscript"),
+            sub: t("Subscript"),
+            rule: t("Scene break"),
+            picture: t("Insert picture…"),
+            footnote: t("Footnote") + noteKeys.hint,
+            synonyms: t("Synonyms") + wordKeys.hint,
+            clear: t("Clear formatting"),
           })
             .filter(([k]) => editable || k === "find" || k === "aloud")
             .map(([k, title]) => (
@@ -267,7 +278,7 @@ export function SceneToolbar({
       {/* The server keeps drafts and history from readers. */}
       {editable && (
         <button
-          title="Writing assistant"
+          title={t("Writing assistant")}
           className="accent"
           onClick={() => compose()}
         >
@@ -276,11 +287,18 @@ export function SceneToolbar({
       )}
       {comments.allowed && (
         <button
-          title="Scene comments"
+          title={t("Scene comments")}
           aria-label={
-            "Scene comments" +
-            (comments.open ? `, ${comments.open} open` : "") +
-            (comments.fresh ? `, ${comments.fresh} new` : "")
+            comments.open && comments.fresh
+              ? t("Scene comments, {open} open, {fresh} new", {
+                  open: comments.open,
+                  fresh: comments.fresh,
+                })
+              : comments.open
+                ? t("Scene comments, {open} open", { open: comments.open })
+                : comments.fresh
+                  ? t("Scene comments, {fresh} new", { fresh: comments.fresh })
+                  : t("Scene comments")
           }
           aria-pressed={comments.shown}
           data-new={comments.fresh > 0 || undefined}
@@ -293,7 +311,7 @@ export function SceneToolbar({
       {!second && editable && <ProofreadButton s={s} editor={editor} />}
       {!second && (
         <button
-          title="Split editor"
+          title={t("Split editor")}
           disabled={rows.length < 2}
           onClick={() =>
             s.splitWith(s.split ? "" : rows.find((r) => r !== s.row)!.scene.id)
@@ -303,17 +321,25 @@ export function SceneToolbar({
         </button>
       )}
       {!second && editable && (
-        <button title="Co-write this scene" onClick={() => open("Co-write")}>
-          Co-write
+        <button
+          className="co-write"
+          title={t("Co-write this scene")}
+          onClick={() => open("Co-write")}
+        >
+          {t("Co-write", {}, "button")}
         </button>
       )}
       {editable && (
-        <button title="Revision history" onClick={() => open("History")}>
+        <button
+          className="revisions"
+          title={t("Revision history")}
+          onClick={() => open("History")}
+        >
           <History />
         </button>
       )}
       <button
-        title={focus ? "Exit focus" : "Focus mode"}
+        title={focus ? t("Exit focus") : t("Focus mode")}
         onClick={() => setFocus(!focus)}
       >
         {focus ? <Minimize /> : <Maximize />}

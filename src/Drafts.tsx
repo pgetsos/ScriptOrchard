@@ -9,14 +9,27 @@ import { today, type Studio } from "./store";
 import { assemble, compareVersions } from "./tracked";
 import { notify } from "./ui";
 import "./desk.css";
+import { plural, t } from "./i18n";
 
 const page = 100;
 type Body = Pick<Scene, "body" | "html">;
+/** Titles of drafts that nobody typed. They are saved in English. */
+// i18n
+const given = [
+  "Before review",
+  "Rejected edits",
+  "Before switching drafts",
+  "Changed at the same time",
+  "Co-writing, not published",
+  "Before co-writing",
+  "Before AI revision",
+  "Before backup recovery",
+];
 
 /** Tracked changes and alternative drafts of the current scene. */
 export function Drafts({ s }: { s: Studio }) {
   const scene = s.row.scene,
-    t = scene.tracking;
+    tracking = scene.tracking;
   const [name, type] = useState("");
   const find = (p: Parameters<typeof outline>[0]) =>
     outline(p).find((r) => r.scene.id === scene.id)!.scene;
@@ -30,37 +43,39 @@ export function Drafts({ s }: { s: Studio }) {
   });
   return (
     <div className="stack">
-      <h3>{scene.title || "Current scene"}</h3>
-      {t ? (
+      <h3>{scene.title || t("Current scene")}</h3>
+      {tracking ? (
         <>
           <small>
-            Tracking since {day(t.date)} · started by {t.author}. Decide on
-            changes one by one, on a selection or on the entire scene.
+            {t(
+              "Tracking since {date} · started by {author}. Decide on changes one by one, on a selection or on the entire scene.",
+              { date: day(tracking.date), author: tracking.author },
+            )}
           </small>
           <Changes s={s} scene={scene} find={find} />
           <button
             onClick={() =>
-              s.undoable("Changes accepted", (p) => {
+              s.undoable(t("Changes accepted"), (p) => {
                 const x = find(p);
-                (x.drafts ??= []).push(copy("Before review", t));
+                (x.drafts ??= []).push(copy("Before review", tracking));
                 delete x.tracking;
               })
             }
           >
-            Accept changes
+            {t("Accept changes")}
           </button>
           <button
             onClick={() =>
-              s.undoable("Changes rejected", (p) => {
+              s.undoable(t("Changes rejected"), (p) => {
                 const x = find(p);
                 (x.drafts ??= []).push(copy("Rejected edits", x));
-                x.body = t.body;
-                x.html = t.html;
+                x.body = tracking.body;
+                x.html = tracking.html;
                 delete x.tracking;
               })
             }
           >
-            Reject changes
+            {t("Reject changes")}
           </button>
         </>
       ) : (
@@ -78,11 +93,11 @@ export function Drafts({ s }: { s: Studio }) {
             s.show("");
           }}
         >
-          Track changes
+          {t("Track changes")}
         </button>
       )}
       <label>
-        Draft name
+        {t("Draft name")}
         <input value={name} onChange={(e) => type(e.target.value)} />
       </label>
       <button
@@ -92,18 +107,18 @@ export function Drafts({ s }: { s: Studio }) {
           type("");
         }}
       >
-        Save alternative draft
+        {t("Save alternative draft")}
       </button>
       {scene.drafts?.map((d) => (
         <details key={d.id}>
-          <summary>{d.title}</summary>
+          <summary>{given.includes(d.title) ? t(d.title) : d.title}</summary>
           <p className="preserve" {...ownText(s.p)}>
             {sceneText(d)}
           </p>
           {sceneNotes(d).length > 0 && (
             <ol
               className="draft-notes"
-              aria-label="Footnotes"
+              aria-label={t("Footnotes")}
               {...ownText(s.p)}
             >
               {sceneNotes(d).map((note) => (
@@ -120,18 +135,18 @@ export function Drafts({ s }: { s: Studio }) {
               })
             }
           >
-            Use draft
+            {t("Use draft")}
           </button>
           <button
             className="danger"
             onClick={() =>
-              s.undoable("Draft deleted", (p) => {
+              s.undoable(t("Draft deleted"), (p) => {
                 const x = find(p);
                 x.drafts = x.drafts!.filter((y) => y.id !== d.id);
               })
             }
           >
-            Delete draft
+            {t("Delete draft")}
           </button>
         </details>
       ))}
@@ -185,7 +200,7 @@ function Changes({
     s.flushEdits();
     const now = find(s.latest.current);
     if (now.body !== body || now.tracking?.body !== before.body)
-      return notify("The scene changed. Review the changes again.", {
+      return notify(t("The scene changed. Review the changes again."), {
         tone: "error",
       });
     next.current = {
@@ -198,9 +213,16 @@ function Changes({
         ? assemble(nodes, (i) => some.has(i), false)
         : assemble(nodes, (i) => !some.has(i), true),
     );
-    const what =
-      some.size === 1 ? "Change " : some.size.toLocaleString() + " changes ";
-    s.undoable(what + (accept ? "accepted" : "rejected"), (p) => {
+    const notice = accept
+      ? plural(some.size, {
+          one: "Change accepted",
+          other: "{n} changes accepted",
+        })
+      : plural(some.size, {
+          one: "Change rejected",
+          other: "{n} changes rejected",
+        });
+    s.undoable(notice, (p) => {
       const x = find(p);
       Object.assign(accept ? x.tracking! : x, { body: result, html: rich });
     });
@@ -213,7 +235,7 @@ function Changes({
   if (!changes.length)
     return (
       <div ref={root} tabIndex={-1}>
-        No changes to review.
+        {t("No changes to review.")}
       </div>
     );
   return (
@@ -235,14 +257,16 @@ function Changes({
               })
             }
           />
-          Select all {changes.length.toLocaleString()}{" "}
-          {changes.length === 1 ? "change" : "changes"}
+          {plural(changes.length, {
+            one: "Select all {n} change",
+            other: "Select all {n} changes",
+          })}
         </label>
         <button disabled={!picked.size} onClick={() => decide(picked, true)}>
-          Accept selected ({picked.size})
+          {t("Accept selected ({n})", { n: picked.size })}
         </button>
         <button disabled={!picked.size} onClick={() => decide(picked, false)}>
-          Reject selected ({picked.size})
+          {t("Reject selected ({n})", { n: picked.size })}
         </button>
       </div>
       <ol className="tracked-changes">
@@ -270,7 +294,7 @@ function Changes({
                   aria-describedby={name + "what" + i + " " + name + "text" + i}
                   onClick={() => decide(new Set([i]), accept)}
                 >
-                  {accept ? "Accept edit" : "Reject edit"}
+                  {accept ? t("Accept edit") : t("Reject edit")}
                 </button>
               ))}
             </div>
@@ -279,7 +303,7 @@ function Changes({
       </ol>
       {changes.length > shown && (
         <button onClick={() => show(shown + page)}>
-          Show more changes ({(changes.length - shown).toLocaleString()} left)
+          {t("Show more changes ({n} left)", { n: changes.length - shown })}
         </button>
       )}
       <p className="preserve tracked-text">

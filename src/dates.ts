@@ -18,6 +18,12 @@ export function day(iso: string, language = locale) {
       })
     : iso;
 }
+/** A day that is stored without a time, in the parts one asks for. */
+export const dayAs = (iso: string, how: Intl.DateTimeFormatOptions) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString(locale, {
+    timeZone: "UTC",
+    ...how,
+  });
 /** "2 Nov 2026" */
 export const date = (at: Time) =>
   new Date(at).toLocaleDateString(locale, { dateStyle: "medium" });
@@ -78,6 +84,22 @@ export const decimal = (n: number, digits = 1) =>
     maximumFractionDigits: digits,
   });
 
+/** The day a week starts with here, where the browser knows. Else Monday. */
+export function firstWeekday(): number {
+  try {
+    const here = new Intl.Locale(navigator.language) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    return ((here.getWeekInfo?.() ?? here.weekInfo)?.firstDay ?? 1) % 7;
+  } catch {
+    return 1;
+  }
+}
+/** "1.2K" for 1234, where there is little room */
+export const compact = (n: number) =>
+  n.toLocaleString(locale, { notation: "compact", maximumFractionDigits: 1 });
+
 const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
 /** "3.4 MB". Limits count 1024 as well. */
 export function bytes(size: number) {
@@ -99,14 +121,21 @@ export const list = (names: string[]) =>
 /** For sort(): the order of the alphabet people know. */
 export const compare = (a: string, b: string) => a.localeCompare(b, locale);
 
-/** "Greek" for "el", or the code itself when it has no name. */
-export function languageName(code: string, language = locale) {
+/**
+ * "Greek" for "el", or the code itself when it has no name. A dialect is
+ * "American English" instead of "English (United States)".
+ */
+export function languageName(
+  code: string,
+  language = locale,
+  languageDisplay: "standard" | "dialect" = "standard",
+) {
   try {
     return (
       new Intl.DisplayNames([language], {
         type: "language",
         // "English (United States)" sorts below English.
-        languageDisplay: "standard",
+        languageDisplay,
       }).of(code) ?? code
     );
   } catch {

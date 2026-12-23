@@ -21,37 +21,24 @@ import {
   type Rest,
   type Writing,
 } from "../shared/writingDays";
+import { compact, dayAs, firstWeekday, moment } from "./dates";
 import { api, type Studio } from "./store";
 import { ask, notify } from "./ui";
+import { number, plural, t } from "./i18n";
 
-const number = (n: number) => n.toLocaleString().replace("-", "\u2212");
-const plural = (n: number, one: string, more = one + "s") =>
-  number(n) + " " + (n === 1 ? one : more);
-/** A date in the words of the reader, whatever the time zone. */
-const written = (day: string, how: Intl.DateTimeFormatOptions) =>
-  new Date(day + "T00:00:00Z").toLocaleDateString(undefined, {
-    timeZone: "UTC",
-    ...how,
-  });
+const minus = (text: string) => text.replace("-", "\u2212");
+const signed = (n: number) => minus(number(n));
+const wordsIn = (n: number) =>
+  plural(n, { one: "{n} word", other: "{n} words" }, { n: signed(n) });
+const daysIn = (n: number) => plural(n, { one: "{n} day", other: "{n} days" });
 const wholeDate = (day: string) =>
-  written(day, {
+  dayAs(day, {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-/** The day a week starts with here, where the browser knows. Else Monday. */
-function firstWeekday(): number {
-  try {
-    const locale = new Intl.Locale(navigator.language) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    return ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1) % 7;
-  } catch {
-    return 1;
-  }
-}
+
 function save(name: string, rows: string[][]) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
@@ -62,7 +49,7 @@ function save(name: string, rows: string[][]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 /** The date and time where the writer is, so that a spreadsheet can sort it. */
-const moment = (ms: number) => {
+const sortable = (ms: number) => {
   const at = new Date(ms);
   return dayHere(at) + " " + at.toTimeString().slice(0, 5);
 };
@@ -86,8 +73,10 @@ export function Statistics({ s }: { s: Studio }) {
         if (!live) return;
         setProblem(
           e instanceof TypeError
-            ? "Your statistics are on the server, which can’t be reached now."
-            : (e as Error).message,
+            ? t(
+                "Your statistics are on the server, which can’t be reached now.",
+              )
+            : t(e as Error),
         );
       }
     })();
@@ -106,13 +95,21 @@ export function Statistics({ s }: { s: Studio }) {
             again(round + 1);
           }}
         >
-          Try again
+          {t("Try again")}
         </button>
       </div>
     );
-  if (!data) return <p role="status">Loading statistics…</p>;
+  if (!data) return <p role="status">{t("Loading statistics…")}</p>;
   return <Overview data={data} change={setData} />;
 }
+
+/** Projects without a name. Files say it in English. */
+// i18n
+const nameless = {
+  untitled: "Untitled",
+  closed: "A project you can’t open any more",
+  deleted: "Deleted projects",
+};
 
 function Overview({
   data,
@@ -126,10 +123,16 @@ function Overview({
   const today = dayHere(),
     [first] = useState(firstWeekday);
   const titles = useMemo(() => {
-    const known = new Map(projects.map((x) => [x.id, x.title || "Untitled"]));
-    return (book: string) =>
-      known.get(book) ??
-      (book ? "A project you can’t open any more" : "Deleted projects");
+    const known = new Map(projects.map((x) => [x.id, x.title]));
+    return (book: string, say: (text: string) => string = t) =>
+      known.get(book) ||
+      say(
+        known.has(book)
+          ? nameless.untitled
+          : book
+            ? nameless.closed
+            : nameless.deleted,
+      );
   }, [projects]);
   const books = useMemo(
     () => [...new Set(data.days.map((x) => x.book))],
@@ -160,16 +163,18 @@ function Overview({
       await api("writing/rest", "PUT", next);
     } catch (e) {
       change(before);
-      notify("Your days of rest were not saved. " + (e as Error).message, {
+      notify(t("Your days of rest were not saved.") + " " + t(e as Error), {
         tone: "error",
       });
     }
   }
   async function forget() {
     const sure = await ask({
-      title: "Delete your statistics?",
-      body: "Your writing days, sprints and days of rest are deleted for good. Your texts, and the daily totals of projects, stay.",
-      confirm: "Delete statistics",
+      title: t("Delete your statistics?"),
+      body: t(
+        "Your writing days, sprints and days of rest are deleted for good. Your texts, and the daily totals of projects, stay.",
+      ),
+      confirm: t("Delete statistics"),
       danger: true,
     });
     if (!sure) return;
@@ -177,20 +182,23 @@ function Overview({
       await api("writing", "DELETE", { everything: true });
       change({ ...data, days: [], sprints: [], rest: noRest });
     } catch (e) {
-      notify("Nothing was deleted. " + (e as Error).message, { tone: "error" });
+      notify(t("Nothing was deleted.") + " " + t(e as Error), {
+        tone: "error",
+      });
     }
   }
   return (
     <div className="stack statistics">
       <p className="dim">
-        Only you can see this page. Words are those you added less those you
-        removed, on the days you wrote them. Streaks count all your projects.
+        {t(
+          "Only you can see this page. Words are those you added less those you removed, on the days you wrote them. Streaks count all your projects.",
+        )}
       </p>
       {books.length > 1 && (
         <label>
-          Project
+          {t("Project")}
           <select value={project} onChange={(e) => choose(e.target.value)}>
-            <option value="*">All projects</option>
+            <option value="*">{t("All projects")}</option>
             {books.map((book) => (
               <option key={book} value={book}>
                 {titles(book)}
@@ -201,20 +209,20 @@ function Overview({
       )}
       <dl className="figures">
         <div>
-          <dt>Current streak</dt>
-          <dd>{plural(current, "day")}</dd>
+          <dt>{t("Current streak")}</dt>
+          <dd>{daysIn(current)}</dd>
         </div>
         <div>
-          <dt>Longest streak</dt>
-          <dd>{plural(best, "day")}</dd>
+          <dt>{t("Longest streak")}</dt>
+          <dd>{daysIn(best)}</dd>
         </div>
         <div>
-          <dt>This week</dt>
-          <dd>{plural(between(weekOf(today, first)), "word")}</dd>
+          <dt>{t("This week")}</dt>
+          <dd>{wordsIn(between(weekOf(today, first)))}</dd>
         </div>
         <div>
-          <dt>This month</dt>
-          <dd>{plural(between(monthOf(today)), "word")}</dd>
+          <dt>{t("This month")}</dt>
+          <dd>{wordsIn(between(monthOf(today)))}</dd>
         </div>
       </dl>
       <Calendar
@@ -226,8 +234,8 @@ function Overview({
         today={today}
       />
       <fieldset className="rest-days">
-        <legend>Days of rest every week</legend>
-        <small>A streak goes on over them.</small>
+        <legend>{t("Days of rest every week")}</legend>
+        <small>{t("A streak goes on over them.")}</small>
         <div>
           {[0, 1, 2, 3, 4, 5, 6]
             .map((n) => (n + first) % 7)
@@ -253,8 +261,8 @@ function Overview({
       <Periods perDay={perDay} first={first} today={today} />
       {project === "*" && books.length > 1 && (
         <Bars
-          title="Words by project"
-          head="Project"
+          title={t("Words by project")}
+          head={t("Project")}
           rows={[...sums(data.days, (x) => x.book)]
             .sort((a, b) => b[1] - a[1])
             .map(([book, words]) => ({
@@ -272,11 +280,15 @@ function Overview({
           onClick={() =>
             save("writing-days", [
               ["date", "project", "words"],
-              ...data.days.map((x) => [x.day, titles(x.book), "" + x.words]),
+              ...data.days.map((x) => [
+                x.day,
+                titles(x.book, String),
+                "" + x.words,
+              ]),
             ])
           }
         >
-          Export days as CSV
+          {t("Export days as CSV")}
         </button>
         <button
           className="secondary"
@@ -285,17 +297,17 @@ function Overview({
             save("sprints", [
               ["start", "minutes", "words"],
               ...sprints.map((x) => [
-                moment(x.start),
+                sortable(x.start),
                 "" + x.minutes,
                 "" + x.words,
               ]),
             ])
           }
         >
-          Export sprints as CSV
+          {t("Export sprints as CSV")}
         </button>
         <button className="danger" onClick={() => void forget()}>
-          Delete my statistics
+          {t("Delete my statistics")}
         </button>
       </div>
     </div>
@@ -304,7 +316,7 @@ function Overview({
 
 const weekdayName = (n: number, weekday: "short" | "long") =>
   // 4 January 2026 was a Sunday.
-  written(addDays("2026-01-04", n), { weekday });
+  dayAs(addDays("2026-01-04", n), { weekday });
 
 function Calendar({
   perDay,
@@ -338,12 +350,8 @@ function Calendar({
   const about = (x: string) => {
     const words = perDay.get(x);
     return [
-      words === undefined
-        ? x > today
-          ? ""
-          : "no words"
-        : plural(words, "word"),
-      weekly(x) || single(x) ? "day of rest" : "",
+      words === undefined ? (x > today ? "" : t("no words")) : wordsIn(words),
+      weekly(x) || single(x) ? t("day of rest") : "",
     ]
       .filter(Boolean)
       .join(", ");
@@ -377,28 +385,24 @@ function Calendar({
     e.preventDefault();
     moved.current = true;
   }
-  const name = written(month, { month: "long", year: "numeric" });
-  const compact = new Intl.NumberFormat(undefined, {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
+  const name = dayAs(month, { month: "long", year: "numeric" });
   const words = perDay.get(day);
   return (
-    <section aria-label="Calendar">
+    <section aria-label={t("Calendar")}>
       <div className="calendar-head">
         <h3 aria-live="polite">{name}</h3>
         <button
           className="icon"
-          title="Previous month"
-          aria-label="Previous month"
+          title={t("Previous month")}
+          aria-label={t("Previous month")}
           onClick={() => turn(-1)}
         >
           <ChevronLeft className="mirror" />
         </button>
         <button
           className="icon"
-          title="Next month"
-          aria-label="Next month"
+          title={t("Next month")}
+          aria-label={t("Next month")}
           onClick={() => turn(1)}
         >
           <ChevronRight className="mirror" />
@@ -447,9 +451,9 @@ function Calendar({
                       </span>
                       <small aria-hidden="true">
                         {n !== undefined
-                          ? compact.format(n).replace("-", "\u2212")
+                          ? minus(compact(n))
                           : weekly(x) || single(x)
-                            ? "rest"
+                            ? t("rest")
                             : ""}
                       </small>
                     </button>
@@ -464,7 +468,7 @@ function Calendar({
         <p>
           <strong>{wholeDate(day)}</strong>
           <br />
-          {about(day) || "Still to come"}
+          {about(day) || t("Still to come")}
         </p>
         {/* A day with words counts, also when it was meant for rest. */}
         {!weekly(day) && (single(day) || words === undefined) && (
@@ -479,7 +483,7 @@ function Calendar({
               })
             }
           >
-            {single(day) ? "Not a day of rest" : "Make it a day of rest"}
+            {single(day) ? t("Not a day of rest") : t("Make it a day of rest")}
           </button>
         )}
       </div>
@@ -511,7 +515,7 @@ function Bars({
         <thead className="sr-only">
           <tr>
             <th scope="col">{head}</th>
-            <th scope="col">Words</th>
+            <th scope="col">{t("Words")}</th>
           </tr>
         </thead>
         <tbody>
@@ -525,7 +529,7 @@ function Bars({
                   style={{ inlineSize: (100 * Math.abs(words)) / most + "%" }}
                 />
               </td>
-              <td>{number(words)}</td>
+              <td>{signed(words)}</td>
             </tr>
           ))}
         </tbody>
@@ -560,7 +564,7 @@ function Periods({
     if (at < oldest && rows.length >= 4) break;
     rows.push({
       key: at,
-      label: written(
+      label: dayAs(
         at,
         months
           ? { month: "short", year: "numeric" }
@@ -578,25 +582,25 @@ function Periods({
   return (
     <>
       <Bars
-        title={months ? "Words per month" : "Words per week"}
-        head={months ? "Month" : "Week from"}
+        title={months ? t("Words per month") : t("Words per week")}
+        head={months ? t("Month") : t("Week from")}
         rows={rows}
       >
         <select
-          aria-label="Period"
+          aria-label={t("Period")}
           value={months ? "months" : "weeks"}
           onChange={(e) => {
             byMonth(e.target.value === "months");
             more(shownAtOnce);
           }}
         >
-          <option value="weeks">Weeks</option>
-          <option value="months">Months</option>
+          <option value="weeks">{t("Weeks")}</option>
+          <option value="months">{t("Months")}</option>
         </select>
       </Bars>
       {rows.at(-1)!.key > oldest && (
         <button className="earlier" onClick={() => more(length + shownAtOnce)}>
-          Show earlier {months ? "months" : "weeks"}
+          {months ? t("Show earlier months") : t("Show earlier weeks")}
         </button>
       )}
     </>
@@ -606,40 +610,35 @@ function Periods({
 function Sprints({ list }: { list: Writing["sprints"] }) {
   const [length, more] = useState(10);
   return (
-    <section aria-label="Sprints">
-      <h3>Sprints</h3>
+    <section aria-label={t("Sprints")}>
+      <h3>{t("Sprints")}</h3>
       {list.length ? (
         <table className="sprints">
           <thead>
             <tr>
-              <th scope="col">Start</th>
-              <th scope="col">Minutes</th>
-              <th scope="col">Words</th>
+              <th scope="col">{t("Start")}</th>
+              <th scope="col">{t("Minutes")}</th>
+              <th scope="col">{t("Words")}</th>
             </tr>
           </thead>
           <tbody>
             {list.slice(0, length).map((x) => (
               <tr key={x.id}>
-                <th scope="row">
-                  {new Date(x.start).toLocaleString(undefined, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </th>
+                <th scope="row">{moment(x.start)}</th>
                 <td>{x.minutes}</td>
-                <td>{number(x.words)}</td>
+                <td>{signed(x.words)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
         <p className="dim">
-          No sprints yet. Start one from the writing goals below a scene.
+          {t("No sprints yet. Start one from the writing goals below a scene.")}
         </p>
       )}
       {list.length > length && (
         <button className="earlier" onClick={() => more(length + 30)}>
-          Show earlier sprints
+          {t("Show earlier sprints")}
         </button>
       )}
     </section>

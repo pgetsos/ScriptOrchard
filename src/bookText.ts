@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import { cleanHtml } from "../shared/clean";
 import type { ReadingScene } from "../shared/reading";
+import { t } from "./i18n";
 import { sceneHTML } from "./sceneHtml";
 
 /** Footnotes of a chapter, with the number that stands in the text. */
@@ -42,7 +43,7 @@ export function bookText(
     number.id = "mention-" + id;
     number.dataset.note = id;
     number.textContent = String(n);
-    number.setAttribute("aria-label", "Footnote " + n);
+    number.setAttribute("aria-label", t("Footnote {n}", { n: String(n) }));
     const raised = document.createElement("sup");
     raised.append(number);
     note.replaceWith(raised);

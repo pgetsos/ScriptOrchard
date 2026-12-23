@@ -19,7 +19,9 @@ import { replaceWords } from "./textPlaces";
 import { movesOf } from "./changedText";
 import { notify } from "./ui";
 import { likeWritten, type WordAt } from "./wordAt";
+import { plural, t } from "./i18n";
 
+// i18n
 const names: Record<Relation, string> = {
   synonyms: "Same meaning",
   similar: "Similar",
@@ -108,8 +110,8 @@ export function Thesaurus({
           word: asked,
           problem:
             e instanceof TypeError
-              ? "The thesaurus is on the server, which can’t be reached now."
-              : e.message,
+              ? t("The thesaurus is on the server, which can’t be reached now.")
+              : t(e),
         });
       },
     );
@@ -144,7 +146,7 @@ export function Thesaurus({
     const at = here(),
       now = at && editor.state.doc.textBetween(at.from, at.to, "", "\ufffc");
     if (!at || (word.text && now !== word.text)) {
-      notify("The word was changed meanwhile, so it stays as it is.");
+      notify(t("The word was changed meanwhile, so it stays as it is."));
       return leave();
     }
     const { tr } = editor.state;
@@ -194,17 +196,21 @@ export function Thesaurus({
   const status = !asked
     ? ""
     : !ready
-      ? "Looking up…"
+      ? t("Looking up…")
       : (found.problem ??
         (count
-          ? count + (count === 1 ? " meaning" : " meanings")
-          : "No English synonyms for “" + asked + "”."));
+          ? plural(count, { one: "{n} meaning", other: "{n} meanings" })
+          : t("No English synonyms for “{word}”.", { word: asked })));
   return (
     <section
       ref={card}
       className="footnote-card thesaurus"
       role="dialog"
-      aria-label={word.text ? "Synonyms for “" + word.text + "”" : "Thesaurus"}
+      aria-label={
+        word.text
+          ? t("Synonyms for “{word}”", { word: word.text })
+          : t("Thesaurus")
+      }
       popover="manual"
       tabIndex={-1}
     >
@@ -220,7 +226,7 @@ export function Thesaurus({
       >
         <input
           ref={box}
-          aria-label="Look up an English word"
+          aria-label={t("Look up an English word")}
           value={typed}
           maxLength={80}
           autoCapitalize="off"
@@ -232,14 +238,14 @@ export function Thesaurus({
             list.current?.querySelector<HTMLElement>("button")?.focus();
           }}
         />
-        <button className="icon" title="Look up" aria-label="Look up">
+        <button className="icon" title={t("Look up")} aria-label={t("Look up")}>
           <Search />
         </button>
         <button
           type="button"
           className="icon"
-          title="Close thesaurus"
-          aria-label="Close thesaurus"
+          title={t("Close thesaurus")}
+          aria-label={t("Close thesaurus")}
           onClick={leave}
         >
           <X />
@@ -247,8 +253,9 @@ export function Thesaurus({
       </form>
       {foreign && (
         <p className="thesaurus-note">
-          The thesaurus is English only, and this project is in another
-          language.
+          {t(
+            "The thesaurus is English only, and this project is in another language.",
+          )}
         </p>
       )}
       <p
@@ -260,7 +267,7 @@ export function Thesaurus({
       </p>
       {/* The arrow keys are extra. Every word is a button of its own. */}
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
-      <div ref={list} className="thesaurus-list" lang="en" onKeyDown={move}>
+      <div ref={list} className="thesaurus-list" onKeyDown={move}>
         {meanings?.map((x, i) => (
           <Sense key={asked + i} meaning={x} choose={choose} />
         ))}
@@ -271,11 +278,13 @@ export function Thesaurus({
           if (!e.currentTarget.open || licence) return;
           api<{ licence: string }>("thesaurus/licence").then(
             (x) => showLicence(x.licence),
-            () => showLicence("The licence can’t be loaded now."),
+            () => showLicence(t("The licence can’t be loaded now.")),
           );
         }}
       >
-        <summary>English only · from WordNet, Princeton University</summary>
+        <summary>
+          {t("English only · from WordNet, Princeton University")}
+        </summary>
         <pre>{licence}</pre>
       </details>
     </section>
@@ -292,8 +301,8 @@ function Sense({
   return (
     <section>
       <h3>
-        {base && <b>{base} </b>}
-        <i>{kind}</i> {about}
+        {base && <b lang="en">{base} </b>}
+        <i>{t(kind)}</i> <span lang="en">{about}</span>
       </h3>
       {lists.map(({ relation, words }) => (
         <Words
@@ -323,12 +332,13 @@ function Words({
     if (all) first.current?.focus();
   }, [all]);
   return (
-    <div className="thesaurus-words" role="group" aria-label={name}>
-      <small aria-hidden="true">{name}</small>
+    <div className="thesaurus-words" role="group" aria-label={t(name)}>
+      <small aria-hidden="true">{t(name)}</small>
       <div className="chips">
         {shown.map((x, i) => (
           <button
             key={x}
+            lang="en"
             type="button"
             ref={i === few ? first : undefined}
             onClick={() => choose(x)}
@@ -342,7 +352,7 @@ function Words({
             className="thesaurus-more"
             onClick={() => showAll(true)}
           >
-            {more} more
+            {t("{n} more", { n: more })}
           </button>
         )}
       </div>

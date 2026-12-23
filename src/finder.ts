@@ -25,8 +25,13 @@ export type Answer = {
   error?: string;
 };
 
-export const tooSlow =
-  "This pattern takes too long. Try a simpler one, for example with fewer + and * signs.";
+// These stay in English, and t() translates them where they are shown.
+// i18n
+export const problems = {
+  slow: "This pattern takes too long. Try a simpler one, for example with fewer + and * signs.",
+  start: "The search could not start. Reload the page to try again.",
+  failed: "The search failed.",
+};
 /** A newer question took the place of this one. */
 export class Superseded extends Error {}
 
@@ -65,19 +70,18 @@ export function createFinder(patience = 2500) {
         stop();
         fail(Error(message));
       };
-      const failed =
-        "The search could not start. Reload the page to try again.";
+
       drop = fail;
       function send() {
         worker ??= new Worker(new URL("./find.worker.ts", import.meta.url), {
           type: "module",
         });
-        worker.onerror = () => giveUp(failed);
+        worker.onerror = () => giveUp(problems.start);
         worker.onmessage = ({ data }: MessageEvent<Answer>) => {
           ready = true;
           if (data.id !== id) return;
           if (data.progress !== undefined) {
-            wait(patience, () => giveUp(tooSlow));
+            wait(patience, () => giveUp(problems.slow));
             onProgress?.(data.progress);
             return;
           }
@@ -92,7 +96,7 @@ export function createFinder(patience = 2500) {
         if (project && project !== loaded) question.project = loaded = project;
         worker.postMessage(question);
         // Loading the worker takes a while on a slow connection.
-        wait(20000, () => giveUp(failed));
+        wait(20000, () => giveUp(problems.start));
       }
       const stuck = busy && ready;
       send();

@@ -1,21 +1,26 @@
 import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
 import type { RefObject } from "react";
 import { languageName, type Language } from "../shared/languages";
+import { list } from "./dates";
 import { keyOf, type Issue } from "./proofMarks";
 import type { useCheck } from "./useCheck";
+import { t } from "./i18n";
 
 /** Languages as a sentence has them: Greek and English. */
 const namesOf = (codes: Language[]) =>
-  new Intl.ListFormat("en").format([
+  list([
     ...new Set(
       codes.map((code) =>
         // Recognised Portuguese is checked in both spellings.
         code.startsWith("pt") && codes.includes("pt") && codes.includes("pt-pt")
-          ? "Portuguese"
-          : languageName(code),
+          ? t("Portuguese")
+          : t(languageName(code)),
       ),
     ),
   ]);
+/** "Portuguese" for "Portuguese (Brazil)" */
+const short = (code: Language) => languageName(code).split(" ")[0];
+// i18n
 const kinds = {
   spelling: "Spelling",
   name: "Unknown word",
@@ -71,7 +76,7 @@ export function ProofCard({
     <section
       ref={ref}
       className="proof-card"
-      aria-label="Proofreading"
+      aria-label={t("Proofreading")}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
@@ -84,9 +89,9 @@ export function ProofCard({
         {issue ? (
           <p className={"proof-about proof-is-" + issue.kind}>
             <small>
-              {kinds[issue.kind]}
+              {t(kinds[issue.kind])}
               {(checkedIn.length > 1 || issue.lang !== "en") &&
-                " · " + languageName(issue.lang).split(" ")[0]}
+                " · " + t(short(issue.lang))}
             </small>
             <strong>{issue.word.replace(/\s+/g, " ")}</strong>
             <span>{issue.hint}</span>
@@ -99,32 +104,35 @@ export function ProofCard({
               <>
                 {!unchecked && <Check />}
                 {unchecked
-                  ? "This scene is in a language that can’t be checked."
+                  ? t("This scene is in a language that can’t be checked.")
                   : hidden.length
-                    ? "Nothing else to review in this scene."
-                    : "No spelling or grammar findings in this scene."}
+                    ? t("Nothing else to review in this scene.")
+                    : t("No spelling or grammar findings in this scene.")}
                 {!!checkedIn.length && (
                   <span>
-                    Checked in {namesOf(checkedIn)}.
+                    {t("Checked in {languages}.", {
+                      languages: namesOf(checkedIn),
+                    })}
                     {foreign &&
-                      " Some text is in a language that can’t be checked."}
+                      " " +
+                        t("Some text is in a language that can’t be checked.")}
                   </span>
                 )}
               </>
             ) : (
-              "Checking this scene…"
+              t("Checking this scene…")
             )}
           </p>
         )}
         {!!issue && (
           <>
             <output aria-live="polite">
-              {current + 1} of {issues.length}
+              {t("{n} of {total}", { n: current + 1, total: issues.length })}
             </output>
             <button
               className="icon"
-              title="Previous finding"
-              aria-label="Previous finding"
+              title={t("Previous finding")}
+              aria-label={t("Previous finding")}
               disabled={issues.length < 2}
               onClick={() => step(-1)}
             >
@@ -132,8 +140,8 @@ export function ProofCard({
             </button>
             <button
               className="icon"
-              title="Next finding"
-              aria-label="Next finding"
+              title={t("Next finding")}
+              aria-label={t("Next finding")}
               disabled={issues.length < 2}
               onClick={() => step(1)}
             >
@@ -143,8 +151,8 @@ export function ProofCard({
         )}
         <button
           className="icon"
-          title="Close proofreading"
-          aria-label="Close proofreading"
+          title={t("Close proofreading")}
+          aria-label={t("Close proofreading")}
           onClick={close}
         >
           <X />
@@ -152,7 +160,11 @@ export function ProofCard({
       </div>
       {issue ? (
         <>
-          <div className="proof-fixes" aria-label="Corrections" role="group">
+          <div
+            className="proof-fixes"
+            aria-label={t("Corrections")}
+            role="group"
+          >
             {fixes?.map((x, i) => (
               <button
                 key={x}
@@ -166,7 +178,7 @@ export function ProofCard({
             ))}
             {!fixes?.length && (
               <small>
-                {fixes ? "No suggestions" : "Looking for suggestions…"}
+                {fixes ? t("No suggestions") : t("Looking for suggestions…")}
               </small>
             )}
             {many && !!fixes?.length && (
@@ -176,39 +188,43 @@ export function ProofCard({
                   checked={everywhere}
                   onChange={(e) => all(e.target.checked)}
                 />
-                Change all {same.length}
+                {t("Change all {n}", { n: same.length })}
               </label>
             )}
           </div>
           <div className="proof-actions">
             <button
-              title="Don’t mention this again in this project on this device"
+              title={t(
+                "Don’t mention this again in this project on this device",
+              )}
               onClick={() => ignore(issue)}
             >
-              Ignore
+              {t("Ignore")}
             </button>
             {issue.kind !== "grammar" && (
-              <span role="group" aria-label="Add to dictionary">
-                <small>Add to dictionary</small>
+              <span role="group" aria-label={t("Add to dictionary")}>
+                <small>{t("Add to dictionary")}</small>
                 <button
-                  aria-label="Add to project dictionary"
-                  title="Accept this word in this project, for everyone who writes in it"
+                  aria-label={t("Add to project dictionary")}
+                  title={t(
+                    "Accept this word in this project, for everyone who writes in it",
+                  )}
                   onClick={() => accept(issue, "project")}
                 >
-                  Project
+                  {t("Project")}
                 </button>
                 <button
-                  aria-label="Add to general dictionary"
-                  title="Accept this word in all your projects"
+                  aria-label={t("Add to general dictionary")}
+                  title={t("Accept this word in all your projects")}
                   onClick={() => accept(issue, "general")}
                 >
-                  General
+                  {t("General", {}, "dictionary")}
                 </button>
               </span>
             )}
             <div className="grow" />
             <button className="quiet" onClick={options}>
-              Options…
+              {t("Options…")}
             </button>
           </div>
         </>
@@ -217,26 +233,28 @@ export function ProofCard({
           <div className="proof-fixes">
             {failed ? (
               <button className="primary" onClick={recheck}>
-                Try again
+                {t("Try again")}
               </button>
             ) : (
               next && (
                 <button className="primary" onClick={next}>
-                  Next scene
+                  {t("Next scene")}
                 </button>
               )
             )}
             {!!hidden.length && (
-              <button onClick={unhide}>Review {hidden.length} ignored</button>
+              <button onClick={unhide}>
+                {t("Review {n} ignored", { n: hidden.length })}
+              </button>
             )}
             {cut && (
               <small>
-                Only the first 200,000 characters of a scene are checked.
+                {t("Only the first 200,000 characters of a scene are checked.")}
               </small>
             )}
             <div className="grow" />
             <button className="quiet" onClick={options}>
-              Options…
+              {t("Options…")}
             </button>
           </div>
         </>

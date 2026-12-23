@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { diffArrays } from "diff";
 import { separateNotes } from "../shared/noteParts.ts";
 import { htmlText, tagAttributes } from "../shared/text.ts";
@@ -36,7 +37,11 @@ export function splitBlocks(html: string): Block[] {
       const alt = tagAttributes(/<img\b[^>]*>/i.exec(piece)?.[0] ?? "").get(
         "alt",
       );
-      text = (alt ? `[Picture: ${alt}] ` : "[Picture] ") + text;
+      text =
+        "[" +
+        (alt ? t("Picture: {text}", { text: alt }) : t("Picture")) +
+        "] " +
+        text;
     }
     if (text || /<(hr|img|table)\b/i.test(piece)) {
       blocks.push({ html: leading + piece, text });

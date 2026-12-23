@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mediaIds } from "../server/media.ts";
-import { decide, describe } from "../shared/conflicts.ts";
+import { decide } from "../shared/conflicts.ts";
+import { describe } from "../shared/questions.ts";
 import { merge3 } from "../shared/merge.ts";
 import {
   newAct,

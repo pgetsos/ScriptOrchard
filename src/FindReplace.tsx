@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import type { Entry, Project } from "../shared/model";
+import { list } from "./dates";
 import type { Studio } from "./store";
 import {
   carryOut,
@@ -32,8 +33,10 @@ import {
   shownKinds,
   usualKinds,
   type Kind,
+  type Label,
   type Target,
 } from "./places";
+import { number, plural, t } from "./i18n";
 
 type SearchJob = Extract<Job, { type: "search" }>;
 type Result = Found & {
@@ -43,10 +46,12 @@ type Result = Found & {
   project?: Project;
 };
 const nothing: Result = { matches: [], total: 0, counts: {}, error: "" };
-const count = (n: number) => n.toLocaleString();
-const plural = (n: number, one: string, many = one + "es") =>
-  count(n) + " " + (n === 1 ? one : many);
 const page = 300;
+const matches = (n: number) =>
+  plural(n, { one: "{n} match", other: "{n} matches" });
+/** Where a match is, such as "1.2 The lighthouse · Summary" */
+const written = (label: Label) =>
+  label.map((x) => (typeof x === "string" ? x : t(x))).join(" · ");
 
 /** A share between 0 and 1, shown only when something takes a while. */
 function useProgress() {
@@ -141,17 +146,22 @@ function useFinder(s: Studio, job: SearchJob | null, invalid = "") {
             carryOut(copy, plan);
           });
         return [
-          !n && !also && !plan.refused && !skipped ? "Nothing to replace." : "",
+          !n && !also && !plan.refused && !skipped
+            ? t("Nothing to replace.")
+            : "",
           skipped
-            ? plural(skipped, "text", "texts") +
-              " changed since the search and stayed as " +
-              (skipped === 1 ? "it is" : "they are") +
-              ". Search again to include " +
-              (skipped === 1 ? "it." : "them.")
+            ? plural(skipped, {
+                one: "{n} text changed since the search and stayed as it is. Search again to include it.",
+                other:
+                  "{n} texts changed since the search and stayed as they are. Search again to include them.",
+              })
             : "",
           plan.refused
-            ? plural(plan.refused, "match") +
-              " stayed, as the new text is too long there or not allowed as a name for game code."
+            ? plural(plan.refused, {
+                one: "{n} match stayed, as the new text is too long there or not allowed as a name for game code.",
+                other:
+                  "{n} matches stayed, as the new text is too long there or not allowed as a name for game code.",
+              })
             : "",
         ]
           .filter(Boolean)
@@ -201,44 +211,44 @@ function useSelection(result: Result, about: unknown) {
     },
   };
 }
-const movedNote =
-  "The text around a match changed, so every match is selected again.";
+const movedNote = () =>
+  t("The text around a match changed, so every match is selected again.");
 
 /** Open the place a match belongs to. */
-export function openTarget(s: Studio, t: Target) {
+export function openTarget(s: Studio, to: Target) {
   const game = (page: string) => {
-    s.setGame({ quest: t.type === "quest" ? t.id : undefined });
+    s.setGame({ quest: to.type === "quest" ? to.id : undefined });
     s.jump("Game", page);
   };
-  if (t.type === "scene" || t.type === "comment") s.go(t.id);
-  else if (t.type === "drafts") {
-    s.go(t.id);
+  if (to.type === "scene" || to.type === "comment") s.go(to.id);
+  else if (to.type === "drafts") {
+    s.go(to.id);
     s.open("Drafts");
-  } else if (t.type === "chapter") s.open("Chapter", t.id);
-  else if (t.type === "act") s.open("Act", t.id);
-  else if (t.type === "project") s.open("Project");
-  else if (t.type === "entry") s.open("Codex entry", t.id);
-  else if (t.type === "snippet") s.open("Snippet", t.id);
-  else if (t.type === "chat") s.assistant(t.id);
-  else if (t.type === "line") s.showLine(t.id);
-  else if (t.type === "event") s.jump("World", "Timeline");
-  else if (t.type === "map") s.jump("World", "Maps");
-  else if (t.type === "quest") game("Quests");
-  else if (t.type === "variable") game("State");
-  else if (t.type === "schedule") game("Schedules");
-  else if (t.type === "test") game("Routes");
-  else if (t.type === "workshop") s.jump("Workshop");
-  else if (t.type === "templates") {
+  } else if (to.type === "chapter") s.open("Chapter", to.id);
+  else if (to.type === "act") s.open("Act", to.id);
+  else if (to.type === "project") s.open("Project");
+  else if (to.type === "entry") s.open("Codex entry", to.id);
+  else if (to.type === "snippet") s.open("Snippet", to.id);
+  else if (to.type === "chat") s.assistant(to.id);
+  else if (to.type === "line") s.showLine(to.id);
+  else if (to.type === "event") s.jump("World", "Timeline");
+  else if (to.type === "map") s.jump("World", "Maps");
+  else if (to.type === "quest") game("Quests");
+  else if (to.type === "variable") game("State");
+  else if (to.type === "schedule") game("Schedules");
+  else if (to.type === "test") game("Routes");
+  else if (to.type === "workshop") s.jump("Workshop");
+  else if (to.type === "templates") {
     s.jump("Codex");
     s.setEntry("templates");
-  } else if (t.type === "outline-templates") s.open("Add to outline");
-  else if (t.type === "prompts") {
+  } else if (to.type === "outline-templates") s.open("Add to outline");
+  else if (to.type === "prompts") {
     s.open("Settings", "AI");
     s.setView("Settings:focus", "prompts");
-  } else if (t.type === "trash") {
+  } else if (to.type === "trash") {
     s.open("Settings", "Project");
     s.setView("Settings:focus", "trash");
-  } else if (t.type === "promise") {
+  } else if (to.type === "promise") {
     s.setBoard({ ...s.board, view: "Threads" });
     s.jump("Board");
   }
@@ -247,24 +257,25 @@ export function openTarget(s: Studio, t: Target) {
 /** One match. Hundreds of them stay as they are while someone types. */
 const Row = memo(function Row({
   match: m,
-  number,
+  order,
   picked,
   replacement,
   flip,
   visit,
 }: {
   match: Match;
-  number: number;
+  order: number;
   picked: boolean;
   replacement?: string;
   flip: (id: string) => void;
   visit: (target: Target) => void;
 }) {
+  const place = written(m.label);
   return (
     <div className="find-hit" role="listitem">
       <input
         type="checkbox"
-        aria-label={"Include match " + number + " in " + m.label}
+        aria-label={t("Include match {n} in {place}", { n: order, place })}
         checked={picked}
         onChange={() => flip(m.id)}
       />
@@ -281,14 +292,14 @@ const Row = memo(function Row({
         {m.after && m.after + "…"}
       </p>
       <button type="button" onClick={() => visit(m.target)}>
-        {m.kind} · {m.label}
+        {t(m.kind)} · {place}
       </button>
     </div>
   );
 });
 /** Matches with context and a checkbox each. Unchecked matches stay as they are. */
 function MatchList({
-  matches,
+  matches: shown,
   total,
   selection,
   select,
@@ -306,7 +317,7 @@ function MatchList({
   visit: (target: Target) => void;
 }) {
   const chosen = countPicked(selection, total);
-  const hidden = total - matches.length;
+  const hidden = total - shown.length;
   const now = useRef({ selection, select, visit });
   now.current = { selection, select, visit };
   const flip = useCallback(
@@ -329,7 +340,10 @@ function MatchList({
                 select({ all: chosen !== total, except: new Set() })
               }
             />
-            Select all {plural(total, "match")}
+            {plural(total, {
+              one: "Select all {n} match",
+              other: "Select all {n} matches",
+            })}
           </label>
           {hidden > 0 && (
             <button
@@ -338,21 +352,21 @@ function MatchList({
               onClick={() =>
                 select({
                   all: false,
-                  except: new Set(matches.map((m) => m.id)),
+                  except: new Set(shown.map((m) => m.id)),
                 })
               }
             >
-              Select only the {count(matches.length)} shown
+              {t("Select only the {n} shown", { n: shown.length })}
             </button>
           )}
         </div>
       )}
-      <div className="find-results" role="list" aria-label="Matches">
-        {matches.map((m, i) => (
+      <div className="find-results" role="list" aria-label={t("Matches")}>
+        {shown.map((m, i) => (
           <Row
             key={m.id}
             match={m}
-            number={i + 1}
+            order={i + 1}
             picked={isPicked(selection, m.id)}
             replacement={replacement}
             flip={flip}
@@ -363,11 +377,18 @@ function MatchList({
       {hidden > 0 && (
         <div className="flow">
           <small>
-            Showing the first {count(matches.length)} of {count(total)}. The
-            rest are {selection.all ? "selected too" : "not selected"}.
+            {selection.all
+              ? t(
+                  "Showing the first {shown} of {total}. The rest are selected too.",
+                  { shown: shown.length, total },
+                )
+              : t(
+                  "Showing the first {shown} of {total}. The rest are not selected.",
+                  { shown: shown.length, total },
+                )}
           </small>
           <button type="button" onClick={more}>
-            Show {count(Math.min(page, hidden))} more
+            {t("Show {n} more", { n: Math.min(page, hidden) })}
           </button>
         </div>
       )}
@@ -406,30 +427,27 @@ function Places({
   );
   // Dialogue stays in the project while the game tools are switched off.
   const away = game ? 0 : (counts.Dialogue ?? 0) + (counts["Game code"] ?? 0);
-  const list = (kinds: Kind[]) =>
-    kinds
-      .map((kind) => count(counts[kind]!) + " in " + kind)
-      .join(", ")
-      .replace(/, ([^,]*)$/, " and $1");
   return (
     <>
       <select
-        aria-label="Search scope"
+        aria-label={t("Search scope")}
         value={scope.name}
         disabled={busy}
         onChange={(e) =>
           setScope({ name: e.target.value, chosen: chosen.slice() })
         }
       >
-        <option value="All">Everywhere</option>
+        <option value="All">{t("Everywhere")}</option>
         {shownKinds(game).map((kind) => (
-          <option key={kind}>{kind}</option>
+          <option key={kind} value={kind}>
+            {t(kind)}
+          </option>
         ))}
-        <option value="Choose">Choose places…</option>
+        <option value="Choose">{t("Choose places…")}</option>
       </select>
       {scope.name === "Choose" && (
         <fieldset className="find-places" disabled={busy}>
-          <legend>Places to search</legend>
+          <legend>{t("Places to search")}</legend>
           {shownKinds(game).map((kind, i) => (
             <label key={kind}>
               <input
@@ -446,22 +464,30 @@ function Places({
                 }
               />
               <span>
-                {kind}
-                {!!counts[kind] && " (" + count(counts[kind]) + ")"}
+                {t(kind)}
+                {!!counts[kind] && " (" + number(counts[kind]) + ")"}
               </span>
-              <small id={id + i}>{places[kind].covers}.</small>
+              <small id={id + i}>{t(places[kind].covers)}.</small>
             </label>
           ))}
           <small>
-            Never searched or changed: IDs, links between items, categories,
-            types, statuses, dates, names of commenters, media, recorded takes,
-            approved translations and the project dictionary.
+            {t(
+              "Never searched or changed: IDs, links between items, categories, types, statuses, dates, names of commenters, media, recorded takes, approved translations and the project dictionary.",
+            )}
           </small>
         </fieldset>
       )}
       {others.length > 0 && (
         <div className="flow find-others">
-          <small>Not searched: {list(others)}.</small>
+          <small>
+            {t("Not searched: {places}.", {
+              places: list(
+                others.map((kind) =>
+                  t("{n} in {place}", { n: counts[kind]!, place: t(kind) }),
+                ),
+              ),
+            })}
+          </small>
           <button
             type="button"
             className="link"
@@ -470,15 +496,17 @@ function Places({
               setScope({ name: "Choose", chosen: [...chosen, ...others] })
             }
           >
-            Search there too
+            {t("Search there too")}
           </button>
         </div>
       )}
       {away > 0 && (
         <small>
-          {plural(away, "match")} in dialogue and quests{" "}
-          {away === 1 ? "stays" : "stay"} as {away === 1 ? "it is" : "they are"}
-          . Turn on the game tools to include {away === 1 ? "it" : "them"}.
+          {plural(away, {
+            one: "{n} match in dialogue and quests stays as it is. Turn on the game tools to include it.",
+            other:
+              "{n} matches in dialogue and quests stay as they are. Turn on the game tools to include them.",
+          })}
         </small>
       )}
     </>
@@ -535,14 +563,15 @@ export function FindReplace({ s }: { s: Studio }) {
     try {
       await s.save("Snapshot");
       say(
-        await replace(
-          replacement,
-          selection,
-          (n) => "Replaced " + plural(n, "match"),
+        await replace(replacement, selection, (n) =>
+          plural(n, {
+            one: "Replaced {n} match",
+            other: "Replaced {n} matches",
+          }),
         ),
       );
     } catch (e: any) {
-      say(e.message);
+      say(t(e));
     }
   }
   const toggleOption = (k: keyof FindOptions, label: string) => (
@@ -558,33 +587,37 @@ export function FindReplace({ s }: { s: Studio }) {
   );
   return (
     <section className="stack find-replace">
-      <h2>Find and replace</h2>
+      <h2>{t("Find and replace")}</h2>
       <small>
-        Searches the whole project except chats, saved drafts, the trash
-        {gameTools ? " and names your game code uses" : ""}. Choose places to
-        include them. Formatting and Codex links are kept.
+        {gameTools
+          ? t(
+              "Searches the whole project except chats, saved drafts, the trash and names your game code uses. Choose places to include them. Formatting and Codex links are kept.",
+            )
+          : t(
+              "Searches the whole project except chats, saved drafts and the trash. Choose places to include them. Formatting and Codex links are kept.",
+            )}
       </small>
       <input
         type="search"
-        placeholder="Find text"
-        aria-label="Find text"
+        placeholder={t("Find text")}
+        aria-label={t("Find text")}
         value={query}
         readOnly={busy}
         aria-invalid={!!result.error}
         onChange={(e) => setQuery(e.target.value)}
       />
       <input
-        placeholder="Replace with"
-        aria-label="Replace with"
+        placeholder={t("Replace with")}
+        aria-label={t("Replace with")}
         value={replacement}
         disabled={viewer}
         readOnly={busy}
         onChange={(e) => setReplacement(e.target.value)}
       />
       <div className="find-options">
-        {toggleOption("matchCase", "Match case")}
-        {toggleOption("wholeWord", "Whole word")}
-        {toggleOption("regex", "Regular expression")}
+        {toggleOption("matchCase", t("Match case"))}
+        {toggleOption("wholeWord", t("Whole word"))}
+        {toggleOption("regex", t("Regular expression"))}
         <Places
           s={s}
           scope={scope}
@@ -594,17 +627,13 @@ export function FindReplace({ s }: { s: Studio }) {
         />
       </div>
       <small role="status">
-        {result.error ||
-          (deferred
-            ? pending
-              ? "Searching…"
-              : plural(result.total, "match")
-            : "")}
+        {t(result.error) ||
+          (deferred ? (pending ? t("Searching…") : matches(result.total)) : "")}
       </small>
-      <Progress label={busy ? "Replacing" : "Searching"} share={share} />
+      <Progress label={busy ? t("Replacing") : t("Searching")} share={share} />
       {options.regex && (
         <small>
-          Use $1 or $&lt;name&gt; in the replacement for captured groups.
+          {t("Use $1 or $<name> in the replacement for captured groups.")}
         </small>
       )}
       {!viewer && (
@@ -614,17 +643,19 @@ export function FindReplace({ s }: { s: Studio }) {
             disabled={!result.total || wait}
             onClick={() => apply(everything)}
           >
-            Replace all ({count(result.total)})
+            {t("Replace all ({n})", { n: result.total })}
           </button>
           <button
             disabled={!chosen || chosen === result.total || wait}
             onClick={() => apply(selection)}
           >
-            Replace selected ({count(chosen)})
+            {t("Replace selected ({n})", { n: chosen })}
           </button>
         </div>
       )}
-      {(message || moved) && <small role="alert">{message || movedNote}</small>}
+      {(message || moved) && (
+        <small role="alert">{message || movedNote()}</small>
+      )}
       <MatchList
         matches={result.matches}
         total={result.total}
@@ -693,12 +724,18 @@ export function RenameEverywhere({
   async function apply() {
     const next = name.trim();
     const rename = (p: Project) => setName(p, entry.id, next);
+    const names = { old: old || t("entry"), new: next };
     const notice = (n: number) =>
-      "Renamed " +
-      (old || "entry") +
-      " to " +
-      next +
-      (n ? " · replaced " + plural(n, "mention", "mentions") : "");
+      n
+        ? plural(
+            n,
+            {
+              one: "Renamed {old} to {new} · replaced {n} mention",
+              other: "Renamed {old} to {new} · replaced {n} mentions",
+            },
+            names,
+          )
+        : t("Renamed {old} to {new}", names);
     try {
       if (!chosen) s.undoable(notice(0), rename);
       else {
@@ -707,7 +744,7 @@ export function RenameEverywhere({
       }
       close();
     } catch (e: any) {
-      say(e.message);
+      say(t(e));
     }
   }
   const leave = () => !busy && close();
@@ -715,7 +752,11 @@ export function RenameEverywhere({
     <dialog
       ref={ref}
       className="wide find-replace"
-      aria-label={"Rename " + (old || "entry") + " everywhere"}
+      aria-label={
+        old
+          ? t("Rename {name} everywhere", { name: old })
+          : t("Rename entry everywhere")
+      }
       onClose={() => {
         if (ref.current?.isConnected && !ref.current.open) close();
       }}
@@ -731,9 +772,9 @@ export function RenameEverywhere({
           void apply();
         }}
       >
-        <h2>Rename everywhere</h2>
+        <h2>{t("Rename everywhere")}</h2>
         <label>
-          New name
+          {t("New name")}
           <input
             value={name}
             autoFocus
@@ -751,23 +792,27 @@ export function RenameEverywhere({
           />
         </div>
         <small role="status">
-          {result.error ||
+          {t(result.error) ||
             (!old.trim()
-              ? "This entry has no name yet."
+              ? t("This entry has no name yet.")
               : pending
-                ? "Searching…"
+                ? t("Searching…")
                 : plural(
                     result.total,
-                    "whole-word mention",
-                    "whole-word mentions",
-                  ) +
-                  " of “" +
-                  old +
-                  "” (matching case) outside this entry's name.")}
+                    {
+                      one: "{n} whole-word mention of “{name}” (matching case) outside this entry's name.",
+                      other:
+                        "{n} whole-word mentions of “{name}” (matching case) outside this entry's name.",
+                    },
+                    { name: old },
+                  ))}
         </small>
-        <Progress label={busy ? "Replacing" : "Searching"} share={share} />
+        <Progress
+          label={busy ? t("Replacing") : t("Searching")}
+          share={share}
+        />
         {(message || moved) && (
-          <small role="alert">{message || movedNote}</small>
+          <small role="alert">{message || movedNote()}</small>
         )}
         <MatchList
           matches={result.matches}
@@ -784,11 +829,14 @@ export function RenameEverywhere({
         <div className="flow">
           <button className="primary" disabled={!valid || pending || busy}>
             {chosen
-              ? "Rename and replace " + plural(chosen, "mention", "mentions")
-              : "Rename only"}
+              ? plural(chosen, {
+                  one: "Rename and replace {n} mention",
+                  other: "Rename and replace {n} mentions",
+                })
+              : t("Rename only")}
           </button>
           <button type="button" disabled={busy} onClick={close}>
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
       </form>

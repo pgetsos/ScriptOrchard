@@ -17,6 +17,7 @@ import {
 } from "./proofMarks";
 import { ProofMenu } from "./ProofMenu";
 import { proofLanguage } from "../shared/languages";
+import { plural, t } from "./i18n";
 import type { Studio } from "./store";
 import { replaceSpot } from "./textPlaces";
 import { useCheck } from "./useCheck";
@@ -28,12 +29,12 @@ import { wordAt } from "./wordAt";
 export function ProofreadButton({ s, editor }: { s: Studio; editor: Editor }) {
   const state = useProof(editor);
   const n = state.marks || state.open ? shown(state).length : 0;
-  const found = n === 1 ? "1 finding" : n + " findings";
+  const found = plural(n, { one: "{n} finding", other: "{n} findings" });
   return (
     <button
       className="proof-open"
-      title={"Proofread (F7)" + (n ? " · " + found : "")}
-      aria-label={"Proofread" + (n ? ", " + found : "")}
+      title={t("Proofread (F7)") + (n ? " · " + found : "")}
+      aria-label={t("Proofread") + (n ? ", " + found : "")}
       aria-pressed={s.proofing}
       onClick={() => s.proofread(!s.proofing)}
     >

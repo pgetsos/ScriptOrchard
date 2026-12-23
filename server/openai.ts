@@ -1,3 +1,4 @@
+import { message, problem, refusal } from "../shared/message.ts";
 import { stripTags } from "../shared/text.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { can, type Role } from "./access.ts";
@@ -92,12 +93,20 @@ async function reason(r: Response) {
   }
   return detail.replace(/\s+/g, " ").trim().slice(0, 240);
 }
-const upstream = (status: number, detail: string) =>
-  "The AI endpoint returned " +
-  status +
-  (detail ? ": " + detail.replace(/\.$/, "") : "") +
-  "." +
-  (status === 401 || status === 403 ? " Check the API key." : "");
+function upstream(status: number, detail: string) {
+  const values = { status, detail: detail.replace(/\.$/, "") };
+  const key = status === 401 || status === 403;
+  if (!detail)
+    return key
+      ? message("The AI endpoint returned {status}. Check the API key.", values)
+      : message("The AI endpoint returned {status}.", values);
+  return key
+    ? message(
+        "The AI endpoint returned {status}: {detail}. Check the API key.",
+        values,
+      )
+    : message("The AI endpoint returned {status}: {detail}.", values);
+}
 const purpose = "openai-api-key";
 /** Moves a saved API key from one workspace key to another. */
 export function resealEndpoint(db: DatabaseSync, from: string, to: string) {
@@ -158,10 +167,10 @@ export function openai(
       redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
-    const refusal = unusable(r);
-    if (refusal) {
+    const unfit = unusable(r);
+    if (unfit) {
       await r.body?.cancel();
-      throw Error(refusal);
+      throw Error(unfit);
     }
     let names: string[];
     if (!r.ok) {
@@ -169,7 +178,10 @@ export function openai(
       // Some hosted APIs have no model list. Use the allowlist there.
       if (c.models.length && (r.status === 404 || r.status === 405))
         names = c.models;
-      else throw Error(upstream(r.status, detail));
+      else {
+        const { text, values } = upstream(r.status, detail);
+        throw problem(text, values);
+      }
     } else {
       const data = await readJson(r);
       const ids = (
@@ -258,24 +270,22 @@ export function openai(
         model,
         error,
       });
-      return {
-        error:
-          error instanceof Error && error.name === "TimeoutError"
-            ? "The AI endpoint did not answer in time."
-            : "Could not reach the AI endpoint at " +
-              new URL(c.baseUrl).host +
-              ". Check the address and that the service is running.",
-      };
+      return error instanceof Error && error.name === "TimeoutError"
+        ? { error: "The AI endpoint did not answer in time." }
+        : refusal(
+            "Could not reach the AI endpoint at {host}. Check the address and that the service is running.",
+            { host: new URL(c.baseUrl).host },
+          );
     }
-    const refusal = unusable(r);
-    if (refusal) {
+    const unfit = unusable(r);
+    if (unfit) {
       await r.body?.cancel();
       log("warn", "AI endpoint gave no usable answer", {
         endpoint: c.baseUrl,
         model,
         status: r.status,
       });
-      return { error: refusal };
+      return { error: unfit };
     }
     if (!r.ok) {
       const detail = await reason(r);
@@ -285,7 +295,8 @@ export function openai(
         status: r.status,
         detail,
       });
-      return { error: upstream(r.status, detail) };
+      const { text, values } = upstream(r.status, detail);
+      return refusal(text, values);
     }
     if (!/text\/event-stream/i.test(r.headers.get("content-type") || "")) {
       // Some servers ignore stream:true and answer with one JSON object.
@@ -341,9 +352,9 @@ export function openai(
               detail,
             });
             await reader.cancel().catch(() => {});
-            return {
-              error: "The AI endpoint stopped with an error: " + detail,
-            };
+            return refusal("The AI endpoint stopped with an error: {detail}", {
+              detail,
+            });
           }
           const choice = part?.choices?.[0];
           const text = choice?.delta?.content ?? choice?.message?.content;

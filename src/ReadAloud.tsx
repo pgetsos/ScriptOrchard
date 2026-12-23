@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { languageName } from "./dates";
 import { textLanguage } from "./direction";
 import { keep, recallText } from "./local";
 import { movesOf } from "./changedText";
@@ -27,6 +28,7 @@ import {
 import type { Studio } from "./store";
 import { spotOf, textPlaces } from "./textPlaces";
 import { goesOn, readNext } from "./useReadAloud";
+import { locale, number, t } from "./i18n";
 
 /** The sentence being read, and the selection to stay in. */
 type Place = Part & { within?: Part };
@@ -79,13 +81,7 @@ const wordsOf = (doc: PMNode, { from, to }: Part) =>
     .replaceAll("\u00ad", "");
 
 const speeds = [0.75, 1, 1.25, 1.5, 2];
-const languageName = (tag: string) => {
-  try {
-    return new Intl.DisplayNames("en", { type: "language" }).of(tag) ?? tag;
-  } catch {
-    return tag;
-  }
-};
+
 type Now = {
   voice?: SpeechSynthesisVoice;
   speed: number;
@@ -185,13 +181,13 @@ export function ReadAloud({
       release(self);
       mark(null);
       play(false);
-      if (within) return tell("That was the selection.");
+      if (within) return tell(t("That was the selection."));
       const { rows, go } = now.current.s,
         i = rows.findIndex((r) => r.scene.id === scene),
         after = rows[i + 1];
-      if (second) return tell("That was the end of the scene.");
+      if (second) return tell(t("That was the end of the scene."));
       if (!after || after.chapter.id !== rows[i].chapter.id)
-        return tell("That was the end of the chapter.");
+        return tell(t("That was the end of the chapter."));
       readNext(after.scene.id, !!box.current?.contains(document.activeElement));
       go(after.scene.id);
     }
@@ -221,10 +217,10 @@ export function ReadAloud({
         play(false);
         tell(
           why === "not-allowed"
-            ? "The browser waits for you. Press Read to start."
+            ? t("The browser waits for you. Press Read to start.")
             : why === "network"
-              ? "This voice is online and can’t be reached. Choose another."
-              : "The voice didn’t speak. Try again, or choose another.",
+              ? t("This voice is online and can’t be reached. Choose another.")
+              : t("The voice didn’t speak. Try again, or choose another."),
         );
       },
       stopped: () => play(false),
@@ -312,19 +308,28 @@ export function ReadAloud({
   }, []);
 
   const online = voice && !voice.localService;
+  const named = { language: languageName(language, locale, "dialect") };
   const problem = !voices
-    ? "Looking for a voice…"
+    ? t("Looking for a voice…")
     : !voices.length
-      ? "This browser has no voice. Add one in the speech settings of your system, or use another browser."
+      ? t(
+          "This browser has no voice. Add one in the speech settings of your system, or use another browser.",
+        )
       : voice
         ? ""
         : same.length
-          ? `The voices for ${languageName(language)} are online and get the text that they read. Choose one to start.`
-          : `There is no voice for ${languageName(language)} here. Add one in the speech settings of your system, or choose another.`;
+          ? t(
+              "The voices for {language} are online and get the text that they read. Choose one to start.",
+              named,
+            )
+          : t(
+              "There is no voice for {language} here. Add one in the speech settings of your system, or choose another.",
+              named,
+            );
   const options = (list: SpeechSynthesisVoice[]) =>
     list.map((v) => (
       <option key={v.voiceURI} value={v.voiceURI}>
-        {v.name + (v.localService ? "" : " (online)")}
+        {v.localService ? v.name : t("{name} (online)", { name: v.name })}
       </option>
     ));
   return (
@@ -332,15 +337,15 @@ export function ReadAloud({
       role="group"
       ref={box}
       className="read-aloud"
-      aria-label="Read aloud"
+      aria-label={t("Read aloud")}
       tabIndex={-1}
     >
       <div>
         <button
           title={
             second
-              ? "From the start of the scene"
-              : "From the start of the chapter"
+              ? t("From the start of the scene")
+              : t("From the start of the chapter")
           }
           disabled={!voice}
           onClick={reader.fromStart}
@@ -348,7 +353,7 @@ export function ReadAloud({
           <ChevronsLeft />
         </button>
         <button
-          title="Previous sentence"
+          title={t("Previous sentence")}
           disabled={!voice}
           onClick={() => reader.skip(-1)}
         >
@@ -356,14 +361,14 @@ export function ReadAloud({
         </button>
         <button
           className="accent"
-          title={playing ? "Pause" : "Read"}
+          title={playing ? t("Pause") : t("Read")}
           disabled={!voice}
           onClick={playing ? reader.pause : reader.resume}
         >
           {playing ? <Pause /> : <Play />}
         </button>
         <button
-          title="Next sentence"
+          title={t("Next sentence")}
           disabled={!voice}
           onClick={() => reader.skip(1)}
         >
@@ -373,7 +378,7 @@ export function ReadAloud({
       {!!voices?.length && (
         <>
           <select
-            aria-label="Voice"
+            aria-label={t("Voice")}
             value={voice?.voiceURI ?? ""}
             onChange={(e) => {
               const uri = e.target.value;
@@ -387,20 +392,20 @@ export function ReadAloud({
           >
             {!voice && (
               <option value="" disabled>
-                Choose a voice
+                {t("Choose a voice")}
               </option>
             )}
             {same.length > 0 && (
-              <optgroup label={languageName(language)}>
-                {options(same)}
-              </optgroup>
+              <optgroup label={named.language}>{options(same)}</optgroup>
             )}
             {others.length > 0 && (
-              <optgroup label="Other languages">{options(others)}</optgroup>
+              <optgroup label={t("Other languages")}>
+                {options(others)}
+              </optgroup>
             )}
           </select>
           <select
-            aria-label="Speed"
+            aria-label={t("Speed")}
             value={speed}
             onChange={(e) => {
               const chosen = Number(e.target.value);
@@ -412,20 +417,20 @@ export function ReadAloud({
           >
             {speeds.map((x) => (
               <option key={x} value={x}>
-                {x}×
+                {number(x)}×
               </option>
             ))}
           </select>
         </>
       )}
-      <button title="Stop reading aloud" onClick={close}>
+      <button title={t("Stop reading aloud")} onClick={close}>
         <X />
       </button>
       <small role="status">
         {problem ||
           note ||
           (online
-            ? "This voice is online and gets the text that it reads."
+            ? t("This voice is online and gets the text that it reads.")
             : "")}
       </small>
     </div>

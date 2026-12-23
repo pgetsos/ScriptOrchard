@@ -1,10 +1,27 @@
+import { message, type Message } from "../shared/message.ts";
 import { outline, type Project, type Scene } from "../shared/model.ts";
 
 // Where project-wide search looks. tests/find-places.test.ts walks the project
 // schema and fails when a text is neither listed here nor in `leftAlone`, so a
 // new field can't be forgotten.
 
-export type Kind = keyof typeof places;
+// i18n
+export const kinds = [
+  "Scenes",
+  "Planning",
+  "Codex",
+  "Snippets",
+  "World",
+  "Comments",
+  "Assistant",
+  "Dialogue",
+  "Title page",
+  "Chats",
+  "Drafts",
+  "Trash",
+  "Game code",
+] as const;
+export type Kind = (typeof kinds)[number];
 type Place = {
   /** What it covers, in the words of the interface. */
   covers: string;
@@ -12,7 +29,8 @@ type Place = {
   extra?: boolean;
   game?: boolean;
 };
-export const places = {
+// i18n: covers
+export const places: Record<Kind, Place> = {
   Scenes: {
     covers: "Text, footnotes, picture descriptions, titles and summaries",
   },
@@ -51,14 +69,12 @@ export const places = {
     extra: true,
     game: true,
   },
-} satisfies Record<string, Place>;
-export const kinds = Object.keys(places) as Kind[];
-const place = (kind: Kind): Place => places[kind];
+};
 export const shownKinds = (game: boolean) =>
-  kinds.filter((kind) => game || !place(kind).game);
+  kinds.filter((kind) => game || !places[kind].game);
 /** Where "Everywhere" looks. */
 export const usualKinds = (game: boolean) =>
-  shownKinds(game).filter((kind) => !place(kind).extra);
+  shownKinds(game).filter((kind) => !places[kind].extra);
 
 /**
  * Text that search never shows or changes, by its path in the project. "*" is
@@ -252,10 +268,12 @@ type Rules = {
   /** Comments on this text, which quote the passage they are about. */
   comments?: Scene["comments"];
 };
+/** Where a text is: names from the project, and words of the interface. */
+export type Label = (string | Message)[];
 export type Field = Rules & {
   key: string;
   kind: Kind;
-  label: string;
+  label: Label;
   html: boolean;
   target: Target;
   get: () => string;
@@ -274,7 +292,7 @@ export function fields(p: Project): Field[] {
   let within: {
     kind: Kind;
     key: string;
-    label: string;
+    label: Label;
     target: Target;
   } | null = null;
   function add(
@@ -282,7 +300,7 @@ export function fields(p: Project): Field[] {
     prop: string | number,
     key: string,
     kind: Kind,
-    label: string,
+    label: Label,
     target: Target,
     rules: Rules = {},
   ) {
@@ -290,7 +308,7 @@ export function fields(p: Project): Field[] {
     if (within) {
       ({ kind, target } = within);
       key = within.key + key;
-      label = within.label + label;
+      label = [...within.label, ...label];
     }
     // Old projects can hold two items with the same ID.
     while (keys.has(key)) key += "~";
@@ -312,21 +330,31 @@ export function fields(p: Project): Field[] {
   );
 
   type Acts = Project["acts"];
-  function sceneFields(x: Scene, name: string) {
+  const sceneName = (place: string, title: string): Label => [
+    title ? place + " " + title : message("{place} Untitled scene", { place }),
+  ];
+  function sceneFields(x: Scene, name: Label) {
     const where: Target = { type: "scene", id: x.id },
       k = "scene:" + x.id + ":";
-    add(x, "title", k + "title", "Scenes", name + " · Title", where);
+    add(x, "title", k + "title", "Scenes", [...name, message("Title")], where);
     add(x, "body", k + "body", "Scenes", name, where, {
       html: x.html,
       comments: x.comments,
     });
-    add(x, "summary", k + "summary", "Scenes", name + " · Summary", where);
+    add(
+      x,
+      "summary",
+      k + "summary",
+      "Scenes",
+      [...name, message("Summary")],
+      where,
+    );
     for (const [prop, title] of [
-      ["beats", "Beats"],
-      ["threads", "Plot threads"],
-      ["labels", "Labels"],
-    ])
-      add(x, prop, k + prop, "Planning", name + " · " + title, where);
+      ["beats", message("Beats")],
+      ["threads", message("Plot threads")],
+      ["labels", message("Labels")],
+    ] as const)
+      add(x, prop, k + prop, "Planning", [...name, title], where);
     // A location may hold an entry ID instead of a name.
     if (!entryIds.has(x.location ?? "") && !uuid.test(x.location ?? ""))
       add(
@@ -334,20 +362,20 @@ export function fields(p: Project): Field[] {
         "location",
         k + "location",
         "Planning",
-        name + " · Location",
+        [...name, message("Location")],
         where,
       );
     for (const n of x.comments || []) {
       const at: Target = { type: "comment", id: x.id },
         key = k + "comment:" + n.id;
-      add(n, "body", key, "Comments", name + " · Comment", at);
+      add(n, "body", key, "Comments", [...name, message("Comment")], at);
       for (const r of n.replies || [])
         add(
           r,
           "body",
           key + ":" + r.id,
           "Comments",
-          name + " · Reply to a comment",
+          [...name, message("Reply to a comment")],
           at,
         );
     }
@@ -358,12 +386,17 @@ export function fields(p: Project): Field[] {
         "body",
         k + "tracking",
         "Drafts",
-        name + " · Before tracked changes",
+        [...name, message("Before tracked changes")],
         drafts,
         { html: x.tracking.html },
       );
     for (const d of x.drafts || []) {
-      const draft = name + " · Draft “" + (d.title || "Untitled") + "”";
+      const draft = [
+        ...name,
+        d.title
+          ? message("Draft “{title}”", { title: d.title })
+          : message("Draft “Untitled”"),
+      ];
       add(d, "title", k + "draft-title:" + d.id, "Drafts", draft, drafts);
       add(d, "body", k + "draft:" + d.id, "Drafts", draft, drafts, {
         html: d.html,
@@ -372,58 +405,92 @@ export function fields(p: Project): Field[] {
   }
   function actField(a: Acts[number]) {
     const where: Target = { type: "act", id: a.id };
-    add(a, "title", "act:" + a.id + ":title", "Planning", "Act title", where);
+    add(
+      a,
+      "title",
+      "act:" + a.id + ":title",
+      "Planning",
+      [message("Act title")],
+      where,
+    );
   }
-  function chapterFields(c: Acts[number]["chapters"][number], name: string) {
+  function chapterFields(c: Acts[number]["chapters"][number], name: Label) {
     const where: Target = { type: "chapter", id: c.id },
       k = "chapter:" + c.id + ":";
-    add(c, "title", k + "title", "Planning", name + " · Title", where);
-    add(c, "recap", k + "recap", "Planning", name + " · Recap", where);
+    add(
+      c,
+      "title",
+      k + "title",
+      "Planning",
+      [...name, message("Title")],
+      where,
+    );
+    add(
+      c,
+      "recap",
+      k + "recap",
+      "Planning",
+      [...name, message("Recap")],
+      where,
+    );
   }
   function entryFields(e: Project["entries"][number]) {
-    const name = e.title || "Untitled entry",
+    const name = [e.title || message("Untitled entry")],
       where: Target = { type: "entry", id: e.id },
       k = "entry:" + e.id + ":";
-    const put = (o: any, prop: string | number, key: string, label: string) =>
-      add(o, prop, k + key, "Codex", name + " · " + label, where);
-    put(e, "title", "title", "Name");
-    e.aliases.forEach((_, i) => put(e.aliases, i, "alias:" + i, "Alias"));
-    e.tags.forEach((_, i) => put(e.tags, i, "tag:" + i, "Tag"));
-    put(e, "body", "body", "Description");
-    put(e, "voice", "voice", "Voice");
+    const put = (
+      o: any,
+      prop: string | number,
+      key: string,
+      label: Label[number],
+    ) => add(o, prop, k + key, "Codex", [...name, label], where);
+    put(e, "title", "title", message("Name"));
+    e.aliases.forEach((_, i) =>
+      put(e.aliases, i, "alias:" + i, message("Alias")),
+    );
+    e.tags.forEach((_, i) => put(e.tags, i, "tag:" + i, message("Tag")));
+    put(e, "body", "body", message("Description"));
+    put(e, "voice", "voice", message("Voice"));
     for (const f of e.fields || []) {
-      put(f, "name", "field-name:" + f.id, "Field name");
-      put(f, "value", "field:" + f.id, f.name || "Field");
+      put(f, "name", "field-name:" + f.id, message("Field name"));
+      put(f, "value", "field:" + f.id, f.name || message("Field"));
     }
     for (const f of e.knowledge || [])
-      put(f, "body", "knowledge:" + f.id, "Learned fact");
+      put(f, "body", "knowledge:" + f.id, message("Learned fact"));
     for (const f of e.progression || [])
-      put(f, "body", "progression:" + f.id, "Turning point");
+      put(f, "body", "progression:" + f.id, message("Turning point"));
     for (const f of e.relations || [])
-      put(f, "description", "relation:" + f.id, "Relationship");
+      put(f, "description", "relation:" + f.id, message("Relationship"));
   }
   function snippetFields(x: Project["snippets"][number]) {
     const where: Target = { type: "snippet", id: x.id },
       k = "snippet:" + x.id + ":",
-      name = x.title || "Untitled snippet";
-    add(x, "title", k + "title", "Snippets", name + " · Title", where);
+      name = [x.title || message("Untitled snippet")];
+    add(
+      x,
+      "title",
+      k + "title",
+      "Snippets",
+      [...name, message("Title")],
+      where,
+    );
     add(x, "body", k + "body", "Snippets", name, where);
   }
   function chatFields(x: Project["chats"][number]) {
     const where: Target = { type: "chat", id: x.id },
       k = "chat:" + x.id + ":",
-      name = x.title || "Untitled chat";
-    add(x, "title", k + "title", "Chats", name + " · Title", where);
+      name = [x.title || message("Untitled chat")];
+    add(x, "title", k + "title", "Chats", [...name, message("Title")], where);
     x.messages.forEach((m, i) => {
-      const who = m.role === "user" ? "You" : "Assistant";
-      add(m, "content", k + i, "Chats", name + " · " + who, where);
+      const who = message(m.role === "user" ? "You" : "Assistant");
+      add(m, "content", k + i, "Chats", [...name, who], where);
       m.versions?.forEach((v, j) =>
         add(
           v,
           "content",
           k + i + ":" + j,
           "Chats",
-          name + " · Another answer",
+          [...name, message("Another answer")],
           where,
         ),
       );
@@ -431,18 +498,26 @@ export function fields(p: Project): Field[] {
   }
 
   const project: Target = { type: "project", id: "" };
-  add(p, "title", "project:title", "Planning", "Project title", project);
+  add(
+    p,
+    "title",
+    "project:title",
+    "Planning",
+    [message("Project title")],
+    project,
+  );
   for (const a of p.acts) actField(a);
   let n = 0;
   for (const a of p.acts)
-    for (const c of a.chapters) chapterFields(c, "Chapter " + ++n);
+    for (const c of a.chapters)
+      chapterFields(c, [message("Chapter {n}", { n: String(++n) })]);
   for (const r of outline(p))
     sceneFields(
       r.scene,
-      r.n + "." + (r.si + 1) + " " + (r.scene.title.trim() || "Untitled scene"),
+      sceneName(r.n + "." + (r.si + 1), r.scene.title.trim()),
     );
   for (const t of p.structures || []) {
-    const name = "Outline template · " + (t.title || "Untitled"),
+    const name = [message("Outline template"), t.title || message("Untitled")],
       where: Target = { type: "outline-templates", id: t.id };
     add(t, "title", "structure:" + t.id + ":title", "Planning", name, where);
     add(t, "body", "structure:" + t.id + ":body", "Planning", name, where);
@@ -458,7 +533,7 @@ export function fields(p: Project): Field[] {
       "note",
       "connection:" + c.id + ":note",
       "Codex",
-      link(c) + " · Relationship note",
+      [link(c), message("Relationship note")],
       { type: "entry", id: c.source },
     );
   for (const h of p.relationshipHistory || [])
@@ -468,12 +543,12 @@ export function fields(p: Project): Field[] {
         "note",
         "history:" + h.id + ":" + i,
         "Codex",
-        link(l) + " · Earlier relationship note",
+        [link(l), message("Earlier relationship note")],
         { type: "entry", id: l.source },
       ),
     );
   for (const t of p.templates || []) {
-    const name = "Entry template · " + (t.title || "Untitled"),
+    const name = [message("Entry template"), t.title || message("Untitled")],
       where: Target = { type: "templates", id: t.id };
     for (const prop of ["title", "fields", "body"])
       add(t, prop, "template:" + t.id + ":" + prop, "Codex", name, where);
@@ -483,12 +558,12 @@ export function fields(p: Project): Field[] {
 
   for (const x of p.events || []) {
     const where: Target = { type: "event", id: x.id },
-      name = "Timeline · " + (x.title || "Event"),
+      name = [message("Timeline"), x.title || message("Event")],
       k = "event:" + x.id + ":";
     add(x, "title", k + "title", "World", name, where);
-    add(x, "body", k + "body", "World", name + " · Notes", where);
-    add(x, "when", k + "when", "World", name + " · When", where);
-    add(x, "track", k + "track", "World", name + " · Track", where);
+    add(x, "body", k + "body", "World", [...name, message("Notes")], where);
+    add(x, "when", k + "when", "World", [...name, message("When")], where);
+    add(x, "track", k + "track", "World", [...name, message("Track")], where);
   }
   for (const x of p.promises || [])
     add(
@@ -496,7 +571,7 @@ export function fields(p: Project): Field[] {
       "title",
       "promise:" + x.id + ":title",
       "Planning",
-      "Setup and payoff · " + (x.title || "Untitled"),
+      [message("Setup and payoff"), x.title || message("Untitled")],
       { type: "promise", id: x.id },
     );
   for (const x of p.maps || [])
@@ -505,12 +580,12 @@ export function fields(p: Project): Field[] {
       "title",
       "map:" + x.id + ":title",
       "World",
-      "Map · " + (x.title || "Untitled"),
+      [message("Map"), x.title || message("Untitled")],
       { type: "map", id: x.id },
     );
 
   for (const x of p.prompts || []) {
-    const name = "Prompt · " + (x.title || "Untitled"),
+    const name = [message("Prompt"), x.title || message("Untitled")],
       where: Target = { type: "prompts", id: x.id },
       k = "prompt:" + x.id + ":";
     add(x, "title", k + "title", "Assistant", name, where);
@@ -521,22 +596,29 @@ export function fields(p: Project): Field[] {
         i,
         k + "history:" + i,
         "Drafts",
-        name + " · Earlier",
+        [...name, message("Earlier")],
         where,
       ),
     );
   }
   for (const x of p.assistants || []) {
-    const name = "Editor profile · " + (x.title || "Untitled"),
+    const name = [message("Editor profile"), x.title || message("Untitled")],
       where: Target = { type: "workshop", id: x.id },
       k = "assistant:" + x.id + ":";
     add(x, "title", k + "title", "Assistant", name, where);
     add(x, "body", k + "body", "Assistant", name, where);
   }
-  add(p, "glossary", "project:glossary", "Assistant", "Translation glossary", {
-    type: "workshop",
-    id: "",
-  });
+  add(
+    p,
+    "glossary",
+    "project:glossary",
+    "Assistant",
+    [message("Translation glossary")],
+    {
+      type: "workshop",
+      id: "",
+    },
+  );
 
   const g = p.game;
   const spoken = new Map<string, string>();
@@ -549,17 +631,24 @@ export function fields(p: Project): Field[] {
         lang,
         x.id + ":tr:" + lang,
         "Dialogue",
-        x.text + " · Speaker name · " + lang,
+        [x.text, message("Speaker name"), lang],
         { type: "line", id: spoken.get(x.text) ?? "" },
       );
   }
   for (const l of g?.lines || []) {
     const where: Target = { type: "line", id: l.id },
       k = "line:" + l.id + ":",
-      who = l.speaker || "Narration";
+      who = [l.speaker || message("Narration")];
     // A speaker linked to the Codex follows the name of its entry.
     if (!(l.character && names.get(l.character)?.trim()))
-      add(l, "speaker", k + "speaker", "Dialogue", who + " · Speaker", where);
+      add(
+        l,
+        "speaker",
+        k + "speaker",
+        "Dialogue",
+        [...who, message("Speaker")],
+        where,
+      );
     add(l, "text", k + "text", "Dialogue", who, where);
     for (const lang of Object.keys(l.translations))
       add(
@@ -567,7 +656,7 @@ export function fields(p: Project): Field[] {
         lang,
         k + "tr:" + lang,
         "Dialogue",
-        who + " · " + lang,
+        [...who, lang],
         where,
       );
     add(
@@ -575,19 +664,33 @@ export function fields(p: Project): Field[] {
       "direction",
       k + "direction",
       "Dialogue",
-      who + " · Direction",
+      [...who, message("Direction")],
       where,
     );
-    add(l, "emotion", k + "emotion", "Dialogue", who + " · Emotion", where);
+    add(
+      l,
+      "emotion",
+      k + "emotion",
+      "Dialogue",
+      [...who, message("Emotion")],
+      where,
+    );
     for (const c of l.choices) {
       const choice = "choice:" + c.id + ":";
-      add(c, "text", choice + "text", "Dialogue", who + " · Choice", where);
+      add(
+        c,
+        "text",
+        choice + "text",
+        "Dialogue",
+        [...who, message("Choice")],
+        where,
+      );
       add(
         c,
         "consequence",
         choice + "consequence",
         "Dialogue",
-        who + " · Consequence",
+        [...who, message("Consequence")],
         where,
       );
       for (const lang of Object.keys(c.translations))
@@ -596,61 +699,83 @@ export function fields(p: Project): Field[] {
           lang,
           choice + "tr:" + lang,
           "Dialogue",
-          who + " · Choice · " + lang,
+          [...who, message("Choice"), lang],
           where,
         );
     }
-    add(l, "entry", k + "entry", "Game code", who + " · Start name", where, {
-      unique: "starts",
-    });
+    add(
+      l,
+      "entry",
+      k + "entry",
+      "Game code",
+      [...who, message("Start name")],
+      where,
+      {
+        unique: "starts",
+      },
+    );
     for (const [prop, title] of [
-      ["trigger", "World event"],
-      ["animation", "Animation"],
-      ["cue", "Stage cue"],
-    ])
-      add(l, prop, k + prop, "Game code", who + " · " + title, where);
+      ["trigger", message("World event")],
+      ["animation", message("Animation")],
+      ["cue", message("Stage cue")],
+    ] as const)
+      add(l, prop, k + prop, "Game code", [...who, title], where);
     for (const t of l.sequence || [])
       add(
         t,
         "value",
         k + "cue:" + t.id,
         "Game code",
-        who + " · Timed cue",
+        [...who, message("Timed cue")],
         where,
       );
   }
   for (const q of g?.quests || []) {
-    const name = "Quest · " + (q.title || "Untitled"),
+    const name = [message("Quest"), q.title || message("Untitled")],
       where: Target = { type: "quest", id: q.id },
       k = "quest:" + q.id + ":";
     add(q, "title", k + "title", "Dialogue", name, where);
     for (const [prop, title] of [
-      ["objectives", "Objectives"],
-      ["requirements", "Requirements"],
-      ["rewards", "Rewards"],
-    ])
-      add(q, prop, k + prop, "Dialogue", name + " · " + title, where);
+      ["objectives", message("Objectives")],
+      ["requirements", message("Requirements")],
+      ["rewards", message("Rewards")],
+    ] as const)
+      add(q, prop, k + prop, "Dialogue", [...name, title], where);
     for (const t of q.steps || [])
-      add(t, "title", k + "step:" + t.id, "Dialogue", name + " · Step", where);
-    add(q, "key", k + "key", "Game code", name + " · Key", where, {
+      add(
+        t,
+        "title",
+        k + "step:" + t.id,
+        "Dialogue",
+        [...name, message("Step")],
+        where,
+      );
+    add(q, "key", k + "key", "Game code", [...name, message("Key")], where, {
       unique: "quests",
     });
   }
   for (const v of g?.variables || []) {
-    const name = "Variable · " + (v.title || "Untitled"),
+    const name = [message("Variable"), v.title || message("Untitled")],
       where: Target = { type: "variable", id: v.id },
       k = "variable:" + v.id + ":";
     add(v, "title", k + "title", "Dialogue", name, where);
-    add(v, "key", k + "key", "Game code", name + " · Key", where, {
+    add(v, "key", k + "key", "Game code", [...name, message("Key")], where, {
       unique: "variables",
     });
   }
   for (const x of g?.schedule || []) {
     const where: Target = { type: "schedule", id: x.id },
       k = "schedule:" + x.id + ":",
-      name = "Schedule · " + (x.npc || "Someone");
+      name = [message("Schedule"), x.npc || message("Someone")];
     add(x, "npc", k + "npc", "Dialogue", name, where);
-    add(x, "place", k + "place", "Dialogue", name + " · Place", where);
+    add(
+      x,
+      "place",
+      k + "place",
+      "Dialogue",
+      [...name, message("Place")],
+      where,
+    );
   }
   for (const x of g?.scenarios || [])
     add(
@@ -658,29 +783,36 @@ export function fields(p: Project): Field[] {
       "title",
       "scenario:" + x.id + ":title",
       "Dialogue",
-      "Test · " + (x.title || "Untitled"),
+      [message("Test"), x.title || message("Untitled")],
       { type: "test", id: x.id },
     );
 
-  add(p, "author", "project:author", "Title page", "Author", project);
+  add(
+    p,
+    "author",
+    "project:author",
+    "Title page",
+    [message("Author")],
+    project,
+  );
   for (const [prop, title, max] of [
-    ["contact", "Contact", 2000],
-    ["copyright", "Copyright", 4000],
-    ["dedication", "Dedication", 4000],
-    ["epigraph", "Epigraph", 4000],
-    ["acknowledgements", "Acknowledgements", 20000],
-    ["about", "About the author", 20000],
-    ["alsoBy", "Also by", 4000],
-    ["credit", "Credit", 500],
-    ["source", "Based on", 2000],
-    ["draft", "Draft date", 200],
+    ["contact", message("Contact"), 2000],
+    ["copyright", message("Copyright"), 4000],
+    ["dedication", message("Dedication"), 4000],
+    ["epigraph", message("Epigraph"), 4000],
+    ["acknowledgements", message("Acknowledgements"), 20000],
+    ["about", message("About the author"), 20000],
+    ["alsoBy", message("Also by"), 4000],
+    ["credit", message("Credit"), 500],
+    ["source", message("Based on"), 2000],
+    ["draft", message("Draft date"), 200],
   ] as const)
     add(
       p.publishing,
       prop,
       "publishing:" + prop,
       "Title page",
-      title,
+      [title],
       project,
       {
         max,
@@ -693,23 +825,25 @@ export function fields(p: Project): Field[] {
     within = {
       kind: "Trash",
       key: "trash:" + t.id + ":",
-      label: "Deleted · ",
+      label: [message("Deleted")],
       target: { type: "trash", id: t.id },
     };
     const x: any = t.item;
     if (Array.isArray(x.chapters)) {
       actField(x);
       for (const c of x.chapters) {
-        chapterFields(c, c.title || "Chapter");
+        chapterFields(c, [c.title || message("Chapter")]);
         for (const scene of c.scenes)
-          sceneFields(scene, scene.title || "Scene");
+          sceneFields(scene, [scene.title || message("Scene")]);
       }
     } else if (Array.isArray(x.scenes)) {
-      chapterFields(x, x.title || "Chapter");
-      for (const scene of x.scenes) sceneFields(scene, scene.title || "Scene");
+      chapterFields(x, [x.title || message("Chapter")]);
+      for (const scene of x.scenes)
+        sceneFields(scene, [scene.title || message("Scene")]);
     } else if (Array.isArray(x.messages)) chatFields(x);
     else if (Array.isArray(x.aliases)) entryFields(x);
-    else if (typeof x.summary === "string") sceneFields(x, x.title || "Scene");
+    else if (typeof x.summary === "string")
+      sceneFields(x, [x.title || message("Scene")]);
     else snippetFields(x);
   }
   return list;

@@ -5,6 +5,7 @@ import { keep, recallText } from "./local";
 import { Resizer, useWindowWidth } from "./Resizer";
 import { SceneEditor } from "./SceneEditor";
 import { book, type Studio } from "./store";
+import { t } from "./i18n";
 
 /** The manuscript page: one scene, or two of them next to each other. */
 export function Writing({ s }: { s: Studio }) {
@@ -32,7 +33,7 @@ export function Writing({ s }: { s: Studio }) {
       {other && (
         <Resizer
           className="splitter"
-          label="Resize split"
+          label={t("Resize split")}
           horizontal={stacked}
           unit="%"
           step={2}

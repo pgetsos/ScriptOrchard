@@ -1,4 +1,5 @@
 import { id, type Entry, type Project } from "../shared/model.ts";
+import { compare } from "./dates.ts";
 
 /*
  * One relationship model for the whole app. Links are read from, and written
@@ -138,14 +139,13 @@ export function setNote(p: Project, l: Link, note: string) {
   }
 }
 
-const byTitle = new Intl.Collator().compare;
 /**
  * Which entries are inside which, worked out once for a whole list. Entries
  * that hold nothing and are inside nothing only count if they are places.
  */
 export function nesting(entries: Entry[]) {
   const known = new Set(entries.map((e) => e.id));
-  const sorted = entries.toSorted((a, b) => byTitle(a.title, b.title));
+  const sorted = entries.toSorted((a, b) => compare(a.title, b.title));
   const held = new Map<string, Entry[]>();
   for (const e of sorted)
     if (e.parent && known.has(e.parent)) {

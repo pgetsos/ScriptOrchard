@@ -1,4 +1,5 @@
 import { knownWords, wordKey } from "../shared/dictionary.ts";
+import { english, message, type Message } from "../shared/message.ts";
 import { clipped } from "./english.ts";
 import {
   languageOf,
@@ -14,13 +15,21 @@ export type Finding = {
   at: number;
   /** The text this finding is about, exactly as written. */
   word: string;
+  /** What is wrong, in English. */
   hint: string;
+  /** What the hint is made of, when it quotes words. */
+  about?: Message;
   kind: "spelling" | "name" | "grammar";
   /** The language it was checked in. */
   lang: Language;
   /** Ready replacements. Spelling suggestions are looked up on request. */
   fixes?: string[];
 };
+const maybeName = message("Not in the dictionary. Is it a name?");
+const said = (hint: Message): Pick<Finding, "hint" | "about"> => ({
+  hint: english(hint),
+  ...(Object.keys(hint.values).length && { about: hint }),
+});
 /** The most findings returned at once. */
 const most = 500;
 
@@ -59,7 +68,7 @@ type Rule = [
   (
     m: RegExpMatchArray,
     lang: Language,
-  ) => { fix: string; hint: string; skip?: number } | null,
+  ) => { fix: string; hint: Message; skip?: number } | null,
   /** Leave out to use the rule in every language. */
   Language?,
 ];
@@ -74,7 +83,7 @@ const rules: Rule[] = [
       const word = m[1].toLowerCase();
       return (lang === "en" ? twice.has(word) : !once[lang]?.has(word))
         ? null
-        : { fix: m[1], hint: "Repeated word" };
+        : { fix: m[1], hint: message("Repeated word") };
     },
   ],
   [
@@ -83,7 +92,7 @@ const rules: Rule[] = [
       // French puts a space before these.
       lang === "fr" && /[;!?]/.test(m[2])
         ? null
-        : { fix: m[1] + m[2], hint: "Extra space before punctuation" },
+        : { fix: m[1] + m[2], hint: message("Extra space before punctuation") },
   ],
   [
     /(?<!\p{L})(\p{L}{2,})\.[ \t\u00a0]+(\p{Ll}[\p{L}'’]*)/gu,
@@ -92,7 +101,7 @@ const rules: Rule[] = [
         ? null
         : {
             fix: upper(m[2]),
-            hint: "Start the sentence with a capital",
+            hint: message("Start the sentence with a capital"),
             skip: m[0].length - m[2].length,
           },
   ],
@@ -100,7 +109,7 @@ const rules: Rule[] = [
     /\.(["”’])([ \t\u00a0]+(?:he|she|they|it|we) (?:said|says|asked|asks|whispered|replied|shouted|murmured|muttered|answered|cried|called|added|yelled))\b/gu,
     (m) => ({
       fix: "," + m[1] + m[2],
-      hint: "Use a comma before the speech tag",
+      hint: message("Use a comma before the speech tag"),
     }),
     "en",
   ],
@@ -108,7 +117,9 @@ const rules: Rule[] = [
     /\b(could|should|would|must|might) of\b/giu,
     (m) => ({
       fix: m[1] + " have",
-      hint: "“" + m[1].toLowerCase() + " have” is meant here",
+      hint: message("“{word} have” is meant here", {
+        word: m[1].toLowerCase(),
+      }),
     }),
     "en",
   ],
@@ -116,7 +127,9 @@ const rules: Rule[] = [
     /(they|we|you)(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? )\1) (is|was)\b/giu,
     (m) => ({
       fix: m[1] + (m[2] === "is" ? " are" : " were"),
-      hint: "The verb does not match “" + m[1].toLowerCase() + "”",
+      hint: message("The verb does not match “{word}”", {
+        word: m[1].toLowerCase(),
+      }),
     }),
     "en",
   ],
@@ -124,7 +137,9 @@ const rules: Rule[] = [
     /(she|he|it)(?<=(?:^|[.!?;:—\n]\s*|["“]|\b(?:but|because|if|when|while|although),? )\1) are\b/giu,
     (m) => ({
       fix: m[1] + " is",
-      hint: "The verb does not match “" + m[1].toLowerCase() + "”",
+      hint: message("The verb does not match “{word}”", {
+        word: m[1].toLowerCase(),
+      }),
     }),
     "en",
   ],
@@ -132,7 +147,7 @@ const rules: Rule[] = [
     /\b(its) (?=(?:been|a|an|not)\b)/giu,
     (m) => ({
       fix: m[1] === "its" ? "it's" : "It's",
-      hint: "“It’s” is short for “it is” or “it has”",
+      hint: message("“It’s” is short for “it is” or “it has”"),
     }),
     "en",
   ],
@@ -140,7 +155,7 @@ const rules: Rule[] = [
     /\b(your) (?=(?:welcome|not|an?|the)\b)/giu,
     (m) => ({
       fix: m[1] === "your" ? "you're" : "You're",
-      hint: "“You’re” is short for “you are”",
+      hint: message("“You’re” is short for “you are”"),
     }),
     "en",
   ],
@@ -160,7 +175,10 @@ const rules: Rule[] = [
       const fix = (m[1][0] === "A" ? "A" : "a") + (vowel ? "n" : "");
       return {
         fix: fix + " " + m[2],
-        hint: "Use “" + fix.toLowerCase() + "” before “" + m[2] + "”",
+        hint: message("Use “{article}” before “{word}”", {
+          article: fix.toLowerCase(),
+          word: m[2],
+        }),
       };
     },
     "en",
@@ -179,7 +197,7 @@ const rules: Rule[] = [
       return /^(?:[αεηιουωκπτξψ]|γκ|μπ|ντ)/i.test(bare(m[2]).toLowerCase())
         ? {
             fix: m[1] + "ν",
-            hint: "Keep the final “ν” before “" + m[2] + "”",
+            hint: message("Keep the final “ν” before “{word}”", { word: m[2] }),
           }
         : null;
     },
@@ -189,7 +207,7 @@ const rules: Rule[] = [
     /(Που|Πως)(?<=(?:^|[.!;\u037e…«"“—–-])\s*\1) (?=[^.!;\u037e…\n]{1,160}[;\u037e])/gmu,
     (m) => ({
       fix: m[1] === "Που" ? "Πού" : "Πώς",
-      hint: "Questions take an accent: “πού”, “πώς”",
+      hint: message("Questions take an accent: “πού”, “πώς”"),
     }),
     "el",
   ],
@@ -308,7 +326,7 @@ export function review(
       items.push({
         at,
         word,
-        hint: result.hint,
+        ...said(result.hint),
         kind: "grammar",
         lang,
         fixes: [curly ? result.fix.replace(/'/g, "’") : result.fix],
@@ -423,7 +441,7 @@ export function review(
     const slip = mixed
       ? {
           fixes: [plain],
-          hint: "Some letters are Latin, not Greek",
+          hint: message("Some letters are Latin, not Greek"),
         }
       : isGreek
         ? greekSlip(word)
@@ -432,9 +450,7 @@ export function review(
       at,
       word,
       lang,
-      hint:
-        slip?.hint ??
-        (name ? "Not in the dictionary. Is it a name?" : "Check the spelling"),
+      ...said(slip?.hint ?? (name ? maybeName : message("Check the spelling"))),
       kind: name && !slip ? "name" : "spelling",
       ...(slip && { fixes: slip.fixes }),
     });
@@ -443,7 +459,7 @@ export function review(
   for (const x of items)
     if (x.kind === "spelling" && !x.fixes && called.has(x.word)) {
       x.kind = "name";
-      x.hint = "Not in the dictionary. Is it a name?";
+      x.hint = english(maybeName);
     }
   // Most words are unknown, so this is another language or an invented one.
   // A writer who chose the languages wants every word checked.

@@ -1,19 +1,20 @@
 // Decides the questions that merge.ts leaves in a project. The project holds
-// their version, the question holds mine.
+// their version, the question holds mine. See questions.ts for their words.
 
 import { outline, type Conflict, type Project } from "./model.ts";
 import { circular } from "./merge.ts";
-import { uniqueNotes, wordsWithNotes } from "./noteParts.ts";
+import { message } from "./message.ts";
+import { uniqueNotes } from "./noteParts.ts";
 import { blocksOf, plainOf } from "./passages.ts";
 import { plain, same } from "./patch.ts";
 import { encodeText } from "./text.ts";
 import { discard, fill } from "./trash.ts";
 
 export type Choice = "mine" | "theirs" | "both" | { text: string };
-type Holder = Record<string, unknown> & { id?: string; title?: string };
+export type Holder = Record<string, unknown> & { id?: string; title?: string };
 type Text = { body: string; html: boolean };
 
-const read = (json?: string): unknown => {
+export const read = (json?: string): unknown => {
   try {
     return json === undefined ? undefined : JSON.parse(json);
   } catch {
@@ -21,14 +22,14 @@ const read = (json?: string): unknown => {
   }
 };
 /** A passage or the text of a scene. Other text has no format of its own. */
-function textOf(value: unknown): Text | undefined {
+export function textOf(value: unknown): Text | undefined {
   if (typeof value === "string") return { body: value, html: false };
   return plain(value) && typeof value.body === "string"
     ? { body: value.body, html: !!value.html }
     : undefined;
 }
 
-type Place = {
+export type Place = {
   /** The object or list that holds the value. */
   parent: unknown;
   key: string;
@@ -37,7 +38,7 @@ type Place = {
   items: Holder[];
 };
 /** Finds what a path leads to. Acts, chapters and scenes may have moved. */
-function locate(p: Project, path: readonly string[]): Place | undefined {
+export function locate(p: Project, path: readonly string[]): Place | undefined {
   let at: unknown = p,
     parent: unknown,
     key = "";
@@ -141,7 +142,7 @@ const chosen = new Set(
 );
 const notWords = /^(?:media:|data:|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$)/i;
 /** Whether a question is about words, so that both versions can be kept. */
-function aboutWords({ kind, mine, theirs }: Conflict, field: string) {
+export function aboutWords({ kind, mine, theirs }: Conflict, field: string) {
   if (kind === "passage") return true;
   if (kind !== "value" || chosen.has(field)) return false;
   const texts = [mine, theirs].map(read).filter((x) => x !== undefined);
@@ -155,7 +156,7 @@ function aboutWords({ kind, mine, theirs }: Conflict, field: string) {
   );
 }
 /** What the project has now in the place of a question. */
-function current(p: Project, place: Place, conflict: Conflict): unknown {
+export function current(p: Project, place: Place, conflict: Conflict): unknown {
   const { parent, key, value } = place;
   if (conflict.kind === "passage") {
     const { now, html } = passage(place, conflict);
@@ -174,7 +175,7 @@ function current(p: Project, place: Place, conflict: Conflict): unknown {
     : value;
 }
 /** Whether somebody went on changing it since the question came up. */
-function changedSince(p: Project, place: Place, conflict: Conflict) {
+export function changedSince(p: Project, place: Place, conflict: Conflict) {
   if (conflict.kind === "passage") return !passage(place, conflict).found;
   return (
     conflict.kind === "value" &&
@@ -185,9 +186,12 @@ function changedSince(p: Project, place: Place, conflict: Conflict) {
 /** Whether the project still has what a question is about. */
 export const open = (p: Project, c: Conflict) => !!locate(p, c.path);
 
+const circle = message(
+  "These scenes would wait for each other. Change the other scene first.",
+);
 /**
  * Carries out a decision and removes the question. Changes `p`. Returns why
- * that is not possible, or nothing.
+ * that is not possible, in English, or nothing.
  */
 export function decide(
   p: Project,
@@ -270,7 +274,7 @@ function settle(p: Project, conflict: Conflict, choice: Choice) {
   else parent[key] = mine;
   if (key === "dependsOn" && circular(outline(p).map((r) => r.scene))) {
     parent[key] = before;
-    return "These scenes would wait for each other. Change the other scene first.";
+    return circle.text as string;
   }
 }
 function remove(p: Project, { parent, key, items }: Place) {
@@ -316,203 +320,4 @@ function reorder(list: Holder[], ids: string[]) {
   list.forEach((x, i) => {
     if (place.has(x.id!)) list[i] = known.shift()!;
   });
-}
-
-// What the panel shows
-
-export type Question = {
-  id: string;
-  kind: Conflict["kind"];
-  /** The scene, entry or other item, for example `Scene “Arrival”`. */
-  item: string;
-  field: string;
-  /** Texts to compare. Undefined means there is none. */
-  base?: string;
-  mine?: string;
-  /** What the project has now. */
-  theirs?: string;
-  /** Only the formatting differs, so the texts look the same. */
-  formatting: boolean;
-  /** Somebody changed it again since the question came up. */
-  moved: boolean;
-  /** Then words can only be added, so nothing newer is lost. */
-  adds: boolean;
-  /** The text can be written anew here. */
-  editable: boolean;
-  both: boolean;
-  author: string;
-  date: string;
-  /** The scene to open, if it is about one. */
-  scene?: string;
-  /** What each side did with a deleted item. */
-  deletedBy?: "mine" | "theirs";
-};
-const kinds: Record<string, string> = {
-  entries: "Codex entry",
-  snippets: "Snippet",
-  chats: "Chat",
-  lines: "Dialogue line",
-  quests: "Quest",
-  variables: "Variable",
-  scenarios: "Test",
-  events: "Event",
-  promises: "Thread",
-  structures: "Structure",
-  templates: "Template",
-  categories: "Category",
-  assistants: "Assistant",
-  prompts: "Prompt",
-  maps: "Map",
-  comments: "Comment",
-  drafts: "Draft",
-  choices: "Choice",
-};
-const fields: Record<string, string> = {
-  body: "Text",
-  html: "Text",
-  title: "Title",
-  acts: "Order of acts",
-  chapters: "Order of chapters",
-  scenes: "Order of scenes",
-  totalTarget: "Manuscript target",
-  goal: "Daily goal",
-  dependsOn: "Scenes it depends on",
-  cast: "Characters in the scene",
-  scene: "Scene",
-  tracking: "Tracked changes",
-  imageId: "Picture",
-  portrait: "Picture",
-};
-const words = (key: string) => {
-  const text = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
-/** An act, chapter or scene with its number, since many have no title. */
-function numbered(p: Project, item: Holder) {
-  if ("chapters" in item)
-    return "Act " + (p.acts.findIndex((a) => a.id === item.id) + 1);
-  const chapter = "scenes" in item;
-  const row = outline(p).find(
-    (r) => (chapter ? r.chapter : r.scene).id === item.id,
-  );
-  if (!row) return chapter ? "Chapter" : "Scene";
-  return chapter ? "Chapter " + row.n : "Scene " + row.n + "." + (row.si + 1);
-}
-const quoted = (kind: string, title: unknown) =>
-  typeof title === "string" && title.trim()
-    ? kind + " “" + title.trim().slice(0, 80) + "”"
-    : kind;
-
-/** A question in the words of the panel. */
-export function describe(p: Project, conflict: Conflict): Question {
-  const place = locate(p, conflict.path);
-  const path = conflict.path;
-  const outlined = path[0] === "acts" && !!path[1];
-  const [first, ...inner] = place?.items ?? [];
-  const names = new Map<string, string>();
-  const nameOf = (x: string) => {
-    if (!names.size) {
-      for (const e of p.entries) names.set(e.id, e.title);
-      for (const a of p.acts) {
-        names.set(a.id, a.title || "Untitled act");
-        for (const c of a.chapters) {
-          names.set(c.id, c.title || "Untitled chapter");
-          for (const s of c.scenes)
-            names.set(s.id, s.title || "Untitled scene");
-        }
-      }
-    }
-    return names.get(x);
-  };
-  const lists = path.filter((x) => !x.startsWith("#"));
-  let item = "Project";
-  if (first)
-    item = outlined
-      ? quoted(numbered(p, first), first.title)
-      : quoted(
-          kinds[path[path.findIndex((x) => x.startsWith("#")) - 1]] ??
-            words(lists[0] ?? ""),
-          first.title ?? first.text ?? first.name,
-        );
-  else if (path[0] === "game") item = "Game";
-  const steps = place?.items.length
-    ? path.slice(path.lastIndexOf("#" + first!.id) + 1)
-    : path;
-  const last = [...steps].reverse().find((x) => !x.startsWith("#")) ?? "";
-  let field =
-    conflict.kind === "order" && !steps.length
-      ? "Place in the outline"
-      : (fields[last] ??
-        (path[0] === "entries" && last === "body"
-          ? "Description"
-          : words(last)));
-  if (path[0] === "entries" && last === "body") field = "Description";
-  if (path[0] === "entries" && !steps.length) field = "";
-  if (inner.length) {
-    const group = steps.find((x) => !x.startsWith("#"))!;
-    field =
-      quoted(kinds[group] ?? words(group), inner[0].title ?? inner[0].name) +
-      (last !== group ? " · " + field : "");
-  }
-  const show = (value: unknown): string | undefined => {
-    if (value === undefined || value === null) return;
-    const text = textOf(value);
-    if (text) {
-      if (/^(media:|data:)/.test(text.body)) return "A file";
-      return typeof value === "string"
-        ? (nameOf(value) ?? value)
-        : (text.html ? wordsWithNotes(text.body) : text.body).trim();
-    }
-    if (typeof value === "boolean") return value ? "Yes" : "No";
-    if (Array.isArray(value) && value.every((x) => typeof x === "string"))
-      return value
-        .map((x) => nameOf(x) ?? x)
-        .join(conflict.kind === "order" ? "\n" : ", ");
-    return typeof value === "object"
-      ? JSON.stringify(value, null, 1).slice(0, 4000)
-      : String(value);
-  };
-  const mine = show(read(conflict.mine)),
-    theirs = show(
-      place && conflict.kind !== "deleted"
-        ? current(p, place, conflict)
-        : read(conflict.theirs),
-    );
-  const texts = aboutWords(conflict, last),
-    moved = !!place && changedSince(p, place, conflict);
-  const scene =
-    outlined && first && !("scenes" in first) && !("chapters" in first)
-      ? first.id
-      : undefined;
-  return {
-    id: conflict.id,
-    kind: conflict.kind,
-    item,
-    field: conflict.kind === "deleted" && !inner.length ? "" : field,
-    base: show(read(conflict.base)),
-    mine,
-    theirs,
-    formatting:
-      conflict.kind !== "deleted" &&
-      conflict.kind !== "order" &&
-      mine === theirs,
-    moved,
-    adds: moved && texts,
-    // Plain text would leave out the footnotes and pictures of a passage.
-    editable:
-      texts &&
-      ![conflict.mine, conflict.theirs].some(
-        (x) => x && /data-footnote|<figure/.test(x),
-      ),
-    both: texts && last !== "title" && !!mine && !!theirs,
-    author: conflict.author,
-    date: conflict.date,
-    scene,
-    deletedBy:
-      conflict.kind === "deleted"
-        ? conflict.mine === undefined
-          ? "mine"
-          : "theirs"
-        : undefined,
-  };
 }

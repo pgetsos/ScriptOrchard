@@ -12,12 +12,15 @@ import { keep, recall, recallText } from "./local";
 import { setSprint, sprint, waitingKey } from "./sprintState";
 import { api, type Studio } from "./store";
 import { notify } from "./ui";
+import { number, plural, T, t } from "./i18n";
 
 const minute = 60_000;
 const useSprint = () => useSyncExternalStore(sprint.subscribe, sprint.get);
-const number = (n: number) => n.toLocaleString().replace("-", "\u2212");
-const words = (n: number) => number(n) + (n === 1 ? " word" : " words");
-const minutes = (n: number) => n + (n === 1 ? " minute" : " minutes");
+const signed = (n: number) => number(n).replace("-", "\u2212");
+const words = (n: number) =>
+  plural(n, { one: "{n} word", other: "{n} words" }, { n: signed(n) });
+const minutes = (n: number) =>
+  plural(n, { one: "{n} minute", other: "{n} minutes" });
 const end = (now: Sprint) => now.start + now.minutes * minute;
 
 function waiting() {
@@ -47,13 +50,18 @@ function finish(flush: () => void) {
   if (!now) return;
   setSprint();
   const spent = Math.round((Date.now() - now.start) / minute);
-  if (spent < 1) return notify("The sprint ended before it was a minute old.");
+  if (spent < 1)
+    return notify(t("The sprint ended before it was a minute old."));
   const done = { ...now, minutes: Math.min(now.minutes, spent) };
   keep(waitingKey(), [...waiting(), done].slice(-200));
   void send();
-  notify(`Sprint finished: ${words(done.words)} in ${minutes(done.minutes)}.`, {
-    seconds: 15,
-  });
+  notify(
+    t("Sprint finished: {words} in {minutes}.", {
+      words: words(done.words),
+      minutes: minutes(done.minutes),
+    }),
+    { seconds: 15 },
+  );
 }
 
 export function SprintRunner({ s }: { s: Studio }) {
@@ -90,18 +98,26 @@ export function SprintClock({ s }: { s: Studio }) {
     left = useLeft(now);
   if (!now) return null;
   return (
-    <div className="sprint-clock" role="group" aria-label="Sprint">
+    <div className="sprint-clock" role="group" aria-label={t("Sprint")}>
       <Timer aria-hidden="true" />
       <span>
-        {left} min<span className="sr-only"> left</span> · {number(now.words)}
-        <span className="sprint-unit">
-          {now.words === 1 ? " word" : " words"}
-        </span>
+        <T
+          text={{
+            one: "{left} min<1> left</1> · {n}<2> word</2>",
+            other: "{left} min<1> left</1> · {n}<2> words</2>",
+          }}
+          n={now.words}
+          values={{ left, n: signed(now.words) }}
+          parts={{
+            1: <span className="sr-only" />,
+            2: <span className="sprint-unit" />,
+          }}
+        />
       </span>
       <button
         className="icon"
-        title="End sprint"
-        aria-label="End sprint"
+        title={t("End sprint")}
+        aria-label={t("End sprint")}
         onClick={() => finish(s.flushEdits)}
       >
         <Square />
@@ -137,14 +153,17 @@ export function SprintStart({ s, close }: { s: Studio; close: () => void }) {
   }
   return (
     <section className="sprint-start" aria-labelledby={id}>
-      <strong id={id}>Sprint</strong>
+      <strong id={id}>{t("Sprint")}</strong>
       {now ? (
         <div className="flow">
           <span>
-            {minutes(left)} left · {words(now.words)}
+            {t("{minutes} left · {words}", {
+              minutes: minutes(left),
+              words: words(now.words),
+            })}
           </span>
           <button className="secondary" onClick={() => finish(s.flushEdits)}>
-            End sprint
+            {t("End sprint")}
           </button>
         </div>
       ) : s.user.role === "viewer" ? null : (
@@ -156,7 +175,7 @@ export function SprintStart({ s, close }: { s: Studio; close: () => void }) {
           }}
         >
           <label>
-            Minutes
+            {t("Minutes")}
             <input
               type="number"
               required
@@ -166,14 +185,14 @@ export function SprintStart({ s, close }: { s: Studio; close: () => void }) {
               onChange={(e) => setLength(e.target.value)}
             />
           </label>
-          <button className="secondary">Start sprint</button>
+          <button className="secondary">{t("Start sprint")}</button>
         </form>
       )}
       <button
         className="sprint-more"
         onClick={() => s.open("Writing statistics")}
       >
-        Writing statistics
+        {t("Writing statistics")}
       </button>
     </section>
   );

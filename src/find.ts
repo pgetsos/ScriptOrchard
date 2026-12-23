@@ -11,6 +11,7 @@ import {
   fields,
   type Field,
   type Kind,
+  type Label,
   type Target,
 } from "./places.ts";
 export { fields, kinds } from "./places.ts";
@@ -39,12 +40,15 @@ export function compile(query: string, o: FindOptions = {}) {
     "gu" + (o.matchCase ? "" : "i"),
   );
 }
+// i18n
+const invalid = ["Invalid regular expression"];
+/** What is wrong with a pattern, in English. */
 export function validate(query: string, o: FindOptions) {
   try {
     compile(query, o);
     return "";
   } catch {
-    return "Invalid regular expression";
+    return invalid[0];
   }
 }
 
@@ -405,7 +409,7 @@ export type Match = TextMatch & {
   id: string;
   field: string;
   kind: Kind;
-  label: string;
+  label: Label;
   target: Target;
   /** What a pattern puts in its place. */
   becomes?: string;

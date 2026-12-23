@@ -17,6 +17,7 @@ import {
   usePointed,
   type Filter,
 } from "./Threads";
+import { t } from "./i18n";
 
 const none: NonNullable<Scene["comments"]> = [];
 
@@ -100,14 +101,14 @@ export function SceneComments({
   const writes = may(s, "write");
   const list = lists[filter];
   return (
-    <aside className="scene-comments" aria-label="Scene comments">
+    <aside className="scene-comments" aria-label={t("Scene comments")}>
       <div className="comments-head">
-        <h3>Comments</h3>
-        <button onClick={() => s.open("Comments")}>All scenes</button>
+        <h3>{t("Comments")}</h3>
+        <button onClick={() => s.open("Comments")}>{t("All scenes")}</button>
         <button
           className="icon"
-          title="Close comments"
-          aria-label="Close comments"
+          title={t("Close comments")}
+          aria-label={t("Close comments")}
           onClick={close}
         >
           <X />
@@ -152,10 +153,10 @@ export function SceneComments({
       {notes.length > 0 && !list.length && (
         <small>
           {filter === "Resolved"
-            ? "No comment here is resolved yet."
+            ? t("No comment here is resolved yet.")
             : filter === "Mine"
-              ? "You haven’t commented on this scene."
-              : "No open comments in this scene."}
+              ? t("You haven’t commented on this scene.")
+              : t("No open comments in this scene.")}
         </small>
       )}
     </aside>

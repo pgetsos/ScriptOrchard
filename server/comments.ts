@@ -263,7 +263,8 @@ END;
         if (all.length >= notesPerScene)
           return failure(
             409,
-            `This scene has ${notesPerScene.toLocaleString("en")} comments, which is the most it can hold. The owner can delete resolved ones.`,
+            "This scene has {n} comments, which is the most it can hold. The owner can delete resolved ones.",
+            { n: notesPerScene },
           );
         // Writers can also quote what the reading page shows, which is the
         // text without open suggestions.

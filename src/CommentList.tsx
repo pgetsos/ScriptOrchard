@@ -12,6 +12,7 @@ import {
   type Filter,
 } from "./Threads";
 import { sceneLabel } from "./ui";
+import { t } from "./i18n";
 
 /** Every comment in the project, by scene. */
 export function CommentList({ s }: { s: Studio }) {
@@ -74,18 +75,20 @@ export function CommentList({ s }: { s: Studio }) {
       })}
       {lists[filter].length > limit && (
         <button className="secondary" onClick={() => more(limit + 50)}>
-          Show more comments
+          {t("Show more comments")}
         </button>
       )}
       {!chosen.size && (
         <p>
           {filter === "Open"
-            ? "No open comments. To write one, select text in a scene and choose Comment."
+            ? t(
+                "No open comments. To write one, select text in a scene and choose Comment.",
+              )
             : filter === "New"
-              ? "Nothing new since you last looked."
+              ? t("Nothing new since you last looked.")
               : filter === "Resolved"
-                ? "No comment is resolved yet."
-                : "You haven’t commented on this project."}
+                ? t("No comment is resolved yet.")
+                : t("You haven’t commented on this project.")}
         </p>
       )}
     </div>

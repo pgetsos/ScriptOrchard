@@ -4,6 +4,7 @@ import type { Scene } from "../shared/model";
 import { editorHTML, sceneHTML } from "./markdown";
 import { withOriginals } from "./originals";
 import { mergeRevision, planRevision, splitBlocks } from "./revision";
+import { plural, t } from "./i18n";
 
 /**
  * Review a whole-scene revision paragraph by paragraph. Unchanged paragraphs
@@ -38,14 +39,16 @@ export function RevisionChanges({
   const text = (list: { text: string }[]) =>
     list.map((b) => b.text).join("\n\n");
   return (
-    <section className="revision-review" aria-label="Review revision">
-      <strong>Review individual changes</strong>
+    <section className="revision-review" aria-label={t("Review revision")}>
+      <strong>{t("Review individual changes")}</strong>
       <small>
         {changed
-          ? changed +
-            (changed === 1 ? " changed passage. " : " changed passages. ") +
-            "Select a change to keep the original instead. Unchanged paragraphs keep their formatting, Codex links and comments."
-          : "The revision matches the scene."}
+          ? plural(changed, {
+              one: "{n} changed passage. Select a change to keep the original instead. Unchanged paragraphs keep their formatting, Codex links and comments.",
+              other:
+                "{n} changed passages. Select a change to keep the original instead. Unchanged paragraphs keep their formatting, Codex links and comments.",
+            })
+          : t("The revision matches the scene.")}
       </small>
       <div className="revision-hunks">
         {hunks.map((h, i) =>
@@ -59,8 +62,8 @@ export function RevisionChanges({
               aria-pressed={!rejected.includes(i)}
               title={
                 rejected.includes(i)
-                  ? "Keeping the original"
-                  : "Using the revision"
+                  ? t("Keeping the original")
+                  : t("Using the revision")
               }
               onClick={() =>
                 reject(
@@ -91,7 +94,10 @@ export function RevisionChanges({
                 {h.before.length === 1
                   ? h.before[0].text.slice(0, 90) +
                     (h.before[0].text.length > 90 ? "…" : "")
-                  : h.before.length + " unchanged paragraphs"}
+                  : plural(h.before.length, {
+                      one: "{n} unchanged paragraph",
+                      other: "{n} unchanged paragraphs",
+                    })}
               </small>
             </div>
           ),
@@ -106,10 +112,10 @@ export function RevisionChanges({
             apply(mergeRevision(hunks, (i) => !rejected.includes(i), original))
           }
         >
-          Apply selected changes ({kept})
+          {t("Apply selected changes ({n})", { n: kept })}
         </button>
         <button type="button" onClick={cancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </section>

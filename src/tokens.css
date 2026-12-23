@@ -187,7 +187,10 @@
     --accent: #c3f3dd;
   }
 }
-/* The reading window has its own paper, whatever the theme. */
+/* The reading window has its own paper, unless it follows the theme. */
+.reader[data-tone="Theme"] {
+  --page: var(--card);
+}
 .reader[data-tone="Paper"] {
   --page: #faf1df;
   --accent: #73451d;

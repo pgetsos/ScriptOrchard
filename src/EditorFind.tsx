@@ -22,6 +22,7 @@ import type { Hit as PatternHit } from "./find.worker";
 import { pressed } from "./desk";
 import { composing } from "./keys";
 import { replaceSpot, spotOf, textPlaces, type Spot } from "./textPlaces";
+import { t } from "./i18n";
 
 // Ctrl+F / Ctrl+H in the scene editor. Matches are highlighted with
 // decorations and replaced through editor transactions, so Undo works.
@@ -344,7 +345,7 @@ export function SceneFind({
     <div
       className="find-bar"
       role="search"
-      aria-label="Find in scene"
+      aria-label={t("Find in scene")}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || composing(e)) return;
         e.preventDefault();
@@ -356,8 +357,8 @@ export function SceneFind({
         <input
           ref={input}
           type="search"
-          aria-label="Find in scene"
-          placeholder="Find in scene"
+          aria-label={t("Find in scene")}
+          placeholder={t("Find in scene")}
           aria-invalid={!!(error || problem)}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -369,25 +370,25 @@ export function SceneFind({
           }}
         />
         <output aria-live="polite">
-          {error ||
-            problem ||
+          {t(error || problem) ||
             (query
               ? hits.length
-                ? (current + 1).toLocaleString() +
-                  " of " +
-                  hits.length.toLocaleString()
+                ? t("{n} of {total}", {
+                    n: current + 1,
+                    total: hits.length,
+                  })
                 : searching
-                  ? "Searching…"
-                  : "No matches"
+                  ? t("Searching…")
+                  : t("No matches")
               : "")}
         </output>
-        {toggle("matchCase", "Match case", "Aa")}
-        {toggle("wholeWord", "Whole word", "W")}
-        {toggle("regex", "Regular expression", ".*")}
+        {toggle("matchCase", t("Match case"), "Aa")}
+        {toggle("wholeWord", t("Whole word"), "W")}
+        {toggle("regex", t("Regular expression"), ".*")}
         <button
           type="button"
-          title="Previous match"
-          aria-label="Previous match"
+          title={t("Previous match")}
+          aria-label={t("Previous match")}
           disabled={!hits.length}
           onClick={() => step(true)}
         >
@@ -395,8 +396,8 @@ export function SceneFind({
         </button>
         <button
           type="button"
-          title="Next match"
-          aria-label="Next match"
+          title={t("Next match")}
+          aria-label={t("Next match")}
           disabled={!hits.length}
           onClick={() => step(false)}
         >
@@ -404,8 +405,8 @@ export function SceneFind({
         </button>
         <button
           type="button"
-          title="Close find"
-          aria-label="Close find"
+          title={t("Close find")}
+          aria-label={t("Close find")}
           onClick={close}
         >
           <X />
@@ -414,8 +415,8 @@ export function SceneFind({
       {inside && (
         <p className="find-aside">
           {inside.kind === "note"
-            ? "In a footnote: "
-            : "In the description of a picture: "}
+            ? t("In a footnote:")
+            : t("In the description of a picture:")}{" "}
           {aside!.slice(Math.max(0, inside.from - 40), inside.from)}
           <mark>{aside!.slice(inside.from, inside.to)}</mark>
           {aside!.slice(inside.to, inside.to + 60)}
@@ -424,8 +425,8 @@ export function SceneFind({
       {replace && editor.isEditable && (
         <div className="find-row">
           <input
-            aria-label="Replace in scene"
-            placeholder="Replace with"
+            aria-label={t("Replace in scene")}
+            placeholder={t("Replace with")}
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
             onKeyDown={(e) => {
@@ -436,10 +437,10 @@ export function SceneFind({
             }}
           />
           <button type="button" disabled={!ready} onClick={replaceOne}>
-            Replace
+            {t("Replace")}
           </button>
           <button type="button" disabled={!ready} onClick={replaceAll}>
-            Replace all
+            {t("Replace all")}
           </button>
         </div>
       )}

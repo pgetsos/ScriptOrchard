@@ -39,7 +39,7 @@
   outline-color: var(--accent);
 }
 .tiptap[contenteditable="true"] .picture-caption.is-blank figcaption::before {
-  content: "Write a caption";
+  content: attr(data-placeholder);
   float: inline-start;
   width: 100%;
   height: 0;

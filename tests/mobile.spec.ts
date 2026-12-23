@@ -102,6 +102,13 @@ test("selection stays fixed and mobile writing works", async ({
     await snap("more");
     await expect(b("Install Script Orchard")).toBeVisible();
     await b("Read manuscript").click();
+    // Following the theme, the text stands on the colour of the window.
+    await expect(page.locator(".reader")).toHaveCSS(
+      "background-color",
+      await page
+        .getByRole("dialog")
+        .evaluate((window) => getComputedStyle(window).backgroundColor),
+    );
     await page.getByLabel("Reading background").selectOption("Paper");
     await b("Larger reading text").click();
     await snap("read");

@@ -32,27 +32,32 @@ export function pictureKind(bytes: Uint8Array): PictureKind | "" {
 }
 
 /** Why a file can't be used as a picture, in words for the person. */
+// i18n
+const foreign = {
+  avif: "AVIF pictures don’t work here. Use a PNG, JPEG, GIF or WebP picture.",
+  heic: "HEIC photos don’t work in most browsers. Export the photo as JPEG, or choose “Most Compatible” in the camera settings of the phone.",
+  video:
+    "This is a video, not a picture. Use a PNG, JPEG, GIF or WebP picture.",
+  tiff: "TIFF and raw camera files don’t work here. Use a PNG, JPEG, GIF or WebP picture.",
+  bmp: "BMP pictures don’t work here. Use a PNG, JPEG, GIF or WebP picture.",
+  pdf: "This is a PDF, not a picture. Use a PNG, JPEG, GIF or WebP picture.",
+  svg: "SVG drawings can contain programs, so they don’t work here. Use a PNG, JPEG, GIF or WebP picture.",
+  other: "This file is not a picture. Use a PNG, JPEG, GIF or WebP picture.",
+};
 export function foreignPicture(bytes: Uint8Array) {
-  const use = " Use a PNG, JPEG, GIF or WebP picture.";
   if (ascii(bytes, 4, 4) === "ftyp") {
     const brand = ascii(bytes, 8, 4);
-    if (/^avi[fs]/.test(brand)) return "AVIF pictures don’t work here." + use;
-    if (/^(?:hei|hev|mif1|msf1)/.test(brand))
-      return (
-        "HEIC photos don’t work in most browsers. Export the photo as JPEG," +
-        " or choose “Most Compatible” in the camera settings of the phone."
-      );
-    return "This is a video, not a picture." + use;
+    if (/^avi[fs]/.test(brand)) return foreign.avif;
+    return /^(?:hei|hev|mif1|msf1)/.test(brand) ? foreign.heic : foreign.video;
   }
   if (starts(bytes, 0x49, 0x49, 0x2a, 0) || starts(bytes, 0x4d, 0x4d, 0, 0x2a))
-    return "TIFF and raw camera files don’t work here." + use;
-  if (starts(bytes, 0x42, 0x4d)) return "BMP pictures don’t work here." + use;
-  if (ascii(bytes, 0, 5) === "%PDF-")
-    return "This is a PDF, not a picture." + use;
+    return foreign.tiff;
+  if (starts(bytes, 0x42, 0x4d)) return foreign.bmp;
+  if (ascii(bytes, 0, 5) === "%PDF-") return foreign.pdf;
   const text = ascii(bytes, 0, 2000).trimStart();
-  if (/^(?:\xef\xbb\xbf)?</.test(text) && /<svg[\s>]/i.test(text))
-    return "SVG drawings can contain programs, so they don’t work here." + use;
-  return "This file is not a picture." + use;
+  return /^(?:\xef\xbb\xbf)?</.test(text) && /<svg[\s>]/i.test(text)
+    ? foreign.svg
+    : foreign.other;
 }
 
 /** The orientation in a block of camera data, which is a small TIFF file. */

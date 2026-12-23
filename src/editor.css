@@ -290,7 +290,7 @@ del {
     gap: 1px;
   }
   .paper .toolbar .format {
-    grid-column: span 2;
+    grid-column: span 3;
   }
 }
 
@@ -468,12 +468,17 @@ del {
     padding-inline: 5px;
   }
   .paper .toolbar button {
-    padding-inline: 5px;
+    font-size: var(--fs-ui);
+    padding-inline: 4px;
+  }
+  .paper .toolbar .sep {
+    margin-inline-start: 3px;
   }
   .paper .toolbar i {
     margin-inline: 1px;
   }
 }
+
 @container (width <= 480px) {
   .format select {
     min-width: 0;
@@ -534,7 +539,7 @@ del {
   .read {
     display: none;
   }
-  .paper .toolbar button[title="Co-write this scene"] {
+  .paper .toolbar button.co-write {
     grid-column: span 2;
   }
   .paper .toolbar .format-more {
@@ -602,7 +607,7 @@ dialog .reader-scope {
   gap: 6px;
 }
 .reader-scope select:first-of-type {
-  flex: 1;
+  flex: 0 0 94px;
   min-width: 90px;
 }
 dialog .reader {
@@ -618,9 +623,6 @@ dialog .reader {
 .reader section {
   max-width: 63ch;
   margin: auto;
-}
-.reader-scope select[aria-label="Reading background"] {
-  flex: 0 0 94px;
 }
 @media (width <= 940px) {
   .papers.split {
@@ -652,7 +654,7 @@ dialog .reader {
   dialog .reader-scope select {
     font-size: var(--fs-md);
   }
-  .reader-scope select[aria-label="Reading scope"] {
+  .reader-scope select:last-of-type {
     flex: 1 0 100%;
     order: -1;
   }

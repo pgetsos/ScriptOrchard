@@ -7,6 +7,7 @@ import {
   scanHtml,
 } from "../shared/text.ts";
 import { blocksOf, voidTags, type Block } from "./blocks.ts";
+import { plural, t } from "./i18n.ts";
 
 // Compares two versions of a scene and lists the changes, each of which can be
 // kept or undone on its own. Paragraph breaks and formatting count as much as
@@ -128,7 +129,7 @@ function inline(html: string): Token[] | undefined {
 /** How a list of changes shows a footnote inside its sentence. */
 const noteLabel = (html: string) =>
   " [" +
-  ("Footnote: " + (htmlNotes(html)[0]?.text ?? ""))
+  (t("Footnote:") + " " + (htmlNotes(html)[0]?.text ?? ""))
     .replace(/\s+/g, " ")
     .trim() +
   "]";
@@ -163,15 +164,15 @@ function stream(blocks: Block[], plain: boolean): Token[][] {
     ];
   });
 }
-const isWord = (t: Token) =>
-  !t.block && !t.note && /[\p{L}\p{N}]/u.test(t.text);
+const isWord = (token: Token) =>
+  !token.block && !token.note && /[\p{L}\p{N}]/u.test(token.text);
 
 /** Differences between two lists of tokens, as runs of same and changed. */
 function differences(a: Token[], b: Token[], timeout: number): Part[] {
   const numbers = new Map<string, number>();
-  const number = (t: Token) => {
-    let n = numbers.get(t.key);
-    if (n === undefined) numbers.set(t.key, (n = numbers.size));
+  const number = (token: Token) => {
+    let n = numbers.get(token.key);
+    if (n === undefined) numbers.set(token.key, (n = numbers.size));
     return n;
   };
   // Without time left, the whole passage is one change.
@@ -197,9 +198,10 @@ function differences(a: Token[], b: Token[], timeout: number): Part[] {
 }
 /** Most of the longer paragraph is also in the other one. */
 function alike(a: Token[], b: Token[]) {
-  const keys = new Set(a.map((t) => t.key));
+  const keys = new Set(a.map((token) => token.key));
   return (
-    b.filter((t) => keys.has(t.key)).length * 2 >= Math.max(a.length, b.length)
+    b.filter((token) => keys.has(token.key)).length * 2 >=
+    Math.max(a.length, b.length)
   );
 }
 /** Join changes that only a space, a sign or one small word keeps apart. */
@@ -214,7 +216,7 @@ function joinCrumbs(parts: Part[]) {
     if (part.change < 0 && last && next && last.change >= 0) {
       const kept = part.a.filter(isWord);
       const crumb =
-        !part.a.some((t) => t.block || t.text.includes("\n")) &&
+        !part.a.some((token) => token.block || token.text.includes("\n")) &&
         size(last) > 0 &&
         size(next) > 0 &&
         (!kept.length ||
@@ -282,7 +284,7 @@ function separateBlocks(parts: Part[]) {
       (next && !(next.a[0] ?? next.b[0]).block)
     )
       return [part];
-    const starts = run.flatMap((t, at) => (t.block ? [at] : []));
+    const starts = run.flatMap((token, at) => (token.block ? [at] : []));
     return starts.map((at, k) => {
       const tokens = run.slice(at, starts[k + 1]);
       return part.a.length
@@ -340,6 +342,7 @@ function pairs(a: Block[], b: Block[]) {
 }
 
 const rawOf = (blocks: Block[]) => blocks.map((x) => x.raw).join("");
+// i18n
 const styles: Record<string, string> = {
   strong: "bold",
   b: "bold",
@@ -354,6 +357,7 @@ const styles: Record<string, string> = {
   sub: "subscript",
   sup: "superscript",
 };
+// i18n
 const blockNames: Record<string, string> = {
   p: "Paragraph",
   ul: "List",
@@ -369,21 +373,24 @@ const blockNames: Record<string, string> = {
   img: "Image",
   figure: "Picture",
 };
+// i18n
+const alignments = {
+  center: "centered",
+  right: "right-aligned",
+  left: "left-aligned",
+  justify: "justified",
+};
 const lower = (text: string) => text[0].toLowerCase() + text.slice(1);
 function blockName(token: Token) {
   const { name = "", tag = "" } = token.block ?? {};
-  const base =
-    blockNames[name] ??
-    (/^h[1-6]$/.test(name) ? "Heading " + name[1] : "Block");
+  const base = /^h[1-6]$/.test(name)
+    ? t("Heading {n}", { n: name[1] })
+    : t(blockNames[name] ?? "Block");
   const align = /text-align:\s*(center|right|left|justify)/i.exec(tag)?.[1];
-  const look = {
-    center: "centered",
-    right: "right-aligned",
-    left: "left-aligned",
-    justify: "justified",
-  };
   return align
-    ? base + ", " + look[align.toLowerCase() as keyof typeof look]
+    ? base +
+        ", " +
+        t(alignments[align.toLowerCase() as keyof typeof alignments])
     : base;
 }
 /** Formatting on every word, by name. */
@@ -393,14 +400,18 @@ function looks(tokens: Token[]) {
     for (const tag of token.marks) {
       const name = /^<([a-z0-9]+)/i.exec(tag)?.[1].toLowerCase() ?? "";
       names.add(
-        styles[name] ?? (tag.includes("data-codex") ? "Codex link" : "style"),
+        styles[name]
+          ? t(styles[name])
+          : tag.includes("data-codex")
+            ? t("Codex link")
+            : t("style"),
       );
     }
   return names;
 }
 const plainText = (tokens: Token[]) =>
   tokens
-    .map((t) => (t.block && !t.whole ? " " : t.text))
+    .map((token) => (token.block && !token.whole ? " " : token.text))
     .join("")
     .replace(/\s+/g, " ")
     .trim();
@@ -409,7 +420,9 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 function describe(part: Part, next: Token | undefined, plain: boolean) {
   const { a, b } = part;
   const breaks = (tokens: Token[]) =>
-    tokens.filter((t) => t.block || (plain && t.text.includes("\n")));
+    tokens.filter(
+      (token) => token.block || (plain && token.text.includes("\n")),
+    );
   const from = breaks(a),
     to = breaks(b);
   const text = plainText(a),
@@ -417,79 +430,109 @@ function describe(part: Part, next: Token | undefined, plain: boolean) {
   if (!from.length && !to.length) {
     // Spaces beside a footnote come and go with it.
     const only = (tokens: Token[]) =>
-      tokens.every((t) => t.note || !t.text.trim());
-    if ((a.some((t) => t.note) || b.some((t) => t.note)) && only(a) && only(b))
-      return (
-        "Footnote " +
-        (!b.some((t) => t.note)
-          ? "removed"
-          : a.some((t) => t.note)
-            ? "changed"
-            : "added")
-      );
-    if (a.map((t) => t.text).join("") === b.map((t) => t.text).join("")) {
+      tokens.every((token) => token.note || !token.text.trim());
+    if (
+      (a.some((token) => token.note) || b.some((token) => token.note)) &&
+      only(a) &&
+      only(b)
+    )
+      return !b.some((token) => token.note)
+        ? t("Footnote removed")
+        : a.some((token) => token.note)
+          ? t("Footnote changed")
+          : t("Footnote added");
+    if (
+      a.map((token) => token.text).join("") ===
+      b.map((token) => token.text).join("")
+    ) {
       const had = looks(a),
         has = looks(b);
       const added = [...has].filter((x) => !had.has(x)),
         gone = [...had].filter((x) => !has.has(x));
       const list = [
-        added.length ? added.join(", ") + " added" : "",
-        gone.length ? gone.join(", ") + " removed" : "",
+        added.length ? t("{names} added", { names: added.join(", ") }) : "",
+        gone.length ? t("{names} removed", { names: gone.join(", ") }) : "",
       ].filter(Boolean);
-      return list.length ? capital(list.join("; ")) : "Formatting changed";
+      if (!list.length) return t("Formatting changed");
+      return capital(
+        list.length > 1 ? t("{a}; {b}", { a: list[0], b: list[1] }) : list[0],
+      );
     }
     if (!text && !now) {
-      const had = a.some((t) => t.text === "\n"),
-        has = b.some((t) => t.text === "\n");
+      const had = a.some((token) => token.text === "\n"),
+        has = b.some((token) => token.text === "\n");
       return had === has
-        ? "Spacing changed"
-        : "Line break " + (has ? "added" : "removed");
+        ? t("Spacing changed")
+        : has
+          ? t("Line break added")
+          : t("Line break removed");
     }
-    return !text ? "Text added" : !now ? "Text removed" : "Text changed";
+    return !text
+      ? t("Text added")
+      : !now
+        ? t("Text removed")
+        : t("Text changed");
   }
   if (text === now) {
     const empty = !text && (!next || !!next.block);
     if (from.length < to.length)
       return to[0].whole
-        ? blockName(to[0]) + " added"
+        ? t("{block} added", { block: blockName(to[0]) })
         : empty && !from.length
-          ? "Empty paragraph added"
-          : "Paragraph split";
+          ? t("Empty paragraph added")
+          : t("Paragraph split");
     if (from.length > to.length)
       return from[0].whole
-        ? blockName(from[0]) + " removed"
+        ? t("{block} removed", { block: blockName(from[0]) })
         : empty && !to.length
-          ? "Empty paragraph removed"
-          : "Paragraphs joined";
-    const k = from.findIndex((t, i) => t.key !== to[i].key);
-    if (k < 0) return "Formatting changed";
+          ? t("Empty paragraph removed")
+          : t("Paragraphs joined");
+    const k = from.findIndex((token, i) => token.key !== to[i].key);
+    if (k < 0) return t("Formatting changed");
     const old = blockName(from[k]),
       name = blockName(to[k]);
-    if (old === name && name === "Picture") return "Picture changed";
+    if (old === name && name === t("Picture")) return t("Picture changed");
     return old === name
-      ? old + " formatting changed"
+      ? t("{block} formatting changed", { block: old })
       : old + " → " + lower(name);
   }
-  const named = (list: Token[], what: string) =>
-    list.length > 1
-      ? list.length + " paragraphs " + what
-      : (plain ? "Paragraph" : blockName(list[0])) + " " + what;
-  if (!a.length && (!next || next.block || plain)) return named(to, "added");
+  const block = (list: Token[]) => ({
+    block: plain ? t("Paragraph") : blockName(list[0]),
+  });
+  if (!a.length && (!next || next.block || plain))
+    return to.length > 1
+      ? plural(to.length, {
+          one: "{n} paragraph added",
+          other: "{n} paragraphs added",
+        })
+      : t("{block} added", block(to));
   if (!b.length && (!next || next.block || plain))
-    return named(from, "removed");
-  return !a.length ? "Text added" : !b.length ? "Text removed" : "Text changed";
+    return from.length > 1
+      ? plural(from.length, {
+          one: "{n} paragraph removed",
+          other: "{n} paragraphs removed",
+        })
+      : t("{block} removed", block(from));
+  return !a.length
+    ? t("Text added")
+    : !b.length
+      ? t("Text removed")
+      : t("Text changed");
 }
 /** Text for the list of changes, with a sign for each paragraph break. */
 const shown = (tokens: Token[], start: boolean) =>
   tokens
-    .map((t, i) =>
-      t.whole
-        ? t.text || "[" + lower(blockName(t)) + "]"
-        : t.block
+    .map((token, i) =>
+      token.whole
+        ? token.text || "[" + lower(blockName(token)) + "]"
+        : token.block
           ? start && !i
             ? ""
             : " ¶ "
-          : t.text.replace(/\r?\n/, t.raw.startsWith("<") ? " ↵ " : " ¶ "),
+          : token.text.replace(
+              /\r?\n/,
+              token.raw.startsWith("<") ? " ↵ " : " ¶ ",
+            ),
     )
     .join("");
 /** Up to about forty letters next to a change, within the paragraph. */
@@ -547,7 +590,10 @@ export function compareVersions(
         [a, tokens.a],
       ] as const)
         blocks.forEach((block, i) =>
-          known.set(lists[i].map((t) => t.key).join("\u0005"), block.raw),
+          known.set(
+            lists[i].map((token) => token.key).join("\u0005"),
+            block.raw,
+          ),
         );
     const own: number[] = [];
     parts.forEach((part, i) => {
@@ -560,7 +606,8 @@ export function compareVersions(
       const follows = next && (next.b[0] ?? next.a[0]);
       part.change = changes.length;
       own.push(part.change);
-      const breaks = (tokens: Token[]) => tokens.filter((t) => t.block).length;
+      const breaks = (tokens: Token[]) =>
+        tokens.filter((token) => token.block).length;
       // The sign at the start says nothing when whole paragraphs change.
       const start =
         !last ||
@@ -584,7 +631,7 @@ export function compareVersions(
       // A heading that became smaller, or a paragraph that moved to the right.
       const restyled =
         part.a.length === part.b.length &&
-        [...part.a, ...part.b].every((t) => t.block && !t.whole);
+        [...part.a, ...part.b].every((token) => token.block && !token.whole);
       if (restyled) {
         show("same", "\n");
         show("look", "¶ ", part.change);
@@ -608,12 +655,12 @@ export function compareVersions(
   /** Text for reading the whole scene, one paragraph a line. */
   const spoken = (tokens: Token[], marked = false) =>
     tokens
-      .map((t) =>
-        t.whole
-          ? "\n" + (t.text || "[" + lower(blockName(t)) + "]")
-          : marked && (t.block || (!html && t.text.includes("\n")))
+      .map((token) =>
+        token.whole
+          ? "\n" + (token.text || "[" + lower(blockName(token)) + "]")
+          : marked && (token.block || (!html && token.text.includes("\n")))
             ? "¶\n"
-            : t.text,
+            : token.text,
       )
       .join("");
 
@@ -721,7 +768,7 @@ function write(tokens: Token[], known: Map<string, string>) {
     else
       html +=
         // A paragraph that is the same as in one version stays as it was.
-        known.get([first, ...rest].map((t) => t.key).join("\u0005")) ??
+        known.get([first, ...rest].map((token) => token.key).join("\u0005")) ??
         first.block.open + inlineHtml(rest) + first.block.close;
     from = to;
   };
@@ -761,7 +808,7 @@ export function assemble(
         (p.change < 0 ? rest : take(p.change)) ? p.b : p.a,
       );
       return node.plain
-        ? tokens.map((t) => t.raw).join("")
+        ? tokens.map((token) => token.raw).join("")
         : write(tokens, node.known);
     })
     .join("");

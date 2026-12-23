@@ -8,6 +8,7 @@
 
 import * as Y from "yjs";
 import { channel } from "./channel.ts";
+import { t } from "./i18n.ts";
 import type { Env } from "./sync.ts";
 import {
   passing,
@@ -53,7 +54,7 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
     path = roomPath(scene);
   const state = channel<RoomState>({
     phase: "joining",
-    text: "Joining…",
+    text: t("Joining…"),
     unsent: false,
     author: "",
   });
@@ -114,10 +115,12 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
       phase: state.get().phase === "joining" ? "joining" : "waiting",
       text:
         e.status === 401
-          ? "Your session ended. Sign in from another tab to send your text."
+          ? t("Your session ended. Sign in from another tab to send your text.")
           : state.get().phase === "joining"
-            ? "Can’t reach the server. Joining once it answers…"
-            : "Reconnecting… Keep writing. Your text is sent once the server answers.",
+            ? t("Can’t reach the server. Joining once it answers…")
+            : t(
+                "Reconnecting… Keep writing. Your text is sent once the server answers.",
+              ),
     });
     cancel();
     cancel = clock.after(wait(e), again);
@@ -125,12 +128,12 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
   function refused(e: Failure) {
     close(
       e.status === 409
-        ? "Draft closed or replaced. Reopen to start again."
+        ? t("Draft closed or replaced. Reopen to start again.")
         : e.status === 413
-          ? "This draft is too large to share."
+          ? t("This draft is too large to share.")
           : e.status === 403
-            ? "You can’t write in this project any more."
-            : e.message,
+            ? t("You can’t write in this project any more.")
+            : t(e),
     );
   }
 
@@ -140,14 +143,14 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
       path,
     );
     if (done) return;
-    if (!item || item.base !== base) return close("Draft has closed.");
+    if (!item || item.base !== base) return close(t("Draft has closed."));
     Y.applyUpdate(doc, decode(item.state), "server");
     advance(item, true);
   }
   function settled() {
     if (done || !isOpen()) return;
     failures = 0;
-    show({ phase: "open", text: "In sync" });
+    show({ phase: "open", text: t("In sync") });
     if (left && !state.get().unsent) dispose();
   }
   /** Sends what was typed since the last request, one request at a time. */
@@ -171,7 +174,7 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
       while (pending && !done) {
         sending = pending;
         pending = undefined;
-        show({ text: "Syncing…" });
+        show({ text: t("Syncing…") });
         const stamp = await api<Stamp>(
           path,
           "POST",
@@ -199,7 +202,7 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
     // The first text goes out with the request that opens the draft.
     if (state.get().phase === "joining") return;
     pending = pending ? Y.mergeUpdates([pending, update]) : update;
-    show(state.get().phase === "open" ? { text: "Syncing…" } : {});
+    show(state.get().phase === "open" ? { text: t("Syncing…") } : {});
     if (state.get().phase === "open") void flush();
   }
   doc.on("update", edited);
@@ -210,7 +213,7 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
       const data = JSON.parse(text);
       if (data.scene !== scene) return;
       if (data.closed || String(data.base) !== base)
-        return close("Draft closed or replaced. Reopen to start again.");
+        return close(t("Draft closed or replaced. Reopen to start again."));
       Y.applyUpdate(doc, decode(data.update), "server");
       show({ author: data.actor });
       if (!advance(data)) void sync().catch((e) => hold(e, () => void flush()));
@@ -268,7 +271,7 @@ export function createRoom(scene: string, doc: Y.Doc, env: RoomEnv) {
         await sync();
         if (done || left || state.get().phase === "closed") return;
         failures = 0;
-        show({ phase: "open", text: "In sync" });
+        show({ phase: "open", text: t("In sync") });
         if (pending) void flush();
       } catch (error) {
         const e = error as Failure;

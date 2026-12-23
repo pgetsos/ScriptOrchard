@@ -13,6 +13,7 @@ import { openPicture } from "./figure";
 import { movesOf } from "./changedText";
 import { book } from "./store";
 import { notify } from "./ui";
+import { plural, t } from "./i18n";
 
 // Files become pictures of a scene here. Until a file is stored on the server
 // only a sign stands in its place, drawn and never part of the text.
@@ -31,6 +32,7 @@ type Ready = {
   remark?: string;
 };
 
+const nameOf = (file: File) => file.name || t("Picture");
 const encode = (canvas: HTMLCanvasElement, type: string) =>
   new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.86));
 function hasHoles(context: CanvasRenderingContext2D) {
@@ -80,8 +82,14 @@ export async function prepare(file: File): Promise<Ready> {
       ...ready(facts.clean, facts),
       remark:
         kind === "image/gif"
-          ? "moves on screen and in EPUB and Word files. A PDF can’t show it."
-          : "moves on screen and in EPUB files. Word files and PDFs can’t show it.",
+          ? t(
+              "“{name}” moves on screen and in EPUB and Word files. A PDF can’t show it.",
+              { name: nameOf(file) },
+            )
+          : t(
+              "“{name}” moves on screen and in EPUB files. Word files and PDFs can’t show it.",
+              { name: nameOf(file) },
+            ),
     };
   }
   const image = await createImageBitmap(
@@ -168,19 +176,25 @@ class Upload {
   private bar = document.createElement("progress");
   constructor(file: File) {
     this.file = file;
-    this.name = file.name || "Picture";
+    this.name = nameOf(file);
     this.dom.className = "picture-upload";
     this.dom.contentEditable = "false";
     this.text.setAttribute("role", "status");
     this.bar.max = 1;
-    this.bar.setAttribute("aria-label", "Upload of " + this.name);
+    this.bar.setAttribute(
+      "aria-label",
+      t("Upload of {name}", { name: this.name }),
+    );
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "Cancel";
-    cancel.setAttribute("aria-label", "Cancel upload of " + this.name);
+    cancel.textContent = t("Cancel");
+    cancel.setAttribute(
+      "aria-label",
+      t("Cancel upload of {name}", { name: this.name }),
+    );
     cancel.onclick = () => this.cancel();
     this.dom.append(this.text, this.bar, cancel);
-    this.say("Preparing");
+    this.say(t("Preparing “{name}”", { name: this.name }));
   }
   cancel() {
     this.stop.abort();
@@ -189,7 +203,7 @@ class Upload {
     return this.stop.signal.aborted;
   }
   private say(what: string) {
-    this.text.textContent = what + " “" + this.name + "”";
+    this.text.textContent = what;
   }
   /** Prepares and sends the file, also when that takes until tomorrow. */
   async run() {
@@ -197,7 +211,7 @@ class Upload {
     const picture = await prepare(this.file);
     for (;;) {
       signal.throwIfAborted();
-      this.say("Uploading");
+      this.say(t("Uploading “{name}”", { name: this.name }));
       try {
         const id = await send(picture.data, this.name, signal, (part) => {
           this.bar.value = part;
@@ -206,8 +220,9 @@ class Upload {
       } catch (e) {
         if (!(e instanceof Offline)) throw e;
       }
-      this.text.textContent =
-        "“" + this.name + "” is added when you are online again.";
+      this.say(
+        t("“{name}” is added when you are online again.", { name: this.name }),
+      );
       this.bar.removeAttribute("value");
       await connection(signal);
     }
@@ -300,12 +315,20 @@ function track(editor: Editor, uploads: Upload[]) {
     editor.on("destroy", () => {
       active.delete(editor);
       if (!mine.size) return;
-      const names = [...mine].map((x) => "“" + x.name + "”").join(", ");
+      const names = [...mine]
+        .map((x) => t("“{title}”", { title: x.name }))
+        .join(", ");
       for (const upload of mine) upload.cancel();
       notify(
-        names +
-          (mine.size === 1 ? " was" : " were") +
-          " not added, because the scene was closed before the upload ended.",
+        plural(
+          mine.size,
+          {
+            one: "{names} was not added, because the scene was closed before the upload ended.",
+            other:
+              "{names} were not added, because the scene was closed before the upload ended.",
+          },
+          { names },
+        ),
         { tone: "error", seconds: 12 },
       );
     });
@@ -323,7 +346,7 @@ function track(editor: Editor, uploads: Upload[]) {
 export async function addPictures(editor: Editor, files: File[], at: number) {
   if (!files.length || !editor.isEditable) return;
   if (files.length > 20)
-    notify("Add up to 20 pictures at a time. The first 20 are uploaded.");
+    notify(t("Add up to 20 pictures at a time. The first 20 are uploaded."));
   const uploads = files.slice(0, 20).map((file) => new Upload(file));
   if (!key.getState(editor.state)) editor.registerPlugin(places());
   const finished = track(editor, uploads);
@@ -362,16 +385,19 @@ export async function addPictures(editor: Editor, files: File[], at: number) {
       view.dispatch(tr);
       busy = before;
       added++;
-      if (remark) notify("“" + upload.name + "” " + remark, { seconds: 12 });
+      if (remark) notify(remark, { seconds: 12 });
       if (quiet) openPicture(view, pos);
     } catch (e: any) {
       if (editor.isDestroyed) return;
       send({ done: upload });
       if (!upload.cancelled)
-        notify("“" + upload.name + "” was not added. " + e.message, {
-          tone: "error",
-          seconds: 14,
-        });
+        notify(
+          t("“{name}” was not added.", { name: upload.name }) + " " + t(e),
+          {
+            tone: "error",
+            seconds: 14,
+          },
+        );
     } finally {
       finished(upload);
     }
@@ -380,7 +406,9 @@ export async function addPictures(editor: Editor, files: File[], at: number) {
   editor.off("update", moved);
   if (added > 1)
     notify(
-      added +
-        " pictures added. Describe each one for people who can’t see them.",
+      t(
+        "{n} pictures added. Describe each one for people who can’t see them.",
+        { n: added },
+      ),
     );
 }

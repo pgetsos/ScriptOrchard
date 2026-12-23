@@ -45,6 +45,7 @@ import { Picker } from "./Picker";
 import { lineWords } from "./game/labels";
 import { clock } from "./dates";
 import { nameInFile } from "./game/labels";
+import { problem } from "../shared/message";
 import { plural, t } from "./i18n";
 
 export const sceneName = (r: Position) => sceneLabel(r);
@@ -764,7 +765,8 @@ export function Cutscenes({
                         "Manuscript changed. Review the current scene first.",
                       );
                     const check = parseScript(raw);
-                    if (check.issues.length) throw Error(check.issues[0]);
+                    const wrong = check.remarks.find((x) => x.wrong)?.about;
+                    if (wrong) throw problem(wrong.text, wrong.values);
                     set({
                       ...source,
                       script: { scene: scene.id, text: raw },

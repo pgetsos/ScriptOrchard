@@ -41,6 +41,13 @@ import {
 } from "./footnote";
 import { changeTo } from "./showText";
 import { notify } from "./ui";
+import { t } from "./i18n";
+
+// i18n: label
+const styles = [
+  { name: "bold", label: "Bold", Icon: Bold },
+  { name: "italic", label: "Italic", Icon: Italic },
+] as const;
 
 /** Any pasted text as one note: paragraphs become lines. */
 function oneNote({ content }: Slice) {
@@ -196,7 +203,7 @@ export function FootnoteCard({
       const last = findNote(editor.state.doc, note);
       if (!last || footnoteOf(last.node).html.trim()) return;
       removeNote(editor, note);
-      notify("The empty footnote was removed.");
+      notify(t("The empty footnote was removed."));
     };
   }, [editor, note, editable, schema]);
 
@@ -260,7 +267,7 @@ export function FootnoteCard({
     toggleMark(schema.marks[name])(inner.state, inner.dispatch);
     inner.focus();
   };
-  const title = "Footnote " + number;
+  const title = t("Footnote {n}", { n: number ?? "" });
   return (
     <section
       ref={card}
@@ -273,17 +280,12 @@ export function FootnoteCard({
       <div className="footnote-head">
         <strong>{title}</strong>
         {editable &&
-          (
-            [
-              ["bold", "Bold", Bold],
-              ["italic", "Italic", Italic],
-            ] as const
-          ).map(([name, label, Icon]) => (
+          styles.map(({ name, label, Icon }) => (
             <button
               key={name}
               className="icon"
-              title={label}
-              aria-label={label}
+              title={t(label)}
+              aria-label={t(label)}
               aria-pressed={shown[name]}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => format(name)}
@@ -296,16 +298,16 @@ export function FootnoteCard({
           <>
             <button
               className="icon"
-              title="Previous footnote"
-              aria-label="Previous footnote"
+              title={t("Previous footnote")}
+              aria-label={t("Previous footnote")}
               onClick={() => go(-1)}
             >
               <ChevronUp />
             </button>
             <button
               className="icon"
-              title="Next footnote"
-              aria-label="Next footnote"
+              title={t("Next footnote")}
+              aria-label={t("Next footnote")}
               onClick={() => go(1)}
             >
               <ChevronDown />
@@ -314,8 +316,8 @@ export function FootnoteCard({
         )}
         <button
           className="icon"
-          title="Close footnote"
-          aria-label="Close footnote"
+          title={t("Close footnote")}
+          aria-label={t("Close footnote")}
           onClick={() => leave(true)}
         >
           <X />
@@ -328,8 +330,8 @@ export function FootnoteCard({
         role="textbox"
         aria-multiline="true"
         aria-readonly={!editable}
-        aria-label={title + " text"}
-        data-placeholder="Write the footnote"
+        aria-label={t("Footnote {n} text", { n: number ?? "" })}
+        data-placeholder={t("Write the footnote")}
       />
       {editable && (
         <div className="footnote-foot">
@@ -341,10 +343,10 @@ export function FootnoteCard({
               editor.view.focus();
             }}
           >
-            Remove
+            {t("Remove")}
           </button>
           <button className="primary" onClick={() => leave(true)}>
-            Done
+            {t("Done")}
           </button>
         </div>
       )}

@@ -181,12 +181,17 @@ export function aiRoutes(app: Express, tools: Services) {
         requestId: res.locals.requestId,
         error,
       });
-      res.status(502).json({
-        error:
-          error instanceof Error && /returned \d/.test(error.message)
-            ? error.message
-            : "Could not reach the AI endpoint. Check the address and that the service is running.",
-      });
+      res
+        .status(502)
+        .json(
+          explained(
+            error instanceof Error && /returned \d/.test(error.message)
+              ? error
+              : Error(
+                  "Could not reach the AI endpoint. Check the address and that the service is running.",
+                ),
+          ),
+        );
     }
   });
   app.post(["/api/chat", "/api/prompt"], json, async (req, res) => {

@@ -7,6 +7,7 @@ import { marked, Renderer, type Token } from "marked";
 import { scriptHtml } from "../shared/script";
 import { decodeEntities } from "../shared/text";
 import { notify } from "./Notices";
+import { t } from "./i18n";
 
 export { sceneHTML } from "./sceneHtml";
 
@@ -162,7 +163,9 @@ function putBack(view: Editor["view"], kept: PMNode[], end: number) {
   }
   view.dispatch(tr);
   notify(
-    "The footnotes and pictures of that passage are kept at the end of the new text.",
+    t(
+      "The footnotes and pictures of that passage are kept at the end of the new text.",
+    ),
   );
 }
 
@@ -181,23 +184,23 @@ const markOf: Record<string, string> = {
 export function inlineContent(markdown: string): Inline[] {
   const out: Inline[] = [];
   const walk = (tokens: Token[], marks: string[]) => {
-    for (const t of tokens) {
-      const mark = markOf[t.type];
+    for (const token of tokens) {
+      const mark = markOf[token.type];
       const all = mark ? [...marks, mark] : marks;
       const children =
-        "tokens" in t ? (t.tokens as Token[] | undefined) : undefined;
-      if (children?.length && t.type !== "codespan") {
+        "tokens" in token ? (token.tokens as Token[] | undefined) : undefined;
+      if (children?.length && token.type !== "codespan") {
         walk(children, all);
         continue;
       }
       const text =
-        t.type === "codespan"
-          ? (t as { text: string }).text
-          : t.type === "text" || t.type === "escape"
-            ? decodeEntities((t as { text: string }).text)
-            : t.type === "br"
+        token.type === "codespan"
+          ? (token as { text: string }).text
+          : token.type === "text" || token.type === "escape"
+            ? decodeEntities((token as { text: string }).text)
+            : token.type === "br"
               ? " "
-              : t.raw;
+              : token.raw;
       if (!text) continue;
       out.push({
         type: "text",

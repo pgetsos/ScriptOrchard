@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useState } from "react";
 import { diffWords } from "diff";
 
@@ -13,7 +14,7 @@ export function Changes({
   const [skip, set] = useState<number[]>([]);
   const changes = diffWords(original, text, { timeout: 160 });
   if (!changes)
-    return <small>Too many differences for an inline comparison.</small>;
+    return <small>{t("Too many differences for an inline comparison.")}</small>;
   const pieces: { old: string; next: string; changed: boolean }[] = [];
   for (const c of changes) {
     const changed = !!(c.added || c.removed);
@@ -25,8 +26,8 @@ export function Changes({
   }
   return (
     <details>
-      <summary>Review individual changes</summary>
-      <small>Select an edit to keep or omit it.</small>
+      <summary>{t("Review individual changes")}</summary>
+      <small>{t("Select an edit to keep or omit it.")}</small>
       <p className="preserve">
         {pieces.map((part, i) =>
           part.changed ? (
@@ -57,7 +58,7 @@ export function Changes({
           )
         }
       >
-        Apply selected changes
+        {t("Apply selected changes")}
       </button>
     </details>
   );

@@ -32,10 +32,18 @@ import { wroteWords } from "./sprintState";
 import { TextTools } from "./TextTools";
 import { editorBody, keepSpaces, manuscriptLinks } from "./manuscript";
 import { outline } from "../shared/model";
+import { t } from "./i18n";
 const ReadAloud = lazy(() =>
   import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
 );
+// i18n
 const deleted = "This scene was deleted. Copy your text before closing.";
+const marks = () =>
+  [
+    ["bold", t("bold", {}, "button")],
+    ["italic", t("italic", {}, "button")],
+    ["underline", t("underline", {}, "button")],
+  ] as const;
 export function Shared({ s }: { s: Studio }) {
   // The draft belongs to one scene, even if that is deleted meanwhile.
   const [sceneId] = useState(s.row.scene.id);
@@ -60,12 +68,12 @@ function SharedDraft({
   restart: () => void;
 }) {
   const [doc] = useState(() => new Y.Doc()),
-    [state, show] = useState<RoomState>({
+    [state, show] = useState<RoomState>(() => ({
       phase: "joining",
-      text: "Joining…",
+      text: t("Joining…"),
       unsent: false,
       author: "",
-    }),
+    })),
     [problem, setProblem] = useState(""),
     [publishing, wait] = useState(false);
   const canWrite = useRef(false);
@@ -118,7 +126,7 @@ function SharedDraft({
     editorProps: {
       // Until the draft is open, a screen reader says that it is read-only.
       attributes: () => ({
-        "aria-label": "Shared scene",
+        "aria-label": t("Shared scene"),
         role: "textbox",
         "aria-readonly": String(!canWrite.current),
       }),
@@ -176,13 +184,15 @@ function SharedDraft({
   async function apply() {
     const current = room.current;
     if (busy || !editor || !current) return;
-    if (!scene) return setProblem(deleted);
+    if (!scene) return setProblem(t(deleted));
     if (
       scene.body !== doc.getMap("meta").get("original") &&
       !(await ask({
-        title: "Replace the manuscript text?",
-        body: "The manuscript changed separately. Its current text will be saved in Drafts and replaced with this version.",
-        confirm: "Save to Drafts and replace",
+        title: t("Replace the manuscript text?"),
+        body: t(
+          "The manuscript changed separately. Its current text will be saved in Drafts and replaced with this version.",
+        ),
+        confirm: t("Save to Drafts and replace"),
       }))
     )
       return;
@@ -210,8 +220,10 @@ function SharedDraft({
       wait(false);
       if (current.state.get().phase === "closed") return;
       allow(editor, true);
-      if (!(e instanceof TypeError)) return setProblem(e.message);
-      setProblem("The server didn’t answer. Try again when you’re connected.");
+      if (!(e instanceof TypeError)) return setProblem(t(e));
+      setProblem(
+        t("The server didn’t answer. Try again when you’re connected."),
+      );
       // It may have been published all the same.
       current.resume();
     }
@@ -228,28 +240,30 @@ function SharedDraft({
         </span>
       </strong>
       <small>
-        Editors opening Co-write on this scene share a live draft. Publish to
-        change the manuscript. {state.author && "Last edit by " + state.author}
+        {t(
+          "Editors opening Co-write on this scene share a live draft. Publish to change the manuscript.",
+        )}{" "}
+        {state.author && t("Last edit by {name}", { name: state.author })}
       </small>
       <div className="flow">
-        {(["bold", "italic", "underline"] as const).map((mark) => (
+        {marks().map(([mark, name]) => (
           <button
             disabled={!ready || publishing}
             key={mark}
             onClick={() => editor?.chain().focus().toggleMark(mark).run()}
           >
-            {mark}
+            {name}
           </button>
         ))}
         <button disabled={!ready} onClick={aloud.ask}>
-          Read aloud
+          {t("Read aloud")}
         </button>
         <button disabled={busy} className="primary" onClick={apply}>
-          Publish draft
+          {t("Publish draft")}
         </button>
         {state.phase === "closed" && scene && (
           <button className="secondary" onClick={restart}>
-            Start again
+            {t("Start again")}
           </button>
         )}
       </div>

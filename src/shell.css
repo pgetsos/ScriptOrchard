@@ -247,6 +247,7 @@ footer {
   white-space: nowrap;
 }
 footer button {
+  flex: none;
   padding-inline: 6px;
 }
 footer button:first-child svg {
@@ -338,15 +339,15 @@ main {
     grid-row: 1;
     grid-column: 1;
   }
-  .toolbar button[title="Undo"] {
+  .toolbar button.undo {
     grid-row: 2;
     grid-column: 1;
   }
-  .toolbar button[title="Redo"] {
+  .toolbar button.redo {
     grid-row: 2;
     grid-column: 2;
   }
-  .toolbar button[title="Revision history"] {
+  .toolbar button.revisions {
     grid-row: 1;
     grid-column: 7;
   }
@@ -366,7 +367,7 @@ nav button {
   min-height: 130px;
 }
 @media (width <= 480px) {
-  .toolbar:not(:has([title="Undo"])) {
+  .toolbar:not(:has(.undo)) {
     display: flex;
   }
 }
@@ -443,6 +444,14 @@ nav button {
   touch-action: none;
   background: var(--edge);
 }
+@container (width <= 940px) {
+  /* Longer words, or a sprint, need the room of the names of the arrows. */
+  :is(:root:not(:lang(en)) footer, footer:has(.sprint-clock))
+    > button:not(:first-child)
+    span {
+    display: none;
+  }
+}
 @container (width <= 740px) {
   .toolbar button {
     font-size: var(--fs-body);
@@ -460,7 +469,7 @@ nav button {
   footer i:first-of-type {
     display: none;
   }
-  .toolbar:not(:has([title="Undo"])) {
+  .toolbar:not(:has(.undo)) {
     justify-content: flex-start;
     gap: 12px;
     padding: 6px 12px;
@@ -981,6 +990,7 @@ header .jump {
   border: 1px solid var(--edge);
   padding-block: 5px;
   padding-inline: 10px 8px;
+  white-space: nowrap;
 }
 dialog.palette {
   width: min(94vw, 640px);
@@ -1133,6 +1143,14 @@ header .short-label {
   }
   header .short-label {
     display: inline;
+  }
+  /* Longer words leave the title no room beside the name of the app. */
+  :root:not(:lang(en)) header .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  :root:not(:lang(en)) header .jump span {
+    display: none;
   }
 }
 @media (width <= 940px) {

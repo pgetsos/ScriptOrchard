@@ -23,6 +23,7 @@ import { sceneLabel, sceneTitle } from "./ui";
 import { useReadAloud } from "./useReadAloud";
 import { useSceneEditor } from "./useSceneEditor";
 import { openSynonyms, wordAt } from "./wordAt";
+import { plural, t } from "./i18n";
 
 const ReadAloud = lazy(() =>
   import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
@@ -60,6 +61,7 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
   const compose = ({ summarize = false, continuation = false } = {}) => {
     const before = editor.state.doc;
     s.compose({
+      // not translated: names of prompts
       title: summarize
         ? "Summarize scene"
         : continuation
@@ -128,7 +130,7 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
       )}
       {second && (
         <select
-          aria-label="Second scene"
+          aria-label={t("Second scene")}
           value={scene.id}
           onChange={(e) => s.splitWith(e.target.value)}
         >
@@ -146,18 +148,24 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           {writes && (
             <button onClick={() => compose()}>
               <Sparkles />
-              Edit selection
+              {t("Edit selection")}
             </button>
           )}
-          {comments.allowed && <button onClick={comments.ask}>Comment</button>}
+          {comments.allowed && (
+            <button onClick={comments.ask}>{t("Comment")}</button>
+          )}
           {editor.isEditable && wordAt(editor.state) && (
-            <button onClick={() => openSynonyms(editor)}>Synonyms</button>
+            <button onClick={() => openSynonyms(editor)}>
+              {t("Synonyms")}
+            </button>
           )}
         </div>
       )}
       <TextTools editor={editor} language={language.lang} />
       {summary.proposal && !summary.shown && (
-        <button onClick={() => summary.show(true)}>Review local summary</button>
+        <button onClick={() => summary.show(true)}>
+          {t("Review local summary")}
+        </button>
       )}
       <div className="beside">
         <div
@@ -170,11 +178,13 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
           <article>
             {s.preset === "screen" && <ScreenLength s={s} />}
             <div className="chapter">
-              {s.preset === "screen" ? "Sequence" : "Chapter"} {n}
+              {s.preset === "screen"
+                ? t("Sequence {n}", { n })
+                : t("Chapter {n}", { n })}
             </div>
             <h1 lang={language.lang} dir="auto">
               <button onClick={() => open("Chapter", chapter.id)}>
-                {chapter.title || "Untitled chapter"}
+                {chapter.title || t("Untitled chapter")}
               </button>
             </h1>
             <div className="ornament">
@@ -186,13 +196,13 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
               className="scene-title"
               onClick={() => summary.show(!summary.shown)}
               aria-expanded={summary.shown}
-              title="Toggle scene summary"
+              title={t("Toggle scene summary")}
             >
               {sceneTitle(scene)}
             </button>
             <button
               className="more"
-              title="Scene options"
+              title={t("Scene options")}
               onClick={() => open("Scene", scene.id)}
             >
               <Ellipsis />
@@ -208,7 +218,7 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
             {!focus && s.gameTools && (
               <div className="scene-links">
                 <button onClick={() => openOverview(s, scene.id)}>
-                  Scene overview
+                  {t("Scene overview")}
                 </button>
                 {s.p.game?.lines.some((l) => l.scene === scene.id) && (
                   <button
@@ -219,11 +229,11 @@ export function SceneEditor({ s, second }: { s: Studio; second?: boolean }) {
                       if (first) s.showLine(first.id);
                     }}
                   >
-                    Scene dialogue
+                    {t("Scene dialogue")}
                   </button>
                 )}
                 <button onClick={() => previewScene(s, scene.id)}>
-                  Scene storyboard
+                  {t("Scene storyboard")}
                 </button>
               </div>
             )}
@@ -266,8 +276,10 @@ function ScreenLength({ s }: { s: Studio }) {
   const pages = pageEstimate(s.rows.map(({ scene }) => scene));
   return (
     <small>
-      Estimated script · {pages} {pages === 1 ? "page" : "pages"} · about{" "}
-      {pages} min
+      {plural(pages, {
+        one: "Estimated script · {n} page · about {n} min",
+        other: "Estimated script · {n} pages · about {n} min",
+      })}
     </small>
   );
 }

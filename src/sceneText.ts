@@ -71,6 +71,7 @@ export function writeScene(
         ...(scene.drafts ?? []),
         {
           id: id(),
+          // not translated: saved in the project. Drafts shows it with t()
           title: "Changed at the same time",
           body: theirs,
           html: true,

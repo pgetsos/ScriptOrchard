@@ -8,6 +8,7 @@ import type { Entry, Scene } from "../shared/model";
 import { cue, type Cue } from "../shared/scriptLayout";
 import { pointed } from "./comments";
 import { textDirection, type Direction } from "./direction";
+import { t } from "./i18n";
 import { nameMatcher } from "./names";
 import type { Cursor } from "./store";
 
@@ -98,7 +99,9 @@ export function presence(get: () => Cursor[]) {
                     () => {
                       const el = document.createElement("span");
                       el.className = "peer";
-                      el.dataset.name = c.name;
+                      // Everybody is called Writer until they choose a name.
+                      el.dataset.name =
+                        c.name === "Writer" ? t("Writer") : c.name;
                       return el;
                     },
                     { key: c.id + c.name, side: -1 },

@@ -2,6 +2,7 @@ import { DOMSerializer, type Fragment, type Schema } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { pictureId } from "../shared/doc";
+import { plural, t } from "./i18n";
 import { api, book } from "./store";
 import { notify } from "./ui";
 
@@ -89,16 +90,16 @@ async function fetchPictures(
   here: ReadonlySet<string>,
 ) {
   let copied: string[] = [],
-    reason = "Pictures of another project need a connection.";
+    reason = t("Pictures of another project need a connection.");
   if (navigator.onLine)
     try {
       ({ copied } = await api<{ copied: string[] }>("media/copy", "POST", {
         from,
         ids,
       }));
-      reason = "They are no longer in the other project.";
+      reason = t("They are no longer in the other project.");
     } catch (e: any) {
-      reason = e.message;
+      reason = t(e);
     }
   const lost = new Set(
     ids.filter((id) => !copied.includes(id) && !here.has(id)),
@@ -113,9 +114,12 @@ async function fetchPictures(
   }
   if (lost.size)
     notify(
-      (lost.size === 1
-        ? "A picture was left out. "
-        : lost.size + " pictures were left out. ") + reason,
+      plural(lost.size, {
+        one: "A picture was left out.",
+        other: "{n} pictures were left out.",
+      }) +
+        " " +
+        reason,
       { tone: "error", seconds: 12 },
     );
 }
@@ -176,8 +180,11 @@ export const figurePaste = (schema: Schema) =>
           setTimeout(() => void fetchPictures(view, from, [...ids], here));
         if (foreign)
           notify(
-            (foreign === 1 ? "A picture was" : foreign + " pictures were") +
-              " left out. Save pictures from other places to this device and insert them as files.",
+            plural(foreign, {
+              one: "A picture was left out. Save pictures from other places to this device and insert them as files.",
+              other:
+                "{n} pictures were left out. Save pictures from other places to this device and insert them as files.",
+            }),
             { seconds: 12 },
           );
         return html;

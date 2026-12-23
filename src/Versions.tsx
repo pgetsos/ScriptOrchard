@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -31,12 +32,10 @@ export function Versions({
     );
   };
   return (
-    <span className="reply-versions" role="group" aria-label="Answers">
-      {step(-1, "Earlier answer", <ChevronLeft />)}
-      <output>
-        {at + 1} of {count}
-      </output>
-      {step(1, "Later answer", <ChevronRight />)}
+    <span className="reply-versions" role="group" aria-label={t("Answers")}>
+      {step(-1, t("Earlier answer"), <ChevronLeft />)}
+      <output>{t("{n} of {total}", { n: at + 1, total: count })}</output>
+      {step(1, t("Later answer"), <ChevronRight />)}
     </span>
   );
 }

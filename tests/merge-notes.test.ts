@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decide, describe } from "../shared/conflicts.ts";
+import { decide } from "../shared/conflicts.ts";
+import { describe } from "../shared/questions.ts";
 import { merge3 } from "../shared/merge.ts";
 import { blank, newScene, type Project } from "../shared/model.ts";
 import { noteParts, wordsWithNotes } from "../shared/noteParts.ts";

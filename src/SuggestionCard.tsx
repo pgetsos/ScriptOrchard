@@ -2,6 +2,7 @@ import { ArrowDownToLine, RefreshCw } from "lucide-react";
 import { Changes } from "./Changes";
 import type { Suggestion } from "./useDrafts";
 import { Versions } from "./Versions";
+import { t } from "./i18n";
 
 /** What one model wrote, to edit, use or ask for again. */
 export function SuggestionCard({
@@ -34,7 +35,7 @@ export function SuggestionCard({
     return (
       <section aria-busy="true">
         <h3>{suggestion.model}</h3>
-        {!writing && <p>Generating…</p>}
+        {!writing && <p>{t("Generating…")}</p>}
         {/* The version before stays until there is something to replace it. */}
         <p className="preserve">{writing || draft?.text}</p>
       </section>
@@ -42,7 +43,7 @@ export function SuggestionCard({
   const retry = (
     <button type="button" disabled={busy} onClick={() => again(false)}>
       <RefreshCw aria-hidden="true" />
-      Retry
+      {t("Retry")}
     </button>
   );
   return (
@@ -78,19 +79,17 @@ export function SuggestionCard({
           {draft.stopped && (
             <p className="reply-ended" role="status">
               {draft.waiting
-                ? "Step " +
-                  draft.step +
-                  " of " +
-                  draft.plan.steps +
-                  " is done. The next one ended early. "
+                ? t("Step {n} of {total} is done. The next one ended early.", {
+                    n: draft.step,
+                    total: draft.plan.steps,
+                  })
                 : draft.plan.steps > 1
-                  ? "Step " +
-                    (draft.step + 1) +
-                    " of " +
-                    draft.plan.steps +
-                    " ended early. "
-                  : "This text ended early. "}
-              {draft.stopped === "Stopped" ? "" : draft.stopped}
+                  ? t("Step {n} of {total} ended early.", {
+                      n: draft.step + 1,
+                      total: draft.plan.steps,
+                    })
+                  : t("This text ended early.")}{" "}
+              {draft.stopped === "Stopped" ? "" : t(draft.stopped)}
             </p>
           )}
           {(draft.stopped || drafts.length > 1) && (
@@ -102,7 +101,7 @@ export function SuggestionCard({
                   onClick={() => again(true)}
                 >
                   <ArrowDownToLine aria-hidden="true" />
-                  Continue
+                  {t("Continue")}
                 </button>
               )}
               {draft.stopped && !draft.waiting && !error && retry}
@@ -122,14 +121,14 @@ export function SuggestionCard({
                 disabled={!draft.text.trim()}
                 onClick={() => accept(draft.text)}
               >
-                Accept
+                {t("Accept")}
               </button>
             )}
             <button type="button" onClick={() => keep(draft.text)}>
-              Save as snippet
+              {t("Save as snippet")}
             </button>
             <button type="button" onClick={reject}>
-              Reject
+              {t("Reject")}
             </button>
           </div>
         </>

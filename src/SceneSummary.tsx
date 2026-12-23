@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { Scene } from "../shared/model";
 import { findScene } from "./sceneText";
 import { api, book, type Studio } from "./store";
+import { t } from "./i18n";
 
 /** Whether the summary is shown, remembered for each scene. */
 export function useSummary(
@@ -29,7 +30,7 @@ export function useSummary(
     const ctl = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        notify("Drafting a local summary…");
+        notify(t("Drafting a local summary…"));
         const rev = await save(),
           models = await api<string[]>("models", "GET", undefined, ctl.signal);
         const model = models
@@ -48,6 +49,7 @@ export function useSummary(
             model,
             scene: scene.id,
             prompt:
+              // not translated: for the model
               "Summarize this scene in two short sentences, focusing on changes and unresolved stakes. Return only the summary.",
             scope: "Scene",
             chat: "",
@@ -63,7 +65,7 @@ export function useSummary(
         propose(reply.content);
         notify("");
       } catch (e: any) {
-        if (!ctl.signal.aborted) notify(e.message);
+        if (!ctl.signal.aborted) notify(t(e));
       }
     }, 8000);
     return () => {
@@ -88,10 +90,10 @@ export function SceneSummary({
   const { update } = s;
   return (
     <div className="summary">
-      Scene summary{" "}
+      {t("Scene summary")}{" "}
       <button type="button" onClick={summarize}>
         <Sparkles />
-        Summarize scene
+        {t("Summarize scene")}
       </button>
       <textarea
         data-size-key={"summary:" + scene.id}
@@ -108,8 +110,9 @@ export function SceneSummary({
           checked={automatic}
           onChange={(e) => automate(e.target.checked)}
         />
-        Draft a local summary after 8 seconds of inactivity while editing this
-        scene
+        {t(
+          "Draft a local summary after 8 seconds of inactivity while editing this scene",
+        )}
       </label>
       {message && <small>{message}</small>}
       {proposal && (
@@ -121,9 +124,9 @@ export function SceneSummary({
               propose("");
             }}
           >
-            Use summary
+            {t("Use summary")}
           </button>
-          <button onClick={() => propose("")}>Dismiss</button>
+          <button onClick={() => propose("")}>{t("Dismiss")}</button>
         </div>
       )}
     </div>

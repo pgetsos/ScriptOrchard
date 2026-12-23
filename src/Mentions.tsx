@@ -4,6 +4,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Entry } from "../shared/model";
 import { composing } from "./keys";
+import { categoryName } from "./categoryNames";
+import { t } from "./i18n";
 
 // A normal text mark keeps the name editable and the exported prose clean.
 export const CodexLink = Mark.create({
@@ -213,7 +215,7 @@ export function CodexPicker({
       className="codex-picker"
       id={id}
       role="listbox"
-      aria-label="Codex suggestions"
+      aria-label={t("Codex suggestions")}
     >
       {items.map(({ entry, label }, i) => (
         <div
@@ -228,7 +230,7 @@ export function CodexPicker({
             {entry.title}
             {label !== entry.title && <small> · {label}</small>}
           </span>
-          <small>{entry.category}</small>
+          <small>{categoryName(entry.category)}</small>
         </div>
       ))}
     </div>,

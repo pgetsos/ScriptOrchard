@@ -19,6 +19,7 @@ import {
   type Range,
 } from "./proofMarks";
 import { api, book } from "./store";
+import { t } from "./i18n";
 
 const ignoredKey = "proof-ignored:" + book;
 /** What the writer chose to leave as it is, in this project and browser. */
@@ -137,7 +138,9 @@ export function useCheck(
             return {
               ...x,
               ...spot,
-              hint: (spot.inner ? "In a footnote. " : "") + x.hint,
+              hint:
+                (spot.inner ? t("In a footnote.") + " " : "") +
+                t(x.about ?? x.hint),
               from: since.map(spot.from, 1),
               to: since.map(spot.to, -1),
             };
@@ -165,8 +168,8 @@ export function useCheck(
         if (!mine.signal.aborted && whole)
           fail(
             e instanceof TypeError
-              ? "Proofreading isn’t available without a connection."
-              : e.message,
+              ? t("Proofreading isn’t available without a connection.")
+              : t(e),
           );
       } finally {
         if (running === mine) running = undefined;

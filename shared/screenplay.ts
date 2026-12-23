@@ -1,4 +1,5 @@
 import { id, type Line, type Entry, type Project } from "./model.ts";
+import { english, message, type Message } from "./message.ts";
 import { characterTest } from "./categories.ts";
 import { line, choice } from "./game.ts";
 import { lineOf, placeName } from "./script.ts";
@@ -48,6 +49,8 @@ export const sentence =
   /^(?:I|you|he|she|it|we|they|there|this|that|these|those|what|who|here|then|when|and|but|so|if)\s+['’\p{Ll}]/iu;
 export type Names = ReadonlySet<string>;
 const nobody: Names = new Set();
+/** What a line of a draft needs, or what to look at again. */
+export type Remark = { row: number; about: Message; wrong: boolean };
 /** Reads a draft. Names in `speakers` count as speakers whatever they look like. */
 export function parseScript(raw: string, speakers = nobody) {
   // Zero-based source rows belong to the editor only, never the materialized lines.
@@ -55,8 +58,7 @@ export function parseScript(raw: string, speakers = nobody) {
   let first = -1,
     last = -1;
   const beats: Beat[] = [],
-    issues: string[] = [],
-    warnings: string[] = [];
+    remarks: Remark[] = [];
   let cues: Cue[] = [],
     time = 0;
   function emit(text: string, speaker = "", emotion = "") {
@@ -68,7 +70,9 @@ export function parseScript(raw: string, speakers = nobody) {
   }
   for (const [i, source] of raw.split(/\r?\n/).entries()) {
     const row = source.trim(),
-      prefix = "Line " + (i + 1) + " · ";
+      line = String(i + 1);
+    const remark = (about: Message, wrong = true) =>
+      remarks.push({ row: i, about, wrong });
     if (!row) continue;
     if (first < 0) first = i;
     last = i;
@@ -86,7 +90,9 @@ export function parseScript(raw: string, speakers = nobody) {
     const prose = !!m && !known && sentence.test(label);
     const cut = type === "transition" && !(known && value);
     if (m && !value && !cut && !prose && !heading) {
-      issues.push(prefix + "Add wording after " + label + ".");
+      remark(
+        message("Line {line} · Add wording after {label}.", { line, label }),
+      );
       continue;
     }
     const kind = heading
@@ -105,7 +111,11 @@ export function parseScript(raw: string, speakers = nobody) {
         kind === "Pause" &&
         (!Number.isFinite(pause) || pause <= 0 || time + pause > 599)
       ) {
-        issues.push(prefix + "Use a positive wait within 599 seconds.");
+        remark(
+          message("Line {line} · Use a positive wait within 599 seconds.", {
+            line,
+          }),
+        );
         continue;
       }
       cues.push({
@@ -123,26 +133,51 @@ export function parseScript(raw: string, speakers = nobody) {
     }
     if (!m || prose || cmd === "NARRATE" || cmd === "NARRATOR") {
       if ((!m || prose) && row.includes(":"))
-        warnings.push(prefix + "Read as narration. Check the speaker.");
+        remark(
+          message("Line {line} · Read as narration. Check the speaker.", {
+            line,
+          }),
+          false,
+        );
       emit(m && !prose ? value : row);
       continue;
     }
     const person = named.exec(label);
     if (!person || !person[1].trim() || cmd === "KEY") {
-      issues.push(
-        prefix +
-          "Use Speaker [emotion] followed by dialogue, or prefix with NARRATE.",
+      remark(
+        message(
+          "Line {line} · Use Speaker [emotion] followed by dialogue, or prefix with NARRATE.",
+          { line },
+        ),
       );
       continue;
     }
     if (label === cmd && !person[2])
-      warnings.push(prefix + "Check that " + label + " is a speaker.");
+      remark(
+        message("Line {line} · Check that {label} is a speaker.", {
+          line,
+          label,
+        }),
+        false,
+      );
     emit(value, person[1].trim(), person[2]?.trim() || "");
   }
   if (cues.length) emit("");
-  if (!beats.length && !issues.length)
-    issues.push("Add a line to the screenplay.");
-  return { beats, spans, issues, warnings };
+  const said = (wrong: boolean) =>
+    remarks.filter((x) => x.wrong === wrong).map((x) => english(x.about));
+  if (!beats.length && !said(true).length)
+    remarks.push({
+      row: 0,
+      about: message("Add a line to the screenplay."),
+      wrong: true,
+    });
+  return {
+    beats,
+    spans,
+    remarks,
+    issues: said(true),
+    warnings: said(false),
+  };
 }
 
 /**

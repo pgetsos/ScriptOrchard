@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Issue } from "./proofMarks";
 import { MenuPanel } from "./ui";
 import { openSynonyms, type WordAt } from "./wordAt";
+import { t } from "./i18n";
 
 /** Corrections for one marked word, next to it. */
 export function ProofMenu({
@@ -46,7 +47,9 @@ export function ProofMenu({
         </button>
       ))}
       {!fixes?.length && (
-        <small>{fixes ? "No suggestions" : "Looking for suggestions…"}</small>
+        <small>
+          {fixes ? t("No suggestions") : t("Looking for suggestions…")}
+        </small>
       )}
     </>
   );
@@ -58,7 +61,7 @@ export function ProofMenu({
         leaveMenu();
       }}
     >
-      Ignore
+      {t("Ignore")}
     </button>
   );
   const addWord =
@@ -72,14 +75,16 @@ export function ProofMenu({
           leaveMenu();
         }}
       >
-        Add to {where} dictionary
+        {where === "project"
+          ? t("Add to project dictionary")
+          : t("Add to general dictionary")}
       </button>
     ));
   return (
     <div className="menu proof-menu">
       <MenuPanel
         key={issue.from}
-        label={"Corrections for “" + issue.word + "”"}
+        label={t("Corrections for “{word}”", { word: issue.word })}
         anchor={() => {
           const from = editor.view.coordsAtPos(issue.from, 1),
             to = editor.view.coordsAtPos(issue.to, -1);
@@ -116,7 +121,7 @@ export function ProofMenu({
               openSynonyms(editor, word);
             }}
           >
-            Synonyms
+            {t("Synonyms")}
           </button>
         )}
         {review && (
@@ -127,7 +132,7 @@ export function ProofMenu({
               review();
             }}
           >
-            Review this scene
+            {t("Review this scene")}
           </button>
         )}
       </MenuPanel>

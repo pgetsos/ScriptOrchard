@@ -1,3 +1,5 @@
+import type { Message } from "../shared/message.ts";
+import { remember, t } from "./i18n.ts";
 import { goOn, joinReply } from "./replies.ts";
 
 // How the writing assistant works through its steps. Whatever a model wrote
@@ -19,7 +21,7 @@ export type Draft = Place & {
   /** Who wrote it. */
   model: string;
   plan: Plan;
-  /** Why it ended early. */
+  /** Why it ended early, in English. */
   stopped?: string;
   /** The text is the finished step before, as this one brought nothing. */
   waiting?: boolean;
@@ -29,6 +31,16 @@ type Reply = { content: string; stopped?: string; truncated?: boolean };
 /** Asks for the rest of a text that ended early. */
 const rest = (prompt: string, begun: string) =>
   prompt + "\n\nYour last reply, which ended early:\n" + begun + "\n\n" + goOn;
+
+/** An error in English, which t() can still translate. */
+function reasonOf(error: unknown) {
+  // not translated: SuggestionCard compares it
+  if (!(error instanceof Error)) return "Stopped";
+  const { text, values } = error as Error & Partial<Message>;
+  return text && values
+    ? remember({ text, values }, error.message)
+    : error.message;
+}
 
 /** Where to go on with a draft that ended early. */
 export const goOnFrom = (draft: Draft) =>
@@ -89,13 +101,13 @@ export async function work({
         if (aborted() || !backup || writer === backup) throw error;
         writer = backup;
         begun = "";
-        notify("Primary model failed. Using " + writer);
+        notify(t("Primary model failed. Using {model}", { model: writer }));
         progress("");
         reply = await ask();
       } catch (problem) {
         if (drafts.length) return drafts;
         if (!previous) throw problem;
-        const stopped = problem instanceof Error ? problem.message : "Stopped";
+        const stopped = reasonOf(problem);
         return [
           { ...place, text: previous, model: writer, stopped, waiting: true },
         ];
@@ -114,7 +126,7 @@ export async function work({
         },
       ];
     if (reply.truncated)
-      notify("Step " + (step + 1) + " reached the output limit.");
+      notify(t("Step {n} reached the output limit.", { n: step + 1 }));
     previous = text;
     begun = "";
   }

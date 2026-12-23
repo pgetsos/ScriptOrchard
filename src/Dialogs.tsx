@@ -80,7 +80,7 @@ export function Dialogs({ s }: { s: Studio }) {
           <Shared s={s} />
         </Suspense>
       ) : modal === "Writing statistics" ? (
-        <Suspense fallback={<p role="status">Loading statistics…</p>}>
+        <Suspense fallback={<p role="status">{t("Loading statistics…")}</p>}>
           <Statistics s={s} />
         </Suspense>
       ) : modal === "Comments" ? (

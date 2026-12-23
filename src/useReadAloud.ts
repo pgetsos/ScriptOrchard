@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useEffect, useEffectEvent, useState } from "react";
 import { pressed } from "./desk";
 import { notify } from "./ui";
+import { t } from "./i18n";
 
 // Opens the bar that reads a scene aloud. Reading goes on in the next scene of
 // the chapter, whose editor is a new one.
@@ -34,7 +35,7 @@ export function useReadAloud(
   const ask = () =>
     import("./ReadAloud").then(
       () => set((old) => ({ open: true, asked: old.asked + 1 })),
-      () => notify("Read aloud could not be loaded.", { tone: "error" }),
+      () => notify(t("Read aloud could not be loaded."), { tone: "error" }),
     );
   const press = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || !pressed(e, "readAloud")) return;

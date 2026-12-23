@@ -61,7 +61,9 @@ test("someone chooses Greek, signs out and in, and goes back to English", async 
   await expect(heading("Εμφάνιση")).toBeVisible();
   // The manuscript keeps a language of its own.
   await go(desk, "manuscript");
-  await expect(desk.text).not.toHaveAttribute("lang", "el");
+  await expect(
+    page.getByRole("textbox", { name: greek["Scene text"], exact: true }),
+  ).not.toHaveAttribute("lang", "el");
 
   await go(desk, "settings/account");
   await page.getByRole("button", { name: "Αποσύνδεση", exact: true }).click();
@@ -142,6 +144,10 @@ async function work(desk: Desk) {
   await page
     .getByRole("textbox", { name: either("New thread name") })
     .fill("The heir");
+  // Which scene is open depends on what the browser remembers.
+  await page
+    .getByRole("combobox", { name: either("Starts in scene") })
+    .selectOption({ index: 0 });
   await button("Add thread").click();
   await expect(page.locator(".thread-scenes .chip")).toHaveCount(1);
 
