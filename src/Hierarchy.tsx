@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import type { Entry } from "../shared/model";
+import { categoryName } from "./categoryNames";
 import { nesting } from "./links";
 import type { Studio } from "./store";
 import { notify } from "./ui";
 import { Virtual } from "./Virtual";
+import { t } from "./i18n";
 
 /** Longer lists get a search field, and menus that fill when they open. */
 const short = 60;
@@ -34,7 +36,7 @@ function PlaceMenu({
   const fill = () => setOpen(true);
   return (
     <select
-      aria-label={"Place " + entry.title + " inside"}
+      aria-label={t("Place {name} inside", { name: entry.title })}
       value={parent || ""}
       disabled={disabled}
       onPointerDown={fill}
@@ -42,10 +44,10 @@ function PlaceMenu({
       onBlur={() => setOpen(false)}
       onChange={(e) => choose(e.target.value)}
     >
-      <option value="">Top level</option>
+      <option value="">{t("Top level")}</option>
       {options.map((x) => (
         <option key={x.id} value={x.id}>
-          Inside {x.title || "Untitled entry"}
+          {t("Inside {name}", { name: x.title || t("Untitled entry") })}
         </option>
       ))}
     </select>
@@ -77,13 +79,18 @@ export function Hierarchy({ s }: { s: Studio }) {
     const moved = entries.find((x) => x.id === child),
       inside = entries.find((x) => x.id === parent);
     if (!moved || child === parent || (moved.parent || "") === parent) return;
-    const name = "“" + (moved.title || "Untitled entry") + "”",
-      place = inside && "“" + (inside.title || "Untitled entry") + "”";
-    if (parent && within(child).has(parent))
-      return notify(place + " is inside " + name + ", so it can’t hold it.");
+    const name = moved.title || t("Untitled entry"),
+      place = inside && (inside.title || t("Untitled entry"));
+    if (place && within(child).has(parent))
+      return notify(
+        t("“{place}” is inside “{name}”, so it can’t hold it.", {
+          place,
+          name,
+        }),
+      );
     const message = place
-      ? "Moved " + name + " inside " + place
-      : "Moved " + name + " to the top level";
+      ? t("Moved “{name}” inside “{place}”", { name, place })
+      : t("Moved “{name}” to the top level", { name });
     s.undoable(message, (copy) => {
       const e = copy.entries.find((x) => x.id === child);
       if (!e) return;
@@ -94,10 +101,11 @@ export function Hierarchy({ s }: { s: Studio }) {
   if (!rows.length)
     return (
       <div className="empty-state">
-        <h3>No places or factions yet</h3>
+        <h3>{t("No places or factions yet")}</h3>
         <p>
-          Entries in categories such as Locations or Factions appear here so you
-          can nest them: a tavern inside a town, a town inside a realm.
+          {t(
+            "Entries in categories such as Locations or Factions appear here so you can nest them: a tavern inside a town, a town inside a realm.",
+          )}
         </p>
         {!viewer && (
           <button
@@ -107,7 +115,7 @@ export function Hierarchy({ s }: { s: Studio }) {
               s.setEntry("new");
             }}
           >
-            <Plus /> New entry
+            <Plus /> {t("New entry")}
           </button>
         )}
       </div>
@@ -116,21 +124,22 @@ export function Hierarchy({ s }: { s: Studio }) {
     <div className="hierarchy">
       {!viewer && (
         <p className="hint-text">
-          Drag a place or faction onto another to put it inside, or use its “Top
-          level / Inside…” menu. Drop here to move it back to the top level.
+          {t(
+            "Drag a place or faction onto another to put it inside, or use its “Top level / Inside…” menu. Drop here to move it back to the top level.",
+          )}
         </p>
       )}
       {long && (
         <div className="flow">
           <input
             type="search"
-            aria-label="Search places and factions"
-            placeholder="Search places and factions"
+            aria-label={t("Search places and factions")}
+            placeholder={t("Search places and factions")}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
           <small role="status">
-            {shown.length} of {rows.length}
+            {t("{shown} of {all}", { shown: shown.length, all: rows.length })}
           </small>
         </div>
       )}
@@ -143,13 +152,13 @@ export function Hierarchy({ s }: { s: Studio }) {
           setDrag("");
         }}
       >
-        {!shown.length && <p>No matches</p>}
+        {!shown.length && <p>{t("No matches")}</p>}
         <Virtual
           items={shown}
           itemKey={(row) => row.entry.id}
           whole={short}
           estimate={36}
-          label="Places and factions"
+          label={t("Places and factions")}
         >
           {({ entry: e, depth }) => (
             <div className="hier-line">
@@ -175,9 +184,9 @@ export function Hierarchy({ s }: { s: Studio }) {
                 }}
               >
                 <button onClick={() => s.showEntry(e.id)}>
-                  {e.title || "Untitled entry"}
+                  {e.title || t("Untitled entry")}
                 </button>
-                <small>{e.category}</small>
+                <small>{categoryName(e.category)}</small>
                 <PlaceMenu
                   entry={e}
                   places={places}

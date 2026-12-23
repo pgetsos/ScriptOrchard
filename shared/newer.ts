@@ -1,21 +1,36 @@
-/** Lists that have a better name than their key: one item, several items. */
-const lists: Record<string, [string, string]> = {
-  acts: ["act", "acts"],
-  chapters: ["chapter", "chapters"],
-  scenes: ["scene", "scenes"],
-  drafts: ["draft", "drafts"],
-  entries: ["Codex entry", "Codex entries"],
-  snippets: ["snippet", "snippets"],
-  chats: ["chat", "chats"],
-  messages: ["chat message", "chat messages"],
-  lines: ["line of dialogue", "lines of dialogue"],
-  choices: ["choice", "choices"],
-  quests: ["quest", "quests"],
-  maps: ["map", "maps"],
-  pins: ["map pin", "map pins"],
-  events: ["event", "events"],
-  prompts: ["prompt", "prompts"],
-  trash: ["deleted item", "deleted items"],
+import { english, type Forms } from "./message.ts";
+
+/** Parts of a list that have a name for writers. src/fileNotices.ts reads them again. */
+// i18n
+export const lostIn: Record<string, Forms> = {
+  acts: { one: "{field} in {n} act", other: "{field} in {n} acts" },
+  chapters: { one: "{field} in {n} chapter", other: "{field} in {n} chapters" },
+  scenes: { one: "{field} in {n} scene", other: "{field} in {n} scenes" },
+  drafts: { one: "{field} in {n} draft", other: "{field} in {n} drafts" },
+  entries: {
+    one: "{field} in {n} Codex entry",
+    other: "{field} in {n} Codex entries",
+  },
+  snippets: { one: "{field} in {n} snippet", other: "{field} in {n} snippets" },
+  chats: { one: "{field} in {n} chat", other: "{field} in {n} chats" },
+  messages: {
+    one: "{field} in {n} chat message",
+    other: "{field} in {n} chat messages",
+  },
+  lines: {
+    one: "{field} in {n} line of dialogue",
+    other: "{field} in {n} lines of dialogue",
+  },
+  choices: { one: "{field} in {n} choice", other: "{field} in {n} choices" },
+  quests: { one: "{field} in {n} quest", other: "{field} in {n} quests" },
+  maps: { one: "{field} in {n} map", other: "{field} in {n} maps" },
+  pins: { one: "{field} in {n} map pin", other: "{field} in {n} map pins" },
+  events: { one: "{field} in {n} event", other: "{field} in {n} events" },
+  prompts: { one: "{field} in {n} prompt", other: "{field} in {n} prompts" },
+  trash: {
+    one: "{field} in {n} deleted item",
+    other: "{field} in {n} deleted items",
+  },
 };
 /** "soundDesign" and "sound_design" as words. */
 const words = (key: string) =>
@@ -70,10 +85,9 @@ export function leftOut(raw: unknown, read: unknown) {
   compare(raw, read, "");
   return [...found.values()].map(({ field, list, count }) => {
     if (!list) return field;
-    const [one, many] = Object.hasOwn(lists, list)
-      ? lists[list]
-      : [words(list), words(list)];
-    return `${field} in ${count} ${count === 1 ? one : many}`;
+    if (!Object.hasOwn(lostIn, list))
+      return `${field} in ${count} ${words(list)}`;
+    return english({ text: lostIn[list], values: { field, n: count } });
   });
 }
 
@@ -93,10 +107,17 @@ export function isNewer(file: unknown) {
 // i18n
 export const newerFile =
   "This file was saved by a newer version of Script Orchard. Update Script Orchard to open it.";
+// i18n
+export const losses = {
+  file: "This file has data that this version of Script Orchard does not know, probably because a newer version saved it. This would be lost: {lost}. Update Script Orchard first to keep it.",
+  backup:
+    "This backup has data that this version of Script Orchard does not know, probably because a newer version saved it. This would be lost: {lost}. Update Script Orchard first to keep it.",
+};
+export const mostLost = 8;
 /** What a writer reads before something is read without some of its parts. */
-export function lossText(lost: string[], what = "This file") {
-  const shown = lost.slice(0, 8);
+export function lossText(lost: string[], what: keyof typeof losses = "file") {
+  const shown = lost.slice(0, mostLost);
   if (lost.length > shown.length)
     shown.push(`${lost.length - shown.length} more`);
-  return `${what} has data that this version of Script Orchard does not know, probably because a newer version saved it. This would be lost: ${shown.join(", ")}. Update Script Orchard first to keep it.`;
+  return losses[what].replace("{lost}", () => shown.join(", "));
 }

@@ -82,7 +82,9 @@ export function passkeyRoutes(app: Express, tools: Services) {
       site = passkeys.site(req);
     res.json({
       on: features.on("passkeys"),
-      ...("id" in site ? { site: site.id } : { problem: site.problem }),
+      ...("id" in site
+        ? { site: site.id }
+        : { problem: site.problem, message: site.message }),
       keys: passkeys.list(name),
       /** Two-step sign-in depends on them. */
       needed: onlySecond(name),

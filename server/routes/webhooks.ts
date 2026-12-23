@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import type { Services } from "../app.ts";
 import { json } from "../body.ts";
 import { audit } from "../migrate.ts";
+import { recognise } from "../../shared/connection.ts";
 import { answer } from "../../shared/message.ts";
 
 export function webhookRoutes(app: Express, tools: Services) {
@@ -71,7 +72,7 @@ export function webhookRoutes(app: Express, tools: Services) {
     const { signal } = tools.controller(res);
     const { status, error } = await webhooks.test(id, signal);
     if (signal.aborted) return;
-    if (error) return res.status(502).json({ error });
+    if (error) return res.status(502).json({ error, ...recognise(error) });
     res.json({ status });
   });
 }

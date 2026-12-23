@@ -1,6 +1,10 @@
 import { ProviderInfo } from "./Providers";
+import { categoryName } from "./categoryNames";
+import { scopeName } from "./ContextMeter";
 import type { Studio } from "./store";
+import { number, plural, t } from "./i18n";
 
+// i18n
 const scopes = [
   "Scene",
   "Chapter",
@@ -48,8 +52,8 @@ export function ChatContext({
         [
           e.title,
           ...("aliases" in e
-            ? [...e.aliases, ...e.tags, e.category]
-            : ["snippet"]),
+            ? [...e.aliases, ...e.tags, e.category, categoryName(e.category)]
+            : ["snippet", t("snippet")]),
         ]
           .join(" ")
           .toLowerCase()
@@ -74,49 +78,56 @@ export function ChatContext({
       onToggle={(e) => change({ open: e.currentTarget.open })}
     >
       <summary>
-        Context · {scope} {extra.length ? " + " + extra.length : ""}
+        {t("Context")} · {scopeName(scope)}{" "}
+        {extra.length ? " + " + number(extra.length) : ""}
       </summary>
       <small>
-        Chapter {row.n} · Scene {row.si + 1}
+        {t("Chapter {n}", { n: row.n })} · {t("Scene {n}", { n: row.si + 1 })}
       </small>
       <select
-        aria-label="Scope"
+        aria-label={t("Scope")}
         value={scope}
         onChange={(e) => change({ scope: e.target.value })}
       >
         {scopes.map((x) => (
-          <option key={x}>{x}</option>
+          <option key={x} value={x}>
+            {scopeName(x)}
+          </option>
         ))}
       </select>
       <label>
         <input {...check("auto")} />
-        Include matching Codex entries
+        {t("Include matching Codex entries")}
       </label>
       {s.user.role === "owner" && (
         <label>
           <input {...check("propose")} />
-          Propose revisions across this chapter in Workshop
+          {t("Propose revisions across this chapter in Workshop")}
         </label>
       )}
       {scope !== "Full manuscript" && (
         <label>
           <input {...check("future")} />
-          Include future scenes in chapter or outline
+          {t("Include future scenes in chapter or outline")}
         </label>
       )}
       <label>
         <input {...check("previous")} />
-        Include previous summary
+        {t("Include previous summary")}
       </label>
       <ProviderInfo key={models.join(",")} compact />
       <input
         type="search"
-        aria-label="Filter references"
-        placeholder="Find Codex entries and snippets"
+        aria-label={t("Filter references")}
+        placeholder={t("Find Codex entries and snippets")}
         value={query}
         onChange={(e) => change({ query: e.target.value })}
       />
-      <div className="reference-picker" role="group" aria-label="References">
+      <div
+        className="reference-picker"
+        role="group"
+        aria-label={t("References")}
+      >
         {shown.map((e) => {
           const always = "always" in e && e.always;
           return (
@@ -133,22 +144,28 @@ export function ChatContext({
                   })
                 }
               />
-              {e.title || "Untitled snippet"}
-              {always ? " · always" : ""}
-              {"aliases" in e ? "" : " · snippet"}
+              {e.title || t("Untitled snippet")}
+              {always ? " · " + t("always") : ""}
+              {"aliases" in e ? "" : " · " + t("snippet")}
             </label>
           );
         })}
-        {!matching.length && <small>No matching references.</small>}
+        {!matching.length && <small>{t("No matching references.")}</small>}
       </div>
       {matching.length > shown.length && (
         <small>
-          Showing {shown.length} of {matching.length}. Type to narrow the list.
+          {t("Showing {shown} of {total}. Type to narrow the list.", {
+            shown: shown.length,
+            total: matching.length,
+          })}
         </small>
       )}
       {extra.length > 0 && (
         <button type="button" onClick={() => change({ extra: [] })}>
-          Clear {extra.length} {extra.length === 1 ? "reference" : "references"}
+          {plural(extra.length, {
+            one: "Clear {n} reference",
+            other: "Clear {n} references",
+          })}
         </button>
       )}
     </details>

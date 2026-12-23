@@ -10,6 +10,7 @@ import {
   type Table,
 } from "../../shared/doc.ts";
 import {
+  notices,
   pageSizes,
   type ExportOptions,
   type PageSize,
@@ -845,8 +846,7 @@ class Book {
         this.covers = 2;
         this.turn(true);
       }
-    } else if (cover)
-      this.notes.push("The cover is damaged, so it was left out.");
+    } else if (cover) this.notes.push(notices.coverDamaged);
     if (e.options.halfTitle) {
       this.recto();
       this.turn(true);

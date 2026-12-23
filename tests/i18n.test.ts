@@ -3,9 +3,18 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { answer, message, problem, refusal } from "../shared/message.ts";
+import {
+  answer,
+  english,
+  message,
+  problem,
+  refusal,
+  type Message,
+} from "../shared/message.ts";
+import { notices } from "../shared/exports.ts";
 import { T, plural, remember, speak, t } from "../src/i18n.ts";
 import { compare as sorted, day, decimal, list } from "../src/dates.ts";
+import { noticeText } from "../src/fileNotices.ts";
 import { pseudo } from "../src/pseudo.ts";
 const { compare, read, readStyles } = await import(String("../ci/i18n.mjs"));
 
@@ -233,6 +242,15 @@ test("the check finds texts that are used in a wrong way", () => {
   assert.deepEqual(wrongs('const f = (t) => t("Delete");'), [
     "a parameter named t hides t()",
   ]);
+  assert.deepEqual(
+    [
+      ...read(
+        "src/x.tsx",
+        '// i18n\nconst x = { a: "A text", b: { one: "One", other: "{n}s" } };',
+      ).keys.keys(),
+    ],
+    ["A text", "{n}s|"],
+  );
   assert.deepEqual(wrongs('const f = () => plural(2, { one: "One" });'), [
     "plural() needs { one, other } with both texts",
   ]);
@@ -314,4 +332,35 @@ test("a translation has the placeholders and tags of the English text", () => {
     "{n} scenes|few",
     "{n} scenes|many",
   ]);
+});
+
+test("every sentence about an exported file is found again", () => {
+  const all = Object.values<Message["text"]>(notices),
+    greek: Record<string, string> = {};
+  for (const [i, text] of all.entries()) {
+    const said = `Πρόταση ${i}, {n}, {signs}.`;
+    if (typeof text === "string") greek[text] = said;
+    else
+      for (const form of ["one", "other"])
+        greek[text.other + "|" + form] = said;
+  }
+  const said = (n: number) =>
+    all.map((text) => english({ text, values: { n, signs: "Ա ." } })).join(" ");
+  for (const n of [1, 2, 1234]) {
+    assert.equal(noticeText(said(n)), said(n));
+    speak("el", greek);
+    const sentences = noticeText(said(n)).match(/Πρόταση \d+/g);
+    assert.deepEqual(
+      sentences,
+      all.map((_, i) => "Πρόταση " + i),
+    );
+    if (n > 1000) assert.ok(noticeText(said(n)).includes("1.234, Ա .."));
+    speak("en");
+  }
+  // What only a newer server says stays as it is.
+  speak("el", greek);
+  assert.equal(
+    noticeText(notices.names + " Something new."),
+    `Πρόταση ${all.indexOf(notices.names)}, 1, {signs}. Something new.`,
+  );
 });

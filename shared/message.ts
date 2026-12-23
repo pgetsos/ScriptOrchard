@@ -22,7 +22,13 @@ export const message = (
   values: Values = {},
 ): Message => ({ text, values });
 
-export const english = ({ text, values }: Message) =>
+/**
+ * How shared code says something: in English, or with t() for the interface.
+ * What is saved, exported or compared is always said in English.
+ */
+export type Say = (message: Message) => string;
+
+export const english: Say = ({ text, values }) =>
   fill(
     typeof text === "string" ? text : values.n === 1 ? text.one : text.other,
     values,

@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { bytes, Facts, moment, Outcome, Switch, useTask } from "./hosting";
+import {
+  bytes,
+  Facts,
+  moment,
+  Outcome,
+  stored,
+  Switch,
+  useTask,
+} from "./hosting";
 import { api } from "./store";
 import { ask, Group } from "./ui";
+import { number, t } from "./i18n";
 
 type Saved = {
   on: boolean;
@@ -68,7 +77,7 @@ export function Offsite() {
           set(next);
           fail("");
         },
-        (e) => fail(e.message),
+        (e) => fail(t(e)),
       ),
     [],
   );
@@ -82,51 +91,63 @@ export function Offsite() {
   const { settings, sent, failed } = reply ?? {};
   return (
     <Group
-      title="Off-site backups"
+      title={t("Off-site backups")}
       name="offsite"
-      hint="After each daily backup, an encrypted copy of the whole workspace goes to storage somewhere else. It is encrypted before it leaves this server, and only your passphrase opens it."
+      hint={t(
+        "After each daily backup, an encrypted copy of the whole workspace goes to storage somewhere else. It is encrypted before it leaves this server, and only your passphrase opens it.",
+      )}
     >
-      {!reply && !problem && <small>Loading…</small>}
+      {!reply && !problem && <small>{t("Loading…")}</small>}
       {problem && <p role="alert">{problem}</p>}
       {settings?.paused && (
         <p role="alert">
-          This workspace was restored from a backup, so it sends no copies yet.
-          If it replaces the old server, save the storage again below. If the
-          old server still runs, leave this as it is.
+          {t(
+            "This workspace was restored from a backup, so it sends no copies yet. If it replaces the old server, save the storage again below. If the old server still runs, leave this as it is.",
+          )}
         </p>
       )}
       {failed && (
         <p role="alert">
           {settings?.on && !settings.paused && reply?.scheduled
-            ? `No copy has reached the storage since ${moment(failed.since)}. ${failed.error} The server tries again every hour.`
-            : `No copy has reached the storage since ${moment(failed.since)}. ${failed.error}`}
+            ? t(
+                "No copy has reached the storage since {time}. {reason} The server tries again every hour.",
+                { time: moment(failed.since), reason: stored(failed.error) },
+              )
+            : t("No copy has reached the storage since {time}. {reason}", {
+                time: moment(failed.since),
+                reason: stored(failed.error),
+              })}
         </p>
       )}
       {settings && !reply?.scheduled && (
         <p role="note">
-          Daily backups are turned off on this server with BACKUP_SCHEDULE.
-          Copies are sent only when you choose Send a copy now.
+          {t(
+            "Daily backups are turned off on this server with BACKUP_SCHEDULE. Copies are sent only when you choose Send a copy now.",
+          )}
         </p>
       )}
       {settings && (
         <>
           <Facts
             rows={[
-              ["Storage", new URL(settings.url).host],
+              [t("Storage"), new URL(settings.url).host],
               [
-                "Last copy",
+                t("Last copy"),
                 sent
                   ? `${moment(sent.at)}, ${bytes(sent.size)}`
-                  : "None sent yet",
+                  : t("None sent yet"),
               ],
-              ["Copies there", reply?.copies?.toLocaleString()],
               [
-                "After each daily backup",
-                settings.on ? "Turned on" : "Turned off",
+                t("Copies there"),
+                reply?.copies === undefined ? undefined : number(reply.copies),
+              ],
+              [
+                t("After each daily backup"),
+                settings.on ? t("Turned on") : t("Turned off"),
               ],
             ]}
           />
-          {reply?.warning && <p role="note">{reply.warning}</p>}
+          {reply?.warning && <p role="note">{stored(reply.warning)}</p>}
           <div className="row">
             <button
               type="button"
@@ -137,7 +158,7 @@ export function Offsite() {
                 })
               }
             >
-              {running ? "Sending a copy…" : "Send a copy now"}
+              {running ? t("Sending a copy…") : t("Send a copy now")}
             </button>
             <button
               type="button"
@@ -145,11 +166,13 @@ export function Offsite() {
               onClick={() =>
                 void task.run(async () => {
                   await api("server/offsite/test", "POST", {});
-                  return "The storage works. A small file was stored, listed and deleted.";
+                  return t(
+                    "The storage works. A small file was stored, listed and deleted.",
+                  );
                 })
               }
             >
-              {task.busy ? "Please wait…" : "Test the storage"}
+              {task.busy ? t("Please wait…") : t("Test the storage")}
             </button>
           </div>
         </>
@@ -207,15 +230,15 @@ function Form({
   );
   const kept = (state: Kept) =>
     state === "saved"
-      ? "Saved. Leave empty to keep it."
+      ? t("Saved. Leave empty to keep it.")
       : state === "unreadable"
-        ? "The saved one can’t be read any more. Enter it again."
+        ? t("The saved one can’t be read any more. Enter it again.")
         : undefined;
   const s3 = next.kind === "s3";
   return (
     <details>
       <summary>
-        {reply.settings ? "Change the storage" : "Set up storage"}
+        {reply.settings ? t("Change the storage") : t("Set up storage")}
       </summary>
       <form
         className="stack"
@@ -230,52 +253,61 @@ function Form({
                 ...(secret ? { secret } : {}),
                 ...(passphrase ? { passphrase } : {}),
               }),
-              "Saved. Test the storage before you rely on it.",
+              t("Saved. Test the storage before you rely on it."),
             );
           });
         }}
       >
         <label>
-          Kind of storage
+          {t("Kind of storage")}
           <select
             value={next.kind}
             onChange={(e) => change({ kind: e.target.value as Saved["kind"] })}
           >
-            <option value="s3">S3 bucket</option>
-            <option value="webdav">WebDAV folder, such as Nextcloud</option>
+            <option value="s3">{t("S3 bucket")}</option>
+            <option value="webdav">
+              {t("WebDAV folder, such as Nextcloud")}
+            </option>
           </select>
         </label>
         {s3 ? (
           <>
-            {field("url", "Address of the service", {
+            {field("url", t("Address of the service"), {
               placeholder: "https://s3.eu-central-1.amazonaws.com",
-              note: "Without the name of the bucket.",
+              note: t("Without the name of the bucket."),
             })}
-            {field("region", "Region", { placeholder: "eu-central-1" })}
-            {field("bucket", "Bucket")}
-            {field("folder", "Folder in the bucket (optional)", {
+            {field("region", t("Region"), {
+              // not translated: the name of a region
+              placeholder: "eu-central-1",
+            })}
+            {field("bucket", t("Bucket"))}
+            {field("folder", t("Folder in the bucket (optional)"), {
               required: false,
             })}
             <Switch
-              title="Put the bucket in the path"
-              note="Most services accept this. Turn it off when yours expects the bucket at the start of the host name."
+              title={t("Put the bucket in the path")}
+              note={t(
+                "Most services accept this. Turn it off when yours expects the bucket at the start of the host name.",
+              )}
               checked={next.pathStyle}
               change={(pathStyle) => change({ pathStyle })}
             />
-            {field("keyId", "Access key ID")}
+            {field("keyId", t("Access key ID"))}
           </>
         ) : (
           <>
-            {field("url", "Address of the folder", {
+            {field("url", t("Address of the folder"), {
               placeholder:
                 "https://cloud.example/remote.php/dav/files/me/Orchard",
-              note: "The folder is made if only the last part is missing.",
+              note: t("The folder is made if only the last part is missing."),
             })}
-            {field("user", "User name")}
+            {field("user", t("User name"))}
           </>
         )}
         <label>
-          {s3 ? "Secret access key" : "Password, or better an app password"}
+          {s3
+            ? t("Secret access key")
+            : t("Password, or better an app password")}
           <input
             type="password"
             value={secret}
@@ -287,7 +319,7 @@ function Form({
           {kept(reply.secret) && <small>{kept(reply.secret)}</small>}
         </label>
         <label>
-          Passphrase for the encryption
+          {t("Passphrase for the encryption")}
           <input
             value={passphrase}
             autoComplete="off"
@@ -299,16 +331,17 @@ function Form({
             onChange={(e) => setPassphrase(e.target.value)}
           />
           <small>
-            Write it down and keep it away from this server. Nobody can open the
-            copies without it. Copies that were sent before keep their old one.
+            {t(
+              "Write it down and keep it away from this server. Nobody can open the copies without it. Copies that were sent before keep their old one.",
+            )}
           </small>
           {kept(reply.passphrase) && <small>{kept(reply.passphrase)}</small>}
         </label>
         <button type="button" onClick={() => setPassphrase(suggestion())}>
-          Suggest a passphrase
+          {t("Suggest a passphrase")}
         </button>
         <label>
-          Copies to keep there
+          {t("Copies to keep there")}
           <input
             type="number"
             min={1}
@@ -319,24 +352,29 @@ function Form({
             onChange={(e) => change({ keep: Number(e.target.value) })}
           />
           <small>
-            Older copies of this workspace are deleted. Other files in the
-            storage are left alone.
+            {t(
+              "Older copies of this workspace are deleted. Other files in the storage are left alone.",
+            )}
           </small>
         </label>
         <Switch
-          title="The storage is on my own network"
-          note="Allows private addresses, and http for them. Leave it off for a service on the internet."
+          title={t("The storage is on my own network")}
+          note={t(
+            "Allows private addresses, and http for them. Leave it off for a service on the internet.",
+          )}
           checked={next.allowPrivate}
           change={(allowPrivate) => change({ allowPrivate })}
         />
         <Switch
-          title="Send a copy after each daily backup"
-          note="When it can’t be sent, the server tries again every hour and tells you here."
+          title={t("Send a copy after each daily backup")}
+          note={t(
+            "When it can’t be sent, the server tries again every hour and tells you here.",
+          )}
           checked={next.on}
           change={(on) => change({ on })}
         />
         <label>
-          Your password
+          {t("Your password")}
           <input
             type="password"
             autoComplete="current-password"
@@ -345,11 +383,13 @@ function Form({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <small>Whoever sets this up receives the whole workspace.</small>
+          <small>
+            {t("Whoever sets this up receives the whole workspace.")}
+          </small>
         </label>
         <div className="row">
           <button className="primary" disabled={task.busy}>
-            {task.busy ? "Please wait…" : "Save storage"}
+            {task.busy ? t("Please wait…") : t("Save storage")}
           </button>
           {reply.settings && (
             <button
@@ -358,9 +398,11 @@ function Form({
               onClick={async () => {
                 if (
                   await ask({
-                    title: "Stop off-site backups?",
-                    body: "The address, the secret and the passphrase are removed from this server. Copies in the storage stay there.",
-                    confirm: "Stop and remove",
+                    title: t("Stop off-site backups?"),
+                    body: t(
+                      "The address, the secret and the passphrase are removed from this server. Copies in the storage stay there.",
+                    ),
+                    confirm: t("Stop and remove"),
                     danger: true,
                   })
                 )
@@ -369,12 +411,12 @@ function Form({
                       await api<Reply>("server/offsite", "DELETE", {
                         password,
                       }),
-                      "The storage was removed.",
+                      t("The storage was removed."),
                     );
                   });
               }}
             >
-              Remove storage…
+              {t("Remove storage…")}
             </button>
           )}
         </div>

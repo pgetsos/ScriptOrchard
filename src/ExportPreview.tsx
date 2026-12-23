@@ -7,7 +7,9 @@ import {
 } from "../shared/exports";
 import { loadPreview, type Preview } from "./exporting";
 import { mediaSrc } from "./media";
+import { noticeText } from "./fileNotices";
 import type { Studio } from "./store";
+import { plural, t } from "./i18n";
 
 type Source = (id: string) => string | undefined;
 
@@ -40,7 +42,7 @@ function PrintedPages({
           ))}
           <img
             src={"data:image/svg+xml," + encodeURIComponent(svg)}
-            alt={`Page ${i + 1} of ${pages}`}
+            alt={t("Page {n} of {total}", { n: i + 1, total: pages })}
             loading="lazy"
           />
         </li>
@@ -148,7 +150,7 @@ export function ExportPreview({
       show(next);
       fail("");
     } catch (e: any) {
-      if (!signal.aborted) fail(e.message);
+      if (!signal.aborted) fail(t(e));
     } finally {
       if (!signal.aborted) wait(false);
     }
@@ -174,14 +176,16 @@ export function ExportPreview({
     return (
       <p className="export-none">
         {options.format === "word"
-          ? "Word arranges the pages when it opens the file, so there is no preview."
-          : "This format has no pages, so there is no preview."}
+          ? t(
+              "Word arranges the pages when it opens the file, so there is no preview.",
+            )
+          : t("This format has no pages, so there is no preview.")}
       </p>
     );
   if (empty)
     return (
       <p className="export-none">
-        Choose at least one chapter or scene to see its pages.
+        {t("Choose at least one chapter or scene to see its pages.")}
       </p>
     );
   return (
@@ -189,13 +193,14 @@ export function ExportPreview({
       <div className="export-preview-bar">
         <p role="status">
           {busy
-            ? "Making the preview…"
+            ? t("Making the preview…")
             : pages && !error
               ? pages.seen < pages.all
-                ? `The first ${pages.seen} of ${pages.all} pages`
-                : pages.all === 1
-                  ? "1 page"
-                  : `${pages.all} pages`
+                ? t("The first {n} of {total} pages", {
+                    n: pages.seen,
+                    total: pages.all,
+                  })
+                : plural(pages.all, { one: "{n} page", other: "{n} pages" })
               : ""}
         </p>
         {shown && "print" in shown && (
@@ -204,7 +209,7 @@ export function ExportPreview({
             aria-pressed={large}
             onClick={() => enlarge(!large)}
           >
-            Large pages
+            {t("Large pages")}
           </button>
         )}
       </div>
@@ -216,7 +221,7 @@ export function ExportPreview({
             className="secondary"
             onClick={() => retry(turn + 1)}
           >
-            Try again
+            {t("Try again")}
           </button>
         </div>
       )}
@@ -224,12 +229,14 @@ export function ExportPreview({
         <div
           className="export-pages"
           role="region"
-          aria-label="Pages of the file"
+          aria-label={t("Pages of the file")}
           tabIndex={0}
           data-large={large || undefined}
           data-old={busy || undefined}
         >
-          {shown.notice && <p className="export-notice">{shown.notice}</p>}
+          {shown.notice && (
+            <p className="export-notice">{noticeText(shown.notice)}</p>
+          )}
           {"print" in shown ? (
             <PrintedPages pages={shown.print} source={source} />
           ) : (

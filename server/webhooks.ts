@@ -11,7 +11,8 @@ import { wordCount } from "../shared/text.ts";
 import { log } from "./log.ts";
 import { webAddress, type Outbound } from "./outbound.ts";
 import type { Secrets } from "./secrets.ts";
-import { problem } from "../shared/message.ts";
+import { connection } from "../shared/connection.ts";
+import { fill, problem } from "../shared/message.ts";
 
 export const webhookEvents = [
   "scene.saved",
@@ -333,7 +334,7 @@ export function webhooks({
         // i18n
         error = "The address redirects. Enter the one it leads to.";
       else if (status < 200 || status >= 400)
-        error = `The address answered with status ${status}.`;
+        error = fill(connection.status, { status: String(status) });
     } catch (cause) {
       // Stopping the server is not a failure. The next start sends it.
       if (signal.aborted) return false;

@@ -15,6 +15,7 @@ import {
   type Filter,
   type Rights,
 } from "./Threads";
+import { t } from "./i18n";
 
 /** A passage that somebody wants to comment on. */
 export type Chosen = Passage & { scene: string };
@@ -75,13 +76,13 @@ export function BookComments({
   );
   const own = chosen?.scene === found?.id ? chosen : null;
   return (
-    <aside className="scene-comments book-comments" aria-label="Comments">
+    <aside className="scene-comments book-comments" aria-label={t("Comments")}>
       <div className="comments-head">
-        <h2>Comments</h2>
+        <h2>{t("Comments")}</h2>
         <button
           className="icon"
-          title="Close comments"
-          aria-label="Close comments"
+          title={t("Close comments")}
+          aria-label={t("Close comments")}
           onClick={close}
         >
           <X />
@@ -97,8 +98,13 @@ export function BookComments({
           asked={asked}
           whole={
             scenes.length > 1 && start
-              ? `About the part that begins “${start}…”. Select text to comment on a passage.`
-              : "About the whole chapter. Select text to comment on a passage."
+              ? t(
+                  "About the part that begins “{start}…”. Select text to comment on a passage.",
+                  { start },
+                )
+              : t(
+                  "About the whole chapter. Select text to comment on a passage.",
+                )
           }
           drop={own ? drop : undefined}
           sent={(id) => {
@@ -135,8 +141,8 @@ export function BookComments({
       {!lists[filter].length && (
         <small>
           {notes.length
-            ? "You haven’t commented on this chapter."
-            : "No comments on this chapter yet."}
+            ? t("You haven’t commented on this chapter.")
+            : t("No comments on this chapter yet.")}
         </small>
       )}
     </aside>

@@ -1,3 +1,4 @@
+import type { Message } from "../shared/message";
 import { book, api, type Studio } from "./store";
 /** Remote providers need consent before sending text. API endpoints may be hosted. */
 export const cloud = (model: string) => /^(ChatGPT|Claude|API) · /.test(model);
@@ -16,6 +17,9 @@ export type Result = {
   /** The model reached its output limit. */
   truncated?: boolean;
 };
+/** A sentence with values in it comes with its pattern. */
+const patternOf = ({ text, values }: Partial<Message>) =>
+  text && values ? { text, values } : {};
 export async function streamText(
   input: any,
   signal: AbortSignal,
@@ -31,13 +35,14 @@ export async function streamText(
     body: JSON.stringify({ ...input, stream: true }),
     signal,
   });
-  if (!r.ok || !r.body)
+  if (!r.ok || !r.body) {
+    const answer = await r.json().catch(() => ({}));
     throw Object.assign(
-      Error(
-        (await r.json().catch(() => ({}))).error || "Generation unavailable.",
-      ),
+      Error(answer.error || "Generation unavailable."),
       { status: r.status },
+      patternOf(answer),
     );
+  }
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "",
     content = "";
@@ -49,7 +54,8 @@ export async function streamText(
     for (const line of lines.filter(Boolean)) {
       const part = JSON.parse(line);
       if (part.result) {
-        if (part.result.error) throw Error(part.result.error);
+        if (part.result.error)
+          throw Object.assign(Error(part.result.error), patternOf(part.result));
         return part.result;
       }
       if (part.delta) {
@@ -80,9 +86,11 @@ export async function upToDate<T>(
     }
   }
 }
+// i18n
+const outputLimit = "The reply reached the output limit.";
 /**
  * Asks for a reply and keeps what arrived when it ends early, with the reason
- * in `stopped`. Without any text, the problem is thrown as usual.
+ * in `stopped`, in English. Without any text, the problem is thrown as usual.
  */
 export async function replyText(
   input: any,
@@ -96,9 +104,7 @@ export async function replyText(
     );
     if (!result.content?.trim())
       throw Error("The provider returned an empty reply. Try again.");
-    return result.truncated
-      ? { ...result, stopped: "The reply reached the output limit." }
-      : result;
+    return result.truncated ? { ...result, stopped: outputLimit } : result;
   } catch (e: any) {
     const problem = signal.aborted
       ? Error("Stopped")

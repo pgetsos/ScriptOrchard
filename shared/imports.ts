@@ -1,4 +1,5 @@
 import type { Encoding } from "./encodings.ts";
+import type { Forms } from "./message.ts";
 import { blank, type Project } from "./model.ts";
 import { actName, chapterName, sceneName } from "./scenes.ts";
 import { sceneText, wordCount } from "./text.ts";
@@ -8,6 +9,7 @@ import { sceneText, wordCount } from "./text.ts";
 // the writer has said where it should go.
 
 /** The files that can be read, as the import screen calls them. */
+// i18n
 export const kinds = {
   word: "Word document",
   novelcrafter: "NovelCrafter export",
@@ -23,84 +25,98 @@ export const kinds = {
 } as const;
 export type Kind = keyof typeof kinds;
 
-/** Several of something, in the words of the writer: one, and more. */
-type Words = [one: string, many: string];
 /** What a file can hold that a project has no place for. */
+// i18n
 export const leftWords = {
-  picture: ["1 picture", "{n} pictures"],
-  equation: ["1 equation", "{n} equations"],
-  object: [
-    "1 chart, diagram or embedded file",
-    "{n} charts, diagrams or embedded files",
-  ],
-  margin: ["1 page header or footer", "{n} page headers and footers"],
-  deletion: [
-    "1 suggested deletion, which was carried out",
-    "{n} suggested deletions, which were carried out",
-  ],
-  revision: [
-    "The colour of 1 revised passage",
-    "The colours of {n} revised passages",
-  ],
-  tag: ["1 production tag", "{n} production tags"],
-  note: ["1 repeated footnote", "{n} repeated footnotes"],
-  field: ["1 unknown field", "{n} unknown fields"],
-  link: [
-    "1 link to another document of the project",
-    "{n} links to other documents of the project",
-  ],
-  snapshot: [
-    "1 earlier version of a document",
-    "{n} earlier versions of documents",
-  ],
-  trash: ["1 document in the trash", "{n} documents in the trash"],
-  folder: [
-    "1 folder inside a chapter. Its documents are scenes of the chapter",
-    "{n} folders inside chapters. Their documents are scenes of the chapters",
-  ],
-  broken: [
-    "1 document that is damaged or missing",
-    "{n} documents that are damaged or missing",
-  ],
-  file: ["1 file without text to import", "{n} files without text to import"],
-} satisfies Record<string, Words>;
+  picture: { one: "1 picture", other: "{n} pictures" },
+  equation: { one: "1 equation", other: "{n} equations" },
+  object: {
+    one: "1 chart, diagram or embedded file",
+    other: "{n} charts, diagrams or embedded files",
+  },
+  margin: {
+    one: "1 page header or footer",
+    other: "{n} page headers and footers",
+  },
+  deletion: {
+    one: "1 suggested deletion, which was carried out",
+    other: "{n} suggested deletions, which were carried out",
+  },
+  revision: {
+    one: "The colour of 1 revised passage",
+    other: "The colours of {n} revised passages",
+  },
+  tag: { one: "1 production tag", other: "{n} production tags" },
+  note: { one: "1 repeated footnote", other: "{n} repeated footnotes" },
+  field: { one: "1 unknown field", other: "{n} unknown fields" },
+  link: {
+    one: "1 link to another document of the project",
+    other: "{n} links to other documents of the project",
+  },
+  snapshot: {
+    one: "1 earlier version of a document",
+    other: "{n} earlier versions of documents",
+  },
+  trash: {
+    one: "1 document in the trash",
+    other: "{n} documents in the trash",
+  },
+  folder: {
+    one: "1 folder inside a chapter. Its documents are scenes of the chapter",
+    other:
+      "{n} folders inside chapters. Their documents are scenes of the chapters",
+  },
+  broken: {
+    one: "1 document that is damaged or missing",
+    other: "{n} documents that are damaged or missing",
+  },
+  file: {
+    one: "1 file without text to import",
+    other: "{n} files without text to import",
+  },
+} satisfies Record<string, Forms>;
 /** What has no place of its own, but is kept somewhere else. */
+// i18n
 export const movedWords = {
-  comment: ["1 comment on a scene", "{n} comments on scenes"],
-  docNote: [
-    "The notes or fields of 1 document, as a comment",
-    "The notes or fields of {n} documents, as comments",
-  ],
-  research: [
-    "1 document from outside the manuscript, as a snippet",
-    "{n} documents from outside the manuscript, as snippets",
-  ],
-  excluded: [
-    "1 document that Scrivener leaves out of the finished book, as a scene",
-    "{n} documents that Scrivener leaves out of the finished book, as scenes",
-  ],
-  aside: [
-    "1 passage that was switched off, as a snippet",
-    "{n} passages that were switched off, as snippets",
-  ],
-  lineType: [
-    "1 line of another type, as action",
-    "{n} lines of other types, as action",
-  ],
-  part: [
-    "1 other part of the file, as a snippet",
-    "{n} other parts of the file, as snippets",
-  ],
-  loose: [
-    "1 note that nothing in the text refers to, as a snippet",
-    "{n} notes that nothing in the text refers to, as a snippet",
-  ],
-  damaged: ["1 damaged letter, shown as �", "{n} damaged letters, shown as �"],
-  titlePage: [
-    "Other lines of the title page, as a snippet",
-    "Other lines of the title page, as snippets",
-  ],
-} satisfies Record<string, Words>;
+  comment: { one: "1 comment on a scene", other: "{n} comments on scenes" },
+  docNote: {
+    one: "The notes or fields of 1 document, as a comment",
+    other: "The notes or fields of {n} documents, as comments",
+  },
+  research: {
+    one: "1 document from outside the manuscript, as a snippet",
+    other: "{n} documents from outside the manuscript, as snippets",
+  },
+  excluded: {
+    one: "1 document that Scrivener leaves out of the finished book, as a scene",
+    other:
+      "{n} documents that Scrivener leaves out of the finished book, as scenes",
+  },
+  aside: {
+    one: "1 passage that was switched off, as a snippet",
+    other: "{n} passages that were switched off, as snippets",
+  },
+  lineType: {
+    one: "1 line of another type, as action",
+    other: "{n} lines of other types, as action",
+  },
+  part: {
+    one: "1 other part of the file, as a snippet",
+    other: "{n} other parts of the file, as snippets",
+  },
+  loose: {
+    one: "1 note that nothing in the text refers to, as a snippet",
+    other: "{n} notes that nothing in the text refers to, as a snippet",
+  },
+  damaged: {
+    one: "1 damaged letter, shown as �",
+    other: "{n} damaged letters, shown as �",
+  },
+  titlePage: {
+    one: "Other lines of the title page, as a snippet",
+    other: "Other lines of the title page, as snippets",
+  },
+} satisfies Record<string, Forms>;
 export type Left = keyof typeof leftWords;
 export type Moved = keyof typeof movedWords;
 export type Counted<K extends string> = {
@@ -110,9 +126,6 @@ export type Counted<K extends string> = {
   names?: string[];
 };
 const mostNames = 8;
-
-export const inWords = ([one, many]: readonly [string, string], n: number) =>
-  n === 1 ? one : many.replace("{n}", n.toLocaleString("en"));
 
 /** Counts things while a file is read. */
 export type Tally<K extends string> = ReturnType<typeof tally<K>>;
@@ -139,6 +152,7 @@ export function tally<K extends string>() {
 }
 
 /** What the largest headings of a document are. The next ones are below them. */
+// i18n
 export const headingChoices = {
   acts: "Acts, with chapters below",
   chapters: "Chapters, with scenes below",

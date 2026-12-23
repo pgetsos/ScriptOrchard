@@ -9,9 +9,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { itemsText, type MissingFiles as Missing } from "../shared/mediaItems";
+import { recognise } from "../shared/connection";
+import type { MissingFiles as Missing } from "../shared/mediaItems";
+import { itemsText } from "./mediaNames";
 
 export { bytes, date as day, moment } from "./dates";
+
+/** A sentence that the server keeps in English, with its values filled in. */
+export function stored(sentence: string): string {
+  const { text, values } = recognise(sentence) ?? { text: sentence };
+  if (!values || typeof text !== "string") return t(sentence);
+  const { reason } = values;
+  return t(text, reason ? { reason: stored(String(reason)) } : values);
+}
 
 /** One request at a time, with its result in words. */
 export function useTask() {
@@ -115,12 +125,16 @@ export function MissingFiles({ missing = [] }: { missing?: Missing[] }) {
     <div className="stack" role="alert">
       {missing.map(({ book, title, items, count }) => (
         <p key={book}>
-          {`Files are missing in “${title.trim() || "Untitled project"}”: ${itemsText(items, count)}.`}
+          {t("Files are missing in “{title}”: {items}.", {
+            title: title.trim() || t("Untitled project"),
+            items: itemsText(items, count),
+          })}
         </p>
       ))}
       <p>
-        Backups are made without them. Open the project and add these files
-        again, or remove them there.
+        {t(
+          "Backups are made without them. Open the project and add these files again, or remove them there.",
+        )}
       </p>
     </div>
   );
@@ -175,7 +189,7 @@ export function ShownOnce({
               await navigator.clipboard.writeText(value).catch(() => {
                 throw Error("Select the text and copy it yourself.");
               });
-              return "Copied.";
+              return t("Copied.");
             })
           }
         >

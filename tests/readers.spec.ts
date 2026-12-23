@@ -142,6 +142,10 @@ test("the reading page remembers the place, the size and the colours", async ({
   await mara.goto(url);
   await expect(chapter(mara, /Low water/)).toBeVisible();
   await expect(named(mara, /Comments/)).toHaveCount(0);
+  // The way to the next chapter is one line, as wide as the text.
+  const next = (await mara.locator(".book-turn a").boundingBox())!;
+  expect(next.width).toBeGreaterThan(300);
+  expect(next.height).toBeLessThan(90);
 
   // By keyboard only.
   await named(mara, "Chapters").focus();

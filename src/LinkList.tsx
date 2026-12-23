@@ -5,7 +5,6 @@ import { categoryOrder, characterTest } from "../shared/categories";
 import { ownText } from "./direction";
 import {
   groups,
-  phrase,
   groupOf,
   groupColor,
   allLinks,
@@ -14,9 +13,12 @@ import {
   setNote,
   wouldLoop,
   type Link,
-  title,
 } from "./links";
+import { categoryName } from "./categoryNames";
+import { compare } from "./dates";
+import { phrase, title } from "./linkNames";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 /** Entry options grouped by category, characters first. */
 export function EntryOptions({ p, exclude }: { p: Project; exclude?: string }) {
@@ -24,19 +26,19 @@ export function EntryOptions({ p, exclude }: { p: Project; exclude?: string }) {
   const isCharacter = characterTest(p),
     order = categoryOrder(p);
   const rank = (category: string) => Number(!isCharacter({ category }));
-  const cats = [...new Set(entries.map((e) => e.category || "Other"))].sort(
+  const cats = [...new Set(entries.map((e) => e.category))].sort(
     (a, b) => rank(a) - rank(b) || order(a, b),
   );
   return (
     <>
       {cats.map((c) => (
-        <optgroup key={c} label={c}>
+        <optgroup key={c} label={c ? categoryName(c) : t("Other")}>
           {entries
-            .filter((e) => (e.category || "Other") === c && e.id !== exclude)
-            .sort((a, b) => a.title.localeCompare(b.title))
+            .filter((e) => e.category === c && e.id !== exclude)
+            .sort((a, b) => compare(a.title, b.title))
             .map((e) => (
               <option key={e.id} value={e.id}>
-                {e.title || "Untitled entry"}
+                {e.title || t("Untitled entry")}
               </option>
             ))}
         </optgroup>
@@ -48,10 +50,10 @@ function KindOptions() {
   return (
     <>
       {Object.entries(groups).map(([g, kinds]) => (
-        <optgroup key={g} label={g}>
+        <optgroup key={g} label={t(g)}>
           {kinds.map((k) => (
             <option key={k} value={k}>
-              {k === "Relationship" ? "is related to (describe)" : phrase(k)}
+              {k === "Relationship" ? t("is related to (describe)") : phrase(k)}
             </option>
           ))}
         </optgroup>
@@ -95,7 +97,7 @@ export function AddLink({
   if (p.entries.length < 2)
     return (
       <p className="empty-state">
-        Add at least two Codex entries to connect them.
+        {t("Add at least two Codex entries to connect them.")}
       </p>
     );
   const pick = (value: string, set: (v: string) => void, label: string) =>
@@ -107,14 +109,14 @@ export function AddLink({
         value={value}
         onChange={(e) => set(e.target.value)}
       >
-        <option value="">Choose an entry…</option>
+        <option value="">{t("Choose an entry…")}</option>
         <EntryOptions p={p} exclude={fixed} />
       </select>
     );
   return (
     <form
       className="add-link"
-      aria-label="Add a relationship"
+      aria-label={t("Add a relationship")}
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
@@ -126,11 +128,11 @@ export function AddLink({
       <div className="link-sentence">
         {fixed
           ? flip
-            ? pick(target, setTarget, "First entry")
-            : pick(fixed, () => {}, "First entry")
-          : pick(source, setSource, "First entry")}
+            ? pick(target, setTarget, t("First entry"))
+            : pick(fixed, () => {}, t("First entry"))
+          : pick(source, setSource, t("First entry"))}
         <select
-          aria-label="Relationship kind"
+          aria-label={t("Relationship kind")}
           value={kind}
           onChange={(e) => setKind(e.target.value)}
         >
@@ -138,15 +140,15 @@ export function AddLink({
         </select>
         {fixed
           ? flip
-            ? pick(fixed, () => {}, "Second entry")
-            : pick(target, setTarget, "Second entry")
-          : pick(target, setTarget, "Second entry")}
+            ? pick(fixed, () => {}, t("Second entry"))
+            : pick(target, setTarget, t("Second entry"))
+          : pick(target, setTarget, t("Second entry"))}
         {fixed && (
           <button
             type="button"
             className="icon"
-            title="Swap direction"
-            aria-label="Swap direction"
+            title={t("Swap direction")}
+            aria-label={t("Swap direction")}
             onClick={() => setFlip(!flip)}
           >
             <ArrowLeftRight />
@@ -157,28 +159,30 @@ export function AddLink({
         <input
           aria-label={
             kind === "Relationship"
-              ? "How are they related?"
-              : "Context or stakes"
+              ? t("How are they related?")
+              : t("Context or stakes")
           }
           placeholder={
             kind === "Relationship"
-              ? "How are they related? e.g. mentor of, owes her life to"
-              : "Context or stakes (optional)"
+              ? t("How are they related? e.g. mentor of, owes her life to")
+              : t("Context or stakes (optional)")
           }
           value={note}
           onChange={(e) => setNoteText(e.target.value)}
         />
       )}
       {duplicate && (
-        <small role="status">That relationship already exists.</small>
+        <small role="status">{t("That relationship already exists.")}</small>
       )}
       {loop && (
         <small role="alert">
-          That would place an entry inside itself. Choose a different parent.
+          {t(
+            "That would place an entry inside itself. Choose a different parent.",
+          )}
         </small>
       )}
       <button className="secondary" disabled={!valid || viewer}>
-        <Plus /> Add relationship
+        <Plus /> {t("Add relationship")}
       </button>
     </form>
   );
@@ -196,10 +200,10 @@ export function LinkList({
 }) {
   const p = s.p;
   if (!links.length)
-    return <p className="empty-state">No relationships here yet.</p>;
+    return <p className="empty-state">{t("No relationships here yet.")}</p>;
   const name = (key: string) =>
     focus === key ? (
-      <strong>{title(p, key)}</strong>
+      <strong dir="auto">{title(p, key)}</strong>
     ) : (
       <button className="link-entry" onClick={() => s.showEntry(key)}>
         {title(p, key)}
@@ -211,18 +215,18 @@ export function LinkList({
         <li key={l.key} style={{ borderColor: groupColor[groupOf(l.kind)] }}>
           <span className="link-text">
             {name(l.source)}{" "}
-            <span className="link-kind">
+            <span className="link-kind" dir="auto">
               {l.store === "relation" && l.note ? l.note : phrase(l.kind)}
             </span>{" "}
             {name(l.target)}
           </span>
           {l.store !== "parent" && (
             <input
-              aria-label="Relationship note"
+              aria-label={t("Relationship note")}
               placeholder={
                 l.store === "relation"
-                  ? "How are they related?"
-                  : "Context or stakes"
+                  ? t("How are they related?")
+                  : t("Context or stakes")
               }
               {...ownText(s.p)}
               value={l.note}
@@ -234,18 +238,17 @@ export function LinkList({
           )}
           <button
             className="icon danger"
-            aria-label={
-              "Remove relationship: " +
-              title(p, l.source) +
-              " " +
-              phrase(l.kind) +
-              " " +
-              title(p, l.target)
-            }
-            title="Remove relationship"
+            aria-label={t("Remove relationship: {source} {kind} {target}", {
+              source: title(p, l.source),
+              kind: phrase(l.kind),
+              target: title(p, l.target),
+            })}
+            title={t("Remove relationship")}
             disabled={s.user.role === "viewer"}
             onClick={() =>
-              s.undoable("Relationship removed", (copy) => removeLink(copy, l))
+              s.undoable(t("Relationship removed"), (copy) =>
+                removeLink(copy, l),
+              )
             }
           >
             <Trash2 />

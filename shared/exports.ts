@@ -2,7 +2,9 @@
 // each. The dialog builds an address from the options, the server reads it.
 
 import { cleanText } from "./doc.ts";
+import type { Message } from "./message.ts";
 
+// i18n: name
 export const formats = {
   epub: { path: "epub", extension: "epub", name: "EPUB" },
   pdf: { path: "pdf", extension: "pdf", name: "PDF" },
@@ -20,6 +22,7 @@ export const formats = {
 export type Format = keyof typeof formats;
 
 /** Width and height in points, 72 to an inch. */
+// i18n: name
 export const pageSizes = {
   a4: { name: "A4", width: 595.28, height: 841.89 },
   letter: { name: "US Letter", width: 612, height: 792 },
@@ -29,30 +32,35 @@ export const pageSizes = {
   trade: { name: "6 × 9 in", width: 432, height: 648 },
 } as const;
 /** A finished book, or what agents and publishers ask for. */
+// i18n
 export const styles = {
   book: "Book",
   manuscript: "Standard manuscript",
 } as const;
 // "standard" is what the style asks for: a book has "⁂" between scenes, a
 // manuscript has "#".
+// i18n
 export const fonts = {
   standard: "Standard",
   serif: "Serif",
   sans: "Sans serif",
   mono: "Typewriter",
 } as const;
+// i18n
 export const spacings = {
   standard: "Standard",
   single: "Single",
   wide: "One and a half",
   double: "Double",
 } as const;
+// i18n
 export const headings = {
   standard: "Centred",
   left: "At the margin",
   capitals: "Capitals",
   numbered: "Number above the title",
 } as const;
+// i18n
 export const marks = {
   standard: "Standard",
   asterism: "⁂",
@@ -195,6 +203,7 @@ export const papersOf = (format: Format) =>
     : (Object.keys(pageSizes) as PageSize[]);
 
 /** Options for the usual ways to publish, for writers who don't want to choose. */
+// i18n: name
 export const builtIn = [
   { id: "ebook", name: "E-book", options: defaultOptions("epub") },
   {
@@ -383,8 +392,57 @@ export type BookPreview = {
   count: number;
 };
 
-/** The header that carries a sentence for the writer, percent-encoded. */
+/** The header that carries sentences for the writer, percent-encoded. */
 export const noticeHeader = "X-Export-Notice";
+/**
+ * What the writer is told about a file. The server joins them in English, and
+ * src/fileNotices.ts finds them again to show them in another language.
+ */
+// i18n
+export const notices = {
+  textOnly:
+    "Text files hold no pictures. Their descriptions stand in their place.",
+  coverLarge: "The cover is larger than 50 megapixels, so it was left out.",
+  coverDamaged: "The cover is damaged, so it was left out.",
+  coverKind: "The cover is not a PNG or JPEG picture, so it was left out.",
+  names:
+    "Final Draft has scenes only, so the names of acts and chapters are not in this file.",
+  footnotes: "Footnotes are not part of a screenplay, so they were left out.",
+  scriptPictures:
+    "Pictures are not part of a screenplay, so they were left out.",
+  missing: {
+    one: "One picture is missing from this project, so it was left out.",
+    other: "{n} pictures are missing from this project, so they were left out.",
+  },
+  damaged: {
+    one: "One picture is damaged or not a PNG, JPEG, GIF or WebP file, so it was left out.",
+    other:
+      "{n} pictures are damaged or not PNG, JPEG, GIF or WebP files, so they were left out.",
+  },
+  large: {
+    one: "One picture is larger than 20 MB or 50 megapixels, so it was left out.",
+    other:
+      "{n} pictures are larger than 20 MB or 50 megapixels, so they were left out.",
+  },
+  together: {
+    one: "One picture was left out, as the pictures are too large for one file together.",
+    other:
+      "{n} pictures were left out, as the pictures are too large for one file together.",
+  },
+  kind: {
+    one: "One picture was left out, as this kind of file can't show it. Use PNG or JPEG instead.",
+    other:
+      "{n} pictures were left out, as this kind of file can't show them. Use PNG or JPEG instead.",
+  },
+  // The longer one comes first, as the other would take "and others" for a sign.
+  manySigns:
+    "{n} characters are not in the PDF fonts and show as \ufffd: {signs} and others. Word and EPUB files keep them.",
+  signs: {
+    one: "One character is not in the PDF fonts and shows as \ufffd: {signs}. Word and EPUB files keep them.",
+    other:
+      "{n} characters are not in the PDF fonts and show as \ufffd: {signs}. Word and EPUB files keep them.",
+  },
+} as const satisfies Record<string, Message["text"]>;
 /** A file name from a title, without characters systems refuse. */
 export const fileName = (title: string, extension: string) =>
   (Array.from(cleanText(title.slice(0, 400)))

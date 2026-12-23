@@ -2,9 +2,7 @@ import type { ReactNode } from "react";
 import { outline, type Project } from "../shared/model";
 import { Compare } from "./Planning";
 import type { Studio } from "./store";
-
-export const count = (n: number, one: string, many: string) =>
-  n.toLocaleString() + " " + (n === 1 ? one : many);
+import { plural, t } from "./i18n";
 
 /** What a file or an earlier version holds, before it replaces anything. */
 export function ProjectPreview({
@@ -27,16 +25,26 @@ export function ProjectPreview({
       <Compare gameTools={s.gameTools} before={project} after={s.p} />
       <p>
         {[
-          count(outline(project).length, "scene", "scenes"),
-          count(project.entries.length, "entry", "entries"),
-          count(project.snippets.length, "snippet", "snippets"),
-          count(project.chats.length, "chat", "chats"),
+          plural(outline(project).length, {
+            one: "{n} scene",
+            other: "{n} scenes",
+          }),
+          plural(project.entries.length, {
+            one: "{n} entry",
+            other: "{n} entries",
+          }),
+          plural(project.snippets.length, {
+            one: "{n} snippet",
+            other: "{n} snippets",
+          }),
+          plural(project.chats.length, { one: "{n} chat", other: "{n} chats" }),
         ].join(" · ")}
       </p>
       {children}
-      <button onClick={back}>Back</button>
+      <button onClick={back}>{t("Back")}</button>
     </>
   );
 }
+// i18n
 export const replaceNote =
   "This will replace your workspace. A copy of the current revision will remain in History. Existing shared Codex entries keep their current universe values.";

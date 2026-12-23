@@ -25,6 +25,8 @@ import {
   type FamilyName,
   type FontName,
 } from "./fonts.ts";
+import { notices } from "../../shared/exports.ts";
+import { english } from "../../shared/message.ts";
 import type { Picture } from "./pictures.ts";
 
 // Sets lines of text for PDF files. pdfkit writes the file and embeds fonts,
@@ -812,15 +814,10 @@ export class Press {
   get notice() {
     const list = [...this.missing];
     if (!list.length) return "";
-    const shown = list.slice(0, 12).join(" ");
-    return (
-      (list.length === 1
-        ? "One character is not in the PDF fonts and shows as \ufffd: "
-        : list.length +
-          " characters are not in the PDF fonts and show as \ufffd: ") +
-      shown +
-      (list.length > 12 ? " and others" : "") +
-      ". Word and EPUB files keep them."
-    );
+    const values = { n: list.length, signs: list.slice(0, 12).join(" ") };
+    return english({
+      text: list.length > 12 ? notices.manySigns : notices.signs,
+      values,
+    });
   }
 }

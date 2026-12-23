@@ -3,15 +3,17 @@ import { cleanHtml } from "./clean.ts";
 import { append } from "./doc.ts";
 import { idsOf, withFreshIds } from "./ids.ts";
 import { unwritten } from "./imports.ts";
+import { english, message, type Message, type Say } from "./message.ts";
 import { outline, type Project } from "./model.ts";
 import { copy, plain } from "./patch.ts";
-import { actName, chapterName } from "./scenes.ts";
+import { titleOf } from "./scenes.ts";
 import { discard, fill } from "./trash.ts";
 
 // Puts what a file holds into a project that has work of its own, and takes it
 // out again.
 
 /** Lists that simply get longer. Each item has an id. */
+// i18n
 const lists = {
   entries: "a Codex entry",
   snippets: "a snippet",
@@ -142,28 +144,34 @@ function intact(now: unknown, was: unknown, key = ""): boolean {
  * What somebody changed in the added parts, with a name for each. An act or a
  * chapter that now holds something of their own counts as well.
  */
-export function changedParts(p: Project, { parts, fields }: Added) {
+export function changedParts(
+  p: Project,
+  { parts, fields }: Added,
+  say: Say = english,
+) {
   const changed = new Map<string, string>();
-  const look = (item: { id: string; title?: string }, name: string) => {
+  const look = (item: { id: string; title?: string }, name: Message) => {
     const was = parts.get(item.id);
     if (
-      was &&
-      !(intact(item, was) && inside(item).every((x) => parts.has(x.id)))
+      !was ||
+      (intact(item, was) && inside(item).every((x) => parts.has(x.id)))
     )
-      changed.set(item.id, item.title?.trim() ? "“" + name + "”" : name);
+      return;
+    const title = titleOf({ title: item.title ?? "" });
+    changed.set(item.id, say(title ? message("“{title}”", { title }) : name));
   };
-  p.acts.forEach((act, i) => look(act, actName(act, i)));
+  p.acts.forEach((act, i) => look(act, message("Act {n}", { n: i + 1 })));
   let last = "";
   for (const { chapter, n, scene, si } of outline(p)) {
-    if (chapter.id !== last) look(chapter, chapterName(chapter, n));
+    if (chapter.id !== last) look(chapter, message("Chapter {n}", { n }));
     last = chapter.id;
-    look(scene, scene.title.trim() || `Scene ${n}.${si + 1}`);
+    look(scene, message("Scene {n}", { n: `${n}.${si + 1}` }));
   }
   for (const [key, one] of Object.entries(lists))
     for (const item of (p[key as List] ?? []) as Part[])
-      look(item, item.title?.trim() || one);
+      look(item, message(one));
   if (fields.has("game") && !intact(p.game, fields.get("game")![1]))
-    changed.set("game", "the game");
+    changed.set("game", say(message("the game")));
   return {
     changed,
     /** Those that stay in the project, as the trash has no place for them. */

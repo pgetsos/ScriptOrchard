@@ -204,12 +204,14 @@
       button:not(
         .mobile-format,
         [data-sidebar-toggle],
-        [title="Undo"],
-        [title="Redo"],
-        [title="Writing assistant"],
-        [title="Scene comments"],
-        [title="Focus mode"],
-        [title="Exit focus"]
+        :has(
+          > .lucide-undo-2,
+          > .lucide-redo-2,
+          > .lucide-sparkles,
+          > .lucide-message-square,
+          > .lucide-maximize,
+          > .lucide-minimize
+        )
       )
     ) {
     display: none;
@@ -270,7 +272,7 @@
   padding: 6px;
   font-size: var(--fs-ui);
 }
-.assistant .chat-bar button[title="New conversation"] {
+.assistant .chat-bar button.new-chat {
   color: var(--accent);
 }
 .assistant .chat-bar svg,

@@ -5,8 +5,10 @@ import { mediaSrc, uploadMedia } from "./media";
 import { api, type Studio } from "./store";
 import { FilePicker } from "./ui";
 import { useTask } from "./useTask";
+import { t } from "./i18n";
 
 /** What the pages around the story say, and how much the project can keep. */
+// i18n: 0
 const texts = {
   title: ["Title", 500],
   author: ["Author", 500],
@@ -71,7 +73,7 @@ export function TextField({ s, name }: { s: Studio; name: TextName }) {
   };
   return (
     <label>
-      {label}
+      {t(label)}
       {rows ? <textarea rows={rows} {...field} /> : <input {...field} />}
     </label>
   );
@@ -109,13 +111,15 @@ export function CoverField({ s }: { s: Studio }) {
     known = pictures.some(({ id }) => "media:" + id === cover);
   return (
     <div className="export-cover">
-      {cover && <img src={mediaSrc(cover)} alt="The cover" />}
+      {cover && <img src={mediaSrc(cover)} alt={t("The cover")} />}
       <div className="stack">
         <label>
-          Picture
+          {t("Picture")}
           <select value={cover} onChange={(e) => choose(e.target.value)}>
-            <option value="">No cover</option>
-            {cover && !known && <option value={cover}>Current cover</option>}
+            <option value="">{t("No cover")}</option>
+            {cover && !known && (
+              <option value={cover}>{t("Current cover")}</option>
+            )}
             {pictures.map(({ id, name }) => (
               <option key={id} value={"media:" + id}>
                 {name}
@@ -124,7 +128,7 @@ export function CoverField({ s }: { s: Studio }) {
           </select>
         </label>
         <FilePicker
-          label="Upload a cover"
+          label={t("Upload a cover")}
           accept="image/png,image/jpeg"
           disabled={busy}
           onFile={(file) =>
@@ -136,7 +140,7 @@ export function CoverField({ s }: { s: Studio }) {
             })
           }
         />
-        <small>PNG or JPEG, upright, about 1600 × 2400 pixels.</small>
+        <small>{t("PNG or JPEG, upright, about 1600 × 2400 pixels.")}</small>
         {error && <p role="alert">{error}</p>}
       </div>
     </div>

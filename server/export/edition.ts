@@ -10,7 +10,7 @@ import {
   type Image,
   type Inline,
 } from "../../shared/doc.ts";
-import type { ExportOptions } from "../../shared/exports.ts";
+import { notices, type ExportOptions } from "../../shared/exports.ts";
 import {
   bookTitle,
   sceneBlocks,
@@ -157,7 +157,7 @@ function readableCover(file?: Extra["cover"]): {
   const cover = readPicture("cover", file.data);
   if (cover === "large")
     return {
-      problem: "The cover is larger than 50 megapixels, so it was left out.",
+      problem: notices.coverLarge,
     };
   // Shops and older readers refuse other kinds of covers.
   if (typeof cover === "object" && /^(?:png|jpeg)$/.test(cover.kind))
@@ -165,10 +165,8 @@ function readableCover(file?: Extra["cover"]): {
   return /^(?:89504e470d0a1a0a|ffd8ff)/.test(
     Buffer.from(file.data.subarray(0, 8)).toString("hex"),
   )
-    ? { problem: "The cover is damaged, so it was left out." }
-    : {
-        problem: "The cover is not a PNG or JPEG picture, so it was left out.",
-      };
+    ? { problem: notices.coverDamaged }
+    : { problem: notices.coverKind };
 }
 /** Looks at each picture once, when the first image needs it. */
 function gallery({ format }: ExportOptions, files: Extra["pictures"]) {
@@ -411,10 +409,9 @@ export function notInScripts({ acts }: Edition) {
     .flatMap((act) => act.chapters)
     .flatMap(({ chapter }) => chapter.scenes);
   return [
-    scenes.some((scene) => sceneNotes(scene).length) &&
-      "Footnotes are not part of a screenplay, so they were left out.",
+    scenes.some((scene) => sceneNotes(scene).length) && notices.footnotes,
     scenes.some(({ html, body }) => html && /<img\s/i.test(body)) &&
-      "Pictures are not part of a screenplay, so they were left out.",
+      notices.scriptPictures,
   ]
     .filter(Boolean)
     .join(" ");

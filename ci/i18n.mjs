@@ -254,6 +254,14 @@ export function read(file, code) {
         if (only?.includes("keys")) take(name, node.key);
         return visit(node.value, !only || only.includes(name));
       }
+      if (node.type === "ObjectExpression" && wanted) {
+        const names = node.properties.map((p) => nameOf(p.key));
+        // The two forms of a text with a number.
+        if (names.includes("one") && names.includes("other")) {
+          found++;
+          return addForms(node);
+        }
+      }
       if (node.type === "ArrayExpression")
         return node.elements.forEach((x, i) =>
           visit(x, wanted || !!only?.includes(String(i))),
@@ -709,7 +717,7 @@ export function compare(keys, code, texts) {
   const { pluralCategories: forms } = new Intl.PluralRules(
     code,
   ).resolvedOptions();
-  function check(key, wanted, optional = []) {
+  function check(key, wanted, optional = [], tagged = wanted) {
     known.add(key);
     const text = texts[key];
     if (typeof text !== "string" || !text.trim()) return void missing.push(key);
@@ -721,7 +729,7 @@ export function compare(keys, code, texts) {
     for (const x of want)
       if (!have.has(x) && !optional.includes(x))
         problems.push(`{${x}} is missing: ${key}`);
-    if (tags(text) !== tags(wanted) || !nested(text))
+    if (tags(text) !== tags(tagged) || !nested(text))
       problems.push(`the tags differ: ${key}`);
   }
   for (const [key, use] of keys)
@@ -729,7 +737,12 @@ export function compare(keys, code, texts) {
     else
       for (const form of forms)
         // "one scene" may leave out the number, as may "no scenes".
-        check(key + form, use.one + use.other, form === "other" ? [] : ["n"]);
+        check(
+          key + form,
+          use.one + use.other,
+          form === "other" ? [] : ["n"],
+          use.other,
+        );
   const unused = Object.keys(texts).filter((key) => !known.has(key));
   return { problems, missing, unused };
 }

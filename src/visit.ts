@@ -5,6 +5,7 @@ import type { About } from "../shared/comments";
 import { apply, digest, type Op } from "../shared/patch";
 import type { Book } from "../shared/reading";
 import { createTalk, type Draft } from "./comments";
+import { remember } from "./i18n";
 import { linkToken } from "./linkToken";
 import { channel } from "./ui";
 
@@ -22,6 +23,7 @@ export type Status =
   | { state: "loading" }
   /** The link asks who is reading, or for its passcode. */
   | { state: "door"; needs: { name: boolean; passcode: boolean } }
+  /** In English: this can happen before the language is there. */
   | { state: "closed"; title: string; message: string; signIn?: boolean }
   | Opened;
 type Answer = Omit<Opened, "state" | "book"> &
@@ -60,6 +62,8 @@ async function call(path: string, method = "GET", data?: unknown) {
     body: data === undefined ? undefined : JSON.stringify(data),
   });
   const answer = await response.json().catch(() => ({}));
+  // A sentence with values in it comes with its pattern.
+  if (answer.text && answer.values) remember(answer, answer.error);
   if (!response.ok)
     throw new Refused(
       answer.error || "The server could not answer. Try again in a moment.",
@@ -89,29 +93,51 @@ export async function enter(answers: { name?: string; passcode?: string }) {
   }
   await load();
 }
+// i18n
+const titles: Record<string, string> = {
+  expired: "This link has expired",
+  revoked: "This link has ended",
+  unknown: "This link doesn’t work",
+  signedOut: "Sign in to read",
+  refused: "You can’t read this",
+};
+/** What the page says instead of the book. */
+// i18n
+const messages = {
+  forgotten: {
+    title: "Open your link again",
+    message:
+      "This browser doesn’t know you anymore. Open the link you were given once more.",
+  },
+  signedOut: {
+    message:
+      "Sign in to Script Orchard in this browser, then open this page again.",
+  },
+  left: {
+    title: "This browser no longer has your link",
+    message: "Open the link again to go on reading.",
+  },
+  failed: {
+    title: "The book couldn’t open",
+    message: "The server did not answer. Check your connection and reload.",
+  },
+  noLink: {
+    title: "This page needs a link",
+    message:
+      "Open the link you were given. Copy all of it if you paste it into the address bar.",
+  },
+};
 function close(e: Refused) {
   stream?.close();
   if (e.state === "unknown" && link)
-    return status.set({
-      state: "closed",
-      title: "Open your link again",
-      message:
-        "This browser doesn’t know you anymore. Open the link you were given once more.",
-    });
-  const titles: Record<string, string> = {
-    expired: "This link has expired",
-    revoked: "This link has ended",
-    unknown: "This link doesn’t work",
-  };
+    return status.set({ state: "closed", ...messages.forgotten });
+  const signedOut = e.status === 401 && !e.state;
   status.set({
     state: "closed",
     title:
       titles[e.state ?? ""] ??
-      (e.status === 401 ? "Sign in to read" : "You can’t read this"),
-    message:
-      e.status === 401 && !e.state
-        ? "Sign in to Script Orchard in this browser, then open this page again."
-        : e.message,
+      (e.status === 401 ? titles.signedOut : titles.refused),
+    message: signedOut ? messages.signedOut.message : e.message,
     signIn: !e.state,
   });
 }
@@ -204,32 +230,16 @@ export async function leave() {
   } catch {
     // Nothing was kept.
   }
-  status.set({
-    state: "closed",
-    title: "This browser no longer has your link",
-    message: "Open the link again to go on reading.",
-  });
+  status.set({ state: "closed", ...messages.left });
 }
-
-const failed = {
-  state: "closed",
-  title: "The book couldn’t open",
-  message: "The server did not answer. Check your connection and reload.",
-} as const;
 export async function start() {
   try {
     token = kept.take();
     if (token) await enter({});
     else if (link || account) await load();
-    else
-      status.set({
-        state: "closed",
-        title: "This page needs a link",
-        message:
-          "Open the link you were given. Copy all of it if you paste it into the address bar.",
-      });
+    else status.set({ state: "closed", ...messages.noLink });
   } catch {
-    status.set(failed);
+    status.set({ state: "closed", ...messages.failed });
   }
 }
 /** Unsent comments. They survive when a telephone puts the page to sleep. */

@@ -1,5 +1,7 @@
 // The part of WebDAV that backups need, with a name and an app password.
 import { createReadStream, statSync } from "node:fs";
+import { connection } from "../shared/connection.ts";
+import { fill } from "../shared/message.ts";
 import type { Answer, Ask, Outbound } from "./outbound.ts";
 import {
   elements,
@@ -36,8 +38,7 @@ function refusal({ status }: Answer) {
                 ? "The storage doesn’t accept files of this size."
                 : status >= 300 && status < 400
                   ? "The storage points to another address. Enter that one."
-                  : // not translated: the status is part of it
-                    `The storage answered with ${status}.`,
+                  : fill(connection.storage, { status: String(status) }),
     status >= 500 && status !== 501 && status !== 507,
   );
 }

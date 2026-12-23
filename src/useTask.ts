@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useState } from "react";
 
 /** Runs one task at a time for a dialogue, and keeps what went wrong. */
@@ -10,7 +11,7 @@ export function useTask() {
     try {
       await task();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     } finally {
       wait(false);
     }

@@ -6,7 +6,18 @@ import { ask } from "./ui";
 import type { Studio } from "./store";
 import type { useWorkshop } from "./useWorkshop";
 import { delayed, setAutomatic } from "./workQueue";
-import { agents, chapterTask, factsTask, type Agent } from "./workTasks";
+import {
+  agentNames,
+  agents,
+  chapterTask,
+  factsTask,
+  type Agent,
+} from "./workTasks";
+
+/** Players that a model imitates. */
+// i18n
+const personas = ["Cautious", "Curious", "Impatient"];
+import { t } from "./i18n";
 
 /** Who does the work, with which model, and what to ask for. */
 export function WorkshopTeam({
@@ -46,21 +57,21 @@ export function WorkshopTeam({
     const tasks = (s.p.game?.lines || []).flatMap((l) =>
       [l, ...l.choices]
         .filter(
-          (t) =>
-            t.text.trim() &&
-            (!t.translations[lang]?.trim() ||
-              t.translatedFrom?.[lang] !== t.text),
+          (x) =>
+            x.text.trim() &&
+            (!x.translations[lang]?.trim() ||
+              x.translatedFrom?.[lang] !== x.text),
         )
-        .map((t) => ({
+        .map((x) => ({
           type: "Translation",
-          label: lang + " · " + t.text,
+          label: lang + " · " + x.text,
           scene:
             s.rows.find((r) => r.scene.id === l.scene)?.scene.id ||
             s.row.scene.id,
-          line: t.id,
+          line: x.id,
           lang,
-          source: t.text,
-          previous: t.translations[lang],
+          source: x.text,
+          previous: x.translations[lang],
           prompt:
             agents.Translator +
             " Return only the translated source in " +
@@ -68,25 +79,27 @@ export function WorkshopTeam({
             ". Glossary: " +
             (s.p.glossary || "") +
             "\nSpeaker: " +
-            ("speaker" in t ? t.speaker : "Player") +
+            ("speaker" in x ? x.speaker : "Player") +
             "\nSituation: " +
             l.text +
             "\nSource: " +
-            t.text,
+            x.text,
         })),
     );
     void submit(tasks);
   }
   return (
     <section className="stack">
-      <h2>Writing team</h2>
-      <small>These profiles are also available in the writing assistant.</small>
+      <h2>{t("Writing team")}</h2>
+      <small>
+        {t("These profiles are also available in the writing assistant.")}
+      </small>
       <select
-        aria-label="Profile"
+        aria-label={t("Profile")}
         value={profile}
         onChange={(e) => pick(e.target.value)}
       >
-        <option value="">Default editor</option>
+        <option value="">{t("Default editor")}</option>
         {s.p.assistants?.map((a) => (
           <option key={a.id} value={a.id}>
             {a.title}
@@ -99,6 +112,7 @@ export function WorkshopTeam({
           s.update((p) =>
             (p.assistants ??= []).push({
               id: key,
+              // not translated: saved in the project
               title: "New editor",
               body: "",
             }),
@@ -106,12 +120,12 @@ export function WorkshopTeam({
           pick(key);
         }}
       >
-        New assistant
+        {t("New assistant")}
       </button>
       {assistant && (
         <>
           <label>
-            Assistant name
+            {t("Assistant name")}
             <input
               value={assistant.title}
               onChange={(e) =>
@@ -124,7 +138,7 @@ export function WorkshopTeam({
             />
           </label>
           <label>
-            Role and instructions
+            {t("Role and instructions")}
             <textarea
               value={assistant.body}
               rows={4}
@@ -148,41 +162,45 @@ export function WorkshopTeam({
               pick("");
             }}
           >
-            Remove profile
+            {t("Remove profile")}
           </button>
         </>
       )}
 
       <label>
-        Specialist
+        {t("Specialist")}
         <select
-          aria-label="Specialist"
+          aria-label={t("Specialist")}
           value={agent}
           onChange={(e) => select(e.target.value as Agent)}
         >
-          {Object.keys(agents)
+          {agentNames
             .filter((a) => s.gameTools || a !== "Game designer")
             .map((a) => (
-              <option key={a}>{a}</option>
+              <option key={a} value={a}>
+                {t(a)}
+              </option>
             ))}
         </select>
       </label>
-      <small>{agents[agent]}</small>
+      <small>{t(agents[agent])}</small>
       <label>
-        Worker model
+        {t("Worker model")}
         <select
-          aria-label="Worker model"
+          aria-label={t("Worker model")}
           disabled={!models.length || checking}
           value={model}
           onChange={(e) => choose(e.target.value)}
         >
           {!models.length && (
             <option value="">
-              {checking ? "Checking connections…" : "No model connected"}
+              {checking ? t("Checking connections…") : t("No model connected")}
             </option>
           )}
           {models.map((m) => (
-            <option key={m}>{m}</option>
+            <option key={m} value={m}>
+              {m}
+            </option>
           ))}
         </select>
       </label>
@@ -190,16 +208,20 @@ export function WorkshopTeam({
         <div className="model-help">
           <p>
             {window.orchard
-              ? "Sign in to Codex or Claude on this computer"
-              : "Use the Desktop Bridge for Codex or Claude"}
-            , or connect an Ollama writing model. Your manuscript and planning
-            tools work without AI.
+              ? t(
+                  "Sign in to Codex or Claude on this computer, or connect an Ollama writing model. Your manuscript and planning tools work without AI.",
+                )
+              : t(
+                  "Use the Desktop Bridge for Codex or Claude, or connect an Ollama writing model. Your manuscript and planning tools work without AI.",
+                )}
           </p>
           {s.user.role === "owner" && (
-            <button onClick={() => s.open("Connect AI")}>Connect AI</button>
+            <button onClick={() => s.open("Connect AI")}>
+              {t("Connect AI")}
+            </button>
           )}
           <button disabled={checking} onClick={refreshModels}>
-            Refresh models
+            {t("Refresh models")}
           </button>
         </div>
       )}
@@ -209,7 +231,7 @@ export function WorkshopTeam({
           checked={style}
           onChange={(e) => guide(e.target.checked)}
         />
-        Match my writing using earlier prose
+        {t("Match my writing using earlier prose")}
       </label>
       <label>
         <input
@@ -217,13 +239,13 @@ export function WorkshopTeam({
           checked={memory}
           onChange={(e) => remember(e.target.checked)}
         />
-        Retrieve earlier story context
+        {t("Retrieve earlier story context")}
       </label>
       <label>
-        Scene task
+        {t("Scene task")}
         <textarea
           rows={4}
-          aria-label="Scene task"
+          aria-label={t("Scene task")}
           value={prompt}
           onChange={(e) => type(e.target.value)}
         />
@@ -234,13 +256,13 @@ export function WorkshopTeam({
         className="flow"
       >
         <button onClick={() => submit([task(s.row, "Review")])}>
-          Run for current scene
+          {t("Run for current scene")}
         </button>
         <button onClick={() => submit([task(s.row, "Review")], true)}>
-          Preview context
+          {t("Preview context")}
         </button>
         <button onClick={() => submit(s.rows.map((r) => task(r, "Review")))}>
-          Queue all scenes
+          {t("Queue all scenes")}
         </button>
         <button
           onClick={() =>
@@ -251,13 +273,13 @@ export function WorkshopTeam({
             )
           }
         >
-          Propose chapter edits
+          {t("Propose chapter edits")}
         </button>
         <button onClick={() => submit([factsTask(s.row)])}>
-          Extract Codex
+          {t("Extract Codex")}
         </button>
         <button onClick={() => submit([chapterTask(s.row)])}>
-          Summarize chapter
+          {t("Summarize chapter")}
         </button>
       </fieldset>
       {model && (
@@ -275,14 +297,16 @@ export function WorkshopTeam({
             future: false,
           }}
           note={
-            "For the current scene." +
-            (memory
-              ? " Retrieved story context adds up to about 1,900 tokens."
-              : "")
+            memory
+              ? t(
+                  "For the current scene. Retrieved story context adds up to about {n} tokens.",
+                  { n: 1900 },
+                )
+              : t("For the current scene.")
           }
         />
       )}
-      {submitting && <small role="status">Preparing context…</small>}
+      {submitting && <small role="status">{t("Preparing context…")}</small>}
       {s.row.chapter.recap && <p>{s.row.chapter.recap}</p>}
       <label>
         <input
@@ -294,27 +318,27 @@ export function WorkshopTeam({
             if (
               checked &&
               !(await ask({
-                title: "Send scenes automatically?",
-                body:
-                  "Changed scenes and completed chapters will be sent to " +
-                  model +
-                  " for Codex suggestions and summaries after editing pauses.",
-                confirm: "Turn on",
+                title: t("Send scenes automatically?"),
+                body: t(
+                  "Changed scenes and completed chapters will be sent to {model} for Codex suggestions and summaries after editing pauses.",
+                  { model },
+                ),
+                confirm: t("Turn on"),
               }))
             )
               return;
             setAutomatic(s.user.name, checked ? model : "");
           }}
         />
-        Auto-extract facts and summarize completed chapters{" "}
+        {t("Auto-extract facts and summarize completed chapters")}{" "}
         {auto && " · " + auto}
       </label>
       {late && <small role="status">{late}</small>}
       {s.gameTools && (
         <>
-          <h3>Playtester</h3>
+          <h3>{t("Playtester")}</h3>
           <div className="flow">
-            {["Cautious", "Curious", "Impatient"].map((persona) => (
+            {personas.map((persona) => (
               <button
                 key={persona}
                 disabled={!model || submitting || !s.p.game?.lines.length}
@@ -322,6 +346,7 @@ export function WorkshopTeam({
                   submit([
                     {
                       type: "playtest",
+                      // not translated: saved with the job, see jobName()
                       label: persona + " player",
                       scene: s.row.scene.id,
                       prompt:
@@ -333,18 +358,18 @@ export function WorkshopTeam({
                   ])
                 }
               >
-                {persona}
+                {t(persona)}
               </button>
             ))}
           </div>
-          <h3>Localization</h3>
+          <h3>{t("Localization")}</h3>
           <input
-            aria-label="Target locale"
+            aria-label={t("Target locale")}
             value={lang}
             onChange={(e) => locale(e.target.value)}
           />
           <label>
-            Translation glossary
+            {t("Translation glossary")}
             <textarea
               rows={4}
               value={s.p.glossary || ""}
@@ -359,7 +384,7 @@ export function WorkshopTeam({
             }
             onClick={translations}
           >
-            Translate missing or outdated lines
+            {t("Translate missing or outdated lines")}
           </button>
         </>
       )}

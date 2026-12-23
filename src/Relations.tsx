@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Hierarchy } from "./Hierarchy";
-import { groups, groupOf, groupColor, allLinks, type Group } from "./links";
+import { groupOf, groupColor, allLinks, type Group } from "./links";
 import type { Studio } from "./store";
 import { AddLink, EntryOptions, LinkList } from "./LinkList";
 import { FamilyTree } from "./FamilyTree";
 import { Graph } from "./LinkGraph";
 import { RelationshipHistory } from "./LinkHistory";
+import { number, t } from "./i18n";
 
 /** All of one entry's relationships, used in the Codex entry editor. */
 export function EntryRelations({ s, entry }: { s: Studio; entry: string }) {
@@ -22,6 +23,13 @@ export function EntryRelations({ s, entry }: { s: Studio; entry: string }) {
     </div>
   );
 }
+
+// Views and groups, with their English names in what is saved.
+// i18n
+const views = ["Graph", "Family tree", "Hierarchy", "List"];
+// i18n
+const kinds: Group[] = ["Personal", "Family", "Factions", "Places"];
+const filters: (Group | "All")[] = ["All", ...kinds];
 
 /** World › Relationships: one place for every kind of link. */
 export function Relationships({ s }: { s: Studio }) {
@@ -47,18 +55,16 @@ export function Relationships({ s }: { s: Studio }) {
   const links =
     filter === "All" ? all : all.filter((l) => groupOf(l.kind) === filter);
   const counts = Object.fromEntries(
-    (Object.keys(groups) as Group[]).map((g) => [
-      g,
-      all.filter((l) => groupOf(l.kind) === g).length,
-    ]),
+    kinds.map((g) => [g, all.filter((l) => groupOf(l.kind) === g).length]),
   );
   if (!p.entries.length)
     return (
       <div className="empty-state">
-        <h2>Relationships start in the Codex</h2>
+        <h2>{t("Relationships start in the Codex")}</h2>
         <p>
-          Add characters, places and factions to the Codex, then connect them
-          here: family, allegiances, rivalries and where things are.
+          {t(
+            "Add characters, places and factions to the Codex, then connect them here: family, allegiances, rivalries and where things are.",
+          )}
         </p>
         <button
           className="secondary"
@@ -67,29 +73,33 @@ export function Relationships({ s }: { s: Studio }) {
             s.setEntry("new");
           }}
         >
-          <Plus /> New Codex entry
+          <Plus /> {t("New Codex entry")}
         </button>
       </div>
     );
   return (
     <section className="relationships stack">
-      <h2 className="sr-only">Relationships</h2>
+      <h2 className="sr-only">{t("Relationships")}</h2>
       <RelationshipHistory s={s} />
       <div className="rel-toolbar">
-        <div className="chips" role="group" aria-label="Relationship view">
-          {["Graph", "Family tree", "Hierarchy", "List"].map((m) => (
+        <div className="chips" role="group" aria-label={t("Relationship view")}>
+          {views.map((m) => (
             <button
               key={m}
               aria-pressed={mode === m}
               onClick={() => setMode(m)}
             >
-              {m}
+              {t(m)}
             </button>
           ))}
         </div>
         {(mode === "Graph" || mode === "List") && (
-          <div className="chips" role="group" aria-label="Show relationships">
-            {(["All", ...Object.keys(groups)] as (Group | "All")[]).map((g) => (
+          <div
+            className="chips"
+            role="group"
+            aria-label={t("Show relationships")}
+          >
+            {filters.map((g) => (
               <button
                 key={g}
                 aria-pressed={filter === g}
@@ -101,8 +111,8 @@ export function Relationships({ s }: { s: Studio }) {
                     style={{ background: groupColor[g as Group] }}
                   />
                 )}
-                {g}
-                {g !== "All" && <small> {counts[g]}</small>}
+                {g === "All" ? t("All", {}, "relationships") : t(g)}
+                {g !== "All" && <small> {number(counts[g])}</small>}
               </button>
             ))}
           </div>
@@ -112,7 +122,7 @@ export function Relationships({ s }: { s: Studio }) {
         <>
           <div className="flow">
             <label className="inline-label">
-              Centre on
+              {t("Centre on")}
               <select
                 value={center}
                 onChange={(e) => setCenter(e.target.value)}
@@ -126,7 +136,7 @@ export function Relationships({ s }: { s: Studio }) {
                 checked={depth === 2}
                 onChange={(e) => setDepth(e.target.checked ? 2 : 1)}
               />
-              Show their relationships too
+              {t("Show their relationships too")}
             </label>
           </div>
           <Graph
@@ -145,7 +155,7 @@ export function Relationships({ s }: { s: Studio }) {
       {mode === "List" && <LinkList s={s} links={links} />}
       {mode !== "Hierarchy" && s.user.role !== "viewer" && (
         <div className="panel">
-          <h3>Add a relationship</h3>
+          <h3>{t("Add a relationship")}</h3>
           <AddLink
             s={s}
             defaultSource={mode === "Graph" ? center : undefined}

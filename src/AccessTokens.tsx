@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { day, Outcome, ShownOnce, Switch, useTask, type Task } from "./hosting";
 import { api, book, type Studio } from "./store";
 import { ask } from "./ui";
+import { t } from "./i18n";
 
 type Scope = "read" | "write" | "export";
 type Token = {
@@ -19,6 +20,7 @@ type Reply = {
   others?: Token[];
   projects: { id: string; title: string }[];
 };
+// i18n
 const may: Record<Scope, string> = {
   read: "reads",
   write: "changes scenes",
@@ -36,7 +38,7 @@ export default function Tokens({ s }: { s: Studio }) {
         if (e.target === e.currentTarget) toggle(e.currentTarget.open);
       }}
     >
-      <summary>Access tokens</summary>
+      <summary>{t("Access tokens")}</summary>
       {open && <Panel s={s} />}
     </details>
   );
@@ -49,30 +51,35 @@ function Panel({ s }: { s: Studio }) {
   const task = useTask();
   const load = () => api<Reply>("tokens").then(set);
   useEffect(() => {
-    load().catch((e) => fail(e.message));
+    load().catch((e) => fail(t(e)));
   }, []);
   if (!reply)
-    return problem ? <p role="alert">{problem}</p> : <small>Loading…</small>;
+    return problem ? (
+      <p role="alert">{problem}</p>
+    ) : (
+      <small>{t("Loading…")}</small>
+    );
   const { on, tokens, others, projects } = reply;
   return (
     <div className="stack">
       <p>
-        A token lets a program work on one project for you, such as a script
-        that counts words. It never does more than you may.{" "}
+        {t(
+          "A token lets a program work on one project for you, such as a script that counts words. It never does more than you may.",
+        )}{" "}
         <a
           href="https://github.com/pgetsos/ScriptOrchard/blob/master/docs/api.md"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Read about the API
+          {t("Read about the API")}
         </a>
       </p>
       {!on && s.user.role !== "owner" && (
-        <p>The workspace owner has not turned on access tokens.</p>
+        <p>{t("The workspace owner has not turned on access tokens.")}</p>
       )}
       {!on && s.user.role === "owner" && (
         <>
-          <p>Access tokens are turned off for this workspace.</p>
+          <p>{t("Access tokens are turned off for this workspace.")}</p>
           <button
             type="button"
             disabled={task.busy}
@@ -80,24 +87,31 @@ function Panel({ s }: { s: Studio }) {
               void task.run(async () => {
                 await api("server/features", "PUT", { tokens: true });
                 await load();
-                return "You and your editors can create tokens now.";
+                return t("You and your editors can create tokens now.");
               })
             }
           >
-            Turn on access tokens
+            {t("Turn on access tokens")}
           </button>
         </>
       )}
       {!!tokens.length && (
-        <List label="Your tokens" tokens={tokens} task={task} load={load} />
+        <List
+          label={t("Your tokens")}
+          tokens={tokens}
+          task={task}
+          load={load}
+        />
       )}
       {made && (
         <ShownOnce
-          title="New token"
-          text={`Copy the token ${made.label} now. It is shown only this once.`}
+          title={t("New token")}
+          text={t("Copy the token {name} now. It is shown only this once.", {
+            name: made.label,
+          })}
           value={made.token}
-          copy="Copy token"
-          hide="Hide token"
+          copy={t("Copy token")}
+          hide={t("Hide token")}
           close={() => show(undefined)}
         />
       )}
@@ -112,13 +126,13 @@ function Panel({ s }: { s: Studio }) {
             }}
           />
         ) : (
-          <p>You can create tokens for projects you can write in.</p>
+          <p>{t("You can create tokens for projects you can write in.")}</p>
         ))}
       {!!others?.length && (
         <>
-          <h4>Tokens of others</h4>
+          <h4>{t("Tokens of others")}</h4>
           <List
-            label="Tokens of others"
+            label={t("Tokens of others")}
             tokens={others}
             task={task}
             load={load}
@@ -153,9 +167,11 @@ function List({
               {[
                 named ? x.name : "",
                 x.project,
-                x.scopes.map((scope) => may[scope]).join(", "),
-                "ends " + day(x.expiry),
-                x.used ? "last used " + day(x.used) : "not used yet",
+                x.scopes.map((scope) => t(may[scope])).join(", "),
+                t("ends {day}", { day: day(x.expiry) }),
+                x.used
+                  ? t("last used {day}", { day: day(x.used) })
+                  : t("not used yet"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -164,24 +180,26 @@ function List({
           <button
             type="button"
             disabled={task.busy}
-            aria-label={"Remove token " + x.label}
+            aria-label={t("Remove token {name}", { name: x.label })}
             onClick={async () => {
               if (
                 await ask({
-                  title: `Remove ${x.label}?`,
-                  body: "The program that uses this token stops working at once.",
-                  confirm: "Remove token",
+                  title: t("Remove {name}?", { name: x.label }),
+                  body: t(
+                    "The program that uses this token stops working at once.",
+                  ),
+                  confirm: t("Remove token"),
                   danger: true,
                 })
               )
                 await task.run(async () => {
                   await api("tokens", "DELETE", { id: x.id });
                   await load();
-                  return `Removed ${x.label}.`;
+                  return t("Removed {name}.", { name: x.label });
                 });
             }}
           >
-            Remove
+            {t("Remove")}
           </button>
         </div>
       ))}
@@ -217,7 +235,7 @@ function Create({
   return (
     <form
       className="stack"
-      aria-label="New access token"
+      aria-label={t("New access token")}
       onSubmit={(e) => {
         e.preventDefault();
         void task.run(async () => {
@@ -234,19 +252,19 @@ function Create({
         });
       }}
     >
-      <h4>New token</h4>
+      <h4>{t("New token")}</h4>
       <label>
-        Name of the token
+        {t("Name of the token")}
         <input
           required
           maxLength={60}
-          placeholder="Word count widget"
+          placeholder={t("Word count widget")}
           value={label}
           onChange={(e) => setLabel(e.target.value)}
         />
       </label>
       <label>
-        Project
+        {t("Project")}
         <select value={project} onChange={(e) => choose(e.target.value)}>
           {projects.map((x) => (
             <option key={x.id} value={x.id}>
@@ -256,26 +274,26 @@ function Create({
         </select>
       </label>
       <fieldset className="scopes">
-        <legend>What it may do</legend>
-        {scope("read", "Read", "Scenes, outline, Codex and word counts.")}
+        <legend>{t("What it may do")}</legend>
+        {scope("read", t("Read"), t("Scenes, outline, Codex and word counts."))}
         {scope(
           "write",
-          "Change scenes",
-          "Replaces the text of scenes. Earlier text stays in the history.",
+          t("Change scenes"),
+          t("Replaces the text of scenes. Earlier text stays in the history."),
         )}
-        {scope("export", "Export", "The whole manuscript as a file.")}
+        {scope("export", t("Export"), t("The whole manuscript as a file."))}
       </fieldset>
       <label>
-        Ends after
+        {t("Ends after")}
         <select value={days} onChange={(e) => last(e.target.value)}>
-          <option value="7">7 days</option>
-          <option value="30">30 days</option>
-          <option value="90">90 days</option>
-          <option value="365">1 year</option>
+          <option value="7">{t("7 days")}</option>
+          <option value="30">{t("30 days")}</option>
+          <option value="90">{t("90 days")}</option>
+          <option value="365">{t("1 year")}</option>
         </select>
       </label>
       <label>
-        Your password
+        {t("Your password")}
         <input
           type="password"
           autoComplete="current-password"
@@ -285,7 +303,9 @@ function Create({
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      <button disabled={task.busy || !scopes.length}>Create token</button>
+      <button disabled={task.busy || !scopes.length}>
+        {t("Create token")}
+      </button>
       <Outcome task={task} />
     </form>
   );

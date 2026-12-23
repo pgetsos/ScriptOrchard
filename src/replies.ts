@@ -9,6 +9,7 @@ export const versionLimit = 5;
 
 /** The prompt that lets a model go on with a reply that ended early. */
 export const goOn =
+  // not translated: a prompt
   "Continue your last reply from exactly where it ends. Do not repeat or summarize any of it, and add no introduction.";
 
 /** Joins the rest of a reply to its beginning. */

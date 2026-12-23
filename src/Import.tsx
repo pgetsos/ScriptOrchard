@@ -9,7 +9,6 @@ import {
 } from "../shared/addProject";
 import {
   headingChoices,
-  inWords,
   isEmpty,
   kinds,
   leftWords,
@@ -17,10 +16,8 @@ import {
   type HeadingChoice,
 } from "../shared/imports";
 import { encodings, type Encoding } from "../shared/encodings";
-import { itemsText } from "../shared/mediaItems";
 import type { Project } from "../shared/model";
-import { lossText } from "../shared/newer";
-import { actName, chapterName } from "../shared/scenes";
+
 import { desktopFile } from "./desktopMenu";
 import {
   openFile,
@@ -29,12 +26,16 @@ import {
   type Opened,
 } from "./importing";
 import { saveAndLeave } from "./leaving";
+import { lostText } from "./fileNotices";
+import { actName, chapterName } from "./partNames";
 import { Compare } from "./Planning";
-import { count, replaceNote } from "./ProjectPreview";
+import { itemsText } from "./mediaNames";
+import { replaceNote } from "./ProjectPreview";
 import { projectAddress } from "./route";
 import { api, type Snapshot, type Studio } from "./store";
 import { ask, FilePicker, inOneLine, notify } from "./ui";
 import { useTask } from "./useTask";
+import { plural, t } from "./i18n";
 
 /** Chooses a file. The dialogue shows what it holds before anything changes. */
 export function ImportFile({
@@ -56,12 +57,11 @@ export function ImportFile({
   }, [again, busy]);
   return (
     <section className="stack" ref={section}>
-      <h3>Import project</h3>
+      <h3>{t("Import project")}</h3>
       <small>
-        Word (.docx), rich text (.rtf), Markdown, plain text, Final Draft
-        (.fdx), Fountain, or a project saved by Script Orchard. A .zip can hold
-        a Scrivener project, a NovelCrafter export or one text file for each
-        chapter. You see what a file holds before anything changes.
+        {t(
+          "Word (.docx), rich text (.rtf), Markdown, plain text, Final Draft (.fdx), Fountain, or a project saved by Script Orchard. A .zip can hold a Scrivener project, a NovelCrafter export or one text file for each chapter. You see what a file holds before anything changes.",
+        )}
       </small>
       {error && <p role="alert">{error}</p>}
       {window.orchard ? (
@@ -70,17 +70,17 @@ export function ImportFile({
           disabled={busy}
           onClick={() => choose(() => desktopFile())}
         >
-          Choose file…
+          {t("Choose file…")}
         </button>
       ) : (
         <FilePicker
-          label="Choose file…"
+          label={t("Choose file…")}
           accept={policy.extensions.map((x) => "." + x).join(",")}
           disabled={busy}
           onFile={(file) => choose(async () => file)}
         />
       )}
-      {busy && <p role="status">Reading the file…</p>}
+      {busy && <p role="status">{t("Reading the file…")}</p>}
     </section>
   );
 }
@@ -110,7 +110,7 @@ export function UnlockFile({
     >
       {error && <p role="alert">{error}</p>}
       <label>
-        Backup passphrase
+        {t("Backup passphrase")}
         <input
           autoFocus
           type="password"
@@ -119,10 +119,10 @@ export function UnlockFile({
         />
       </label>
       <button className="primary" disabled={busy}>
-        Unlock backup
+        {t("Unlock backup")}
       </button>
       <button type="button" onClick={cancel}>
-        Cancel
+        {t("Cancel")}
       </button>
     </form>
   );
@@ -166,39 +166,46 @@ export function ImportPreview({
     });
     if (!added) return;
     const mine = added,
-      title = "“" + project.title + "”";
+      { title } = project;
     s.go(mine.scene);
     s.show("");
     await s.save("Import").catch(() => {});
     // The notice stays under Recent messages, so this can come much later.
     async function undo() {
       s.flushEdits();
-      const { changed, stay } = changedParts(s.latest.current, mine);
-      const some = inOneLine([...changed.values()]);
+      const { changed, stay } = changedParts(s.latest.current, mine, t);
+      const names = inOneLine([...changed.values()]);
       if (
         changed.size &&
         !(await ask({
-          title: "Move what you added to the trash?",
+          title: t("Move what you added to the trash?"),
           body:
-            `${title} is not as you added it: ${some} changed since. All of it goes to the trash, where you can recover it. What was not in the file stays in the project.` +
+            t(
+              "“{title}” is not as you added it: {names} changed since. All of it goes to the trash, where you can recover it. What was not in the file stays in the project.",
+              { title, names },
+            ) +
             (stay.length
-              ? ` The trash can’t hold ${inOneLine(stay)}, so that stays too.`
+              ? " " +
+                t("The trash can’t hold {names}, so that stays too.", {
+                  names: inOneLine(stay),
+                })
               : ""),
-          confirm: "Move to trash",
+          confirm: t("Move to trash"),
         }))
       )
-        return notify(title + " stays in the project", { undo });
+        return notify(t("“{title}” stays in the project", { title }), { undo });
       const out = (copy: Project) => takeOut(copy, mine);
-      if (changed.size) s.undoable("Moved " + title + " to the trash", out);
+      if (changed.size)
+        s.undoable(t("Moved “{title}” to the trash", { title }), out);
       else s.update(out);
       void s.save("Restore").catch(() => {});
     }
-    notify("Added " + title, { seconds: 30, undo });
+    notify(t("Added “{title}”", { title }), { seconds: 30, undo });
   }
   async function replace() {
     const before = await s.save();
     const project = await storePictures(file),
-      title = "“" + project.title + "”";
+      { title } = project;
     s.replace(project, "Import");
     const imported = s.save().catch(() => 0);
     async function undo() {
@@ -206,19 +213,25 @@ export function ImportPreview({
         if (
           (await s.save()) !== (await imported) &&
           !(await ask({
-            title: "Go back to the project before the import?",
-            body: `The project changed since you imported ${title}. Those changes stay in Revision history.`,
-            confirm: "Go back",
+            title: t("Go back to the project before the import?"),
+            body: t(
+              "The project changed since you imported “{title}”. Those changes stay in Revision history.",
+              { title },
+            ),
+            confirm: t("Go back"),
           }))
         )
-          return notify(title + " stays", { undo });
+          return notify(t("“{title}” stays", { title }), { undo });
         const old = await api<Snapshot>("history/" + before);
         s.replace(old.project, "Restore");
       } catch (e) {
-        notify((e as Error).message, { tone: "error", undo });
+        notify(t(e as Error), { tone: "error", undo });
       }
     }
-    notify("Replaced the project with " + title, { seconds: 30, undo });
+    notify(t("Replaced the project with “{title}”", { title }), {
+      seconds: 30,
+      undo,
+    });
   }
   const option = (value: Place, title: string, detail: string) => (
     <label className="import-place">
@@ -235,7 +248,7 @@ export function ImportPreview({
       </span>
     </label>
   );
-  const open = s.p.title.trim() || "Untitled project",
+  const open = s.p.title.trim() || t("Untitled project"),
     empty = isEmpty(project),
     // A project saved here may hold settings that are worth keeping.
     nothing = empty && file.kind !== "json" && !archive;
@@ -244,30 +257,33 @@ export function ImportPreview({
       {(error || reading.error) && <p role="alert">{error || reading.error}</p>}
       <div>
         <h3 ref={heading} tabIndex={-1}>
-          {project.title.trim() || "Untitled project"}
+          {project.title.trim() || t("Untitled project")}
         </h3>
         <small>
-          {[kinds[file.kind], file.name, project.author.trim()]
+          {[t(kinds[file.kind]), file.name, project.author.trim()]
             .filter(Boolean)
             .join(" · ")}
         </small>
       </div>
       {!!lost.length && (
         <p role="alert" className="import-loss">
-          {lossText(lost)}
+          {lostText(lost)}
         </p>
       )}
       {!!missing?.length && (
         <p role="alert" className="import-loss">
-          {`This file names pictures or recordings that are not in it, and the open project doesn’t have them: ${itemsText(missing)}. You can import it and add them again afterwards.`}
+          {t(
+            "This file names pictures or recordings that are not in it, and the open project doesn’t have them: {items}. You can import it and add them again afterwards.",
+            { items: itemsText(missing) },
+          )}
         </p>
       )}
       {nothing ? (
         <p role="alert">
-          There is no text in this file, so there is nothing to import.
+          {t("There is no text in this file, so there is nothing to import.")}
         </p>
       ) : empty ? (
-        <p>There is no text in this project yet.</p>
+        <p>{t("There is no text in this project yet.")}</p>
       ) : (
         <Holds file={file} />
       )}
@@ -284,16 +300,18 @@ export function ImportPreview({
       {archive ? (
         <>
           <p>
-            Includes {archive.media.length} media{" "}
-            {archive.media.length === 1 ? "file" : "files"}. Opens as an
-            independent project. The current project stays intact.
+            {plural(archive.media.length, {
+              one: "Includes {n} media file. Opens as an independent project. The current project stays intact.",
+              other:
+                "Includes {n} media files. Opens as an independent project. The current project stays intact.",
+            })}
           </p>
           <button
             className="primary"
             disabled={busy || !owner}
             onClick={() => run(() => create(archive))}
           >
-            Import as new project
+            {t("Import as new project")}
           </button>
           {token && owner && (
             <>
@@ -301,40 +319,48 @@ export function ImportPreview({
                 disabled={busy}
                 onClick={() => run(() => create(archive, token))}
               >
-                Open linked file
+                {t("Open linked file")}
               </button>
               <small>
-                Work in a new local project. Use File → Save to linked project
-                file to update the original during this session.
+                {t(
+                  "Work in a new local project. Use File → Save to linked project file to update the original during this session.",
+                )}
               </small>
             </>
           )}
           {!owner && (
-            <small>Only the workspace owner can create projects.</small>
+            <small>{t("Only the workspace owner can create projects.")}</small>
           )}
         </>
       ) : (
         !nothing && (
           <>
             <fieldset className="import-places" disabled={busy}>
-              <legend>Where should it go?</legend>
+              <legend>{t("Where should it go?")}</legend>
               {owner &&
                 option(
                   "new",
-                  "Into a new project",
-                  "The open project stays as it is.",
+                  t("Into a new project"),
+                  t("The open project stays as it is."),
                 )}
               {option(
                 "add",
-                "Into “" + open + "”, at the end",
-                "Everything that is there stays, with its title page, goals and settings. The title page of the file is not used.",
+                t("Into “{title}”, at the end", { title: open }),
+                t(
+                  "Everything that is there stays, with its title page, goals and settings. The title page of the file is not used.",
+                ),
               )}
-              {option("replace", "In place of “" + open + "”", replaceNote)}
+              {option(
+                "replace",
+                t("In place of “{title}”", { title: open }),
+                t(replaceNote),
+              )}
             </fieldset>
             {place === "add" && gamesClash(s.p, project) && (
               <p className="import-loss">
-                The dialogue and quests of this file are not added, because the
-                open project has its own.
+                {t(
+                  "The dialogue and quests of this file are not added, because the open project has its own.",
+                )}
               </p>
             )}
             {place === "replace" && (
@@ -358,15 +384,15 @@ export function ImportPreview({
                 })
               }
             >
-              Import project
+              {t("Import project")}
             </button>
           </>
         )
       )}
       <button disabled={busy} onClick={back}>
-        Back
+        {t("Back")}
       </button>
-      {busy && <p role="status">Importing…</p>}
+      {busy && <p role="status">{t("Importing…")}</p>}
     </div>
   );
 }
@@ -386,7 +412,7 @@ function ReadAgain({
     <div className="import-choices">
       {headings && (
         <label>
-          {kind === "scrivener" ? "Largest folders" : "Largest headings"}
+          {kind === "scrivener" ? t("Largest folders") : t("Largest headings")}
           {/* It stays enabled while the file is read, to keep the focus. */}
           <select
             value={headings}
@@ -397,7 +423,7 @@ function ReadAgain({
           >
             {Object.entries(headingChoices).map(([value, name]) => (
               <option key={value} value={value}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
@@ -405,7 +431,7 @@ function ReadAgain({
       )}
       {encoding && (
         <label>
-          Letters
+          {t("Letters")}
           <select
             value={encoding}
             aria-disabled={busy}
@@ -415,13 +441,14 @@ function ReadAgain({
           >
             {Object.entries(encodings).map(([value, name]) => (
               <option key={value} value={value}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
           <small>
-            This file does not say which letters it uses. Choose others if the
-            text looks wrong.
+            {t(
+              "This file does not say which letters it uses. Choose others if the text looks wrong.",
+            )}
           </small>
         </label>
       )}
@@ -431,7 +458,8 @@ function ReadAgain({
 
 /** Counts, chapters, and what became of everything else in the file. */
 function Holds({ file }: { file: Opened }) {
-  const { project, contents, left, moved } = file;
+  const { contents, left, moved } = file,
+    { entries, snippets, chats } = file.project;
   const { acts, scenes, words, pictures, footnotes, start } = contents;
   const chapters = acts.reduce((n, act) => n + act.chapters.length, 0);
   const named = ({ names }: { names?: string[] }) =>
@@ -441,32 +469,45 @@ function Holds({ file }: { file: Opened }) {
     <>
       <p className="import-counts">
         {[
-          acts.length > 1 && count(acts.length, "act", "acts"),
-          count(chapters, "chapter", "chapters"),
-          count(scenes, "scene", "scenes"),
-          count(words, "word", "words"),
-          count(pictures, "picture", "pictures"),
-          count(footnotes, "footnote", "footnotes"),
-          count(project.entries.length, "Codex entry", "Codex entries"),
-          count(project.snippets.length, "snippet", "snippets"),
-          count(project.chats.length, "chat", "chats"),
+          acts.length > 1 &&
+            plural(acts.length, { one: "{n} act", other: "{n} acts" }),
+          chapters &&
+            plural(chapters, { one: "{n} chapter", other: "{n} chapters" }),
+          scenes && plural(scenes, { one: "{n} scene", other: "{n} scenes" }),
+          words && plural(words, { one: "{n} word", other: "{n} words" }),
+          pictures &&
+            plural(pictures, { one: "{n} picture", other: "{n} pictures" }),
+          footnotes &&
+            plural(footnotes, { one: "{n} footnote", other: "{n} footnotes" }),
+          entries.length &&
+            plural(entries.length, {
+              one: "{n} Codex entry",
+              other: "{n} Codex entries",
+            }),
+          snippets.length &&
+            plural(snippets.length, {
+              one: "{n} snippet",
+              other: "{n} snippets",
+            }),
+          chats.length &&
+            plural(chats.length, { one: "{n} chat", other: "{n} chats" }),
         ]
-          .filter((part) => part && !part.startsWith("0 "))
+          .filter(Boolean)
           .join(" · ")}
       </p>
       {start && (
         <p className="import-start">
-          <small>Begins with</small> {start}
+          <small>{t("Begins with")}</small> {start}
           {start.length > 159 && "…"}
         </p>
       )}
       {!!left.length && (
         <section className="import-loss" aria-labelledby="import-left">
-          <h4 id="import-left">Not imported</h4>
+          <h4 id="import-left">{t("Not imported")}</h4>
           <ul>
             {left.map((x) => (
               <li key={x.key}>
-                {inWords(leftWords[x.key], x.n)}
+                {t({ text: leftWords[x.key], values: { n: x.n } })}
                 {named(x)}
               </li>
             ))}
@@ -475,11 +516,11 @@ function Holds({ file }: { file: Opened }) {
       )}
       {!!moved.length && (
         <section aria-labelledby="import-moved">
-          <h4 id="import-moved">Also imported</h4>
+          <h4 id="import-moved">{t("Also imported")}</h4>
           <ul>
             {moved.map((x) => (
               <li key={x.key}>
-                {inWords(movedWords[x.key], x.n)}
+                {t({ text: movedWords[x.key], values: { n: x.n } })}
                 {named(x)}
               </li>
             ))}
@@ -487,9 +528,9 @@ function Holds({ file }: { file: Opened }) {
         </section>
       )}
       <details className="import-chapters">
-        <summary>Show the chapters</summary>
+        <summary>{t("Show the chapters")}</summary>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys scroll it */}
-        <div tabIndex={0} role="region" aria-label="Chapters in this file">
+        <div tabIndex={0} role="region" aria-label={t("Chapters in this file")}>
           {acts.map((act, i) => (
             <Fragment key={i}>
               {(acts.length > 1 || act.title) && <h4>{actName(act, i)}</h4>}
@@ -498,8 +539,15 @@ function Holds({ file }: { file: Opened }) {
                   <li key={++n}>
                     <span>{chapterName(chapter, n)}</span>
                     <small>
-                      {count(chapter.scenes, "scene", "scenes")} ·{" "}
-                      {count(chapter.words, "word", "words")}
+                      {plural(chapter.scenes, {
+                        one: "{n} scene",
+                        other: "{n} scenes",
+                      })}
+                      {" · "}
+                      {plural(chapter.words, {
+                        one: "{n} word",
+                        other: "{n} words",
+                      })}
                     </small>
                   </li>
                 ))}

@@ -1,6 +1,7 @@
 import type { Notices } from "./ServerNotes";
 import { api } from "./store";
 import { notify } from "./ui";
+import { t } from "./i18n";
 
 const key = "backup-reminder";
 
@@ -14,8 +15,8 @@ export async function remind() {
   localStorage.setItem(key, today);
   notify(
     backup
-      ? "The last scheduled backup failed. Open Settings, then Server."
-      : "Off-site backups are failing. Open Settings, then Server.",
+      ? t("The last scheduled backup failed. Open Settings, then Server.")
+      : t("Off-site backups are failing. Open Settings, then Server."),
     { tone: "error", seconds: 20 },
   );
 }

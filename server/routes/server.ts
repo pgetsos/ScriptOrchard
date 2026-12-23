@@ -6,6 +6,7 @@ import { json } from "../body.ts";
 import { optional } from "../features.ts";
 import { audit } from "../migrate.ts";
 import { overview } from "../overview.ts";
+import { recognise } from "../../shared/connection.ts";
 import { answer } from "../../shared/message.ts";
 
 const names = {
@@ -85,12 +86,13 @@ export function serverRoutes(app: Express, tools: Services) {
     } catch (error) {
       const { name, message } = error as Error;
       if (!signal.aborted)
-        res.status(502).json({
-          error:
+        res
+          .status(502)
+          .json(
             name === "TimeoutError"
-              ? "The storage did not answer in time."
-              : message,
-        });
+              ? { error: "The storage did not answer in time." }
+              : { error: message, ...recognise(message) },
+          );
       return;
     }
     res.json({ ok: true });

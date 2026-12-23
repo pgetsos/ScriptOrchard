@@ -1,7 +1,8 @@
 import { inflateSync } from "node:zlib";
 import type { DatabaseSync } from "node:sqlite";
 import { pictureIds } from "../../shared/doc.ts";
-import type { Format } from "../../shared/exports.ts";
+import { notices, type Format } from "../../shared/exports.ts";
+import { english } from "../../shared/message.ts";
 
 // Pictures as exports need them. What a file is, is read from its first bytes:
 // names and stored types can be wrong, and one bad picture must not spoil a
@@ -209,39 +210,12 @@ export function loadPictures(
   return found;
 }
 
-/** A sentence for one picture, and one for several. "#" is their number. */
-const sentences: Record<Reason, readonly [string, string]> = {
-  missing: [
-    "One picture is missing from this project, so it was left out.",
-    "# pictures are missing from this project, so they were left out.",
-  ],
-  damaged: [
-    "One picture is damaged or not a PNG, JPEG, GIF or WebP file, so it was left out.",
-    "# pictures are damaged or not PNG, JPEG, GIF or WebP files, so they were left out.",
-  ],
-  large: [
-    "One picture is larger than 20 MB or 50 megapixels, so it was left out.",
-    "# pictures are larger than 20 MB or 50 megapixels, so they were left out.",
-  ],
-  together: [
-    "One picture was left out, as the pictures are too large for one file together.",
-    "# pictures were left out, as the pictures are too large for one file together.",
-  ],
-  kind: [
-    "One picture was left out, as this kind of file can't show it. Use PNG or JPEG instead.",
-    "# pictures were left out, as this kind of file can't show them. Use PNG or JPEG instead.",
-  ],
-};
 /** What was left out of a file, for its writer. */
 export const leftOut = (reasons: ReadonlyMap<string, Reason>) => {
   const counts = new Map<Reason, number>();
   for (const reason of reasons.values())
     counts.set(reason, (counts.get(reason) ?? 0) + 1);
   return [...counts]
-    .map(([reason, n]) =>
-      n === 1
-        ? sentences[reason][0]
-        : sentences[reason][1].replace("#", "" + n),
-    )
+    .map(([reason, n]) => english({ text: notices[reason], values: { n } }))
     .join(" ");
 };

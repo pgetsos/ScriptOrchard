@@ -17,6 +17,8 @@ import {
   submitting,
 } from "./workQueue";
 import type { Job } from "./workTasks";
+import { clock } from "./dates";
+import { t } from "./i18n";
 
 /** Whether this writer sees a job. Game work is hidden with the game tools. */
 export const visibleJob = (s: Studio, j: Job) =>
@@ -59,7 +61,7 @@ export function AutoTeam({ s }: { s: Studio }) {
     if (window.orchard) void window.orchard.jobDone().catch(() => {});
     else if ("Notification" in window && Notification.permission === "granted")
       new Notification("Script Orchard", {
-        body: "New results are ready in Workshop.",
+        body: t("New results are ready in Workshop."),
       });
   });
   useEffect(() => {
@@ -104,14 +106,10 @@ export function AutoTeam({ s }: { s: Studio }) {
       const failures = next.failures + 1,
         at = Date.now() + waitFor(failures);
       delayed.set(
-        "Changed scenes are waiting. " +
-          e.message +
-          " Trying again at " +
-          new Date(at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          }) +
-          ".",
+        t("Changed scenes are waiting. {problem} Trying again at {time}.", {
+          problem: t(e),
+          time: clock(new Date(at)),
+        }),
       );
       plan({ failures, at });
     }

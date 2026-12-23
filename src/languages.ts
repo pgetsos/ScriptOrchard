@@ -47,7 +47,8 @@ async function invented() {
   return true;
 }
 
-let shown = "en";
+// Nothing yet: English needs the country of the browser for its dates as well.
+let shown = "";
 async function turnTo(choice: string) {
   if (import.meta.env.DEV && (await invented())) return;
   let code = languageFor(choice);

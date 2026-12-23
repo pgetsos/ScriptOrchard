@@ -1,5 +1,10 @@
-.settings-page .passkeys .settings-item {
+/* Buttons with long names go under the text instead of squeezing it. */
+.settings-page .passkeys .devices .settings-item {
+  flex-wrap: wrap;
   gap: 8px;
+}
+.settings-page .passkeys .devices .settings-item > div:first-child {
+  flex-basis: 120px;
 }
 .settings-page .passkey-add {
   display: flex;
@@ -54,6 +59,11 @@
   text-align: end;
   vertical-align: top;
   font-variant-numeric: tabular-nums;
+}
+/* Only the name of a project may break inside a word. */
+.settings-page .figures:not(.messages) :is(td, th + th) {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 .settings-page .figures thead th {
   border-top: 0;

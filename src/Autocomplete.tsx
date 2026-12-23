@@ -4,6 +4,7 @@ import { cloud, streamText } from "./generation";
 import { composing } from "./keys";
 import { inlineContent } from "./markdown";
 import { api, type Studio } from "./store";
+import { t } from "./i18n";
 
 // Suggests the next words at the cursor with a local model.
 
@@ -116,7 +117,7 @@ export function Inline({
         } catch (e) {
           if (!signal.aborted)
             set({
-              text: "Autocomplete unavailable. Check local Ollama.",
+              text: t("Autocomplete unavailable. Check local Ollama."),
               at,
               x: 16,
               y: 70,
@@ -143,7 +144,7 @@ export function Inline({
   return hint ? (
     <div className="hint" style={{ left: hint.x, top: hint.y }}>
       {hint.text}
-      <small> Tab to insert · Esc to dismiss</small>
+      <small> {t("Tab to insert · Esc to dismiss")}</small>
     </div>
   ) : null;
 }

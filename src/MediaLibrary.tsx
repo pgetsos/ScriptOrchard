@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { bytes, day, Outcome, Switch, useTask } from "./hosting";
 import { book } from "./store";
 import { ask, Group } from "./ui";
+import { plural, t } from "./i18n";
 
 type Unused = {
   id: string;
@@ -18,6 +19,11 @@ type Usage = {
   unused: Unused[];
 };
 type Project = { id: string; title: string };
+
+/** What the server calls a file that came without a name. */
+// i18n
+const unnamed = ["Image", "Recording", "Cover", "Portrait"];
+const nameOf = (title: string) => (unnamed.includes(title) ? t(title) : title);
 
 /** The server takes this many at once. */
 const most = 1000;
@@ -68,7 +74,7 @@ export function MediaLibrary({
     pick(new Set());
     request<Usage>(project, "media-usage").then(
       (next) => current && set(next),
-      (e) => current && fail(e.message),
+      (e) => current && fail(t(e)),
     );
     return () => {
       current = false;
@@ -84,10 +90,16 @@ export function MediaLibrary({
       !(await ask({
         title:
           list.length === 1
-            ? `Remove ${list[0].title}?`
-            : `Remove ${list.length} files?`,
-        body: `This frees ${size(list)}. The files are gone for good, except in backups. A file that has come back into use since stays.`,
-        confirm: list.length === 1 ? "Remove file" : "Remove files",
+            ? t("Remove {name}?", { name: nameOf(list[0].title) })
+            : plural(list.length, {
+                one: "Remove {n} file?",
+                other: "Remove {n} files?",
+              }),
+        body: t(
+          "This frees {size}. The files are gone for good, except in backups. A file that has come back into use since stays.",
+          { size: size(list) },
+        ),
+        confirm: list.length === 1 ? t("Remove file") : t("Remove files"),
         danger: true,
       }))
     )
@@ -105,21 +117,27 @@ export function MediaLibrary({
       void changed();
       const kept = list.length - removed;
       return kept
-        ? `Removed ${removed} of ${list.length} files. The others are in use again.`
-        : removed === 1
-          ? "Removed 1 file."
-          : `Removed ${removed} files.`;
+        ? t("Removed {removed} of {all} files. The others are in use again.", {
+            removed,
+            all: list.length,
+          })
+        : plural(removed, {
+            one: "Removed {n} file.",
+            other: "Removed {n} files.",
+          });
     });
   }
   return (
     <Group
-      title="Media library"
+      title={t("Media library")}
       name="media"
-      hint="Images and recordings that no scene, entry, saved version or draft uses. They are removed by themselves 30 days after their last use."
+      hint={t(
+        "Images and recordings that no scene, entry, saved version or draft uses. They are removed by themselves 30 days after their last use.",
+      )}
     >
       {projects.length > 1 && (
         <label>
-          Project
+          {t("Project")}
           <select
             value={project}
             disabled={task.busy}
@@ -133,28 +151,49 @@ export function MediaLibrary({
           </select>
         </label>
       )}
-      {!usage && !problem && <small>Checking which files are in use…</small>}
+      {!usage && !problem && (
+        <small>{t("Checking which files are in use…")}</small>
+      )}
       {problem && <p role="alert">{problem}</p>}
       {usage && (
         <p>
           {usage.quota
-            ? `Number of files: ${usage.files.toLocaleString()}. Size: ${bytes(usage.used)} of ${bytes(usage.quota)}.`
-            : `Number of files: ${usage.files.toLocaleString()}. Size: ${bytes(usage.used)}.`}
+            ? t("Number of files: {n}. Size: {used} of {most}.", {
+                n: usage.files,
+                used: bytes(usage.used),
+                most: bytes(usage.quota),
+              })
+            : t("Number of files: {n}. Size: {used}.", {
+                n: usage.files,
+                used: bytes(usage.used),
+              })}
         </p>
       )}
       {usage &&
         (unused.length ? (
           <fieldset className="media-files" disabled={task.busy}>
             <legend>
-              {unused.length === 1
-                ? `1 unused file, ${size(unused)}`
-                : `${unused.length} unused files, ${size(unused)}`}
+              {plural(
+                unused.length,
+                {
+                  one: "{n} unused file, {size}",
+                  other: "{n} unused files, {size}",
+                },
+                { size: size(unused) },
+              )}
             </legend>
             {unused.slice(0, shown).map((x) => (
               <Switch
                 key={x.id}
-                title={x.title}
-                note={`${bytes(x.size)} · unused since ${day(x.since)} · will be removed on ${day(x.removal)}`}
+                title={nameOf(x.title)}
+                note={t(
+                  "{size} · unused since {day} · will be removed on {end}",
+                  {
+                    size: bytes(x.size),
+                    day: day(x.since),
+                    end: day(x.removal),
+                  },
+                )}
                 checked={picked.has(x.id)}
                 change={(on) => {
                   const next = new Set(picked);
@@ -178,7 +217,10 @@ export function MediaLibrary({
             ))}
             {unused.length > shown && (
               <small>
-                {`The first ${shown} are listed. Select all includes the others.`}
+                {t(
+                  "The first {n} are listed. Select all includes the others.",
+                  { n: shown },
+                )}
               </small>
             )}
             <div className="row">
@@ -192,7 +234,9 @@ export function MediaLibrary({
                   )
                 }
               >
-                {chosen.length === unused.length ? "Select none" : "Select all"}
+                {chosen.length === unused.length
+                  ? t("Select none")
+                  : t("Select all")}
               </button>
               <button
                 type="button"
@@ -200,13 +244,13 @@ export function MediaLibrary({
                 onClick={() => void remove()}
               >
                 {chosen.length
-                  ? `Remove selected (${size(chosen)})…`
-                  : "Remove selected…"}
+                  ? t("Remove selected ({size})…", { size: size(chosen) })
+                  : t("Remove selected…")}
               </button>
             </div>
           </fieldset>
         ) : (
-          <p>Every file is in use.</p>
+          <p>{t("Every file is in use.")}</p>
         ))}
       <Outcome task={task} />
     </Group>

@@ -2,6 +2,7 @@ import { id, type Line, type Entry, type Project } from "./model.ts";
 import { characterTest } from "./categories.ts";
 import { line, choice } from "./game.ts";
 import { lineOf, placeName } from "./script.ts";
+// i18n
 export const directions = [
   "Location",
   "Entrance",

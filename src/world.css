@@ -169,6 +169,10 @@ button.link-entry:hover:not(:disabled) {
   border-end-end-radius: var(--radius);
   border-end-start-radius: 0;
 }
+/* A link without a note keeps the button at the end. */
+.link-list li > .icon {
+  grid-column: 3;
+}
 .link-list li input {
   margin: 0;
   padding: 5px 8px;
@@ -244,6 +248,22 @@ button.link-entry:hover:not(:disabled) {
   margin-inline-start: auto;
   padding: 3px 6px;
   font-size: var(--fs-xs);
+}
+@media (width <= 700px) {
+  /* The category goes under the name, so that the menu has room. */
+  .hier-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 57%);
+    gap: 0 8px;
+  }
+  .hier-row small {
+    grid-area: 2 / 1;
+    padding-inline-start: 12px;
+  }
+  .hier-row select {
+    grid-area: 1 / 2 / 3;
+    width: 100%;
+  }
 }
 /* ── Timeline ───────────────────────────────────────────────────── */
 .timeline-layout {

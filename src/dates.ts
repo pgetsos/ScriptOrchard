@@ -21,10 +21,30 @@ export function day(iso: string, language = locale) {
 /** "2 Nov 2026" */
 export const date = (at: Time) =>
   new Date(at).toLocaleDateString(locale, { dateStyle: "medium" });
+/** "2 November 2026" */
+export const longDate = (at: Time) =>
+  new Date(at).toLocaleDateString(locale, { dateStyle: "long" });
 /** "2 Nov 2026, 14:30" */
 export const moment = (at: Time) =>
   new Date(at).toLocaleString(locale, {
     dateStyle: "medium",
+    timeStyle: "short",
+  });
+/** "21 January", with the year when it is another one */
+export function longDay(at: Time) {
+  const when = new Date(at);
+  return when.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "long",
+    ...(when.getFullYear() === new Date().getFullYear()
+      ? {}
+      : { year: "numeric" }),
+  });
+}
+/** "Monday, 2 November 2026 at 14:30" */
+export const fully = (at: Time) =>
+  new Date(at).toLocaleString(locale, {
+    dateStyle: "full",
     timeStyle: "short",
   });
 /** With seconds, for logs and copies: "02/11/2026, 14:30:05" */

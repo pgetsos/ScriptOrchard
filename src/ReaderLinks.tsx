@@ -3,6 +3,7 @@ import { api, book, type Studio } from "./store";
 import { day, NewLink, titleOf, useFirstField, useOpener } from "./teamParts";
 import { When } from "./Threads";
 import { ask, Group } from "./ui";
+import { plural, T, t } from "./i18n";
 
 type ReaderLink = {
   id: string;
@@ -27,7 +28,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
     [busy, wait] = useState(false);
   const { opener, back } = useOpener();
   useEffect(() => {
-    api("links").then(set, (e) => fail(e.message));
+    api("links").then(set, (e) => fail(t(e)));
   }, []);
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -36,7 +37,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
     try {
       await work();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     }
     wait(false);
   }
@@ -44,9 +45,12 @@ export function ReaderLinks({ s }: { s: Studio }) {
     ended = links?.filter((x) => x.state !== "open");
   return (
     <Group
-      title="Reader links"
+      title={t("Reader links")}
       name="reader-links"
-      hint={`For beta readers without an account. A link opens ${titleOf(s.p)} on a page made for reading, and nothing else.`}
+      hint={t(
+        "For beta readers without an account. A link opens {title} on a page made for reading, and nothing else.",
+        { title: titleOf(s.p) },
+      )}
       action={
         !form && (
           <button
@@ -56,7 +60,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
               reveal("");
             }}
           >
-            New reader link
+            {t("New reader link")}
           </button>
         )
       }
@@ -87,7 +91,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
       {url && (
         <NewLink
           url={url}
-          about="The link is ready. Send it to your reader."
+          about={t("The link is ready. Send it to your reader.")}
           done={() => {
             reveal("");
             back();
@@ -95,7 +99,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
         />
       )}
       {!!open?.length && (
-        <ul className="team-list" aria-label="Reader links that work">
+        <ul className="team-list" aria-label={t("Reader links that work")}>
           {open.map((x) => (
             <li key={x.id}>
               <div className="team-row">
@@ -106,9 +110,11 @@ export function ReaderLinks({ s }: { s: Studio }) {
                   onClick={async () => {
                     if (
                       await ask({
-                        title: "End this link?",
-                        body: "Whoever is reading with it is shown out at once. Their comments stay.",
-                        confirm: "End link",
+                        title: t("End this link?"),
+                        body: t(
+                          "Whoever is reading with it is shown out at once. Their comments stay.",
+                        ),
+                        confirm: t("End link"),
                         danger: true,
                       })
                     )
@@ -118,7 +124,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
                       });
                   }}
                 >
-                  End link
+                  {t("End link")}
                 </button>
               </div>
             </li>
@@ -127,7 +133,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
       )}
       {!!ended?.length && (
         <details>
-          <summary>Links that ended</summary>
+          <summary>{t("Links that ended")}</summary>
           <ul className="team-list">
             {ended.map((x) => (
               <li key={x.id}>
@@ -143,7 +149,7 @@ export function ReaderLinks({ s }: { s: Studio }) {
           target="_blank"
           rel="noreferrer"
         >
-          See the page as readers do
+          {t("See the page as readers do")}
         </a>
       )}
     </Group>
@@ -154,35 +160,49 @@ function About({ link }: { link: ReaderLink }) {
   const names = [...new Set(link.visitors.map((x) => x.name))];
   return (
     <div>
-      <strong dir="auto">{link.name || "Readers give their name"}</strong>
+      <strong dir="auto">{link.name || t("Readers give their name")}</strong>
       <small>
-        {link.role === "viewer" ? "Can read" : "Can read and comment"}
-        {link.chapters &&
-          ` · ${link.chapters.length} ${link.chapters.length === 1 ? "chapter" : "chapters"}`}
-        {link.passcode && " · with a passcode"}
+        {[
+          link.role === "viewer" ? t("Can read") : t("Can read and comment"),
+          link.chapters &&
+            plural(link.chapters.length, {
+              one: "{n} chapter",
+              other: "{n} chapters",
+            }),
+          link.passcode && t("with a passcode"),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </small>
       <small>
         {link.used ? (
-          <>
-            Last used <When at={new Date(link.used).toISOString()} />
-            {!link.name && names.length > 0 && (
-              <>
-                {" by "}
-                <span dir="auto">{names.slice(0, 5).join(", ")}</span>
-                {names.length > 5 && ` and ${names.length - 5} more`}
-              </>
-            )}
-          </>
+          <T
+            text={
+              link.name || !names.length
+                ? "Last used <1/>"
+                : names.length > 5
+                  ? "Last used <1/> by <2>{names}</2> and {n} more"
+                  : "Last used <1/> by <2>{names}</2>"
+            }
+            values={{
+              names: names.slice(0, 5).join(", "),
+              n: names.length - 5,
+            }}
+            parts={{
+              1: <When at={new Date(link.used).toISOString()} />,
+              2: <span dir="auto" />,
+            }}
+          />
         ) : (
-          "Not opened yet"
+          t("Not opened yet")
         )}
       </small>
       <small>
         {link.state === "open"
-          ? "Works until " + day(link.expires)
+          ? t("Works until {day}", { day: day(link.expires) })
           : link.state === "expired"
-            ? "Expired on " + day(link.expires)
-            : "Ended"}
+            ? t("Expired on {day}", { day: day(link.expires) })
+            : t("Ended")}
       </small>
     </div>
   );
@@ -227,45 +247,46 @@ function NewReader({
       }}
     >
       <label>
-        Name of the reader
+        {t("Name of the reader")}
         <input
           name="name"
           maxLength={40}
           autoComplete="off"
-          placeholder="Leave empty to ask for a name"
+          placeholder={t("Leave empty to ask for a name")}
         />
       </label>
       <label>
-        They can
+        {t("They can")}
         <select name="role" defaultValue="commenter">
-          <option value="viewer">Read</option>
-          <option value="commenter">Read and comment</option>
+          <option value="viewer">{t("Read")}</option>
+          <option value="commenter">{t("Read and comment")}</option>
         </select>
         <small>
-          People who comment also see all open comments in these chapters, yours
-          included.
+          {t(
+            "People who comment also see all open comments in these chapters, yours included.",
+          )}
         </small>
       </label>
       <label>
-        The link works for
+        {t("The link works for")}
         <select name="days" defaultValue="30">
-          <option value="7">7 days</option>
-          <option value="30">30 days</option>
-          <option value="90">90 days</option>
-          <option value="365">1 year</option>
+          <option value="7">{t("7 days")}</option>
+          <option value="30">{t("30 days")}</option>
+          <option value="90">{t("90 days")}</option>
+          <option value="365">{t("1 year")}</option>
         </select>
       </label>
       <label>
-        Passcode
+        {t("Passcode")}
         <input
           name="passcode"
           minLength={6}
           maxLength={64}
           autoComplete="off"
-          placeholder="Optional, at least 6 characters"
+          placeholder={t("Optional, at least 6 characters")}
         />
         <small>
-          Tell it to your reader another way, not in the same message.
+          {t("Tell it to your reader another way, not in the same message.")}
         </small>
       </label>
       <label>
@@ -274,11 +295,13 @@ function NewReader({
           checked={some}
           onChange={(e) => limit(e.target.checked)}
         />
-        Only some chapters
+        {t("Only some chapters")}
       </label>
       {some && (
         <fieldset className="team-chapters">
-          <legend className="hidden-label">Chapters for this link</legend>
+          <legend className="hidden-label">
+            {t("Chapters for this link")}
+          </legend>
           {chapters.map((c, i) => (
             <label key={c.id}>
               <input
@@ -292,7 +315,7 @@ function NewReader({
                 }}
               />
               <span dir="auto">
-                {i + 1}. {c.title.trim() || "Untitled chapter"}
+                {i + 1}. {c.title.trim() || t("Untitled chapter")}
               </span>
             </label>
           ))}
@@ -300,10 +323,10 @@ function NewReader({
       )}
       <div className="flow">
         <button className="primary" disabled={busy || (some && !chosen.size)}>
-          Create link
+          {t("Create link")}
         </button>
         <button type="button" onClick={cancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>

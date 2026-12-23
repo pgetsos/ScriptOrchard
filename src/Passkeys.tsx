@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import type { Message } from "../shared/message";
 import { confirm, create, unsupported } from "./passkey";
 import { day, Outcome, useTask } from "./hosting";
 import { api } from "./store";
 import { ask } from "./ui";
+import { t } from "./i18n";
 
 type Key = {
   id: string;
@@ -17,6 +19,8 @@ type Reply = {
   on: boolean;
   site?: string;
   problem?: string;
+  /** The same with its pattern, when it has values in it. */
+  message?: Message;
   keys: Key[];
   needed: boolean;
 };
@@ -30,7 +34,7 @@ export default function Passkeys({ owner }: { owner: boolean }) {
       data-setting="passkeys"
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
-      <summary>Passkeys</summary>
+      <summary>{t("Passkeys")}</summary>
       {open && <Panel owner={owner} />}
     </details>
   );
@@ -54,7 +58,7 @@ function Panel({ owner }: { owner: boolean }) {
     setFactor(state);
   }
   useEffect(() => {
-    load().catch((e) => fail(e.message));
+    load().catch((e) => fail(t(e)));
   }, []);
   async function run(work: () => Promise<string | void>) {
     await task.run(async () => {
@@ -70,10 +74,11 @@ function Panel({ owner }: { owner: boolean }) {
       const added = await api<Key>("passkeys", "POST", { passkey, label });
       setLabel("");
       return added.alone
-        ? "Added " + added.label + ". You can sign in with it."
-        : "Added " +
-            added.label +
-            ". This device can’t sign in by itself, so use it as the second step after your password.";
+        ? t("Added {name}. You can sign in with it.", { name: added.label })
+        : t(
+            "Added {name}. This device can’t sign in by itself, so use it as the second step after your password.",
+            { name: added.label },
+          );
     });
   const second = (action: "passkeys" | "disable") =>
     run(async () => {
@@ -86,24 +91,27 @@ function Panel({ owner }: { owner: boolean }) {
       setPassword("");
       setCodes(next.codes ?? []);
       return next.enabled
-        ? "Two-step sign-in is on."
-        : "Two-step sign-in is off.";
+        ? t("Two-step sign-in is on.")
+        : t("Two-step sign-in is off.");
     });
   if (!reply || !factor)
-    return error ? <p role="alert">{error}</p> : <small>Loading…</small>;
-  const problem = reply.problem ?? unsupported(reply.site);
+    return error ? <p role="alert">{error}</p> : <small>{t("Loading…")}</small>;
+  const problem = reply.problem
+    ? t(reply.message ?? reply.problem)
+    : unsupported(reply.site);
   const here = reply.keys.some((x) => x.site === reply.site) && !problem;
   return (
     <div className="stack passkeys">
       <p>
-        A passkey signs you in with this device’s fingerprint, face or PIN, or
-        with a security key. Your password and recovery codes keep working.
+        {t(
+          "A passkey signs you in with this device’s fingerprint, face or PIN, or with a security key. Your password and recovery codes keep working.",
+        )}
       </p>
       {!reply.on && (
         <p>
           {owner
-            ? "Passkeys are turned off for this workspace."
-            : "The workspace owner has not turned on passkeys."}
+            ? t("Passkeys are turned off for this workspace.")
+            : t("The workspace owner has not turned on passkeys.")}
         </p>
       )}
       {!reply.on && owner && (
@@ -113,16 +121,16 @@ function Panel({ owner }: { owner: boolean }) {
           onClick={() =>
             run(async () => {
               await api("server/features", "PUT", { passkeys: true });
-              return "Everyone with an account can add passkeys now.";
+              return t("Everyone with an account can add passkeys now.");
             })
           }
         >
-          Turn on passkeys
+          {t("Turn on passkeys")}
         </button>
       )}
       {problem && reply.on && <p role="note">{problem}</p>}
       {!!reply.keys.length && (
-        <div role="list" aria-label="Your passkeys" className="devices">
+        <div role="list" aria-label={t("Your passkeys")} className="devices">
           {reply.keys.map((key) => (
             <Row
               key={key.id}
@@ -136,7 +144,7 @@ function Panel({ owner }: { owner: boolean }) {
       )}
       {((reply.on && !problem) || here) && (
         <label>
-          Current password
+          {t("Current password")}
           <input
             type="password"
             autoComplete="current-password"
@@ -144,7 +152,7 @@ function Panel({ owner }: { owner: boolean }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <small>Needed for the changes below.</small>
+          <small>{t("Needed for the changes below.")}</small>
         </label>
       )}
       {reply.on && !problem && (
@@ -156,26 +164,32 @@ function Panel({ owner }: { owner: boolean }) {
           }}
         >
           <label>
-            Name of the new passkey
+            {t("Name of the new passkey")}
             <input
               maxLength={60}
-              placeholder="My phone"
+              placeholder={t("My phone")}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
           </label>
-          <button disabled={busy || !password}>Add a passkey</button>
+          <button disabled={busy || !password}>{t("Add a passkey")}</button>
         </form>
       )}
       {here && (
-        <div className="stack" role="group" aria-label="Second step">
-          <h4>Second step</h4>
+        <div className="stack" role="group" aria-label={t("Second step")}>
+          <h4>{t("Second step")}</h4>
           <p>
             {!factor.enabled
-              ? "Your password alone still signs you in. You can have the workspace ask for a passkey after it."
+              ? t(
+                  "Your password alone still signs you in. You can have the workspace ask for a passkey after it.",
+                )
               : factor.passkeys
-                ? "After your password, the workspace asks for a passkey or a recovery code."
-                : "Two-step sign-in is on. A passkey works in place of the authenticator code."}
+                ? t(
+                    "After your password, the workspace asks for a passkey or a recovery code.",
+                  )
+                : t(
+                    "Two-step sign-in is on. A passkey works in place of the authenticator code.",
+                  )}
           </p>
           <button
             type="button"
@@ -183,15 +197,16 @@ function Panel({ owner }: { owner: boolean }) {
             onClick={() => void second(factor.enabled ? "disable" : "passkeys")}
           >
             {factor.enabled
-              ? "Turn off two-step sign-in"
-              : "Ask for a passkey after the password"}
+              ? t("Turn off two-step sign-in")
+              : t("Ask for a passkey after the password")}
           </button>
         </div>
       )}
       {!!codes.length && (
-        <section aria-label="Recovery codes">
-          Save these single-use recovery codes now. Each one replaces a passkey
-          once, if you lose your devices.
+        <section aria-label={t("Recovery codes")}>
+          {t(
+            "Save these single-use recovery codes now. Each one replaces a passkey once, if you lose your devices.",
+          )}
           <pre>{codes.join("\n")}</pre>
         </section>
       )}
@@ -213,11 +228,11 @@ function Row({
 }) {
   const [name, edit] = useState<string>();
   const details = [
-    "Added " + day(item.created),
-    item.used ? "used " + day(item.used) : "not used yet",
-    item.synced ? "synced between your devices" : "",
-    item.alone ? "" : "second step only",
-    item.site === site ? "" : "for " + item.site,
+    t("Added {day}", { day: day(item.created) }),
+    item.used ? t("used {day}", { day: day(item.used) }) : t("not used yet"),
+    item.synced ? t("synced between your devices") : "",
+    item.alone ? "" : t("second step only"),
+    item.site === site ? "" : t("for {site}", { site: item.site }),
   ];
   return (
     <div className="settings-item" role="listitem">
@@ -227,35 +242,39 @@ function Row({
             <strong>{item.label}</strong>
             <small>{details.filter(Boolean).join(" · ")}</small>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={"Rename " + item.label}
-            onClick={() => edit(item.label)}
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={"Remove " + item.label}
-            onClick={async () => {
-              if (
-                await ask({
-                  title: "Remove " + item.label + "?",
-                  body: "It no longer signs you in here. Delete it on the device as well, or the device keeps offering it.",
-                  confirm: "Remove passkey",
-                  danger: true,
-                })
-              )
-                await run(async () => {
-                  await api("passkeys", "DELETE", { id: item.id });
-                  return "Removed " + item.label + ".";
-                });
-            }}
-          >
-            Remove
-          </button>
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={t("Rename {name}", { name: item.label })}
+              onClick={() => edit(item.label)}
+            >
+              {t("Rename")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={t("Remove {name}", { name: item.label })}
+              onClick={async () => {
+                if (
+                  await ask({
+                    title: t("Remove {name}?", { name: item.label }),
+                    body: t(
+                      "It no longer signs you in here. Delete it on the device as well, or the device keeps offering it.",
+                    ),
+                    confirm: t("Remove passkey"),
+                    danger: true,
+                  })
+                )
+                  await run(async () => {
+                    await api("passkeys", "DELETE", { id: item.id });
+                    return t("Removed {name}.", { name: item.label });
+                  });
+              }}
+            >
+              {t("Remove")}
+            </button>
+          </div>
         </>
       ) : (
         <form
@@ -269,16 +288,16 @@ function Row({
           }}
         >
           <input
-            aria-label={"New name for " + item.label}
+            aria-label={t("New name for {name}", { name: item.label })}
             autoFocus
             required
             maxLength={60}
             value={name}
             onChange={(e) => edit(e.target.value)}
           />
-          <button disabled={busy}>Save</button>
+          <button disabled={busy}>{t("Save")}</button>
           <button type="button" onClick={() => edit(undefined)}>
-            Cancel
+            {t("Cancel")}
           </button>
         </form>
       )}

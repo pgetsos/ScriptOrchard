@@ -75,19 +75,19 @@ export function itemsWith(p: Project, files: Iterable<string>) {
   return [...found.values()];
 }
 
-/** For example: the portrait of “Ada”, the map “North”, and 3 more */
-export function itemsText(items: MediaItem[], count = items.length) {
-  const shown = items.slice(0, 5).map(({ kind, title }) => {
-    const text = title.trim() || "Untitled",
-      name = `“${text.length > 60 ? text.slice(0, 60) + "…" : text}”`;
-    if (kind === "cover") return "the cover";
-    if (kind === "portrait") return "the portrait of " + name;
-    if (kind === "map") return "the map " + name;
-    if (kind === "recording") return "the recording of " + name;
-    if (kind === "picture") return "a picture in " + name;
-    if (kind === "edit") return "an edit that waits for a decision";
-    return "a picture or recording";
-  });
-  if (count > shown.length) shown.push(`${count - shown.length} more`);
-  return new Intl.ListFormat("en").format(shown);
-}
+/** What each kind is called in a sentence. */
+// i18n
+export const itemNames: Record<MediaItem["kind"], string> = {
+  cover: "the cover",
+  portrait: "the portrait of “{name}”",
+  map: "the map “{name}”",
+  recording: "the recording of “{name}”",
+  picture: "a picture in “{name}”",
+  edit: "an edit that waits for a decision",
+  file: "a picture or recording",
+};
+/** The start of a long title. */
+export const shortTitle = (title: string) => {
+  const text = title.trim();
+  return text.length > 60 ? text.slice(0, 60) + "…" : text;
+};

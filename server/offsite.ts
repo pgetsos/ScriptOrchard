@@ -24,7 +24,8 @@ import type { Secrets } from "./secrets.ts";
 import { settings } from "./settings.ts";
 import { logMissing, rehearse } from "./verification.ts";
 import { webdav } from "./webdav.ts";
-import { problem } from "../shared/message.ts";
+import { connection } from "../shared/connection.ts";
+import { fill, problem } from "../shared/message.ts";
 
 const HOUR = 3600000;
 const text = (most: number) => z.string().trim().max(most);
@@ -204,7 +205,9 @@ export function offsite({
         done.copies = Math.min(files.length, from.keep);
       } catch (error) {
         signal.throwIfAborted();
-        done.warning = `Older copies could not be removed. ${(error as Error).message}`;
+        done.warning = fill(connection.older, {
+          reason: (error as Error).message,
+        });
       }
       return done;
     } finally {

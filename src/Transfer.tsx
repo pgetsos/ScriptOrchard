@@ -5,6 +5,7 @@ import { ImportFile, ImportPreview, UnlockFile } from "./Import";
 import { openFile, type Opened } from "./importing";
 import type { Studio } from "./store";
 import { useTask } from "./useTask";
+import { t } from "./i18n";
 
 const ExportBuilder = lazy(() =>
   import("./ExportBuilder").then((m) => ({ default: m.ExportBuilder })),
@@ -65,7 +66,7 @@ export function Transfer({ s }: { s: Studio }) {
     );
   if (builder === "open")
     return (
-      <Suspense fallback={<p role="status">Opening the options…</p>}>
+      <Suspense fallback={<p role="status">{t("Opening the options…")}</p>}>
         <ExportBuilder s={s} choices={choices} back={() => show("closed")} />
       </Suspense>
     );

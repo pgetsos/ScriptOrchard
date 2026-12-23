@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import "./picker.css";
+import { plural, t } from "./i18n";
 
 /** Longer lists get a search field in place of the browser's own menu. */
 const SHORT = 100;
@@ -52,7 +53,7 @@ export function Picker<T>(props: {
       )}
       {lost && (
         <option value={value} disabled>
-          {missing ?? "Missing"}
+          {missing ?? t("Missing")}
         </option>
       )}
       {items.map((x, i) => (
@@ -94,7 +95,7 @@ function Search<T>({
     : [];
   const terms = (typed ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const found = terms.length
-    ? rows.filter((r) => terms.every((t) => r.words.includes(t)))
+    ? rows.filter((r) => terms.every((term) => r.words.includes(term)))
     : rows;
   const from =
     typed === undefined
@@ -104,7 +105,7 @@ function Search<T>({
   if (blank !== undefined && !terms.length)
     shown.unshift({ id: "", text: blank });
   const name =
-    at >= 0 ? text(items[at], at) : value ? (missing ?? "Missing") : blank;
+    at >= 0 ? text(items[at], at) : value ? (missing ?? t("Missing")) : blank;
 
   function show() {
     if (open || disabled) return;
@@ -196,7 +197,7 @@ function Search<T>({
         autoComplete="off"
         spellCheck={false}
         disabled={disabled}
-        placeholder={prompt ?? "Search " + items.length.toLocaleString()}
+        placeholder={prompt ?? t("Search {n}", { n: items.length })}
         value={open && typed !== undefined ? typed : (name ?? "")}
         onFocus={(e) => e.currentTarget.select()}
         onClick={show}
@@ -249,10 +250,16 @@ function Search<T>({
           </div>
           <small role="status">
             {!found.length
-              ? "Nothing matches."
+              ? t("Nothing matches.")
               : found.length > SHOWN
-                ? `${SHOWN} of ${found.length.toLocaleString()}. Type to find others.`
-                : `${found.length} ${found.length === 1 ? "match" : "matches"}`}
+                ? t("{shown} of {all}. Type to find others.", {
+                    shown: SHOWN,
+                    all: found.length,
+                  })
+                : plural(found.length, {
+                    one: "{n} match",
+                    other: "{n} matches",
+                  })}
           </small>
         </div>
       )}

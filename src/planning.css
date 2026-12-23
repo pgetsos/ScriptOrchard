@@ -254,7 +254,7 @@
     width: 100%;
   }
   .board-switch button {
-    flex: 1;
+    flex: 1 0 auto;
   }
   .outline-list button {
     grid-template-columns: 1fr auto;

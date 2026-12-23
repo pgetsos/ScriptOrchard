@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Book } from "./Book";
 import { enter, status } from "./visit";
 import { AskHost, Toasts } from "./ui";
+import { t } from "./i18n";
 
 /** The page for people who came to read. */
 export function BookPage() {
@@ -14,13 +15,13 @@ export function BookPage() {
         <Door needs={now.needs} />
       ) : now.state === "closed" ? (
         <main className="book-card" role="alert">
-          <h1>{now.title}</h1>
-          <p>{now.message}</p>
-          {now.signIn && <a href="/">Go to sign in</a>}
+          <h1>{t(now.title)}</h1>
+          <p>{t(now.message)}</p>
+          {now.signIn && <a href="/">{t("Go to sign in")}</a>}
         </main>
       ) : (
         <p role="status" className="book-card">
-          Opening…
+          {t("Opening…")}
         </p>
       )}
       <Toasts />
@@ -35,7 +36,7 @@ function Door({ needs }: { needs: { name: boolean; passcode: boolean } }) {
     [busy, wait] = useState(false);
   return (
     <main className="book-card">
-      <h1>Somebody shared a text with you</h1>
+      <h1>{t("Somebody shared a text with you")}</h1>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -47,12 +48,14 @@ function Door({ needs }: { needs: { name: boolean; passcode: boolean } }) {
           try {
             await enter({ name: text("name"), passcode: text("passcode") });
             // Still here: the server could not use the name.
-            fail("Use at least one letter or digit in your name.");
+            fail(t("Use at least one letter or digit in your name."));
           } catch (e: any) {
             fail(
               e instanceof TypeError
-                ? "Couldn’t reach the server. Check your connection and try again."
-                : e.message,
+                ? t(
+                    "Couldn’t reach the server. Check your connection and try again.",
+                  )
+                : t(e),
             );
           }
           wait(false);
@@ -60,7 +63,7 @@ function Door({ needs }: { needs: { name: boolean; passcode: boolean } }) {
       >
         {needs.name && (
           <label>
-            Your name
+            {t("Your name")}
             <input
               name="name"
               autoComplete="name"
@@ -68,12 +71,12 @@ function Door({ needs }: { needs: { name: boolean; passcode: boolean } }) {
               required
               autoFocus
             />
-            <small>The writers see it beside your comments.</small>
+            <small>{t("The writers see it beside your comments.")}</small>
           </label>
         )}
         {needs.passcode && (
           <label>
-            Passcode
+            {t("Passcode")}
             <input
               name="passcode"
               type="password"
@@ -82,12 +85,12 @@ function Door({ needs }: { needs: { name: boolean; passcode: boolean } }) {
               required
               autoFocus={!needs.name}
             />
-            <small>The person who sent you the link knows it.</small>
+            <small>{t("The person who sent you the link knows it.")}</small>
           </label>
         )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          {busy ? "Opening…" : "Start reading"}
+          {busy ? t("Opening…") : t("Start reading")}
         </button>
       </form>
     </main>

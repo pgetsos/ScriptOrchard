@@ -38,6 +38,9 @@ import {
 import { id } from "../shared/model";
 import { api, today, type Studio } from "./store";
 import { chatTitle } from "./Library";
+import { t } from "./i18n";
+
+const checkingProviders = "Checking providers…";
 
 export function Assistant({ s }: { s: Studio }) {
   const { p, chat, setChat, ai, row } = s;
@@ -124,7 +127,7 @@ export function Assistant({ s }: { s: Studio }) {
     answered(key);
   }
   async function refresh() {
-    explain("Checking providers…");
+    explain(checkingProviders);
     try {
       const { names, context } = await modelList();
       setModels(names);
@@ -235,12 +238,12 @@ export function Assistant({ s }: { s: Studio }) {
         const rev = await s.save();
         if (
           !(await ask({
-            title: "Queue chapter revisions?",
-            body:
-              "Every scene in this chapter will be revised with " +
-              model +
-              " using your instruction, matched references and the last eight chat messages.",
-            confirm: "Queue revisions",
+            title: t("Queue chapter revisions?"),
+            body: t(
+              "Every scene in this chapter will be revised with {model} using your instruction, matched references and the last eight chat messages.",
+              { model },
+            ),
+            confirm: t("Queue revisions"),
           }))
         )
           return;
@@ -248,6 +251,7 @@ export function Assistant({ s }: { s: Studio }) {
           .filter((x) => x.chapter.id === row.chapter.id)
           .map((x) => ({
             type: "Revision",
+            // not translated: saved with the job, see jobName()
             label: "Chat revision · " + x.n + "." + (x.si + 1),
             scene: x.scene.id,
             source: x.scene.body,
@@ -271,16 +275,18 @@ export function Assistant({ s }: { s: Studio }) {
   const target = s.page === "Manuscript" ? s.replyTarget : null;
   const destination = target && s.rows.find((r) => r.scene.id === target.scene);
   const action = !destination
-    ? "Choose insertion point"
+    ? t("Choose insertion point")
     : target.replace
-      ? "Replace selection"
-      : "Insert at cursor";
+      ? t("Replace selection")
+      : t("Insert at cursor");
   function applyReply(text: string) {
     if (!target || !destination) {
       s.jump("Manuscript");
       if (wide || innerWidth <= 940) s.toggleAI(false);
       notify(
-        "Place the cursor in the manuscript or select text, then choose the reply again.",
+        t(
+          "Place the cursor in the manuscript or select text, then choose the reply again.",
+        ),
       );
       return;
     }
@@ -293,7 +299,9 @@ export function Assistant({ s }: { s: Studio }) {
       editor.state.selection.empty === replace
     ) {
       notify(
-        "The editor selection changed. Choose a position in the manuscript and try again.",
+        t(
+          "The editor selection changed. Choose a position in the manuscript and try again.",
+        ),
       );
       return;
     }
@@ -302,12 +310,14 @@ export function Assistant({ s }: { s: Studio }) {
     view.dispatch(closeHistory(view.state.tr));
     if (!view.pasteHTML(replyHTML(text, true))) {
       notify(
-        "Could not insert this reply here. Choose a position in the manuscript.",
+        t(
+          "Could not insert this reply here. Choose a position in the manuscript.",
+        ),
       );
       return;
     }
     view.dispatch(closeHistory(view.state.tr));
-    notify(replace ? "Selection replaced" : "Reply inserted");
+    notify(replace ? t("Selection replaced") : t("Reply inserted"));
     if (wide || innerWidth <= 940) s.toggleAI(false);
     requestAnimationFrame(() => {
       if (!editor.isDestroyed && view.dom.isConnected)
@@ -317,7 +327,7 @@ export function Assistant({ s }: { s: Studio }) {
   const panel = (
     <aside
       className={"assistant" + (wide ? " expanded-chat" : "")}
-      aria-label="Assistant panel"
+      aria-label={t("Assistant panel")}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !composing(e)) {
           e.stopPropagation();
@@ -331,30 +341,31 @@ export function Assistant({ s }: { s: Studio }) {
       {!wide && <Handle chat />}
       <div className="bar chat-bar">
         <Sparkles aria-hidden="true" />
-        <strong>Assistant</strong>
+        <strong>{t("Assistant")}</strong>
         <div className="grow" />
         <button
-          title="New conversation"
+          className="new-chat"
+          title={t("New conversation")}
           disabled={pending}
           onClick={() => switchChat("", true)}
         >
           <Plus />
-          New chat
+          {t("New chat")}
         </button>
         <button
-          title={wide ? "Return to sidebar" : "Expand chat"}
-          aria-label={wide ? "Return to sidebar" : "Expand chat"}
+          title={wide ? t("Return to sidebar") : t("Expand chat")}
+          aria-label={wide ? t("Return to sidebar") : t("Expand chat")}
           onClick={() => expand(!wide)}
         >
           {wide ? <Minimize2 /> : <Maximize2 />}
         </button>
-        <button title="Close assistant" onClick={() => s.toggleAI(false)}>
+        <button title={t("Close assistant")} onClick={() => s.toggleAI(false)}>
           <X />
         </button>
       </div>
       {p.chats.length > 0 && (
         <select
-          aria-label="Conversation"
+          aria-label={t("Conversation")}
           value={chat}
           disabled={pending}
           onChange={(e) => switchChat(e.target.value)}
@@ -362,7 +373,7 @@ export function Assistant({ s }: { s: Studio }) {
           <option value="">
             {!chat && writing
               ? writing.prompt.slice(0, 66)
-              : "New conversation"}
+              : t("New conversation")}
           </option>
           {p.chats.map((c) => (
             <option key={c.id} value={c.id}>
@@ -375,7 +386,7 @@ export function Assistant({ s }: { s: Studio }) {
         className="scroll conversation"
         ref={list}
         role="group"
-        aria-label="Messages"
+        aria-label={t("Messages")}
         tabIndex={-1}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -427,7 +438,7 @@ export function Assistant({ s }: { s: Studio }) {
                     pinned: false,
                   }),
                 );
-                notify("Saved to Snippets");
+                notify(t("Saved to Snippets"));
               }}
               insert={{
                 label: action,
@@ -467,7 +478,7 @@ export function Assistant({ s }: { s: Studio }) {
       />
       <div className="model">
         <select
-          aria-label="Assistant model"
+          aria-label={t("Assistant model")}
           value={model}
           onChange={(e) => {
             pick(e.target.value);
@@ -475,27 +486,39 @@ export function Assistant({ s }: { s: Studio }) {
           }}
           disabled={pending || !models.length}
         >
-          {!models.length && <option value="">No model connected</option>}
+          {!models.length && (
+            <option value="">{t("No model connected")}</option>
+          )}
           {models.map((m) => (
-            <option key={m}>{m}</option>
+            <option key={m} value={m}>
+              {m}
+            </option>
           ))}
         </select>
-        <button title="Refresh models" disabled={pending} onClick={refresh}>
+        <button
+          title={t("Refresh models")}
+          disabled={pending}
+          onClick={refresh}
+        >
           <RefreshCw />
         </button>
       </div>
       {cloud(model) && (
         <small>
-          Send shares this context and recent messages with {model}.
+          {t("Send shares this context and recent messages with {model}.", {
+            model,
+          })}
         </small>
       )}
       {offline && (
         <div className="model-note">
-          <small>{offline}</small>
+          <small>{t(offline)}</small>
           {s.user.role === "owner" &&
             !models.length &&
-            offline !== "Checking providers…" && (
-              <button onClick={() => s.open("Connect AI")}>Connect AI</button>
+            offline !== checkingProviders && (
+              <button onClick={() => s.open("Connect AI")}>
+                {t("Connect AI")}
+              </button>
             )}
         </div>
       )}
@@ -505,12 +528,12 @@ export function Assistant({ s }: { s: Studio }) {
             started={request.started}
             label={
               request.mode === "manual"
-                ? "Preparing prompt…"
+                ? t("Preparing prompt…")
                 : request.mode === "queue"
-                  ? "Queueing revisions…"
+                  ? t("Queueing revisions…")
                   : stream
-                    ? request.model + " is replying…"
-                    : "Waiting for " + request.model + "…"
+                    ? t("{model} is replying…", { model: request.model })
+                    : t("Waiting for {model}…", { model: request.model })
             }
             delayed={
               !stream &&
@@ -519,8 +542,8 @@ export function Assistant({ s }: { s: Studio }) {
             }
           />
           {request.mode !== "queue" && (
-            <button title="Stop" onClick={stop}>
-              <Square /> Stop
+            <button title={t("Stop")} onClick={stop}>
+              <Square /> {t("Stop")}
             </button>
           )}
         </div>
@@ -530,8 +553,8 @@ export function Assistant({ s }: { s: Studio }) {
           <div className="prompt">
             <textarea
               ref={input}
-              aria-label="Message"
-              placeholder="Ask about your writing…"
+              aria-label={t("Message")}
+              placeholder={t("Ask about your writing…")}
               rows={3}
               value={text}
               onChange={(e) => type(e.target.value)}
@@ -543,7 +566,7 @@ export function Assistant({ s }: { s: Studio }) {
             />
             <button
               className="primary"
-              title="Send"
+              title={t("Send")}
               disabled={!text.trim() || !models.length}
               onClick={send}
             >
@@ -556,7 +579,7 @@ export function Assistant({ s }: { s: Studio }) {
             onClick={prepare}
           >
             <ClipboardCopy />
-            Use Codex or Claude manually
+            {t("Use Codex or Claude manually")}
           </button>
         </>
       )}
@@ -573,7 +596,7 @@ export function Assistant({ s }: { s: Studio }) {
     <dialog
       ref={windowRef}
       className="chat-window"
-      aria-label="Full window chat"
+      aria-label={t("Full window chat")}
       onCancel={(e) => {
         e.preventDefault();
         expand(false);

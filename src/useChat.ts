@@ -3,6 +3,7 @@ import { replyText, upToDate } from "./generation";
 import { beforeLeaving } from "./leaving";
 import { placeAnswer, type Answer, type Asked } from "./replies";
 import { today, type Studio } from "./store";
+import { t } from "./i18n";
 
 type Request = {
   mode: Asked["kind"] | "manual" | "queue";
@@ -58,7 +59,7 @@ export function useChat(s: Studio) {
       await work(mine);
     } catch (e: any) {
       if (mine.epoch === epoch.current)
-        notify(mine.ctl.signal.aborted ? "Stopped" : e.message);
+        notify(mine.ctl.signal.aborted ? t("Stopped") : t(e));
     } finally {
       run.current = undefined;
       setRequest(null);
@@ -79,8 +80,9 @@ export function useChat(s: Studio) {
       return false;
     notify(
       [
-        result.stopped,
-        result.sources?.length && "Included " + result.sources.join(", "),
+        result.stopped && t(result.stopped),
+        result.sources?.length &&
+          t("Included {names}", { names: result.sources.join(", ") }),
       ]
         .filter(Boolean)
         .join(" "),

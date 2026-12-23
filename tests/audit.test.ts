@@ -12,6 +12,7 @@ const part = (key: string, text: string): Passage => ({
   key,
   scene: key,
   name: "Scene " + key,
+  label: { text: "Scene " + key, values: {} },
   text,
 });
 /** Runs a check, with scripted answers that may change the manuscript. */

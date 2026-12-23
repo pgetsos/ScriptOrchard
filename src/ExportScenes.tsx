@@ -7,8 +7,9 @@ import {
 } from "react";
 import { chosenIn, partsOf } from "../shared/exports";
 import type { Project } from "../shared/model";
-import { actName, chapterName, sceneName } from "../shared/scenes";
 import { composing } from "./keys";
+import { t } from "./i18n";
+import { actName, chapterName, sceneName } from "./partNames";
 
 type Row = {
   id: string;
@@ -135,24 +136,24 @@ export function ExportScenes({
     <div className="export-scenes">
       <input
         type="search"
-        aria-label="Find a chapter or scene"
-        placeholder="Find a chapter or scene"
+        aria-label={t("Find a chapter or scene")}
+        placeholder={t("Find a chapter or scene")}
         value={search}
         onChange={(e) => find(e.target.value)}
       />
       <div className="export-others">
         <button type="button" onClick={() => change(undefined)}>
-          Choose all
+          {t("Choose all")}
         </button>
         <button type="button" onClick={() => change([])}>
-          Choose none
+          {t("Choose none")}
         </button>
       </div>
       {rows.length ? (
         <div
           ref={list}
           role="tree"
-          aria-label="Chapters and scenes"
+          aria-label={t("Chapters and scenes")}
           aria-multiselectable="true"
           className="export-tree"
           tabIndex={-1}
@@ -201,7 +202,7 @@ export function ExportScenes({
                 <span className="export-name">{name}</span>
                 {level < 3 && leaves.length > 1 && (
                   <small>
-                    {count} of {leaves.length}
+                    {t("{n} of {total}", { n: count, total: leaves.length })}
                   </small>
                 )}
               </div>
@@ -209,7 +210,7 @@ export function ExportScenes({
           })}
         </div>
       ) : (
-        <p>Nothing has this name.</p>
+        <p>{t("Nothing has this name.")}</p>
       )}
     </div>
   );

@@ -8,7 +8,7 @@ import {
   ollamaContext,
   upToDate,
 } from "./generation";
-import { ContextMeter } from "./ContextMeter";
+import { ContextMeter, scopeName } from "./ContextMeter";
 import { ProviderInfo } from "./Providers";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { Sparkles, X, RefreshCw, Plus, Pencil } from "lucide-react";
@@ -21,8 +21,28 @@ import { PromptHelp, revise } from "./Prompts";
 import { useBackClose } from "./router";
 import { SuggestionCard } from "./SuggestionCard";
 import { useDrafts } from "./useDrafts";
+import { plural, t } from "./i18n";
 const custom = "Custom instruction";
+/** What the studio asks for by itself. These names are saved with snippets. */
+// i18n
+const own = [
+  "Summarize scene",
+  "Continue at cursor",
+  "Check consistency with lore",
+  "Suggest staging",
+  "Alternative branches",
+  "Draft dialogue",
+  "Localize dialogue",
+];
+/** How the server searched the story memory. */
+// i18n
+const searches: Record<string, string> = {
+  semantic: "semantic",
+  keyword: "keyword",
+  empty: "empty",
+};
 export type Task = {
+  /** The name or id of a prompt, or one of the names above, in English. */
   title: string;
   original?: string;
   scene: string;
@@ -46,12 +66,13 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       future: task.scope === "Full manuscript",
     }),
     [status, notify] = useState(""),
-    [title, label] = useState("");
+    [newName, nameIt] = useState("");
   const [backup, setBackup] = useState(preference(name).backup),
     [memory, setMemory] = useState(false);
   const { suggestions, change, busy, error, fail, generate, again, stop } =
     useDrafts(s, notify);
   const viewer = s.user.role === "viewer";
+  const title = own.includes(task.title) ? t(task.title) : task.title;
   const [persona, choosePersona] = useState("");
   const [contextSize, setContextSize] = useState(ollamaContext);
   const shared = s.p.prompts || [];
@@ -71,11 +92,11 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       if (!m.length)
         fail(
           window.orchard
-            ? "Start Ollama or connect a provider in Settings → AI."
-            : "Start Ollama or sign in from the bridge tray.",
+            ? t("Start Ollama or connect a provider in Settings → AI.")
+            : t("Start Ollama or sign in from the bridge tray."),
         );
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     }
   }
   const load = useEffectEvent(() => void refresh());
@@ -112,12 +133,16 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     if (
       !unused ||
       (await ask({
-        title: busy ? "Stop generating?" : "Discard these suggestions?",
+        title: busy ? t("Stop generating?") : t("Discard these suggestions?"),
         body: busy
-          ? "Closing loses what has been written so far. To keep it, go back and choose Stop."
-          : "They haven’t been used or saved, and generating them again may cost another request.",
-        confirm: busy ? "Stop and close" : "Discard",
-        cancel: "Keep open",
+          ? t(
+              "Closing loses what has been written so far. To keep it, go back and choose Stop.",
+            )
+          : t(
+              "They haven’t been used or saved, and generating them again may cost another request.",
+            ),
+        confirm: busy ? t("Stop and close") : t("Discard"),
+        cancel: t("Keep open"),
         danger: true,
       }))
     ) {
@@ -163,11 +188,14 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         );
         evidence = info.hits.map((h) => h.label + "\n" + h.text).join("\n\n");
         notify(
-          "Story memory · " +
-            info.mode +
-            " · " +
-            info.hits.length +
-            " earlier passages",
+          plural(
+            info.hits.length,
+            {
+              one: "Story memory · {mode} · {n} earlier passage",
+              other: "Story memory · {mode} · {n} earlier passages",
+            },
+            { mode: t(searches[info.mode] ?? info.mode) },
+          ),
         );
       }
       const profile = s.p.assistants?.find((a) => a.id === persona)?.body || "";
@@ -204,13 +232,13 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
       task.accept!(value);
       close();
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     }
   }
   return (
     <dialog
       className="wide compose"
-      aria-label="Writing assistant"
+      aria-label={t("Writing assistant")}
       ref={ref}
       onKeyDown={onEscape(() => void leave())}
       onCancel={(e) => {
@@ -224,9 +252,9 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
     >
       <div className="flow">
         <Sparkles />
-        <h2>Writing assistant</h2>
+        <h2>{t("Writing assistant")}</h2>
         <div className="grow" />
-        <button title="Close suggestions" onClick={() => void leave()}>
+        <button title={t("Close suggestions")} onClick={() => void leave()}>
           <X />
         </button>
       </div>
@@ -234,9 +262,9 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         <div className="twins">
           {!task.instruction ? (
             <label>
-              Prompt
+              {t("Prompt")}
               <select
-                aria-label="Prompt preset"
+                aria-label={t("Prompt preset")}
                 value={name}
                 onChange={(e) => {
                   const n = e.target.value;
@@ -244,34 +272,34 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                   const pref = preference(n);
                   if (models.includes(pref.preferred)) pick(pref.preferred);
                   setBackup(pref.backup);
-                  type(shared.find((t) => t.id === n)?.body ?? s.promptBody(n));
+                  type(shared.find((x) => x.id === n)?.body ?? s.promptBody(n));
                 }}
               >
                 {!chosen && name !== custom && (
-                  <option value={name}>{task.title}</option>
+                  <option value={name}>{title}</option>
                 )}
-                {s.prompts.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
+                {s.prompts.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
                   </option>
                 ))}
                 {shared.length > 0 && (
-                  <optgroup label="This project">
-                    {shared.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
+                  <optgroup label={t("This project")}>
+                    {shared.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.title}
                       </option>
                     ))}
                   </optgroup>
                 )}
-                <option>{custom}</option>
+                <option value={custom}>{t(custom)}</option>
               </select>
             </label>
           ) : (
-            <strong>{task.title}</strong>
+            <strong>{title}</strong>
           )}
           <label>
-            Context
+            {t("Context")}
             <select value={scope} onChange={(e) => limit(e.target.value)}>
               {[
                 "Scene",
@@ -281,19 +309,21 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                 "Full manuscript",
                 "None",
               ].map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {scopeName(x)}
+                </option>
               ))}
             </select>
           </label>
         </div>
         {!!s.p.assistants?.length && (
           <label>
-            Assistant profile
+            {t("Assistant profile")}
             <select
               value={persona}
               onChange={(e) => choosePersona(e.target.value)}
             >
-              <option value="">Default editor</option>
+              <option value="">{t("Default editor")}</option>
               {s.p.assistants.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.title}
@@ -303,36 +333,39 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
           </label>
         )}
         <textarea
-          aria-label="Instruction"
+          aria-label={t("Instruction")}
           rows={3}
           value={text}
           onChange={(e) => type(e.target.value)}
         />
         <details>
-          <summary>Save or manage prompts</summary>
+          <summary>{t("Save or manage prompts")}</summary>
           <div className="flow">
             <input
               className="grow"
-              aria-label="Prompt name"
-              placeholder="Prompt name"
+              aria-label={t("Prompt name")}
+              placeholder={t("Prompt name")}
               maxLength={promptLimits.title}
-              value={title}
-              onChange={(e) => label(e.target.value)}
+              value={newName}
+              onChange={(e) => nameIt(e.target.value)}
             />
             <button
-              disabled={!title.trim() || !text.trim()}
+              disabled={!newName.trim() || !text.trim()}
               onClick={async () => {
                 const key = id();
                 await keep(
-                  [...s.prompts, { id: key, title: title.trim(), body: text }],
-                  "Prompt saved",
+                  [
+                    ...s.prompts,
+                    { id: key, title: newName.trim(), body: text },
+                  ],
+                  t("Prompt saved"),
                 );
-                label("");
+                nameIt("");
                 rename(key);
               }}
             >
               <Plus />
-              Save as new prompt
+              {t("Save as new prompt")}
             </button>
           </div>
           <div className="flow">
@@ -347,11 +380,11 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                     s.update((p) => {
                       p.prompts = swap(p.prompts || []);
                     });
-                    notify("Prompt updated");
-                  } else void keep(swap(s.prompts), "Prompt updated");
+                    notify(t("Prompt updated"));
+                  } else void keep(swap(s.prompts), t("Prompt updated"));
                 }}
               >
-                Update “{chosen.title}”
+                {t("Update “{name}”", { name: chosen.title })}
               </button>
             )}
             <button
@@ -362,7 +395,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                 })
               }
             >
-              <Pencil /> Edit all prompts
+              <Pencil /> {t("Edit all prompts")}
             </button>
           </div>
           <PromptHelp />
@@ -377,10 +410,10 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
               />
               {
                 [
-                  "Character personalities",
-                  "Relevant lore",
-                  "Previous summary",
-                  "Include future scenes",
+                  t("Character personalities"),
+                  t("Relevant lore"),
+                  t("Previous summary"),
+                  t("Include future scenes"),
                 ][i]
               }
             </label>
@@ -388,7 +421,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
         </div>
         <div className="flow">
           <select
-            aria-label="Generation model"
+            aria-label={t("Generation model")}
             value={model}
             disabled={busy}
             onChange={(e) => {
@@ -398,10 +431,16 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             }}
           >
             {models.map((m) => (
-              <option key={m}>{m}</option>
+              <option key={m} value={m}>
+                {m}
+              </option>
             ))}
           </select>
-          <button title="Refresh providers" onClick={refresh} disabled={busy}>
+          <button
+            title={t("Refresh providers")}
+            onClick={refresh}
+            disabled={busy}
+          >
             <RefreshCw />
           </button>
           <button
@@ -409,10 +448,10 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             disabled={busy || models.length < 2}
             onClick={() => toggle(!compare)}
           >
-            Compare models
+            {t("Compare models")}
           </button>
           {busy ? (
-            <button onClick={stop}>Stop</button>
+            <button onClick={stop}>{t("Stop")}</button>
           ) : (
             <button
               className="primary"
@@ -424,7 +463,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
               }
               onClick={start}
             >
-              {suggestions.length ? "Regenerate" : "Generate"}
+              {suggestions.length ? t("Regenerate") : t("Generate")}
             </button>
           )}
         </div>
@@ -457,36 +496,39 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
             checked={memory}
             onChange={(e) => setMemory(e.target.checked)}
           />
-          Recall earlier passages from story memory
+          {t("Recall earlier passages from story memory")}
         </label>
         <details>
-          <summary>Model defaults for this task</summary>
+          <summary>{t("Model defaults for this task")}</summary>
           <label>
-            Automatic fallback
+            {t("Automatic fallback")}
             <select
               value={backup}
               disabled={busy}
               onChange={(e) => setBackup(e.target.value)}
             >
-              <option value="">Off</option>
+              <option value="">{t("Off", {}, "fallback")}</option>
               {models
                 .filter((x) => x !== model)
                 .map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
                 ))}
             </select>
           </label>
           <button
             onClick={() => {
               remember(name, { preferred: model, backup });
-              notify("Defaults saved for this task");
+              notify(t("Defaults saved for this task"));
             }}
           >
-            Remember model and fallback
+            {t("Remember model and fallback")}
           </button>
           <small>
-            Fallback applies to single-model requests. If the primary fails, the
-            selected backup receives the same material.
+            {t(
+              "Fallback applies to single-model requests. If the primary fails, the selected backup receives the same material.",
+            )}
           </small>
         </details>
         <ContextMeter
@@ -507,48 +549,54 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
           }}
           note={
             memory
-              ? "Recalled story memory is added when you generate."
+              ? t("Recalled story memory is added when you generate.")
               : undefined
           }
         />
         {receivers.length > 0 && (
           <small>
-            Generate sends this instruction and selected context to{" "}
-            {receivers.join(", ")}
             {receivers.every((m) => m.startsWith("API"))
-              ? "."
-              : " using your subscription."}
+              ? t(
+                  "Generate sends this instruction and selected context to {models}.",
+                  { models: receivers.join(", ") },
+                )
+              : t(
+                  "Generate sends this instruction and selected context to {models} using your subscription.",
+                  { models: receivers.join(", ") },
+                )}
           </small>
         )}
         <details>
-          <summary>Connections and usage</summary>
+          <summary>{t("Connections and usage")}</summary>
           <ProviderInfo compact />
         </details>
         {viewer && (
           <small>
-            Your account can only read this project, so it can’t generate text.
+            {t(
+              "Your account can only read this project, so it can’t generate text.",
+            )}
           </small>
         )}
         {error && <p role="alert">{error}</p>}
         {status && <small role="status">{status}</small>}
         <span className="sr-only" role="status">
           {busy
-            ? "Generating…"
+            ? t("Generating…")
             : suggestions.some((x) => x.drafts.length)
-              ? "Suggestions are ready."
+              ? t("Suggestions are ready.")
               : ""}
         </span>
         <div className="twins">
           {task.original && (
             <section>
-              <h3>Original</h3>
+              <h3>{t("Original")}</h3>
               <p className="preserve">{task.original}</p>
             </section>
           )}
           {suggestions.map((x, i) => (
             <SuggestionCard
               key={x.model}
-              name={"Suggestion " + (i + 1)}
+              name={t("Suggestion {n}", { n: i + 1 })}
               suggestion={x}
               original={task.original}
               busy={busy}
@@ -566,7 +614,7 @@ export function Composer({ s, task }: { s: Studio; task: Task }) {
                   }),
                 );
                 kept.current.add(text);
-                notify("Saved to Snippets");
+                notify(t("Saved to Snippets"));
               }}
               reject={() => {
                 const drafts = x.drafts.toSpliced(x.shown, 1);

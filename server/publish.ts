@@ -1,6 +1,7 @@
 import type { Project } from "../shared/model.ts";
 import {
   defaultOptions,
+  notices,
   type ExportOptions,
   type Format,
 } from "../shared/exports.ts";
@@ -35,7 +36,7 @@ function noticeOf(
   const pictures =
     shows[format].length || !leftOut.size
       ? leftOutNotice(leftOut)
-      : "Text files hold no pictures. Their descriptions stand in their place.";
+      : notices.textOnly;
   // Only these formats have a cover.
   const cover = format === "epub" || format === "pdf" ? problem : "";
   return [cover, pictures, more].filter(Boolean).join(" ");

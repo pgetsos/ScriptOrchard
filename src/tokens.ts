@@ -29,6 +29,7 @@ export type RequestShape = {
   future?: boolean;
   memory?: string;
 };
+/** `label` and `detail` are English. The page shows them with t(). */
 export type Part = { label: string; tokens: number; detail?: string };
 
 /** The script text for a scope, as the server assembles it. */
@@ -145,6 +146,7 @@ export function requestParts(
     ].slice(-3);
     summaries += recaps.join("\n").length + 25;
   }
+  // i18n
   const scriptLabel =
     q.scope === "Full manuscript"
       ? "Manuscript"
@@ -153,12 +155,14 @@ export function requestParts(
         : q.scope === "Chapter"
           ? "Chapter"
           : "Scene";
+  // i18n: label, detail
   const parts: Part[] = [
     {
       label: "Instructions",
       tokens: estimateTokens(instructions.length + p.title.length + 16),
     },
     {
+      // not translated: ContextMeter shows it with t()
       label: scriptLabel,
       tokens: estimateTokens(script),
       detail: q.scope === "None" ? "None" : undefined,

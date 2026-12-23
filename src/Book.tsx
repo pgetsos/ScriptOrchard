@@ -27,9 +27,11 @@ import { shownText } from "./shownText";
 import { useAbout } from "./Threads";
 import { chooseSize, chooseTone, look, sizes, tones, type Tone } from "./tone";
 import { ask, notify } from "./ui";
+import { longDate } from "./dates";
+import { plural, t } from "./i18n";
 
 const chapterName = (chapter: ReadingChapter) =>
-  chapter.title.trim() || "Chapter " + chapter.n;
+  chapter.title.trim() || t("Chapter {n}", { n: chapter.n });
 const notesOf = (chapter: ReadingChapter) =>
   chapter.scenes.flatMap((scene) => scene.comments ?? []);
 const wide = () => matchMedia("(width >= 1200px)").matches;
@@ -71,7 +73,7 @@ export function Book({ now }: { now: Opened }) {
   }, [talk, all, comments]);
 
   useEffect(() => {
-    document.title = book.title || "Untitled";
+    document.title = book.title || t("Untitled");
   }, [book.title]);
   // The address follows the chapter, so that Back and links work.
   useEffect(() => {
@@ -218,16 +220,17 @@ export function Book({ now }: { now: Opened }) {
           onClick={() => toggle("chapters")}
         >
           <List aria-hidden="true" />
-          <span>Chapters</span>
+          <span>{t("Chapters")}</span>
         </button>
-        <strong dir="auto">{book.title || "Untitled"}</strong>
+        <strong dir="auto">{book.title || t("Untitled")}</strong>
         <button
           data-opens="look"
-          aria-label="Text size and colours"
-          title="Text size and colours"
+          aria-label={t("Text size and colours")}
+          title={t("Text size and colours")}
           aria-expanded={panel === "look"}
           onClick={() => toggle("look")}
         >
+          {/* not translated: letters as a sign */}
           <span aria-hidden="true">Aa</span>
         </button>
         {comments && (
@@ -238,21 +241,25 @@ export function Book({ now }: { now: Opened }) {
             onClick={() => talkAbout(!talking)}
           >
             <MessageSquare aria-hidden="true" />
-            <span>Comments</span>
-            {news > 0 && <span className="sr-only">({news} new)</span>}
+            <span>{t("Comments")}</span>
+            {news > 0 && (
+              <span className="sr-only">
+                {plural(news, { one: "({n} new)", other: "({n} new)" })}
+              </span>
+            )}
           </button>
         )}
       </div>
       {panel === "look" && <Look close={() => show("")} />}
       {now.away && (
         <p role="status" className="book-away">
-          You are offline. The text may have changed since.
+          {t("You are offline. The text may have changed since.")}
         </p>
       )}
       <nav
         id="book-chapters"
         className="book-chapters"
-        aria-label="Chapters"
+        aria-label={t("Chapters")}
         hidden={panel !== "chapters"}
       >
         <ol>
@@ -272,9 +279,10 @@ export function Book({ now }: { now: Opened }) {
                   <span dir="auto">{chapterName(c)}</span>
                   {notes > 0 && (
                     <small
-                      aria-label={
-                        notes + (notes === 1 ? " comment" : " comments")
-                      }
+                      aria-label={plural(notes, {
+                        one: "{n} comment",
+                        other: "{n} comments",
+                      })}
                     >
                       {notes}
                     </small>
@@ -291,25 +299,25 @@ export function Book({ now }: { now: Opened }) {
           <article key={chapter.id} {...textLanguage(book)}>
             {index === 0 && (
               <div className="book-title">
-                <p dir="auto">{book.title || "Untitled"}</p>
+                <p dir="auto">{book.title || t("Untitled")}</p>
                 {book.author && <small dir="auto">{book.author}</small>}
               </div>
             )}
             <h1 ref={title} tabIndex={-1}>
-              <small>Chapter {chapter.n}</small>
+              <small>{t("Chapter {n}", { n: chapter.n })}</small>
               {chapter.title.trim() && <span dir="auto">{chapter.title}</span>}
             </h1>
             <ChapterText scenes={chapter.scenes} />
           </article>
         ) : (
-          <p>There is nothing to read here yet.</p>
+          <p>{t("There is nothing to read here yet.")}</p>
         )}
-        <nav className="book-turn" aria-label="Previous and next chapter">
+        <nav className="book-turn" aria-label={t("Previous and next chapter")}>
           {index > 0 && (
             <a href={"#" + chapters[index - 1].n}>
               <ChevronLeft className="mirror" aria-hidden="true" />
               <span>
-                <small>Previous</small>
+                <small>{t("Previous", {}, "chapter")}</small>
                 <span dir="auto">{chapterName(chapters[index - 1])}</span>
               </span>
             </a>
@@ -317,7 +325,7 @@ export function Book({ now }: { now: Opened }) {
           {index < chapters.length - 1 && (
             <a href={"#" + chapters[index + 1].n} rel="next">
               <span>
-                <small>Next</small>
+                <small>{t("Next", {}, "chapter")}</small>
                 <span dir="auto">{chapterName(chapters[index + 1])}</span>
               </span>
               <ChevronRight className="mirror" aria-hidden="true" />
@@ -348,7 +356,7 @@ export function Book({ now }: { now: Opened }) {
           onClick={comment}
         >
           <MessageSquare aria-hidden="true" />
-          Comment on this passage
+          {t("Comment on this passage")}
         </button>
       )}
     </div>
@@ -409,7 +417,7 @@ function ChapterText({ scenes }: { scenes: ReadingChapter["scenes"] }) {
         ))}
       </div>
       {notes.length > 0 && (
-        <ol className="book-notes" aria-label="Footnotes">
+        <ol className="book-notes" aria-label={t("Footnotes")}>
           {notes.map((note) => (
             <li key={note.id} id={"note-" + note.id} tabIndex={-1}>
               <span
@@ -418,7 +426,9 @@ function ChapterText({ scenes }: { scenes: ReadingChapter["scenes"] }) {
               />{" "}
               <button
                 type="button"
-                aria-label={`Back to footnote ${note.n} in the text`}
+                aria-label={t("Back to footnote {n} in the text", {
+                  n: note.n,
+                })}
                 onClick={() => jump("mention-" + note.id)}
               >
                 ↩
@@ -431,6 +441,13 @@ function ChapterText({ scenes }: { scenes: ReadingChapter["scenes"] }) {
   );
 }
 
+// i18n
+const names: Record<Tone, string> = {
+  Device: "Same as device",
+  Paper: "Paper",
+  Midnight: "Midnight",
+  Forest: "Forest",
+};
 function Look({ close }: { close: () => void }) {
   const { size, tone } = useSyncExternalStore(look.subscribe, look.get);
   const box = useRef<HTMLDivElement>(null);
@@ -444,38 +461,36 @@ function Look({ close }: { close: () => void }) {
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [close]);
-  const names: Record<Tone, string> = {
-    Device: "Same as device",
-    Paper: "Paper",
-    Midnight: "Midnight",
-    Forest: "Forest",
-  };
   return (
     <div
       className="book-look"
       ref={box}
       role="group"
-      aria-label="Text size and colours"
+      aria-label={t("Text size and colours")}
     >
       <div>
         <button
-          aria-label="Smaller text"
+          dir="ltr"
+          aria-label={t("Smaller text")}
           disabled={size <= sizes.least}
           onClick={() => chooseSize(size - 1)}
         >
+          {/* not translated: a sign */}
           A−
         </button>
-        <output aria-label="Text size">{size}</output>
+        <output aria-label={t("Text size")}>{size}</output>
         <button
-          aria-label="Larger text"
+          dir="ltr"
+          aria-label={t("Larger text")}
           disabled={size >= sizes.most}
           onClick={() => chooseSize(size + 1)}
         >
+          {/* not translated: a sign */}
           A+
         </button>
       </div>
       <fieldset>
-        <legend className="sr-only">Colours</legend>
+        <legend className="sr-only">{t("Colours")}</legend>
         {tones.map((name) => (
           <label key={name}>
             <input
@@ -484,7 +499,7 @@ function Look({ close }: { close: () => void }) {
               checked={tone === name}
               onChange={() => chooseTone(name)}
             />
-            {names[name]}
+            {t(names[name])}
           </label>
         ))}
       </fieldset>
@@ -494,32 +509,35 @@ function Look({ close }: { close: () => void }) {
 
 /** Who is reading, and until when. */
 function About({ now: { user, expires } }: { now: Opened }) {
-  if (!expires) return <a href="/">Go to the workspace</a>;
-  const until = new Date(expires).toLocaleDateString(undefined, {
-    dateStyle: "long",
-  });
+  if (!expires) return <a href="/">{t("Go to the workspace")}</a>;
   return (
     <div className="book-about">
-      <small dir="auto">You are reading as {user.name}.</small>
-      <small>Your link works until {until}.</small>
+      <small dir="auto">
+        {t("You are reading as {name}.", { name: user.name })}
+      </small>
+      <small>
+        {t("Your link works until {day}.", { day: longDate(expires) })}
+      </small>
       <button
         onClick={async () => {
           if (
             !(await ask({
-              title: "Forget this link here?",
-              body: "This browser forgets the link and where you stopped reading. Your comments stay. You can open the link again later.",
-              confirm: "Forget link",
+              title: t("Forget this link here?"),
+              body: t(
+                "This browser forgets the link and where you stopped reading. Your comments stay. You can open the link again later.",
+              ),
+              confirm: t("Forget link"),
             }))
           )
             return;
           await leave().catch(() =>
-            notify("Couldn’t reach the server. Try again in a moment.", {
+            notify(t("Couldn’t reach the server. Try again in a moment."), {
               tone: "error",
             }),
           );
         }}
       >
-        Forget this link here
+        {t("Forget this link here")}
       </button>
     </div>
   );

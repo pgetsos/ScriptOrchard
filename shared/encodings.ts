@@ -2,6 +2,7 @@
 // which can be recognised. For older ones there is only a good guess, so the
 // import screen lets the writer choose another way.
 
+// i18n
 export const encodings = {
   "windows-1252": "Western European",
   "windows-1253": "Greek",

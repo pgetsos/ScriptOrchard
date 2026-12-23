@@ -19,6 +19,11 @@ import {
   speakerMatches,
   threadNames,
 } from "./scenes";
+import { t } from "./i18n";
+
+/** Events without a timeline of their own are on "Main". */
+const trackName = (track: string) =>
+  track === "Main" ? t("Main", {}, "timeline") : track;
 
 export function Timeline({ s }: { s: Studio }) {
   const { p, update } = s;
@@ -37,7 +42,7 @@ export function Timeline({ s }: { s: Studio }) {
     const location = entry?.id || scene.location;
     if (location) locations.set(location, entry?.title || location);
     const names = threadNames(scene.threads);
-    names.forEach((t) => storylines.add(t));
+    names.forEach((name) => storylines.add(name));
     if (place && location !== place) continue;
     if (thread && !names.includes(thread)) continue;
     if (
@@ -121,27 +126,27 @@ export function Timeline({ s }: { s: Studio }) {
     <div className="timeline-layout">
       <section className="stack">
         <div className="flow">
-          <h2 className="grow">Story timeline</h2>
+          <h2 className="grow">{t("Story timeline")}</h2>
           {!viewer && outOfDateOrder(allEvents) && (
             <button
-              title="Some events were moved by hand"
-              onClick={() => s.undoable("Events sorted by date", sortByDate)}
+              title={t("Some events were moved by hand")}
+              onClick={() => s.undoable(t("Events sorted by date"), sortByDate)}
             >
-              Sort by date
+              {t("Sort by date")}
             </button>
           )}
           {!viewer && (
             <button className="primary" onClick={() => add()}>
-              <Plus /> Add event
+              <Plus /> {t("Add event")}
             </button>
           )}
         </div>
         {(allEvents.length > 0 || filtered || turning.length > 0) && (
           <div className="scene-filters">
             <label>
-              Cast member
+              {t("Cast member")}
               <select value={cast} onChange={(e) => byCast(e.target.value)}>
-                <option value="">All characters</option>
+                <option value="">{t("All characters")}</option>
                 {p.entries.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.title}
@@ -150,9 +155,9 @@ export function Timeline({ s }: { s: Studio }) {
               </select>
             </label>
             <label>
-              Location
+              {t("Location")}
               <select value={place} onChange={(e) => byPlace(e.target.value)}>
-                <option value="">All locations</option>
+                <option value="">{t("All locations")}</option>
                 {[...locations].map(([key, title]) => (
                   <option key={key} value={key}>
                     {title}
@@ -161,33 +166,35 @@ export function Timeline({ s }: { s: Studio }) {
               </select>
             </label>
             <label>
-              Storyline
+              {t("Storyline")}
               <select value={thread} onChange={(e) => byThread(e.target.value)}>
-                <option value="">All threads</option>
-                {[...storylines].map((t) => (
-                  <option key={t}>{t}</option>
+                <option value="">{t("All threads")}</option>
+                {[...storylines].map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
                 ))}
               </select>
             </label>
-            {filtered && <button onClick={clear}>Clear filters</button>}
+            {filtered && <button onClick={clear}>{t("Clear filters")}</button>}
           </div>
         )}
         {filtered && !events.length ? (
-          <p role="status">No linked events match these filters.</p>
+          <p role="status">{t("No linked events match these filters.")}</p>
         ) : !events.length ? (
           <div className="empty-state">
-            <h3>Plot what happens when</h3>
+            <h3>{t("Plot what happens when")}</h3>
             <p>
-              Add events with a day or date. Give parallel storylines their own
-              timeline (for example “Kingdom” and “Rebels”) to see them side by
-              side, and link each event to the scene that shows it.
+              {t(
+                "Add events with a day or date. Give parallel storylines their own timeline (for example “Kingdom” and “Rebels”) to see them side by side, and link each event to the scene that shows it.",
+              )}
             </p>
           </div>
         ) : (
           <div
             className="swimlanes"
             role="region"
-            aria-label="Timeline lanes"
+            aria-label={t("Timeline lanes")}
             tabIndex={0}
           >
             <div
@@ -202,23 +209,27 @@ export function Timeline({ s }: { s: Studio }) {
               <span className="lane-corner" />
               {columns.map((c, i) => (
                 <strong key={i} className="lane-when">
-                  {c.when || "Undated"}
+                  {c.when || t("Undated")}
                 </strong>
               ))}
-              {tracks.map((t) => (
+              {tracks.map((track) => (
                 <div
-                  key={t}
+                  key={track}
                   className="lane-row"
                   style={{ display: "contents" }}
                 >
                   <span className="lane-name">
-                    {t}
+                    {trackName(track)}
                     {!viewer && (
                       <button
                         className="icon"
-                        title={"Add an event to " + t}
-                        aria-label={"Add an event to " + t}
-                        onClick={() => add(t === "Main" ? "" : t)}
+                        title={t("Add an event to {timeline}", {
+                          timeline: trackName(track),
+                        })}
+                        aria-label={t("Add an event to {timeline}", {
+                          timeline: trackName(track),
+                        })}
+                        onClick={() => add(track === "Main" ? "" : track)}
                       >
                         <Plus />
                       </button>
@@ -227,7 +238,7 @@ export function Timeline({ s }: { s: Studio }) {
                   {columns.map((c, i) => (
                     <div key={i} className="lane-cell">
                       {c.events
-                        .filter((e) => (e.track?.trim() || "Main") === t)
+                        .filter((e) => (e.track?.trim() || "Main") === track)
                         .map((e) => (
                           <button
                             key={e.id}
@@ -235,7 +246,7 @@ export function Timeline({ s }: { s: Studio }) {
                             aria-pressed={e.id === active}
                             onClick={() => select(e.id === active ? "" : e.id)}
                           >
-                            {e.title || "Untitled event"}
+                            {e.title || t("Untitled event")}
                             {e.scene && (
                               <small>
                                 {(() => {
@@ -257,7 +268,9 @@ export function Timeline({ s }: { s: Studio }) {
         )}
         {turning.length > 0 && (
           <details>
-            <summary>Character turning points · {turning.length}</summary>
+            <summary>
+              {t("Character turning points · {n}", { n: turning.length })}
+            </summary>
             <ul className="turning">
               {turning.map(({ r, e, x }) => (
                 <li key={x.id}>
@@ -283,14 +296,14 @@ export function Timeline({ s }: { s: Studio }) {
       {event && (
         <section
           className="panel stack event-editor"
-          aria-label="Event details"
+          aria-label={t("Event details")}
         >
           <div className="flow">
-            <h3 className="grow">Event</h3>
+            <h3 className="grow">{t("Event")}</h3>
             <button
               className="icon"
-              title="Move earlier"
-              aria-label="Move earlier"
+              title={t("Move earlier")}
+              aria-label={t("Move earlier")}
               disabled={index <= 0 || viewer || filtered}
               onClick={() => update((p) => shiftEvent(p, event.id, -1))}
             >
@@ -298,8 +311,8 @@ export function Timeline({ s }: { s: Studio }) {
             </button>
             <button
               className="icon"
-              title="Move later"
-              aria-label="Move later"
+              title={t("Move later")}
+              aria-label={t("Move later")}
               disabled={index >= events.length - 1 || viewer || filtered}
               onClick={() => update((p) => shiftEvent(p, event.id, 1))}
             >
@@ -307,15 +320,15 @@ export function Timeline({ s }: { s: Studio }) {
             </button>
             <button
               className="icon"
-              title="Close"
-              aria-label="Close event details"
+              title={t("Close")}
+              aria-label={t("Close event details")}
               onClick={() => select("")}
             >
               <X />
             </button>
           </div>
           <label>
-            Event title
+            {t("Event title")}
             <input
               autoFocus
               {...ownText(s.p)}
@@ -326,7 +339,7 @@ export function Timeline({ s }: { s: Studio }) {
           </label>
           <div className="twins">
             <label>
-              Story date or day
+              {t("Story date or day")}
               <input
                 list="event-whens"
                 value={event.when}
@@ -340,11 +353,11 @@ export function Timeline({ s }: { s: Studio }) {
               </datalist>
             </label>
             <label>
-              Timeline
+              {t("Timeline")}
               {newTrack ? (
                 <input
                   autoFocus
-                  placeholder="New timeline name"
+                  placeholder={t("New timeline name")}
                   {...ownText(s.p)}
                   value={event.track || ""}
                   disabled={viewer}
@@ -368,20 +381,23 @@ export function Timeline({ s }: { s: Studio }) {
                       });
                   }}
                 >
-                  {[...new Set(["Main", ...tracks])].map((t) => (
-                    <option key={t}>{t}</option>
+                  {[...new Set(["Main", ...tracks])].map((track) => (
+                    <option key={track} value={track}>
+                      {trackName(track)}
+                    </option>
                   ))}
-                  <option value={"\u0000new"}>New timeline…</option>
+                  <option value={"\u0000new"}>{t("New timeline…")}</option>
                 </select>
               )}
             </label>
           </div>
           <small className="hint-text">
-            Days and dates sort in story order (“Day 2” before “Day 10”). Use
-            the arrows to fine-tune. A new date moves the event again.
+            {t(
+              "Days and dates sort in story order (“Day 2” before “Day 10”). Use the arrows to fine-tune. A new date moves the event again.",
+            )}
           </small>
           <label>
-            What happens
+            {t("What happens")}
             <textarea
               rows={5}
               {...ownText(s.p)}
@@ -391,13 +407,13 @@ export function Timeline({ s }: { s: Studio }) {
             />
           </label>
           <label>
-            Linked scene
+            {t("Linked scene")}
             <select
               value={event.scene}
               disabled={viewer}
               onChange={(e) => edit({ scene: e.target.value })}
             >
-              <option value="">Unlinked</option>
+              <option value="">{t("Unlinked")}</option>
               {s.rows.map((r) => (
                 <option key={r.scene.id} value={r.scene.id}>
                   {sceneLabel(r)}
@@ -411,7 +427,7 @@ export function Timeline({ s }: { s: Studio }) {
               disabled={!s.rows.some((r) => r.scene.id === event.scene)}
               onClick={() => s.go(event.scene)}
             >
-              Open scene
+              {t("Open scene")}
             </button>
             <div className="grow" />
             <button
@@ -419,12 +435,12 @@ export function Timeline({ s }: { s: Studio }) {
               disabled={viewer}
               onClick={() => {
                 select("");
-                s.undoable("Event deleted", (p) => {
+                s.undoable(t("Event deleted"), (p) => {
                   p.events = p.events?.filter((x) => x.id !== event.id);
                 });
               }}
             >
-              <Trash2 /> Delete event
+              <Trash2 /> {t("Delete event")}
             </button>
           </div>
         </section>

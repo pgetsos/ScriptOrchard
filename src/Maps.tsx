@@ -4,6 +4,9 @@ import { ownText } from "./direction";
 import { api, book, type Studio } from "./store";
 import { id, type Entry, type Project } from "../shared/model";
 import { FilePicker, sceneLabel } from "./ui";
+import { categoryName } from "./categoryNames";
+import { compare } from "./dates";
+import { T, t } from "./i18n";
 
 /** World › Maps: Codex places pinned on a picture or a blank grid. */
 const placeFirst = (a: Entry, b: Entry) => {
@@ -11,8 +14,8 @@ const placeFirst = (a: Entry, b: Entry) => {
     /location|place|region|city|realm|world|building/i.test(e.category) ? 0 : 1;
   return (
     place(a) - place(b) ||
-    a.category.localeCompare(b.category) ||
-    a.title.localeCompare(b.title)
+    compare(categoryName(a.category), categoryName(b.category)) ||
+    compare(a.title, b.title)
   );
 };
 export function Maps({ s }: { s: Studio }) {
@@ -37,7 +40,7 @@ export function Maps({ s }: { s: Studio }) {
   useEffect(() => {
     api("media")
       .then(list)
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   }, []);
   useEffect(() => {
     if (!place) return;
@@ -61,6 +64,7 @@ export function Maps({ s }: { s: Studio }) {
     });
   }
   const selected = map?.pins.find((x) => x.id === pin);
+  // The title is saved, so it stays English like every name the app gives.
   function add(image = "", title = "New map") {
     const key = id();
     s.update((p) => (p.maps ??= []).push({ id: key, image, title, pins: [] }));
@@ -91,10 +95,10 @@ export function Maps({ s }: { s: Studio }) {
   return (
     <section className="stack">
       <div className="flow">
-        <h2 className="grow">World maps</h2>
+        <h2 className="grow">{t("World maps")}</h2>
         {!viewer && (
           <FilePicker
-            label="Import map image"
+            label={t("Import map image")}
             accept="image/png,image/jpeg,image/webp"
             disabled={viewer}
             onFile={async (f) => {
@@ -108,19 +112,19 @@ export function Maps({ s }: { s: Studio }) {
                 add(item.id, item.title.replace(/\.[a-z]+$/i, ""));
                 fail("");
               } catch (e: any) {
-                fail(e.message);
+                fail(t(e));
               }
             }}
           />
         )}{" "}
         {!viewer && (
           <button className="secondary" disabled={viewer} onClick={() => add()}>
-            <Plus /> Blank map
+            <Plus /> {t("Blank map")}
           </button>
         )}
       </div>
       {maps.length > 1 && (
-        <div className="chips" role="group" aria-label="Maps">
+        <div className="chips" role="group" aria-label={t("Maps")}>
           {maps.map((x) => (
             <button
               key={x.id}
@@ -130,7 +134,7 @@ export function Maps({ s }: { s: Studio }) {
                 focus("");
               }}
             >
-              {x.title || "Untitled map"}
+              {x.title || t("Untitled map")}
             </button>
           ))}
         </div>
@@ -138,30 +142,30 @@ export function Maps({ s }: { s: Studio }) {
       {error && <p role="alert">{error}</p>}
       {!map ? (
         <div className="empty-state">
-          <h3>Pin your places on a map</h3>
+          <h3>{t("Pin your places on a map")}</h3>
           <p>
-            Upload a map image (PNG, JPEG or WebP, up to 64 MiB) or start from a
-            blank grid, then pin Codex locations to it. Pins link to every scene
-            set there.
+            {t(
+              "Upload a map image (PNG, JPEG or WebP, up to 64 MiB) or start from a blank grid, then pin Codex locations to it. Pins link to every scene set there.",
+            )}
           </p>
         </div>
       ) : (
         <>
           <div className="map-tools flow">
             <input
-              aria-label="Map title"
+              aria-label={t("Map title")}
               {...ownText(s.p)}
               value={map.title}
               disabled={viewer}
               onChange={(e) => edit((m) => (m.title = e.target.value))}
             />
             <select
-              aria-label="Background"
+              aria-label={t("Background")}
               value={map.image}
               disabled={viewer}
               onChange={(e) => edit((m) => (m.image = e.target.value))}
             >
-              <option value="">Blank grid</option>
+              <option value="">{t("Blank grid")}</option>
               {files.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.title}
@@ -170,7 +174,7 @@ export function Maps({ s }: { s: Studio }) {
             </select>
             {!viewer && (
               <select
-                aria-label="Add a pin"
+                aria-label={t("Add a pin")}
                 value={place}
                 disabled={viewer}
                 onChange={(e) => {
@@ -178,9 +182,9 @@ export function Maps({ s }: { s: Studio }) {
                   focus("");
                 }}
               >
-                <option value="">Add a pin…</option>
+                <option value="">{t("Add a pin…")}</option>
                 {cats.map((c) => (
-                  <optgroup key={c} label={c}>
+                  <optgroup key={c} label={categoryName(c)}>
                     {sorted
                       .filter((e) => e.category === c)
                       .map((e) => (
@@ -193,11 +197,11 @@ export function Maps({ s }: { s: Studio }) {
               </select>
             )}
             <div className="grow" />
-            <div className="zoom" role="group" aria-label="Zoom">
+            <div className="zoom" role="group" aria-label={t("Zoom")}>
               <button
                 className="icon"
-                aria-label="Zoom out"
-                title="Zoom out"
+                aria-label={t("Zoom out")}
+                title={t("Zoom out")}
                 disabled={zoom <= 1}
                 onClick={() => setZoom(Math.max(1, zoom - 0.5))}
               >
@@ -205,15 +209,15 @@ export function Maps({ s }: { s: Studio }) {
               </button>
               <button
                 className="secondary"
-                title="Fit to width"
+                title={t("Fit to width")}
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
               </button>
               <button
                 className="icon"
-                aria-label="Zoom in"
-                title="Zoom in"
+                aria-label={t("Zoom in")}
+                title={t("Zoom in")}
                 disabled={zoom >= 4}
                 onClick={() => setZoom(Math.min(4, zoom + 0.5))}
               >
@@ -224,19 +228,23 @@ export function Maps({ s }: { s: Studio }) {
           {place && (
             <div className="pin-banner" role="status">
               <span>
-                Click the map to place <strong>{entry(place)?.title}</strong>.
+                <T
+                  text="Click the map to place <1>{name}</1>."
+                  values={{ name: entry(place)?.title ?? "" }}
+                  parts={{ 1: <strong /> }}
+                />
               </span>
               <button
                 className="secondary"
                 onClick={() => {
                   arrived.current = put(50, 50);
-                  say("Placed in the middle. Move it with the arrow keys.");
+                  say(t("Placed in the middle. Move it with the arrow keys."));
                 }}
               >
-                Place in the middle
+                {t("Place in the middle")}
               </button>
               <button className="secondary" onClick={() => choose("")}>
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           )}
@@ -277,7 +285,7 @@ export function Maps({ s }: { s: Studio }) {
                     style={{ left: live.x + "%", top: live.y + "%" }}
                     aria-pressed={pin === x.id}
                     aria-describedby={viewer ? undefined : "pin-help"}
-                    title={viewer ? undefined : "Drag to move"}
+                    title={viewer ? undefined : t("Drag to move")}
                     onPointerDown={(e) => {
                       if (viewer || place) return;
                       e.currentTarget.setPointerCapture(e.pointerId);
@@ -321,7 +329,12 @@ export function Maps({ s }: { s: Studio }) {
                         to(x.y + d[1] * step),
                       ];
                       move(x.id, px, py);
-                      say(`${Math.round(px)}% across, ${Math.round(py)}% down`);
+                      say(
+                        t("{x}% across, {y}% down", {
+                          x: Math.round(px),
+                          y: Math.round(py),
+                        }),
+                      );
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -330,7 +343,7 @@ export function Maps({ s }: { s: Studio }) {
                     }}
                   >
                     <span aria-hidden="true">◆</span>{" "}
-                    {entry(x.place)?.title || "Missing"}
+                    {entry(x.place)?.title || t("Missing")}
                   </button>
                 );
               })}
@@ -338,22 +351,23 @@ export function Maps({ s }: { s: Studio }) {
           </div>
           {!viewer && (
             <small className="hint-text" id="pin-help">
-              Drag a pin to move it, or use the arrow keys. Hold Shift for
-              larger steps.
+              {t(
+                "Drag a pin to move it, or use the arrow keys. Hold Shift for larger steps.",
+              )}
             </small>
           )}
           <span className="sr-only" role="status">
             {said}
           </span>
           {selected && (
-            <div className="panel stack" aria-label="Pin details">
+            <div className="panel stack" aria-label={t("Pin details")}>
               <div className="flow">
                 <button
                   className="link-entry grow"
                   onClick={() => s.showEntry(selected.place)}
                 >
                   <strong>
-                    {entry(selected.place)?.title || "Missing entry"}
+                    {entry(selected.place)?.title || t("Missing entry")}
                   </strong>
                 </button>
                 {!viewer && (
@@ -362,14 +376,14 @@ export function Maps({ s }: { s: Studio }) {
                     disabled={viewer}
                     onClick={() => {
                       focus("");
-                      s.undoable("Pin removed", (p) => {
+                      s.undoable(t("Pin removed"), (p) => {
                         const m = p.maps?.find((m) => m.id === map.id);
                         if (m)
                           m.pins = m.pins.filter((x) => x.id !== selected.id);
                       });
                     }}
                   >
-                    <Trash2 /> Remove pin
+                    <Trash2 /> {t("Remove pin")}
                   </button>
                 )}
               </div>
@@ -387,7 +401,7 @@ export function Maps({ s }: { s: Studio }) {
                 );
                 return here.length ? (
                   <div className="flow">
-                    <small>Scenes set here:</small>
+                    <small>{t("Scenes set here:")}</small>
                     {here.map((r) => (
                       <button
                         key={r.scene.id}
@@ -399,7 +413,7 @@ export function Maps({ s }: { s: Studio }) {
                     ))}
                   </div>
                 ) : (
-                  <small>No scenes use this location yet.</small>
+                  <small>{t("No scenes use this location yet.")}</small>
                 );
               })()}
             </div>
@@ -414,14 +428,14 @@ export function Maps({ s }: { s: Studio }) {
                   const gone = map.id;
                   s.setView("Maps", "");
                   s.undoable(
-                    "Map removed. The image stays in your media library.",
+                    t("Map removed. The image stays in your media library."),
                     (p) => {
                       p.maps = p.maps?.filter((x) => x.id !== gone);
                     },
                   );
                 }}
               >
-                <Trash2 /> Remove map
+                <Trash2 /> {t("Remove map")}
               </button>
             )}
           </div>

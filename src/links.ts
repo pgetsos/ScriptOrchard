@@ -23,23 +23,6 @@ export const groups = {
   Places: ["Part of"],
 } as const;
 export type Group = keyof typeof groups;
-const phrases: Record<string, string> = {
-  Relationship: "is related to",
-  Parent: "is a parent of",
-  Partner: "is the partner of",
-  Sibling: "is a sibling of",
-  Guardian: "is the guardian of",
-  Member: "is a member of",
-  Leader: "leads",
-  Alliance: "is allied with",
-  Rivalry: "is a rival of",
-  Treaty: "has a treaty with",
-  Debt: "owes a debt to",
-  Betrayal: "betrayed",
-  "Part of": "is part of",
-};
-export const phrase = (kind: string) =>
-  phrases[kind] || "is linked to (" + kind + ")";
 export function groupOf(kind: string): Group {
   for (const [g, kinds] of Object.entries(groups))
     if ((kinds as readonly string[]).includes(kind)) return g as Group;
@@ -206,6 +189,3 @@ export function nesting(entries: Entry[]) {
     },
   };
 }
-
-export const title = (p: Project, key: string) =>
-  p.entries.find((e) => e.id === key)?.title || "Missing entry";

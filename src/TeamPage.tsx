@@ -1,12 +1,19 @@
 import "./team.css";
 import { useCallback, useEffect, useState } from "react";
-import type { GivenRole } from "../server/access";
+
 import { ResetPassword } from "./Account";
 import { Invitations } from "./Invitations";
 import { ReaderLinks } from "./ReaderLinks";
 import { api, book, type Studio } from "./store";
-import { RolePicker, roleNames, titleOf, type Managed } from "./teamParts";
+import {
+  RolePicker,
+  roleName,
+  roles,
+  titleOf,
+  type Managed,
+} from "./teamParts";
 import { ask, Group } from "./ui";
+import { plural, t } from "./i18n";
 
 type Member = { name: string; role: string; projects: Managed[] };
 
@@ -25,10 +32,12 @@ export function TeamPage({ s }: { s: Studio }) {
   }, []);
   return (
     <section className="stack settings-panel" aria-labelledby="settings-team">
-      <h2 id="settings-team">Team</h2>
+      <h2 id="settings-team">{t("Team")}</h2>
       <p>
-        Viewers read. Commenters also see and write comments. Editors write.
-        {owner && " Co-owners also run the project with you."}
+        {t(
+          "Viewers read. Commenters also see and write comments. Editors write.",
+        )}
+        {owner && " " + t("Co-owners also run the project with you.")}
       </p>
       <People owner={owner} me={s.user.name} joined={joined} />
       <Invitations
@@ -56,7 +65,7 @@ function People({
   useEffect(() => {
     api("accounts")
       .then(set)
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   }, [joined]);
   async function send(data: object) {
     try {
@@ -64,25 +73,29 @@ function People({
       fail("");
       return true;
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
       return false;
     }
   }
   return (
     <Group
-      title="People"
+      title={t("People")}
       name="accounts"
       hint={
         owner
-          ? "Everybody with an account on this server, and what they can do in each project."
-          : "Everybody with an account who has a part in your projects."
+          ? t(
+              "Everybody with an account on this server, and what they can do in each project.",
+            )
+          : t("Everybody with an account who has a part in your projects.")
       }
     >
       {error && <p role="alert">{error}</p>}
       {members?.length === 0 && (
-        <small>Nobody else has an account yet. Invite somebody below.</small>
+        <small>
+          {t("Nobody else has an account yet. Invite somebody below.")}
+        </small>
       )}
-      <ul className="team-list" aria-label="People">
+      <ul className="team-list" aria-label={t("People")}>
         {members?.map((member) => (
           <Person
             key={member.name}
@@ -95,7 +108,7 @@ function People({
       </ul>
       {owner && (
         <details>
-          <summary>Add an account yourself</summary>
+          <summary>{t("Add an account yourself")}</summary>
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -106,15 +119,16 @@ function People({
             }}
           >
             <small>
-              For somebody you give the password to in person. An invitation
-              lets them choose their own.
+              {t(
+                "For somebody you give the password to in person. An invitation lets them choose their own.",
+              )}
             </small>
             <label>
-              Username
+              {t("Username")}
               <input name="name" required autoComplete="off" maxLength={32} />
             </label>
             <label>
-              Password
+              {t("Password")}
               <input
                 type="password"
                 required
@@ -122,20 +136,20 @@ function People({
                 maxLength={256}
                 name="password"
                 autoComplete="new-password"
-                placeholder="At least 16 characters"
+                placeholder={t("At least 16 characters")}
               />
             </label>
             <label>
-              Role in this project
+              {t("Role in this project")}
               <select name="role">
-                {Object.entries(roleNames).map(([role, name]) => (
+                {roles.map((role) => (
                   <option key={role} value={role}>
-                    {name}
+                    {roleName(role)}
                   </option>
                 ))}
               </select>
             </label>
-            <button>Add account</button>
+            <button>{t("Add account")}</button>
           </form>
         </details>
       )}
@@ -159,12 +173,12 @@ function Person({
   const role = (project: Managed) =>
     // Co-owners don't decide about each other, or about themselves.
     !owner && (project.role === "co-owner" || me) ? (
-      <span>{roleNames[project.role as GivenRole] ?? "No access"}</span>
+      <span>{roleName(project.role)}</span>
     ) : (
       <RolePicker
         label={name + " · " + titleOf(project)}
         owner={owner}
-        none="No access"
+        none={t("No access")}
         value={project.role}
         change={(permission) =>
           void send({ name, permission, project: project.id })
@@ -177,7 +191,7 @@ function Person({
       <div className="team-row">
         <div>
           <strong>{name}</strong>
-          {me && <small> (you)</small>}
+          {me && <small> {t("(you)")}</small>}
         </div>
         {here && role(here)}
       </div>
@@ -186,9 +200,12 @@ function Person({
           <summary>
             {others.length
               ? elsewhere
-                ? `In ${elsewhere} other ${elsewhere === 1 ? "project" : "projects"}`
-                : "Other projects"
-              : "Account"}
+                ? plural(elsewhere, {
+                    one: "In {n} other project",
+                    other: "In {n} other projects",
+                  })
+                : t("Other projects")
+              : t("Account")}
           </summary>
           {others.map((project) => (
             <div className="team-row" key={project.id}>
@@ -204,16 +221,18 @@ function Person({
                 onClick={async () => {
                   if (
                     await ask({
-                      title: "Remove " + name + "?",
-                      body: "The account and all its sessions are removed. Reader links and invitations that this person made stop working. What they wrote stays. This can’t be undone.",
-                      confirm: "Remove account",
+                      title: t("Remove {name}?", { name }),
+                      body: t(
+                        "The account and all its sessions are removed. Reader links and invitations that this person made stop working. What they wrote stays. This can’t be undone.",
+                      ),
+                      confirm: t("Remove account"),
                       danger: true,
                     })
                   )
                     await send({ name, remove: true });
                 }}
               >
-                Remove account
+                {t("Remove account")}
               </button>
             </div>
           )}
@@ -229,13 +248,15 @@ function CoOwners() {
   useEffect(() => {
     api<{ people: boolean }>("co-owners")
       .then(({ people }) => set(people))
-      .catch((e) => fail(e.message));
+      .catch((e) => fail(t(e)));
   }, []);
   return (
     <Group
-      title="Co-owners"
+      title={t("Co-owners")}
       name="co-owners"
-      hint="A co-owner can rename and delete the projects they run, tidy files and read the log. Accounts, backups and server settings stay yours."
+      hint={t(
+        "A co-owner can rename and delete the projects they run, tidy files and read the log. Accounts, backups and server settings stay yours.",
+      )}
     >
       <label>
         <input
@@ -250,16 +271,16 @@ function CoOwners() {
               await api("co-owners", "PUT", { people });
             } catch (e: any) {
               set(!people);
-              fail(e.message);
+              fail(t(e));
             }
           }}
         />
-        Co-owners can manage people in their projects
+        {t("Co-owners can manage people in their projects")}
       </label>
       <small>
-        They can then change roles, invite people and make reader links there.
-        Only you choose who is a co-owner. Links they made stay open after you
-        turn this off, until you end them.
+        {t(
+          "They can then change roles, invite people and make reader links there. Only you choose who is a co-owner. Links they made stay open after you turn this off, until you end them.",
+        )}
       </small>
       {error && <p role="alert">{error}</p>}
     </Group>

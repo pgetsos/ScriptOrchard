@@ -1,16 +1,36 @@
 import { lazy, Suspense, useState } from "react";
 import { id, outline, type Project } from "../shared/model";
+import { recognise } from "../shared/recognise";
 import { visibleJob } from "./AutoTeam";
 import { useKept } from "./kept";
 import { ask } from "./ui";
 import { today, type Studio } from "./store";
 import type { useWorkshop } from "./useWorkshop";
 import { note, preview, run } from "./workQueue";
-import { chapterSource, type Job } from "./workTasks";
+import { chapterSource, jobName, type Job } from "./workTasks";
+import { plural, t } from "./i18n";
 
 const RevisionChanges = lazy(() =>
   import("./RevisionChanges").then((m) => ({ default: m.RevisionChanges })),
 );
+/** Where a job is, as the server says it. */
+// i18n
+const states: Record<string, string> = {
+  queued: "queued",
+  working: "working",
+  ready: "ready",
+  failed: "failed",
+};
+/** Why a job failed. The queue keeps the sentence in English. */
+// i18n
+const failures = [
+  "Could not reach the AI endpoint at {host}. Check the address and that the service is running.",
+  "The AI endpoint returned {status}: {detail}. Check the API key.",
+  "The AI endpoint returned {status}: {detail}.",
+  "The AI endpoint returned {status}. Check the API key.",
+  "The AI endpoint returned {status}.",
+  "The AI endpoint stopped with an error: {detail}",
+];
 const nothing = { html: true, body: "" };
 function rows(p: Project) {
   return (p.game?.lines || []).flatMap((l) => [l, ...l.choices]);
@@ -50,31 +70,36 @@ export function WorkshopQueue({
   }
   async function apply(list: Job[]) {
     const valid = list.filter((j) => {
-      const t = rows(s.latest.current).find((t) => t.id === j.line);
+      const line = rows(s.latest.current).find((x) => x.id === j.line);
       return (
-        t &&
-        t.text === j.source &&
-        t.translations[j.lang!] === j.previous &&
+        line &&
+        line.text === j.source &&
+        line.translations[j.lang!] === j.previous &&
         value(j)?.trim()
       );
     });
     s.update((p) => {
       const a = rows(p);
       for (const j of valid) {
-        const t = a.find((t) => t.id === j.line)!;
-        t.translations[j.lang!] = value(j).trim();
-        (t.translatedFrom ??= {})[j.lang!] = t.text;
+        const line = a.find((x) => x.id === j.line)!;
+        line.translations[j.lang!] = value(j).trim();
+        (line.translatedFrom ??= {})[j.lang!] = line.text;
       }
     });
     await finish(valid);
-    info(valid.length + " applied. Changed sources stay queued for review.");
+    info(
+      plural(valid.length, {
+        one: "{n} applied. Changed sources stay queued for review.",
+        other: "{n} applied. Changed sources stay queued for review.",
+      }),
+    );
   }
   async function finish(items: Job[]) {
     try {
       await s.save();
       await run("drop", { ids: items.map((x) => x.id) });
     } catch (e: any) {
-      info(e.message);
+      info(t(e));
     }
   }
   function save(j: Job) {
@@ -87,7 +112,7 @@ export function WorkshopQueue({
         (j.type === "Revision" ? row.scene.body : chapterSource(row)) !==
           j.source
       )
-        return info("Source changed. Review before replacing.");
+        return info(t("Source changed. Review before replacing."));
       // A revision is reviewed paragraph by paragraph before it replaces text.
       if (j.type === "Revision") return review(j.id);
       s.update((p) => {
@@ -109,12 +134,13 @@ export function WorkshopQueue({
   function applyRevision(j: Job, html: string) {
     const row = outline(s.latest.current).find((r) => r.scene.id === j.scene);
     if (!row || row.scene.body !== j.source)
-      return info("Source changed. Review before replacing.");
+      return info(t("Source changed. Review before replacing."));
     s.update((p) => {
       const x = outline(p).find((r) => r.scene.id === j.scene)?.scene;
       if (!x) return;
       (x.drafts ??= []).push({
         id: id(),
+        // not translated: saved with the scene
         title: "Before AI revision",
         html: x.html,
         body: x.body,
@@ -123,7 +149,7 @@ export function WorkshopQueue({
       x.html = true;
     });
     review("");
-    info("Revision applied. The previous text is in Drafts.");
+    info(t("Revision applied. The previous text is in Drafts."));
     void finish([j]);
   }
   const { jobs: allJobs, paused, stats } = state;
@@ -131,64 +157,78 @@ export function WorkshopQueue({
   const translated = jobs.filter((j) => j.line && j.state === "ready");
   return (
     <section className="stack">
-      <h2>Generation queue · {jobs.length}</h2>
+      <h2>{t("Generation queue · {n}", { n: jobs.length })}</h2>
       <small>
-        Jobs and prompts are stored on this worker. It continues when you close
-        the tab. Subscription tools run on your computer.
+        {t(
+          "Jobs and prompts are stored on this worker. It continues when you close the tab. Subscription tools run on your computer.",
+        )}
       </small>
       {message && <p role="status">{message}</p>}
       <div className="flow">
         <button onClick={() => run(paused ? "resume" : "pause")}>
-          {paused ? "Resume queue" : "Pause queue"}
+          {paused ? t("Resume queue") : t("Pause queue")}
         </button>
         {jobs.length === allJobs.length && (
           <button
             onClick={async () => {
               if (
                 await ask({
-                  title: "Clear the queue?",
-                  body: "All queued jobs and their results will be discarded.",
-                  confirm: "Clear queue",
+                  title: t("Clear the queue?"),
+                  body: t(
+                    "All queued jobs and their results will be discarded.",
+                  ),
+                  confirm: t("Clear queue"),
                   danger: true,
                 })
               )
                 run("clear");
             }}
           >
-            Clear queue
+            {t("Clear queue")}
           </button>
         )}
         {translated.length > 0 && (
           <button onClick={() => apply(translated)}>
-            Apply {translated.length} translations
+            {plural(translated.length, {
+              one: "Apply {n} translation",
+              other: "Apply {n} translations",
+            })}
           </button>
         )}
       </div>
       {show && (
         <div>
-          <button onClick={() => preview.set("")}>Close context</button>
+          <button onClick={() => preview.set("")}>{t("Close context")}</button>
           <pre className="preserve">{show}</pre>
         </div>
       )}
       <details>
-        <summary>Usage and performance</summary>
+        <summary>{t("Usage and performance")}</summary>
         {stats.map((x) => (
           <p key={x.model}>
-            {x.model} · {x.successes}/{x.runs} completed · {x.ms} ms average ·{" "}
-            {x.chars} output characters
+            {x.model} ·{" "}
+            {t(
+              "{done}/{runs} completed · {ms} ms average · {chars} output characters",
+              { done: x.successes, runs: x.runs, ms: x.ms, chars: x.chars },
+            )}
           </p>
         ))}
       </details>
       {jobs.map((j) => (
-        <section className="stack" key={j.id} role="group" aria-label={j.label}>
-          <strong>{j.label}</strong>
+        <section
+          className="stack"
+          key={j.id}
+          role="group"
+          aria-label={jobName(j)}
+        >
+          <strong>{jobName(j)}</strong>
           <small>
-            {j.model} · {j.state}
+            {j.model} · {t(states[j.state] ?? j.state)}
           </small>
           {j.state === "ready" && (
             <>
               <textarea
-                aria-label="Generated draft"
+                aria-label={t("Generated draft")}
                 rows={6}
                 value={value(j)}
                 onChange={(e) => edit({ ...edits, [j.id]: e.target.value })}
@@ -220,7 +260,7 @@ export function WorkshopQueue({
                       })
                     }
                   >
-                    Add facts · {item.title}
+                    {t("Add facts · {title}", { title: item.title })}
                   </button>
                 ))}
               {reviewing === j.id && (
@@ -241,29 +281,31 @@ export function WorkshopQueue({
                 onClick={() => (j.line ? apply([j]) : save(j))}
               >
                 {j.line
-                  ? "Apply translation"
+                  ? t("Apply translation")
                   : j.type === "Summary"
-                    ? "Use chapter recap"
+                    ? t("Use chapter recap")
                     : j.type === "Revision"
-                      ? "Accept revision"
-                      : "Save to snippets"}
+                      ? t("Accept revision")
+                      : t("Save to snippets")}
               </button>
             </>
           )}
           {j.problem && (
             <>
-              <small role="status">{j.problem}</small>
+              <small role="status">
+                {t(recognise(j.problem, failures) ?? j.problem)}
+              </small>
               <button onClick={() => run("retry", { id: j.id })}>
-                Retry job
+                {t("Retry job")}
               </button>
             </>
           )}
           <div className="flow">
             <button onClick={() => run("detail", { id: j.id })}>
-              View exact prompt
+              {t("View exact prompt")}
             </button>
             <button onClick={() => run("drop", { ids: [j.id] })}>
-              Discard
+              {t("Discard")}
             </button>
           </div>
         </section>

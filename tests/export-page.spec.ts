@@ -465,7 +465,7 @@ test("a book with 2,000 scenes stays easy to choose from", async ({
   });
   // Far above what it takes, for a busy computer.
   expect(took).toBeLessThan(1500);
-  await expect(page.getByText("1999 of 2000 scenes")).toBeVisible();
+  await expect(page.getByText("1,999 of 2,000 scenes")).toBeVisible();
   const asked = page.waitForRequest("**/api/export/preview");
   expect((await asked).postDataJSON().parts.length).toBeLessThan(80);
 });

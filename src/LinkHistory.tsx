@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { id } from "../shared/model";
-import { phrase, allLinks, title } from "./links";
+import { phrase, title } from "./linkNames";
+import { allLinks } from "./links";
 import type { Studio } from "./store";
 import { ask, sceneLabel } from "./ui";
 import { Graph } from "./LinkGraph";
+import { plural, t } from "./i18n";
 
 /** Only explicit scene snapshots are history. Never backfill past links
  * using today's graph, especially for a shared entry in a different book. */
@@ -41,13 +43,15 @@ export function RelationshipHistory({
     if (
       existing &&
       !(await ask({
-        title: "Replace this snapshot?",
-        body: "The current relationship graph will replace the one saved for this scene.",
-        confirm: "Replace snapshot",
+        title: t("Replace this snapshot?"),
+        body: t(
+          "The current relationship graph will replace the one saved for this scene.",
+        ),
+        confirm: t("Replace snapshot"),
       }))
     )
       return;
-    s.undoable("Relationship snapshot saved", (p) => {
+    s.undoable(t("Relationship snapshot saved"), (p) => {
       const list = (p.relationshipHistory ??= []);
       const previous = list.find((h) => h.scene === scene.scene.id);
       if (previous?.id !== existing?.id) return;
@@ -58,15 +62,21 @@ export function RelationshipHistory({
   }
   return (
     <details className="scene-history">
-      <summary>Relationship history · {points.length} scenes</summary>
+      <summary>
+        {plural(points.length, {
+          one: "Relationship history · {n} scene",
+          other: "Relationship history · {n} scenes",
+        })}
+      </summary>
       <div className="stack">
         <small>
-          Save a copy of the current graph at a scene. This records every
-          relationship in this book. Only saved scenes appear below.
+          {t(
+            "Save a copy of the current graph at a scene. This records every relationship in this book. Only saved scenes appear below.",
+          )}
         </small>
         <div className="flow">
           <label>
-            Snapshot scene
+            {t("Snapshot scene")}
             <select
               value={scene.scene.id}
               onChange={(e) => choose(e.target.value)}
@@ -79,21 +89,21 @@ export function RelationshipHistory({
             </select>
           </label>
           <button className="secondary" disabled={viewer} onClick={save}>
-            {existing ? "Replace snapshot" : "Save snapshot"}
+            {existing ? t("Replace snapshot") : t("Save snapshot")}
           </button>
           {existing && (
             <button
               className="danger"
               disabled={viewer}
               onClick={() =>
-                s.undoable("Snapshot removed", (p) => {
+                s.undoable(t("Snapshot removed"), (p) => {
                   p.relationshipHistory = p.relationshipHistory?.filter(
                     (h) => h.id !== existing.id,
                   );
                 })
               }
             >
-              Remove snapshot
+              {t("Remove snapshot")}
             </button>
           )}
         </div>
@@ -106,7 +116,7 @@ export function RelationshipHistory({
             depth={2}
           />
         )}
-        {!existing && <small>No snapshot at this scene yet.</small>}
+        {!existing && <small>{t("No snapshot at this scene yet.")}</small>}
         <ol>
           {points.map(({ row, links }, i) => {
             const before = points[i - 1]?.links || [];
@@ -125,20 +135,20 @@ export function RelationshipHistory({
                 >
                   {sceneLabel(row)}
                 </button>
-                {!links.length && <small>No recorded connections</small>}
+                {!links.length && <small>{t("No recorded connections")}</small>}
                 {[...links, ...removed].map((l) => {
                   const old = before.find(
                     (b) => b.key === l.key && b.target === l.target,
                   );
                   const status = removed.includes(l)
-                    ? "Removed"
+                    ? t("Removed")
                     : i === 0
-                      ? "Recorded"
+                      ? t("Recorded", {}, "relationship")
                       : !old
-                        ? "Added"
+                        ? t("Added")
                         : old.note !== l.note || old.kind !== l.kind
-                          ? "Changed"
-                          : "Unchanged";
+                          ? t("Changed")
+                          : t("Unchanged");
                   return (
                     <div key={l.key + "-" + l.target}>
                       <small>{status}</small> · {title(s.p, l.source)}{" "}

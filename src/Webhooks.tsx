@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { moment, Outcome, ShownOnce, Switch, useTask } from "./hosting";
+import { moment, Outcome, ShownOnce, stored, Switch, useTask } from "./hosting";
 import { api } from "./store";
 import { ask, Group } from "./ui";
+import { t } from "./i18n";
 
 type Event =
   "scene.saved" | "chapter.finished" | "comment.added" | "backup.failed";
@@ -25,6 +26,7 @@ type Hook = {
   readable: boolean;
   deliveries: Delivery[];
 };
+// i18n: title, note
 const events: Record<Event, { title: string; note: string }> = {
   "scene.saved": {
     title: "A scene was saved",
@@ -57,7 +59,7 @@ export function Webhooks() {
           set(next);
           fail("");
         },
-        (e) => fail(e.message),
+        (e) => fail(t(e)),
       ),
     [],
   );
@@ -68,23 +70,25 @@ export function Webhooks() {
   };
   return (
     <Group
-      title="Webhooks"
+      title={t("Webhooks")}
       name="webhooks"
-      hint="Tells another program when something happens here, for all projects. Messages have titles, names and numbers, never the text of a scene or comment."
+      hint={t(
+        "Tells another program when something happens here, for all projects. Messages have titles, names and numbers, never the text of a scene or comment.",
+      )}
       action={
         <a
           href="https://github.com/pgetsos/ScriptOrchard/blob/master/docs/webhooks.md"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Read about webhooks
+          {t("Read about webhooks")}
         </a>
       }
     >
-      {!hooks && !problem && <small>Loading…</small>}
+      {!hooks && !problem && <small>{t("Loading…")}</small>}
       {problem && <p role="alert">{problem}</p>}
       {!!hooks?.length && (
-        <div role="list" aria-label="Webhooks" className="devices">
+        <div role="list" aria-label={t("Webhooks")} className="devices">
           {hooks.map((hook) => (
             <Item key={hook.id} hook={hook} saved={saved} load={load} />
           ))}
@@ -92,19 +96,22 @@ export function Webhooks() {
       )}
       {secret && (
         <ShownOnce
-          title="Signing secret"
-          text={`The program behind ${secret.label} needs this secret to check that a message came from here. It is shown only this once.`}
+          title={t("Signing secret")}
+          text={t(
+            "The program behind {name} needs this secret to check that a message came from here. It is shown only this once.",
+            { name: secret.label },
+          )}
           value={secret.secret}
-          copy="Copy secret"
-          hide="Hide secret"
+          copy={t("Copy secret")}
+          hide={t("Hide secret")}
           close={() => show(undefined)}
         />
       )}
       {hooks && (
         <Form
           key={hooks.length}
-          summary="Add a webhook"
-          button="Add webhook"
+          summary={t("Add a webhook")}
+          button={t("Add webhook")}
           saved={saved}
         />
       )}
@@ -113,10 +120,14 @@ export function Webhooks() {
 }
 
 const outcome = (x: Delivery) => {
-  if (x.sent) return `Delivered ${moment(x.sent)}`;
-  if (x.due && !x.attempts) return "Waiting";
-  if (x.due) return `${x.error} The next attempt is ${moment(x.due)}.`;
-  return x.error ?? "Not sent";
+  if (x.sent) return t("Delivered {time}", { time: moment(x.sent) });
+  if (x.due && !x.attempts) return t("Waiting");
+  if (x.due)
+    return t("{reason} The next attempt is {time}.", {
+      reason: x.error ? stored(x.error) : "",
+      time: moment(x.due),
+    });
+  return x.error ? stored(x.error) : t("Not sent");
 };
 
 function Item({
@@ -140,8 +151,8 @@ function Item({
           <small>
             {[
               hook.shown,
-              hook.events.map((x) => events[x].title).join(", "),
-              hook.state === "off" ? "turned off" : "",
+              hook.events.map((x) => t(events[x].title)).join(", "),
+              hook.state === "off" ? t("turned off") : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -150,7 +161,7 @@ function Item({
         <button
           type="button"
           disabled={task.busy}
-          aria-label={"Test " + label}
+          aria-label={t("Test {name}", { name: label })}
           onClick={() =>
             void task.run(async () => {
               try {
@@ -158,44 +169,49 @@ function Item({
               } finally {
                 await load();
               }
-              return "The test message was delivered.";
+              return t("The test message was delivered.");
             })
           }
         >
-          {task.busy ? "Please wait…" : "Test"}
+          {task.busy ? t("Please wait…") : t("Test")}
         </button>
       </div>
       <Outcome task={task} />
       {hook.state === "paused" && (
         <p role="alert">
-          This workspace was restored from a backup, so this webhook is paused.
-          If this server replaces the old one, save the webhook again below.
+          {t(
+            "This workspace was restored from a backup, so this webhook is paused. If this server replaces the old one, save the webhook again below.",
+          )}
         </p>
       )}
       {!hook.readable && (
         <p role="alert">
-          The saved address can’t be read any more. Enter it again below.
+          {t("The saved address can’t be read any more. Enter it again below.")}
         </p>
       )}
       {hook.state === "on" && last && !last.sent && (
-        <p role="alert">{`The last message was not delivered. ${outcome(last)}`}</p>
+        <p role="alert">
+          {t("The last message was not delivered. {reason}", {
+            reason: outcome(last),
+          })}
+        </p>
       )}
       <details>
-        <summary>Last messages</summary>
+        <summary>{t("Last messages")}</summary>
         {deliveries.length ? (
           <table className="figures messages">
-            <caption>{`Messages to ${label}`}</caption>
+            <caption>{t("Messages to {name}", { name: label })}</caption>
             <thead>
               <tr>
-                <th scope="col">Event</th>
-                <th scope="col">Result</th>
+                <th scope="col">{t("Event")}</th>
+                <th scope="col">{t("Result")}</th>
               </tr>
             </thead>
             <tbody>
               {deliveries.map((x) => (
                 <tr key={x.id}>
                   <th scope="row">
-                    {x.event === "test" ? "Test" : events[x.event].title}
+                    {x.event === "test" ? t("Test") : t(events[x.event].title)}
                     <small>{moment(x.created)}</small>
                   </th>
                   <td>{outcome(x)}</td>
@@ -204,19 +220,19 @@ function Item({
             </tbody>
           </table>
         ) : (
-          <p>Nothing was sent yet.</p>
+          <p>{t("Nothing was sent yet.")}</p>
         )}
       </details>
       <Form
         // Closes after each change, and starts with what the server saved.
         key={saves}
         hook={hook}
-        summary={`Change ${label}`}
-        button="Save webhook"
+        summary={t("Change {name}", { name: label })}
+        button={t("Save webhook")}
         saved={async (label, secret) => {
           await saved(label, secret);
           count(saves + 1);
-          void task.run(async () => "Saved.");
+          void task.run(async () => t("Saved."));
         }}
       />
     </div>
@@ -269,22 +285,22 @@ function Form({
             setUrl("");
             replace(false);
             await saved(label, secret);
-            return "Saved.";
+            return t("Saved.");
           });
         }}
       >
         <label>
-          Name
+          {t("Name")}
           <input
             required
             maxLength={60}
-            placeholder="Writing group chat"
+            placeholder={t("Writing group chat")}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
         </label>
         <label>
-          Address
+          {t("Address")}
           <input
             type="url"
             required={!hook?.readable}
@@ -297,15 +313,18 @@ function Form({
             onChange={(e) => setUrl(e.target.value)}
           />
           {hook?.readable && (
-            <small>{`Leave empty to keep ${hook.shown}`}</small>
+            <small>
+              {t("Leave empty to keep {address}", { address: hook.shown })}
+            </small>
           )}
         </label>
         <fieldset className="scopes">
-          <legend>Send a message when</legend>
+          <legend>{t("Send a message when")}</legend>
           {names.map((name) => (
             <Switch
               key={name}
-              {...events[name]}
+              title={t(events[name].title)}
+              note={t(events[name].note)}
               checked={chosen.includes(name)}
               change={(checked) =>
                 choose(
@@ -318,29 +337,31 @@ function Form({
           ))}
         </fieldset>
         <Switch
-          title="The program is on my own network"
-          note="Allows private addresses, and http for them. Leave it off for a service on the internet."
+          title={t("The program is on my own network")}
+          note={t(
+            "Allows private addresses, and http for them. Leave it off for a service on the internet.",
+          )}
           checked={allowPrivate}
           change={allow}
         />
         {hook && (
           <>
             <Switch
-              title="Send messages"
-              note="Turning this off drops the messages that still wait."
+              title={t("Send messages")}
+              note={t("Turning this off drops the messages that still wait.")}
               checked={on}
               change={turn}
             />
             <Switch
-              title="Make a new signing secret"
-              note="The old one stops working at once."
+              title={t("Make a new signing secret")}
+              note={t("The old one stops working at once.")}
               checked={renew}
               change={replace}
             />
           </>
         )}
         <label>
-          Your password
+          {t("Your password")}
           <input
             type="password"
             autoComplete="current-password"
@@ -352,7 +373,7 @@ function Form({
         </label>
         <div className="row">
           <button className="primary" disabled={task.busy || !chosen.length}>
-            {task.busy ? "Please wait…" : button}
+            {task.busy ? t("Please wait…") : button}
           </button>
           {hook && (
             <button
@@ -361,9 +382,11 @@ function Form({
               onClick={async () => {
                 if (
                   await ask({
-                    title: `Remove ${hook.label}?`,
-                    body: "It gets no more messages, and its list of messages is deleted.",
-                    confirm: "Remove webhook",
+                    title: t("Remove {name}?", { name: hook.label }),
+                    body: t(
+                      "It gets no more messages, and its list of messages is deleted.",
+                    ),
+                    confirm: t("Remove webhook"),
                     danger: true,
                   })
                 )
@@ -373,7 +396,7 @@ function Form({
                   });
               }}
             >
-              Remove webhook…
+              {t("Remove webhook…")}
             </button>
           )}
         </div>

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { id } from "../shared/model";
-import { phrase, groupOf, groupColor, type Link, title } from "./links";
+import { phrase, title } from "./linkNames";
+import { groupOf, groupColor, type Link } from "./links";
 import type { Studio } from "./store";
+import { t } from "./i18n";
 
 /** Radial graph: the centre, its links, and optionally their links. */
 export function Graph({
@@ -171,7 +173,9 @@ export function Graph({
           className={"entity" + (key === center ? " primary" : "")}
           data-ring={key === center ? 0 : first.includes(key) ? 1 : 2}
           style={{ left: at.x, top: at.y }}
-          title={key === center ? "Open in Codex" : "Centre the graph here"}
+          title={
+            key === center ? t("Open in Codex") : t("Centre the graph here")
+          }
           onClick={() => (key === center ? s.showEntry(key) : setCenter(key))}
         >
           {title(p, key)}
@@ -179,8 +183,10 @@ export function Graph({
       ))}
       {!first.length && (
         <p className="graph-empty">
-          {title(p, center)} has no relationships in this filter yet. Use the
-          form to add one.
+          {t(
+            "{name} has no relationships in this filter yet. Use the form to add one.",
+            { name: title(p, center) },
+          )}
         </p>
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { Studio } from "./store";
+import { english, message, type Message } from "../shared/message.ts";
 import { everyWord } from "../shared/text.ts";
 
 // The plot check reads the manuscript one passage at a time and keeps a record
@@ -9,7 +10,9 @@ export type Passage = {
   /** The scene and the part of it. */
   key: string;
   scene: string;
+  /** For the model. People read `label`. */
   name: string;
+  label: Message;
   text: string;
 };
 export type Checked = {
@@ -29,20 +32,21 @@ export const passages = (rows: Studio["rows"]): Passage[] =>
     const text = [scene.summary, scene.threads, scene.beats, everyWord(scene)]
       .filter(Boolean)
       .join("\n");
-    return (text.match(/[\s\S]{1,9500}/gu) ?? []).map((text, i) => ({
-      key: scene.id + ":" + i,
-      scene: scene.id,
-      name:
-        "Chapter " +
-        n +
-        ", scene " +
-        (si + 1) +
-        " " +
-        scene.title +
-        " · " +
-        (i + 1),
-      text,
-    }));
+    return (text.match(/[\s\S]{1,9500}/gu) ?? []).map((text, i) => {
+      const label = message("Chapter {n}, scene {scene} {title} · {part}", {
+        n: String(n),
+        scene: String(si + 1),
+        title: scene.title,
+        part: String(i + 1),
+      });
+      return {
+        key: scene.id + ":" + i,
+        scene: scene.id,
+        name: english(label),
+        label,
+        text,
+      };
+    });
   });
 
 /** Whether a passage needs a check: it is new, it changed, or it was cut off. */

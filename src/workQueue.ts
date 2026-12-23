@@ -1,4 +1,6 @@
+import { problem } from "../shared/message";
 import { recall, upToDate } from "./generation";
+import { plural, t } from "./i18n";
 import { api, book, type Studio } from "./store";
 import { channel } from "./ui";
 import type { Job, Stats, Work } from "./workTasks";
@@ -47,7 +49,7 @@ export async function run(action = "list", data: object = {}) {
   try {
     await perform(action, data);
   } catch (e: any) {
-    note.set(e.message);
+    note.set(t(e));
   }
 }
 /** The server takes up to 500 requests at once. */
@@ -65,15 +67,19 @@ export async function send(
     // A preview shows the first request only.
     const wanted = show ? tasks.slice(0, 1) : tasks,
       work: (Work & { memory?: string })[] = [];
-    for (const t of wanted) {
+    for (const task of wanted) {
       const hits =
-        memory && !t.line
+        memory && !task.line
           ? await upToDate(s, signal, (rev) =>
-              recall((t.source || t.prompt).slice(0, 800), rev, t.scene),
+              recall(
+                (task.source || task.prompt).slice(0, 800),
+                rev,
+                task.scene,
+              ),
             )
           : null;
       work.push({
-        ...t,
+        ...task,
         memory: hits?.hits
           .map((h) => h.label + "\n" + h.text)
           .join("\n\n")
@@ -91,17 +97,20 @@ export async function send(
         );
       } catch (e: any) {
         throw i
-          ? Error(
-              i + " of " + work.length + " requests submitted. " + e.message,
-            )
+          ? problem("{n} of {total} requests submitted. {problem}", {
+              n: i,
+              total: work.length,
+              problem: t(e),
+            })
           : e;
       }
     note.set(
       show
-        ? "Preview ready"
-        : work.length === 1
-          ? "1 request submitted"
-          : work.length + " requests submitted",
+        ? t("Preview ready")
+        : plural(work.length, {
+            one: "{n} request submitted",
+            other: "{n} requests submitted",
+          }),
     );
   } finally {
     submitting.set(false);
@@ -113,6 +122,6 @@ export async function submit(...work: Parameters<typeof send>) {
   try {
     await send(...work);
   } catch (e: any) {
-    note.set(e.message);
+    note.set(t(e));
   }
 }

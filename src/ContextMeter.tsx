@@ -9,6 +9,7 @@ import {
   scopeText,
   type RequestShape,
 } from "./tokens";
+import { number, plural, t } from "./i18n";
 
 /** A value that follows its input after a pause in changes. */
 function useSettled<T>(value: T, ms: number) {
@@ -81,7 +82,9 @@ export function useEstimate(s: Studio, q: RequestShape) {
   ]);
 }
 
-const fmt = (n: number) => n.toLocaleString();
+/** How much of the manuscript goes along, as it is stored: "Full manuscript" */
+export const scopeName = (scope: string) =>
+  scope === "None" ? t("None", {}, "scope") : t(scope);
 
 /**
  * Token estimate with a breakdown, warning when the request exceeds the
@@ -93,53 +96,57 @@ export function ContextMeter({
   model,
   context,
   note,
-  multiplier = 1,
 }: {
   s: Studio;
   request: RequestShape;
   model: string;
   context: number;
   note?: string;
-  multiplier?: number;
 }) {
   const estimate = useEstimate(s, request);
   const total = estimate.total;
   const verdict = assess(total, model, context);
-  const of = model
-    ? " of " +
-      fmt(verdict.limit) +
-      (localModel(model) ? " available" : verdict.known ? "" : " (assumed)")
-    : "";
+  const local = localModel(model),
+    size = { n: total, limit: verdict.limit };
+  const said = !model
+    ? plural(total, { one: "~{n} token", other: "~{n} tokens" })
+    : local
+      ? t("~{n} tokens of {limit} available", size)
+      : verdict.known
+        ? t("~{n} tokens of {limit}", size)
+        : t("~{n} tokens of {limit} (assumed)", size);
   return (
     <details className="context-meter" data-over={verdict.over}>
       <summary>
-        ~{fmt(total)} tokens{of}
-        {multiplier > 1 ? " per request · " + multiplier + " requests" : ""}
-        {verdict.over ? " · too large for " + model : ""}
+        {said}
+        {verdict.over ? " · " + t("too large for {model}", { model }) : ""}
       </summary>
-      <ul aria-label="Estimated tokens by source">
+      <ul aria-label={t("Estimated tokens by source")}>
         {estimate.parts.map((p) => (
           <li key={p.label}>
-            {p.label}
-            {p.detail && p.detail !== "None" ? " (" + p.detail + ")" : ""} · ~
-            {fmt(p.tokens)}
+            {t(p.label)}
+            {p.detail && p.detail !== "None" ? " (" + t(p.detail) + ")" : ""} ·
+            ~{number(p.tokens)}
           </li>
         ))}
       </ul>
-      {note && <small>{note}</small>}
+      {note && <small>{note} </small>}
       {verdict.over && (
         <p role="alert">
-          This request is larger than {model} can read
-          {localModel(model)
-            ? " with the server's Ollama context (OLLAMA_CONTEXT " +
-              fmt(context) +
-              ")"
-            : ""}
-          . Choose a smaller scope, fewer references or a model with a larger
-          context.
+          {local
+            ? t(
+                "This request is larger than {model} can read with the server's Ollama context (OLLAMA_CONTEXT {context}). Choose a smaller scope, fewer references or a model with a larger context.",
+                { model, context },
+              )
+            : t(
+                "This request is larger than {model} can read. Choose a smaller scope, fewer references or a model with a larger context.",
+                { model },
+              )}
         </p>
       )}
-      <small>Estimated as characters ÷ 4. Exact counts vary by model.</small>
+      <small>
+        {t("Estimated as characters ÷ 4. Exact counts vary by model.")}
+      </small>
     </details>
   );
 }

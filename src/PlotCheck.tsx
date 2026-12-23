@@ -6,6 +6,7 @@ import { cloud, modelList, replyText, upToDate } from "./generation";
 import { useKept } from "./kept";
 import type { Studio } from "./store";
 import { ask } from "./ui";
+import { t } from "./i18n";
 
 /** Reads the manuscript for plot holes, a passage at a time. */
 export function PlotCheck({ s }: { s: Studio }) {
@@ -29,7 +30,7 @@ export function PlotCheck({ s }: { s: Studio }) {
     const { signal } = (ctl.current = new AbortController());
     const { acts } = s.p;
     fail("");
-    report("Checking chapter continuity…");
+    report(t("Checking chapter continuity…"));
     try {
       const { names } = await modelList();
       const model = manual
@@ -47,9 +48,11 @@ export function PlotCheck({ s }: { s: Studio }) {
       if (
         cloud(model) &&
         !(await ask({
-          title: "Send the manuscript to " + model + "?",
-          body: "The manuscript is sent in sections with relevant Codex context for a plot review.",
-          confirm: "Send for review",
+          title: t("Send the manuscript to {model}?", { model }),
+          body: t(
+            "The manuscript is sent in sections with relevant Codex context for a plot review.",
+          ),
+          confirm: t("Send for review"),
         }))
       )
         return;
@@ -61,7 +64,13 @@ export function PlotCheck({ s }: { s: Studio }) {
         record,
         progress(part, at, of) {
           write("");
-          report("Checking passage " + at + " of " + of + " · " + part.name);
+          report(
+            t("Checking passage {at} of {total} · {name}", {
+              at,
+              total: of,
+              name: t(part.label),
+            }),
+          );
         },
         send: (part, prompt) =>
           upToDate(s, signal, (rev) =>
@@ -85,7 +94,7 @@ export function PlotCheck({ s }: { s: Studio }) {
     } catch (e: any) {
       if (!signal.aborted) {
         failed.current = acts;
-        fail(e.message);
+        fail(t(e));
       }
     } finally {
       ctl.current = null;
@@ -105,10 +114,12 @@ export function PlotCheck({ s }: { s: Studio }) {
 
   return (
     <>
-      <h2>Plot holes</h2>
+      <h2>{t("Plot holes")}</h2>
       {viewer ? (
         <small>
-          Your account can only read this project, so it can’t check the plot.
+          {t(
+            "Your account can only read this project, so it can’t check the plot.",
+          )}
         </small>
       ) : (
         <>
@@ -122,11 +133,12 @@ export function PlotCheck({ s }: { s: Studio }) {
                 localStorage.setItem("auto-audit", String(e.target.checked));
               }}
             />
-            Automatically check chapters in Review with local Ollama
+            {t("Automatically check chapters in Review with local Ollama")}
           </label>
           <small>
-            Scans all scene text in sections using a condensed record of earlier
-            facts. Check findings against the manuscript.
+            {t(
+              "Scans all scene text in sections using a condensed record of earlier facts. Check findings against the manuscript.",
+            )}
           </small>
           <div className="flow">
             {running ? (
@@ -137,21 +149,21 @@ export function PlotCheck({ s }: { s: Studio }) {
                   ctl.current?.abort();
                 }}
               >
-                Stop
+                {t("Stop")}
               </button>
             ) : (
               <>
                 {(!!left || !checked.length) && (
                   <button disabled={!parts.length} onClick={() => scan(true)}>
                     {checked.length
-                      ? "Continue checking (" + left + " left)"
-                      : "Check chapters now"}
+                      ? t("Continue checking ({n} left)", { n: left })
+                      : t("Check chapters now")}
                   </button>
                 )}
                 {!!checked.length && (
                   <>
                     <button onClick={() => scan(true, true)}>
-                      Check all again
+                      {t("Check all again")}
                     </button>
                     <button
                       onClick={() => {
@@ -159,7 +171,7 @@ export function PlotCheck({ s }: { s: Studio }) {
                         fail("");
                       }}
                     >
-                      Clear
+                      {t("Clear")}
                     </button>
                   </>
                 )}
@@ -171,28 +183,32 @@ export function PlotCheck({ s }: { s: Studio }) {
       <small role="status">
         {status ||
           (!parts.length && !viewer
-            ? "Add script text to check the plot."
+            ? t("Add script text to check the plot.")
             : checked.length && !left
-              ? "Every passage is checked."
+              ? t("Every passage is checked.")
               : "")}
       </small>
       {problem && <p role="alert">{problem}</p>}
       {writing && <p className="preserve">{writing}</p>}
       {!!checked.length && (
-        <section className="audit" aria-label="Plot check findings">
+        <section className="audit" aria-label={t("Plot check findings")}>
           {checked.map((p) => {
             const { text, answer, stopped, full } = results[p.key];
             return (
               <div key={p.key}>
                 <button className="quiet" onClick={() => s.go(p.scene)}>
-                  {p.name}
+                  {t(p.label)}
                 </button>
                 {text !== p.text && (
-                  <small>This passage has changed since it was checked.</small>
+                  <small>
+                    {t("This passage has changed since it was checked.")}
+                  </small>
                 )}
                 <p>{answer}</p>
                 {stopped && (
-                  <small>{full ? stopped : "This answer ended early."}</small>
+                  <small>
+                    {full ? t(stopped) : t("This answer ended early.")}
+                  </small>
                 )}
               </div>
             );

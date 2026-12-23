@@ -31,6 +31,7 @@ import {
 } from "./Export";
 import type { Studio } from "./store";
 import "./export.css";
+import { t } from "./i18n";
 
 const mostPresets = 50;
 
@@ -77,23 +78,26 @@ function Presets({ s, choices }: { s: Studio; choices: Choices }) {
           }
         >
           <Save />
-          Save as preset
+          {t("Save as preset")}
         </button>
         {chosen && (
           <button
             type="button"
             onClick={() =>
-              s.undoable(`Deleted the preset “${chosen.name}”`, (p) => {
-                const { publishing } = p;
-                if (publishing?.presets)
-                  publishing.presets = publishing.presets.filter(
-                    ({ id }) => id !== chosen.id,
-                  );
-              })
+              s.undoable(
+                t("Deleted the preset “{name}”", { name: chosen.name }),
+                (p) => {
+                  const { publishing } = p;
+                  if (publishing?.presets)
+                    publishing.presets = publishing.presets.filter(
+                      ({ id }) => id !== chosen.id,
+                    );
+                },
+              )
             }
           >
             <Trash2 />
-            Delete preset
+            {t("Delete preset")}
           </button>
         )}
       </div>
@@ -107,7 +111,7 @@ function Presets({ s, choices }: { s: Studio; choices: Choices }) {
       }}
     >
       <label>
-        Name of the preset
+        {t("Name of the preset")}
         <input
           autoFocus
           maxLength={100}
@@ -117,14 +121,18 @@ function Presets({ s, choices }: { s: Studio; choices: Choices }) {
       </label>
       <div className="export-others">
         <button className="secondary" disabled={!title || full}>
-          {same ? "Replace preset" : "Save preset"}
+          {same ? t("Replace preset") : t("Save preset")}
         </button>
         <button type="button" onClick={close}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
       {full && (
-        <small>A project keeps {mostPresets} presets. Delete one first.</small>
+        <small>
+          {t("A project keeps {n} presets. Delete one first.", {
+            n: mostPresets,
+          })}
+        </small>
       )}
     </form>
   );
@@ -174,10 +182,14 @@ function PageRow({
           type="button"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          aria-label={(open ? "Done: " : "Edit: ") + label}
+          aria-label={
+            open
+              ? t("Done: {name}", { name: label })
+              : t("Edit: {name}", { name: label })
+          }
           onClick={() => show(!open)}
         >
-          {open ? "Done" : "Edit"}
+          {open ? t("Done") : t("Edit")}
         </button>
       )}
       {open && (
@@ -189,18 +201,25 @@ function PageRow({
   );
 }
 
-const front: [Flag, string, TextName[]][] = [
-  ["halfTitle", "Half title", []],
-  ["titlePage", "Title page", ["title", "author"]],
-  ["copyright", "Copyright page", ["copyright", "isbn"]],
-  ["dedication", "Dedication", ["dedication"]],
-  ["epigraph", "Epigraph", ["epigraph"]],
-  ["contents", "Contents page", []],
+type BookPage = { name: Flag; label: string; texts: TextName[] };
+// i18n: label
+const front: BookPage[] = [
+  { name: "halfTitle", label: "Half title", texts: [] },
+  { name: "titlePage", label: "Title page", texts: ["title", "author"] },
+  { name: "copyright", label: "Copyright page", texts: ["copyright", "isbn"] },
+  { name: "dedication", label: "Dedication", texts: ["dedication"] },
+  { name: "epigraph", label: "Epigraph", texts: ["epigraph"] },
+  { name: "contents", label: "Contents page", texts: [] },
 ];
-const back: [Flag, string, TextName[]][] = [
-  ["acknowledgements", "Acknowledgements", ["acknowledgements"]],
-  ["about", "About the author", ["about"]],
-  ["alsoBy", "Other books by the author", ["alsoBy"]],
+// i18n: label
+const back: BookPage[] = [
+  {
+    name: "acknowledgements",
+    label: "Acknowledgements",
+    texts: ["acknowledgements"],
+  },
+  { name: "about", label: "About the author", texts: ["about"] },
+  { name: "alsoBy", label: "Other books by the author", texts: ["alsoBy"] },
 ];
 
 /** Every choice for a file, with its first pages next to them. */
@@ -250,7 +269,7 @@ export function ExportBuilder({
         >
           {order.map((value) => (
             <option key={value} value={value}>
-              {names[value]}
+              {t(names[value])}
             </option>
           ))}
         </select>
@@ -269,20 +288,20 @@ export function ExportBuilder({
     );
   const fields = (names: TextName[]) =>
     names.map((name) => <TextField key={name} s={s} name={name} />);
-  const page = ([name, label, names]: (typeof front)[number]) =>
+  const page = ({ name, label, texts }: BookPage) =>
     allowed(name) && (
       <PageRow
         key={name}
-        label={label}
+        label={t(label)}
         checked={!!options[name]}
         change={(on) => change({ [name]: on })}
         missing={
-          names.length && !names.some((x) => textOf(s.p, x).trim())
-            ? "No text yet"
+          texts.length && !texts.some((x) => textOf(s.p, x).trim())
+            ? t("No text yet")
             : undefined
         }
       >
-        {writer && names.length ? fields(names) : undefined}
+        {writer && texts.length ? fields(texts) : undefined}
       </PageRow>
     );
   const finished = allowed("titlePage"),
@@ -296,10 +315,10 @@ export function ExportBuilder({
       <div className="export-head">
         <button type="button" onClick={leave}>
           <ArrowLeft />
-          Back
+          {t("Back")}
         </button>
         <h3 ref={heading} tabIndex={-1}>
-          Options and preview
+          {t("Options and preview")}
         </h3>
         <div className="export-views">
           <button
@@ -307,88 +326,90 @@ export function ExportBuilder({
             aria-pressed={view === "options"}
             onClick={() => turn("options")}
           >
-            Options
+            {t("Options")}
           </button>
           <button
             type="button"
             aria-pressed={view === "preview"}
             onClick={() => turn("preview")}
           >
-            Preview
+            {t("Preview")}
           </button>
         </div>
       </div>
       <div className="export-form stack">
-        <Part title="File">
+        <Part title={t("File")}>
           <PresetField s={s} choices={choices} />
           {writer && <Presets s={s} choices={choices} />}
           <div className="export-choices">
             <FormatField choices={choices} />
             {select(
               "page",
-              "Page size",
+              t("Page size"),
               names(pageSizes),
               papersOf(format) as ExportOptions["page"][],
             )}
-            {select("style", "Style", styles)}
+            {select("style", t("Style"), styles)}
           </div>
         </Part>
-        <Part title="Chapters and scenes">
+        <Part title={t("Chapters and scenes")}>
           <div className="export-page">
             <p role="status">
               {!parts
-                ? "The whole book"
+                ? t("The whole book")
                 : count
-                  ? `${count} of ${total} scenes`
-                  : "Nothing is chosen"}
+                  ? t("{count} of {total} scenes", { count, total })
+                  : t("Nothing is chosen")}
             </p>
             <button
               type="button"
               aria-expanded={picking}
               onClick={() => open(!picking)}
             >
-              {picking ? "Close the list" : "Choose chapters"}
+              {picking ? t("Close the list") : t("Choose chapters")}
             </button>
           </div>
           {picking && <ExportScenes acts={acts} parts={parts} change={pick} />}
         </Part>
         {(allowed("font") || allowed("heading") || allowed("numbers")) && (
-          <Part title="Text">
+          <Part title={t("Text")}>
             <div className="export-choices">
-              {select("font", "Font", fonts)}
-              {select("spacing", "Line spacing", spacings)}
-              {select("heading", "Chapter headings", headings)}
-              {select("mark", "Between scenes", marks)}
+              {select("font", t("Font"), fonts)}
+              {select("spacing", t("Line spacing"), spacings)}
+              {select("heading", t("Chapter headings"), headings)}
+              {select("mark", t("Between scenes"), marks)}
             </div>
             <div className="export-checks">
-              {check("titles", "Scene titles")}
-              {check("numbers", "Scene numbers")}
-              {check("mirror", "Margins for a bound book")}
-              {may(s, "comment") && check("comments", "Comments")}
+              {check("titles", t("Scene titles"))}
+              {check("numbers", t("Scene numbers"))}
+              {check("mirror", t("Margins for a bound book"))}
+              {may(s, "comment") && check("comments", t("Comments"))}
             </div>
           </Part>
         )}
         {finished ? (
           <>
-            <Part title="Before the story">
+            <Part title={t("Before the story")}>
               {allowed("cover") && (
                 <PageRow
-                  label="Cover"
+                  label={t("Cover")}
                   checked={options.cover}
                   change={(cover) => change({ cover })}
-                  missing={s.p.publishing?.cover ? undefined : "No picture yet"}
+                  missing={
+                    s.p.publishing?.cover ? undefined : t("No picture yet")
+                  }
                 >
                   {writer ? <CoverField s={s} /> : undefined}
                 </PageRow>
               )}
               {front.map(page)}
             </Part>
-            <Part title="After the story">{back.map(page)}</Part>
+            <Part title={t("After the story")}>{back.map(page)}</Part>
           </>
         ) : (
           writer &&
           format !== "markdown" && (
-            <Part title="First page">
+            <Part title={t("First page")}>
               {fields(
                 format === "screenplay"
                   ? [
@@ -417,7 +438,7 @@ export function ExportBuilder({
           onClick={() => void saving.save(options, parts)}
         >
           <Download />
-          Download {formats[format].name}
+          {t("Download {name}", { name: t(formats[format].name) })}
         </button>
         <SaveResult {...saving} />
       </div>

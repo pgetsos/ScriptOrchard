@@ -12,6 +12,7 @@ import {
   type Format,
   type PagePreview,
 } from "../shared/exports";
+import { remember } from "./i18n";
 import { saveFile } from "./portable";
 import { book } from "./store";
 
@@ -45,6 +46,8 @@ async function ask(address: string, body?: object, signal?: AbortSignal) {
   if (response.status === 401) throw Error("Sign in to continue");
   if (!response.ok) {
     const reason = await response.json().catch(() => null);
+    // A sentence with values in it comes with its pattern.
+    if (reason?.text && reason.values) remember(reason, reason.error);
     throw Error(
       (typeof reason?.error === "string" && reason.error) ||
         "Could not make this file. Try again.",

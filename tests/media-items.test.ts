@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { freshGame, line } from "../shared/game.ts";
-import { itemsText, itemsWith, mediaItems } from "../shared/mediaItems.ts";
+import { itemsWith, mediaItems } from "../shared/mediaItems.ts";
+import { itemsText } from "../src/mediaNames.ts";
 import { id, outline, type Entry } from "../shared/model.ts";
 import { discard } from "../shared/trash.ts";
 import { mediaIds, scenePictures } from "../server/media.ts";

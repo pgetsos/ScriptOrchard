@@ -10,7 +10,7 @@ import { z } from "zod";
 import { log } from "./log.ts";
 import { audit } from "./migrate.ts";
 import { hostName, isHttps, isLocalName, isLoopback } from "./network.ts";
-import { problem } from "../shared/message.ts";
+import { english, message, problem, type Message } from "../shared/message.ts";
 
 /** Loaded when somebody uses a passkey, because it takes a while. */
 const webauthn = () => import("@simplewebauthn/server");
@@ -26,11 +26,10 @@ export type Site = {
   id: string;
   origin: string;
 };
+/** Why an address can't have passkeys, with the pattern of a text with values. */
+type NoSite = { problem: string; message?: Message };
 /** The site a request came to, or why this address can't have passkeys. */
-export function siteOf(
-  req: Request,
-  publicUrl = "",
-): Site | { problem: string } {
+export function siteOf(req: Request, publicUrl = ""): Site | NoSite {
   const host = req.get("host") ?? "",
     name = hostName(host);
   if (isLocalName(name) && !isIP(name))
@@ -41,10 +40,13 @@ export function siteOf(
   const chosen = URL.canParse(publicUrl) ? new URL(publicUrl) : undefined;
   if (chosen?.protocol === "https:" && !isIP(hostName(chosen.host)))
     return { id: hostName(chosen.host), origin: chosen.origin };
-  if (isLoopback(name))
-    return {
-      problem: `Passkeys need a name instead of a number. Open http://localhost${/:\d+$/.exec(host)?.[0] ?? ""} on this computer.`,
-    };
+  if (isLoopback(name)) {
+    const said = message(
+      "Passkeys need a name instead of a number. Open {address} on this computer.",
+      { address: "http://localhost" + (/:\d+$/.exec(host)?.[0] ?? "") },
+    );
+    return { problem: english(said), message: said };
+  }
   if (!isHttps(req) || !name || isIP(name))
     // i18n
     return {
@@ -167,7 +169,10 @@ export function passkeys(db: DatabaseSync, publicUrl = "") {
   const site = (req: Request) => siteOf(req, publicUrl);
   function siteFor(req: Request) {
     const found = site(req);
-    if ("problem" in found) throw new PasskeyError(found.problem);
+    if ("problem" in found)
+      throw found.message
+        ? problem(found.message.text, found.message.values, PasskeyError)
+        : new PasskeyError(found.problem);
     return found;
   }
   const known = (list: ReturnType<typeof rows>) =>

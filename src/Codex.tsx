@@ -28,6 +28,9 @@ import { nameMatcher, namesKey } from "./names";
 import { sameName } from "./entryNames";
 import { everyWord } from "../shared/text";
 import { RenameEverywhere } from "./FindReplace";
+import { categoryName } from "./categoryNames";
+import { compare } from "./dates";
+import { number, plural, T, t } from "./i18n";
 
 const split = (v: string) =>
   v
@@ -107,27 +110,38 @@ function EntryCard({
       <Avatar e={e} size={grid ? 96 : 38} />
       <span className="entry-name">
         <strong>
-          {e.title || "Untitled entry"}
+          {e.title || t("Untitled entry")}
           {e.always && (
-            <Globe aria-label="Always in AI context" className="always" />
+            <Globe aria-label={t("Always in AI context")} className="always" />
           )}
         </strong>
-        <small>{[e.category, ...e.aliases].filter(Boolean).join(" · ")}</small>
+        <small>
+          {[categoryName(e.category), ...e.aliases].filter(Boolean).join(" · ")}
+        </small>
       </span>
       {n ? (
         <small
           className="mentions"
-          title={"Appears in " + n + (n === 1 ? " scene" : " scenes")}
+          title={plural(n, {
+            one: "Appears in {n} scene",
+            other: "Appears in {n} scenes",
+          })}
         >
-          {n}
-          <span className="sr-only">{n === 1 ? " scene" : " scenes"}</span>
+          <T
+            text={{ one: "{n}<1> scene</1>", other: "{n}<1> scenes</1>" }}
+            n={n}
+            parts={{ 1: <span className="sr-only" /> }}
+          />
         </small>
       ) : (
-        <small className="unmentioned">Not mentioned</small>
+        <small className="unmentioned">{t("Not mentioned")}</small>
       )}
     </button>
   );
 }
+
+// i18n
+const sorts = ["Name", "Category", "Recently edited", "Most mentioned"];
 
 export function CodexPage({ s }: { s: Studio }) {
   const { p } = s;
@@ -146,7 +160,14 @@ export function CodexPage({ s }: { s: Studio }) {
     .filter(
       (e) =>
         (!category || e.category === category) &&
-        [e.title, e.category, e.body, ...e.tags, ...e.aliases]
+        [
+          e.title,
+          e.category,
+          categoryName(e.category),
+          e.body,
+          ...e.tags,
+          ...e.aliases,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q),
@@ -154,13 +175,13 @@ export function CodexPage({ s }: { s: Studio }) {
     .sort((a, b) =>
       sort === "Recently edited"
         ? (b.edited || "").localeCompare(a.edited || "") ||
-          a.title.localeCompare(b.title)
+          compare(a.title, b.title)
         : sort === "Most mentioned"
           ? (seen.get(b.id)?.length || 0) - (seen.get(a.id)?.length || 0) ||
-            a.title.localeCompare(b.title)
+            compare(a.title, b.title)
           : sort === "Category"
-            ? order(a.category, b.category) || a.title.localeCompare(b.title)
-            : a.title.localeCompare(b.title),
+            ? order(a.category, b.category) || compare(a.title, b.title)
+            : compare(a.title, b.title),
     );
   const selected = s.entry;
   const current = p.entries.find((e) => e.id === selected);
@@ -169,14 +190,14 @@ export function CodexPage({ s }: { s: Studio }) {
   const viewer = s.user.role === "viewer";
   return (
     <div className="codex" data-detail={detail || undefined}>
-      <section className="codex-list" aria-label="Codex entries">
+      <section className="codex-list" aria-label={t("Codex entries")}>
         <div className="codex-tools">
           <label className="search-field">
             <Search aria-hidden="true" />
             <input
               type="search"
-              aria-label="Search codex"
-              placeholder="Search names, aliases, tags…"
+              aria-label={t("Search codex")}
+              placeholder={t("Search names, aliases, tags…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -184,13 +205,18 @@ export function CodexPage({ s }: { s: Studio }) {
           {!viewer && (
             <button className="primary" onClick={() => s.setEntry("new")}>
               <Plus />
-              New entry
+              {t("New entry")}
             </button>
           )}
         </div>
-        <div className="chips" role="group" aria-label="Filter by category">
+        <div
+          className="chips"
+          role="group"
+          aria-label={t("Filter by category")}
+        >
           <button aria-pressed={!category} onClick={() => setCategory("")}>
-            All <small>{p.entries.length}</small>
+            {t("All", {}, "categories")}{" "}
+            <small>{number(p.entries.length)}</small>
           </button>
           {cats.map((c) => (
             <button
@@ -198,8 +224,10 @@ export function CodexPage({ s }: { s: Studio }) {
               aria-pressed={category === c}
               onClick={() => setCategory(category === c ? "" : c)}
             >
-              {c}{" "}
-              <small>{p.entries.filter((e) => e.category === c).length}</small>
+              {categoryName(c)}{" "}
+              <small>
+                {number(p.entries.filter((e) => e.category === c).length)}
+              </small>
             </button>
           ))}
           {!viewer && (
@@ -210,29 +238,29 @@ export function CodexPage({ s }: { s: Studio }) {
                 s.setEntry(selected === "categories" ? "" : "categories")
               }
             >
-              <Pencil aria-hidden="true" /> Edit categories
+              <Pencil aria-hidden="true" /> {t("Edit categories")}
             </button>
           )}
         </div>
         <div className="flow codex-view">
           <label className="inline-label">
-            Sort
+            {t("Sort")}
             <select
               value={sort}
               onChange={(e) => s.setView("Codex:sort", e.target.value)}
             >
-              {["Name", "Category", "Recently edited", "Most mentioned"].map(
-                (x) => (
-                  <option key={x}>{x}</option>
-                ),
-              )}
+              {sorts.map((x) => (
+                <option key={x} value={x}>
+                  {t(x)}
+                </option>
+              ))}
             </select>
           </label>
           <div className="grow" />
           <button
             className="icon"
-            aria-label="List view"
-            title="List view"
+            aria-label={t("List view")}
+            title={t("List view")}
             aria-pressed={layout === "List"}
             onClick={() => s.setView("Codex:layout", "List")}
           >
@@ -240,8 +268,8 @@ export function CodexPage({ s }: { s: Studio }) {
           </button>
           <button
             className="icon"
-            aria-label="Portrait grid"
-            title="Portrait grid"
+            aria-label={t("Portrait grid")}
+            title={t("Portrait grid")}
             aria-pressed={layout === "Grid"}
             onClick={() => s.setView("Codex:layout", "Grid")}
           >
@@ -255,31 +283,32 @@ export function CodexPage({ s }: { s: Studio }) {
                 s.setEntry(selected === "templates" ? "" : "templates")
               }
             >
-              Templates
+              {t("Templates")}
             </button>
           )}
         </div>
         {!p.entries.length && !q && !category ? (
           <div className="library-empty">
             <BookOpen />
-            <h2>Start your story bible</h2>
+            <h2>{t("Start your story bible")}</h2>
             <p>
-              Add a character, location or piece of lore. Mention a name in a
-              scene to link it to the entry.
+              {t(
+                "Add a character, location or piece of lore. Mention a name in a scene to link it to the entry.",
+              )}
             </p>
           </div>
         ) : !list.length ? (
           <div className="library-empty" role="status">
             <Search />
-            <h2>No matches</h2>
-            <p>Try a different search or category.</p>
+            <h2>{t("No matches")}</h2>
+            <p>{t("Try a different search or category.")}</p>
             <button
               onClick={() => {
                 setQuery("");
                 setCategory("");
               }}
             >
-              Clear filters
+              {t("Clear filters")}
             </button>
           </div>
         ) : (
@@ -293,7 +322,7 @@ export function CodexPage({ s }: { s: Studio }) {
             whole={layout === "Grid" ? Infinity : undefined}
             estimate={54}
             gap={layout === "Grid" ? undefined : 2}
-            label="Entries"
+            label={t("Entries")}
           >
             {(e) => (
               <EntryCard
@@ -307,10 +336,10 @@ export function CodexPage({ s }: { s: Studio }) {
           </Virtual>
         )}
       </section>
-      <section className="codex-detail" aria-label="Entry details">
+      <section className="codex-detail" aria-label={t("Entry details")}>
         {detail && (
           <button className="codex-back" onClick={() => s.setEntry("")}>
-            <ArrowLeft /> All entries
+            <ArrowLeft /> {t("All entries")}
           </button>
         )}
         {selected === "templates" ? (
@@ -324,10 +353,11 @@ export function CodexPage({ s }: { s: Studio }) {
         ) : p.entries.length ? (
           <div className="library-empty codex-placeholder">
             <BookOpen />
-            <h2>Choose an entry</h2>
+            <h2>{t("Choose an entry")}</h2>
             <p>
-              Pick a character, place or piece of lore to see its description,
-              relationships and every scene it appears in.
+              {t(
+                "Pick a character, place or piece of lore to see its description, relationships and every scene it appears in.",
+              )}
             </p>
           </div>
         ) : null}
@@ -353,17 +383,22 @@ function NameTaken({
     <small className="name-taken" id={id} role="status">
       {same && (
         <>
-          {same.alias
-            ? "“" + title.trim() + "” is also an alias of “"
-            : "There is already an entry named “"}
-          {same.entry.title}” in {same.entry.category}. Mentions in your scenes
-          link to both.{" "}
+          {t(
+            same.alias
+              ? "“{name}” is also an alias of “{entry}” in {category}. Mentions in your scenes link to both."
+              : "There is already an entry named “{entry}” in {category}. Mentions in your scenes link to both.",
+            {
+              name: title.trim(),
+              entry: same.entry.title,
+              category: categoryName(same.entry.category),
+            },
+          )}{" "}
           <button
             type="button"
             className="link-entry"
             onClick={() => s.showEntry(same.entry.id)}
           >
-            Open that entry
+            {t("Open that entry")}
           </button>
         </>
       )}
@@ -407,7 +442,7 @@ export function NewEntry({
         e.preventDefault();
         const name = title.trim();
         if (!name || viewer) return;
-        const t = s.p.templates?.find((x) => x.id === template);
+        const filled = s.p.templates?.find((x) => x.id === template);
         const key = id();
         s.update((p) =>
           p.entries.push({
@@ -416,13 +451,13 @@ export function NewEntry({
             category: category.trim() || "Other",
             tags: [],
             aliases: split(aliases),
-            body: body || t?.body || "",
+            body: body || filled?.body || "",
             always: false,
             manual: false,
             edited: new Date().toISOString(),
-            ...(t && split(t.fields).length
+            ...(filled && split(filled.fields).length
               ? {
-                  fields: split(t.fields).map((n) => ({
+                  fields: split(filled.fields).map((n) => ({
                     id: id(),
                     name: n,
                     value: "",
@@ -432,13 +467,13 @@ export function NewEntry({
           }),
         );
         dirty.current = false;
-        notify("Created " + name);
+        notify(t("Created {name}", { name }));
         done(key);
       }}
     >
-      <h2>New Codex entry</h2>
+      <h2>{t("New Codex entry")}</h2>
       <label>
-        Name
+        {t("Name")}
         <input
           autoFocus
           required
@@ -453,22 +488,24 @@ export function NewEntry({
         <CategoryField p={s.p} value={category} change={setCategory} />
         {!!s.p.templates?.length && (
           <label>
-            Entry template
+            {t("Entry template")}
             <select
               value={template}
               onChange={(e) => {
                 setTemplate(e.target.value);
-                const t = s.p.templates?.find((x) => x.id === e.target.value);
-                if (t) {
-                  setCategory(t.category);
-                  if (!body.trim()) setBody(t.body);
+                const next = s.p.templates?.find(
+                  (x) => x.id === e.target.value,
+                );
+                if (next) {
+                  setCategory(next.category);
+                  if (!body.trim()) setBody(next.body);
                 }
               }}
             >
-              <option value="">Blank entry</option>
-              {s.p.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title || "Untitled template"}
+              <option value="">{t("Blank entry")}</option>
+              {s.p.templates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title || t("Untitled template")}
                 </option>
               ))}
             </select>
@@ -476,16 +513,18 @@ export function NewEntry({
         )}
       </div>
       <label>
-        Aliases, comma separated
+        {t("Aliases, comma separated")}
         <input
-          placeholder="Nicknames, titles or other spellings your scenes use"
+          placeholder={t(
+            "Nicknames, titles or other spellings your scenes use",
+          )}
           {...ownText(s.p)}
           value={aliases}
           onChange={(e) => setAliases(e.target.value)}
         />
       </label>
       <label>
-        Description
+        {t("Description")}
         <textarea
           rows={6}
           {...ownText(s.p)}
@@ -496,7 +535,7 @@ export function NewEntry({
       <div className="buttons flow">
         <div className="grow" />
         <button className="primary" disabled={!title.trim() || viewer}>
-          Create entry
+          {t("Create entry")}
         </button>
       </div>
     </form>
@@ -564,6 +603,7 @@ function ListField({
   );
 }
 
+// i18n
 const tabs = [
   "Overview",
   "Relationships",
@@ -583,7 +623,7 @@ export function CodexEditor({
 }) {
   const e = s.p.entries.find((x) => x.id === key);
   const tab = s.view("Codex:tab", "Overview");
-  const setTab = (t: string) => s.setView("Codex:tab", t);
+  const setTab = (name: string) => s.setView("Codex:tab", name);
   const [error, fail] = useState("");
   const seen = useAppearances(s).get(key) || [];
   const [dialogueQuery, findDialogue] = useState("");
@@ -592,7 +632,9 @@ export function CodexEditor({
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   if (!e)
     return (
-      <p className="empty-state">This entry was removed. Choose another one.</p>
+      <p className="empty-state">
+        {t("This entry was removed. Choose another one.")}
+      </p>
     );
   const change = (fn: (x: Entry) => void) =>
     s.update((p) => {
@@ -614,15 +656,18 @@ export function CodexEditor({
     </option>
   ));
   return (
-    <article className="codex-editor" aria-label={"Codex entry " + e.title}>
+    <article
+      className="codex-editor"
+      aria-label={t("Codex entry {name}", { name: e.title })}
+    >
       <div className="entry-head">
         <Avatar e={e} size={64} />
         <div className="entry-title">
           <label>
-            <span className="sr-only">Name</span>
+            <span className="sr-only">{t("Name")}</span>
             <input
               className="entry-name-input"
-              aria-label="Name"
+              aria-label={t("Name")}
               {...ownText(s.p)}
               value={e.title}
               disabled={viewer}
@@ -639,7 +684,7 @@ export function CodexEditor({
             change={(category) => change((x) => (x.category = category))}
           />
         </div>
-        <Menu label="More entry actions">
+        <Menu label={t("More entry actions")}>
           {(close) => (
             <>
               {lines.length > 0 && (
@@ -650,7 +695,7 @@ export function CodexEditor({
                     s.showLine(lines[0].id, e.title);
                   }}
                 >
-                  <MessagesSquare /> Show dialogue lines
+                  <MessagesSquare /> {t("Show dialogue lines")}
                 </button>
               )}
               <button
@@ -661,7 +706,7 @@ export function CodexEditor({
                   setRenaming(true);
                 }}
               >
-                <Replace /> Rename everywhere…
+                <Replace /> {t("Rename everywhere…")}
               </button>
               <button
                 role="menuitem"
@@ -671,12 +716,13 @@ export function CodexEditor({
                   close();
                   if (s.entry === key) s.setEntry("");
                   if (s.modal === "Codex entry") s.show("");
-                  s.undoable((e.title || "Entry") + " moved to trash", (p) =>
-                    discard(p, key),
+                  s.undoable(
+                    t("{name} moved to trash", { name: e.title || t("Entry") }),
+                    (p) => discard(p, key),
                   );
                 }}
               >
-                <Trash2 /> Delete entry
+                <Trash2 /> {t("Delete entry")}
               </button>
             </>
           )}
@@ -688,7 +734,7 @@ export function CodexEditor({
       <div
         className="entry-tabs"
         role="tablist"
-        aria-label="Entry sections"
+        aria-label={t("Entry sections")}
         onKeyDown={(ev) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key))
             return;
@@ -705,21 +751,21 @@ export function CodexEditor({
           tabRefs.current[next]?.focus();
         }}
       >
-        {tabs.map((t, i) => (
+        {tabs.map((name, i) => (
           <button
-            key={t}
+            key={name}
             ref={(el) => {
               tabRefs.current[i] = el;
             }}
             role="tab"
             id={"entry-tab-" + i}
-            aria-selected={tab === t}
+            aria-selected={tab === name}
             aria-controls="entry-panel"
-            tabIndex={tab === t ? 0 : -1}
-            onClick={() => setTab(t)}
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => setTab(name)}
           >
-            {t}
-            {t === "Appearances" && <small> {seen.length}</small>}
+            {t(name)}
+            {name === "Appearances" && <small> {number(seen.length)}</small>}
           </button>
         ))}
       </div>
@@ -730,11 +776,11 @@ export function CodexEditor({
         aria-labelledby={"entry-tab-" + tabs.indexOf(tab)}
       >
         {/* The name on the page is a field, which screen readers don't list. */}
-        <h2 className="sr-only">{e.title || "Untitled entry"}</h2>
+        <h2 className="sr-only">{e.title || t("Untitled entry")}</h2>
         {tab === "Overview" && (
           <>
             <label>
-              Description
+              {t("Description")}
               <textarea
                 rows={compact ? 7 : 10}
                 {...ownText(s.p)}
@@ -745,19 +791,19 @@ export function CodexEditor({
             </label>
             <div className="twins">
               <ListField
-                label="Aliases, comma separated"
+                label={t("Aliases, comma separated")}
                 value={e.aliases}
                 disabled={viewer}
                 onChange={(v) => change((x) => (x.aliases = v))}
               />
               <ListField
-                label="Tags, comma separated"
+                label={t("Tags, comma separated")}
                 value={e.tags}
                 disabled={viewer}
                 onChange={(v) => change((x) => (x.tags = v))}
               />
             </div>
-            <h3>Portrait</h3>
+            <h3>{t("Portrait")}</h3>
             <div
               className="portrait-row"
               onDragOver={(ev) => ev.preventDefault()}
@@ -771,7 +817,9 @@ export function CodexEditor({
                   fail("");
                 } catch {
                   fail(
-                    "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                    t(
+                      "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                    ),
                   );
                 }
               }}
@@ -780,12 +828,14 @@ export function CodexEditor({
                 <img
                   className="portrait"
                   src={mediaSrc(e.portrait)}
-                  alt={"Portrait of " + e.title}
+                  alt={t("Portrait of {name}", { name: e.title })}
                 />
               )}
               <div className="stack">
                 <FilePicker
-                  label={e.portrait ? "Replace portrait" : "Choose a portrait"}
+                  label={
+                    e.portrait ? t("Replace portrait") : t("Choose a portrait")
+                  }
                   accept="image/jpeg,image/png,image/webp"
                   disabled={viewer}
                   onFile={async (file) => {
@@ -795,12 +845,14 @@ export function CodexEditor({
                       fail("");
                     } catch {
                       fail(
-                        "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                        t(
+                          "Check your connection and choose a JPEG, PNG or WebP up to 64 MiB.",
+                        ),
                       );
                     }
                   }}
                 />
-                <small>Or drop an image here.</small>
+                <small>{t("Or drop an image here.")}</small>
                 {e.portrait && e.imageId && (
                   <a
                     href={
@@ -812,7 +864,7 @@ export function CodexEditor({
                     target="_blank"
                     rel="noopener"
                   >
-                    View original
+                    {t("View original")}
                   </a>
                 )}
                 {e.portrait && (
@@ -820,7 +872,7 @@ export function CodexEditor({
                     className="danger"
                     disabled={viewer}
                     onClick={() =>
-                      s.undoable("Portrait removed", (p) => {
+                      s.undoable(t("Portrait removed"), (p) => {
                         const x = p.entries.find((y) => y.id === key);
                         if (x) {
                           delete x.portrait;
@@ -829,18 +881,18 @@ export function CodexEditor({
                       })
                     }
                   >
-                    Remove portrait
+                    {t("Remove portrait")}
                   </button>
                 )}
               </div>
             </div>
             {error && <small role="alert">{error}</small>}
-            <h3>Custom fields</h3>
+            <h3>{t("Custom fields")}</h3>
             {fields.map((f) => (
               <div className="field-row" key={f.id}>
                 <input
-                  aria-label="Field name"
-                  placeholder="Field name, e.g. Age"
+                  aria-label={t("Field name")}
+                  placeholder={t("Field name, e.g. Age")}
                   value={f.name}
                   disabled={viewer}
                   onChange={(ev) =>
@@ -851,8 +903,12 @@ export function CodexEditor({
                   }
                 />
                 <input
-                  aria-label={(f.name || "Field") + " value"}
-                  placeholder="Field value"
+                  aria-label={
+                    f.name
+                      ? t("{name} value", { name: f.name })
+                      : t("Field value")
+                  }
+                  placeholder={t("Field value")}
                   {...ownText(s.p)}
                   value={f.value}
                   disabled={viewer}
@@ -865,11 +921,15 @@ export function CodexEditor({
                 />
                 <button
                   className="icon danger"
-                  aria-label={"Remove field " + (f.name || "")}
-                  title="Remove field"
+                  aria-label={
+                    f.name
+                      ? t("Remove field {name}", { name: f.name })
+                      : t("Remove field")
+                  }
+                  title={t("Remove field")}
                   disabled={viewer}
                   onClick={() =>
-                    s.undoable("Field removed", (p) => {
+                    s.undoable(t("Field removed"), (p) => {
                       const x = p.entries.find((y) => y.id === key);
                       if (x) x.fields = x.fields?.filter((z) => z.id !== f.id);
                     })
@@ -888,14 +948,14 @@ export function CodexEditor({
                 )
               }
             >
-              <Plus /> Add field
+              <Plus /> {t("Add field")}
             </button>
           </>
         )}
         {tab === "Relationships" && <EntryRelations s={s} entry={key} />}
         {tab === "Appearances" && (
           <>
-            <h3>Scenes</h3>
+            <h3>{t("Scenes")}</h3>
             {seen.length ? (
               <ul className="appearances">
                 {seen.map((r) => (
@@ -914,40 +974,49 @@ export function CodexEditor({
               </ul>
             ) : (
               <p className="empty-state">
-                Not mentioned in any scene yet. Type @ in the manuscript to
-                insert {e.title || "this entry"}, or add an alias that your
-                scenes already use.
+                {e.title
+                  ? t(
+                      "Not mentioned in any scene yet. Type @ in the manuscript to insert {name}, or add an alias that your scenes already use.",
+                      { name: e.title },
+                    )
+                  : t(
+                      "Not mentioned in any scene yet. Type @ in the manuscript to insert this entry, or add an alias that your scenes already use.",
+                    )}
               </p>
             )}
-            {s.gameTools && <h3>Dialogue</h3>}
+            {s.gameTools && <h3>{t("Dialogue")}</h3>}
             {e.voice && (
               <p className="preserve">
-                <strong>Voice profile</strong> · {e.voice}
+                <strong>{t("Voice profile")}</strong> · {e.voice}
               </p>
             )}
             {s.gameTools &&
               (lines.length ? (
                 <div className="flow">
                   <span>
-                    Speaks in {lines.length}{" "}
-                    {lines.length === 1 ? "dialogue line" : "dialogue lines"}.
+                    {plural(lines.length, {
+                      one: "Speaks in {n} dialogue line.",
+                      other: "Speaks in {n} dialogue lines.",
+                    })}
                   </span>
                   <button
                     className="secondary"
                     onClick={() => s.showLine(lines[0].id, e.title)}
                   >
-                    <MessagesSquare /> Open in Game
+                    <MessagesSquare /> {t("Open in Game")}
                   </button>
                 </div>
               ) : (
-                <small>No dialogue lines use this entry as the speaker.</small>
+                <small>
+                  {t("No dialogue lines use this entry as the speaker.")}
+                </small>
               ))}
             {!!lines.length && (
               <>
                 <input
                   type="search"
-                  aria-label="Search character dialogue"
-                  placeholder="Search dialogue, emotion or direction"
+                  aria-label={t("Search character dialogue")}
+                  placeholder={t("Search dialogue, emotion or direction")}
                   value={dialogueQuery}
                   onChange={(ev) => findDialogue(ev.target.value)}
                 />
@@ -964,11 +1033,11 @@ export function CodexEditor({
                       return (
                         <li key={l.id}>
                           <button onClick={() => s.showLine(l.id)}>
-                            {l.text || "Visual beat"}
+                            {l.text || t("Visual beat")}
                           </button>
                           <small>
                             {[
-                              row ? sceneLabel(row) : "Missing scene",
+                              row ? sceneLabel(row) : t("Missing scene"),
                               l.emotion,
                               l.direction,
                             ]
@@ -983,7 +1052,7 @@ export function CodexEditor({
             )}
             {pins.length > 0 && (
               <>
-                <h3>Maps</h3>
+                <h3>{t("Maps")}</h3>
                 <div className="flow">
                   {pins.map((m) => (
                     <button
@@ -995,7 +1064,9 @@ export function CodexEditor({
                         s.jump("World", "Maps");
                       }}
                     >
-                      Pinned on {m.title || "a map"}
+                      {m.title
+                        ? t("Pinned on {map}", { map: m.title })
+                        : t("Pinned on a map")}
                     </button>
                   ))}
                 </div>
@@ -1006,25 +1077,28 @@ export function CodexEditor({
         {tab === "Arc" && (
           <>
             <label>
-              Voice profile
+              {t("Voice profile")}
               <textarea
                 rows={3}
-                placeholder="Vocabulary, cadence, favourite expressions, jokes to avoid…"
+                placeholder={t(
+                  "Vocabulary, cadence, favourite expressions, jokes to avoid…",
+                )}
                 {...ownText(s.p)}
                 value={e.voice || ""}
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.voice = ev.target.value))}
               />
             </label>
-            <h3>Turning points</h3>
+            <h3>{t("Turning points")}</h3>
             <small>
-              How this character changes. Each turning point enters AI context
-              from its scene onwards.
+              {t(
+                "How this character changes. Each turning point enters AI context from its scene onwards.",
+              )}
             </small>
             {progression.map((r) => (
               <div className="arc-row" key={r.id}>
                 <select
-                  aria-label="From scene"
+                  aria-label={t("From scene")}
                   value={r.scene}
                   disabled={viewer}
                   onChange={(ev) =>
@@ -1037,8 +1111,8 @@ export function CodexEditor({
                   {sceneOptions}
                 </select>
                 <textarea
-                  aria-label="What changes here?"
-                  placeholder="What changes here?"
+                  aria-label={t("What changes here?")}
+                  placeholder={t("What changes here?")}
                   rows={2}
                   {...ownText(s.p)}
                   value={r.body}
@@ -1052,11 +1126,11 @@ export function CodexEditor({
                 />
                 <button
                   className="icon danger"
-                  aria-label="Remove turning point"
-                  title="Remove turning point"
+                  aria-label={t("Remove turning point")}
+                  title={t("Remove turning point")}
                   disabled={viewer}
                   onClick={() =>
-                    s.undoable("Turning point removed", (p) => {
+                    s.undoable(t("Turning point removed"), (p) => {
                       const x = p.entries.find((y) => y.id === key);
                       if (x)
                         x.progression = x.progression?.filter(
@@ -1082,16 +1156,18 @@ export function CodexEditor({
                 )
               }
             >
-              <Plus /> Add turning point
+              <Plus /> {t("Add turning point")}
             </button>
-            <h3>What they know</h3>
+            <h3>{t("What they know")}</h3>
             <small>
-              Facts this character learns, and the scene they learn them in.
+              {t(
+                "Facts this character learns, and the scene they learn them in.",
+              )}
             </small>
             {knowledge.map((f) => (
               <div className="arc-row" key={f.id}>
                 <select
-                  aria-label="Learned in"
+                  aria-label={t("Learned in")}
                   value={f.scene}
                   disabled={viewer}
                   onChange={(ev) =>
@@ -1104,8 +1180,8 @@ export function CodexEditor({
                   {sceneOptions}
                 </select>
                 <textarea
-                  aria-label="Fact learned here"
-                  placeholder="Fact learned here"
+                  aria-label={t("Fact learned here")}
+                  placeholder={t("Fact learned here")}
                   rows={2}
                   {...ownText(s.p)}
                   value={f.body}
@@ -1119,11 +1195,11 @@ export function CodexEditor({
                 />
                 <button
                   className="icon danger"
-                  aria-label="Remove fact"
-                  title="Remove fact"
+                  aria-label={t("Remove fact")}
+                  title={t("Remove fact")}
                   disabled={viewer}
                   onClick={() =>
-                    s.undoable("Fact removed", (p) => {
+                    s.undoable(t("Fact removed"), (p) => {
                       const x = p.entries.find((y) => y.id === key);
                       if (x)
                         x.knowledge = x.knowledge?.filter((z) => z.id !== f.id);
@@ -1147,7 +1223,7 @@ export function CodexEditor({
                 )
               }
             >
-              <Plus /> Add learned fact
+              <Plus /> {t("Add learned fact")}
             </button>
           </>
         )}
@@ -1160,11 +1236,12 @@ export function CodexEditor({
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.always = ev.target.checked))}
               />
-              Always include in AI context
+              {t("Always include in AI context")}
             </label>
             <small>
-              Use for core characters and rules the assistant should never
-              forget.
+              {t(
+                "Use for core characters and rules the assistant should never forget.",
+              )}
             </small>
             <label className="inline-check">
               <input
@@ -1173,10 +1250,12 @@ export function CodexEditor({
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.manual = ev.target.checked))}
               />
-              Skip automatic matching for AI
+              {t("Skip automatic matching for AI")}
             </label>
             <small>
-              The entry is only sent when you add it to a request yourself.
+              {t(
+                "The entry is only sent when you add it to a request yourself.",
+              )}
             </small>
             <label className="inline-check">
               <input
@@ -1185,29 +1264,31 @@ export function CodexEditor({
                 disabled={viewer}
                 onChange={(ev) => change((x) => (x.shared = ev.target.checked))}
               />
-              Share this entry across the universe
+              {t("Share this entry across the universe")}
             </label>
             <small>
-              Edits and deletions reach every linked project. Turning points and
-              knowledge stay in the project they were written in. When sharing
-              ends, a project that has some keeps a private copy of the entry.
+              {t(
+                "Edits and deletions reach every linked project. Turning points and knowledge stay in the project they were written in. When sharing ends, a project that has some keeps a private copy of the entry.",
+              )}
             </small>
           </>
         )}
       </div>
       {compact ? (
         <div className="buttons flow">
-          <small className="autosave-note">Changes save automatically</small>
+          <small className="autosave-note">
+            {t("Changes save automatically")}
+          </small>
           <div className="grow" />
           <button className="secondary" onClick={() => s.showEntry(key)}>
-            <BookOpen /> Open in Codex
+            <BookOpen /> {t("Open in Codex")}
           </button>
           <button className="primary" onClick={() => s.show("")}>
-            Done
+            {t("Done")}
           </button>
         </div>
       ) : (
-        <p className="autosave-note">Changes save automatically.</p>
+        <p className="autosave-note">{t("Changes save automatically.")}</p>
       )}
     </article>
   );
@@ -1219,23 +1300,24 @@ export function Templates({ s }: { s: Studio }) {
   const list = s.p.templates || [];
   return (
     <section className="stack templates">
-      <h2>Entry templates</h2>
+      <h2>{t("Entry templates")}</h2>
       <p className="hint-text">
-        A template pre-fills the category, description and custom fields of a
-        new entry, for example a “Captain” with Ship, Rank and Crew fields.
+        {t(
+          "A template pre-fills the category, description and custom fields of a new entry, for example a “Captain” with Ship, Rank and Crew fields.",
+        )}
       </p>
-      {list.map((t) => (
-        <div key={t.id} className="panel stack">
+      {list.map((template) => (
+        <div key={template.id} className="panel stack">
           {(["title", "category", "fields", "body"] as const).map((k) =>
             k === "category" ? (
               <CategoryField
                 key={k}
                 p={s.p}
-                value={t[k]}
+                value={template[k]}
                 disabled={viewer}
                 change={(category) =>
                   s.update((p) => {
-                    p.templates!.find((x) => x.id === t.id)!.category =
+                    p.templates!.find((x) => x.id === template.id)!.category =
                       category;
                   })
                 }
@@ -1244,32 +1326,32 @@ export function Templates({ s }: { s: Studio }) {
               <label key={k}>
                 {
                   {
-                    title: "Template name",
-                    fields: "Field names, separated by commas",
-                    body: "Starting description",
+                    title: t("Template name"),
+                    fields: t("Field names, separated by commas"),
+                    body: t("Starting description"),
                   }[k]
                 }
                 {k === "body" ? (
                   <textarea
                     rows={4}
-                    value={t[k]}
+                    value={template[k]}
                     disabled={viewer}
                     onChange={(e) =>
                       s.update(
                         (p) =>
-                          (p.templates!.find((x) => x.id === t.id)![k] =
+                          (p.templates!.find((x) => x.id === template.id)![k] =
                             e.target.value),
                       )
                     }
                   />
                 ) : (
                   <input
-                    value={t[k]}
+                    value={template[k]}
                     disabled={viewer}
                     onChange={(e) =>
                       s.update(
                         (p) =>
-                          (p.templates!.find((x) => x.id === t.id)![k] =
+                          (p.templates!.find((x) => x.id === template.id)![k] =
                             e.target.value),
                       )
                     }
@@ -1282,12 +1364,12 @@ export function Templates({ s }: { s: Studio }) {
             className="danger self-start"
             disabled={viewer}
             onClick={() =>
-              s.undoable("Template deleted", (p) => {
-                p.templates = p.templates?.filter((x) => x.id !== t.id);
+              s.undoable(t("Template deleted"), (p) => {
+                p.templates = p.templates?.filter((x) => x.id !== template.id);
               })
             }
           >
-            <Trash2 /> Delete template
+            <Trash2 /> {t("Delete template")}
           </button>
         </div>
       ))}
@@ -1306,7 +1388,7 @@ export function Templates({ s }: { s: Studio }) {
           )
         }
       >
-        <Plus /> New template
+        <Plus /> {t("New template")}
       </button>
     </section>
   );

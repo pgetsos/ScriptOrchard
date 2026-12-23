@@ -178,7 +178,7 @@ export function adminRoutes(app: Express, tools: Services) {
             req.body.accept !== true
           )
             return res.status(409).json({
-              error: lossText(found.lost, "This backup"),
+              error: lossText(found.lost, "backup"),
               lost: found.lost,
             });
           project = found.project;

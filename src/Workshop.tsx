@@ -2,11 +2,14 @@ import type { Studio } from "./store";
 import { useWorkshop } from "./useWorkshop";
 import { WorkshopQueue } from "./WorkshopQueue";
 import { WorkshopTeam } from "./WorkshopTeam";
+import { t } from "./i18n";
 
 /** Longer jobs for the AI team, and their results. See also AutoTeam.tsx. */
 export function Workshop({ s }: { s: Studio }) {
   if (s.user.role !== "owner")
-    return <p>The background worker is available to the workspace owner.</p>;
+    return (
+      <p>{t("The background worker is available to the workspace owner.")}</p>
+    );
   return <Desk s={s} />;
 }
 function Desk({ s }: { s: Studio }) {

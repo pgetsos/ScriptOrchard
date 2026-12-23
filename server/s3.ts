@@ -2,6 +2,8 @@
 // Version 4. Works with Amazon S3 and with services that follow it.
 import { createHash, createHmac } from "node:crypto";
 import { open } from "node:fs/promises";
+import { connection } from "../shared/connection.ts";
+import { fill } from "../shared/message.ts";
 import { OutboundError, type Answer, type Outbound } from "./outbound.ts";
 import {
   good,
@@ -123,8 +125,8 @@ function refusal(answer: Answer) {
           : status >= 300 && status < 400
             ? reasons.PermanentRedirect
             : code
-              ? `The storage answered with ${status} ${code}.`
-              : `The storage answered with ${status}.`),
+              ? fill(connection.storageCode, { status: String(status), code })
+              : fill(connection.storage, { status: String(status) })),
     status >= 500 || status === 429 || status === 408,
   );
 }

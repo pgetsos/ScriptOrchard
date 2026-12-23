@@ -5,13 +5,14 @@ import {
   day,
   NewLink,
   RolePicker,
-  roleNames,
+  roleName,
   titleOf,
   useFirstField,
   useOpener,
   type Managed,
 } from "./teamParts";
 import { ask, Group } from "./ui";
+import { t } from "./i18n";
 
 type Invitation = {
   id: string;
@@ -54,8 +55,7 @@ export function Invitations({
     [busy, wait] = useState(false);
   const { opener, back } = useOpener();
   useEffect(() => {
-    const look = () =>
-      api<Answer>("invitations").then(set, (e) => fail(e.message));
+    const look = () => api<Answer>("invitations").then(set, (e) => fail(t(e)));
     void look();
     const back = () => document.hidden || void look();
     document.addEventListener("visibilitychange", back);
@@ -75,7 +75,7 @@ export function Invitations({
       set(answer);
       return answer;
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
       return undefined;
     } finally {
       wait(false);
@@ -86,10 +86,15 @@ export function Invitations({
     reveal({
       url: location.origin + "/join#" + token,
       about: sent
-        ? `The invitation is on its way to ${email}. You can also send the link yourself.`
+        ? t(
+            "The invitation is on its way to {email}. You can also send the link yourself.",
+            { email: email ?? "" },
+          )
         : problem
-          ? `${problem} Send the link yourself instead.`
-          : "The invitation is ready. Send this link to the person.",
+          ? t("{problem} Send the link yourself instead.", {
+              problem: t(problem),
+            })
+          : t("The invitation is ready. Send this link to the person."),
     });
     show(false);
   }
@@ -101,9 +106,11 @@ export function Invitations({
     );
   return (
     <Group
-      title="Invitations"
+      title={t("Invitations")}
       name="invitations"
-      hint="For people who should have an account. They choose their own name and password. An invitation works once, for 7 days."
+      hint={t(
+        "For people who should have an account. They choose their own name and password. An invitation works once, for 7 days.",
+      )}
       action={
         !form && (
           <button
@@ -113,7 +120,7 @@ export function Invitations({
               reveal(undefined);
             }}
           >
-            Invite somebody
+            {t("Invite somebody")}
           </button>
         )
       }
@@ -145,24 +152,28 @@ export function Invitations({
         />
       )}
       {!!open?.length && (
-        <ul className="team-list" aria-label="Open invitations">
+        <ul className="team-list" aria-label={t("Open invitations")}>
           {open.map((x) => (
             <li key={x.id}>
               <div className="team-row">
                 <div>
-                  <strong dir="auto">{x.email || "Invitation by link"}</strong>
+                  <strong dir="auto">
+                    {x.email || t("Invitation by link")}
+                  </strong>
                   <Places projects={x.projects} />
                   <small>
                     {x.state === "expired"
-                      ? "Expired on " + day(x.expires)
-                      : "Waiting, until " + day(x.expires)}
-                    {owner && x.creator !== "owner" && " · by " + x.creator}
+                      ? t("Expired on {day}", { day: day(x.expires) })
+                      : t("Waiting, until {day}", { day: day(x.expires) })}
+                    {owner &&
+                      x.creator !== "owner" &&
+                      " · " + t("by {name}", { name: x.creator })}
                   </small>
                 </div>
                 <div className="flow">
                   <button
                     disabled={busy}
-                    title="Makes a new link. The one before stops working."
+                    title={t("Makes a new link. The one before stops working.")}
                     onClick={async () => {
                       const answer = await send(
                         `invitations/${x.id}/resend`,
@@ -172,7 +183,7 @@ export function Invitations({
                       if (answer) made(answer);
                     }}
                   >
-                    {x.email && known?.email ? "Send again" : "New link"}
+                    {x.email && known?.email ? t("Send again") : t("New link")}
                   </button>
                   <button
                     className="danger"
@@ -180,16 +191,16 @@ export function Invitations({
                     onClick={async () => {
                       if (
                         await ask({
-                          title: "Withdraw this invitation?",
-                          body: "Its link stops working at once.",
-                          confirm: "Withdraw",
+                          title: t("Withdraw this invitation?"),
+                          body: t("Its link stops working at once."),
+                          confirm: t("Withdraw"),
                           danger: true,
                         })
                       )
                         if (await send("invitations/" + x.id, "DELETE")) back();
                     }}
                   >
-                    Withdraw
+                    {t("Withdraw")}
                   </button>
                 </div>
               </div>
@@ -199,18 +210,21 @@ export function Invitations({
       )}
       {!!past?.length && (
         <details>
-          <summary>Earlier invitations</summary>
+          <summary>{t("Earlier invitations")}</summary>
           <ul className="team-list">
             {past.map((x) => (
               <li key={x.id}>
                 <strong dir="auto">
-                  {x.email || x.name || "Invitation by link"}
+                  {x.email || x.name || t("Invitation by link")}
                 </strong>
                 <Places projects={x.projects} />
                 <small>
                   {x.used
-                    ? `${x.name} joined on ${day(x.used)}`
-                    : "Withdrawn before anybody used it"}
+                    ? t("{name} joined on {day}", {
+                        name: x.name ?? "",
+                        day: day(x.used),
+                      })
+                    : t("Withdrawn before anybody used it")}
                 </small>
               </li>
             ))}
@@ -223,7 +237,10 @@ export function Invitations({
 const Places = ({ projects }: { projects: Invitation["projects"] }) =>
   projects.map((p) => (
     <small key={p.id} dir="auto">
-      {roleNames[p.role]} in {titleOf(p)}
+      {t("{role} in {project}", {
+        role: roleName(p.role),
+        project: titleOf(p),
+      })}
     </small>
   ));
 
@@ -254,9 +271,9 @@ function Invite({
     <div className="team-row" key={project.id}>
       <span dir="auto">{titleOf(project)}</span>
       <RolePicker
-        label={"Role in " + titleOf(project)}
+        label={t("Role in {project}", { project: titleOf(project) })}
         owner={owner}
-        none="No access"
+        none={t("No access")}
         value={roles[project.id] ?? "none"}
         change={(role) => give({ ...roles, [project.id]: role })}
       />
@@ -279,30 +296,33 @@ function Invite({
     >
       {email ? (
         <label>
-          Email address
+          {t("Email address")}
           <input
             type="email"
             maxLength={254}
             autoComplete="off"
-            placeholder="Leave empty to copy a link instead"
+            placeholder={t("Leave empty to copy a link instead")}
             value={address}
             onChange={(e) => write(e.target.value)}
           />
         </label>
       ) : (
         <small>
-          You get a link to send yourself.
+          {t("You get a link to send yourself.")}
           {owner &&
-            " This server can also send invitations by email once SMTP_URL and MAIL_FROM are set."}
+            " " +
+              t(
+                "This server can also send invitations by email once SMTP_URL and MAIL_FROM are set.",
+              )}
         </small>
       )}
       {owner && (
         <label>
-          Your name in the invitation
+          {t("Your name in the invitation")}
           <input
             name="sender"
             maxLength={40}
-            placeholder="The owner of this workspace"
+            placeholder={t("The owner of this workspace")}
             // Everybody is called Writer until they choose a name.
             defaultValue={writer() === "Writer" ? "" : writer()}
           />
@@ -311,16 +331,16 @@ function Invite({
       {projects.filter((p) => p.id === book).map(picker)}
       {others.length > 0 && (
         <details>
-          <summary>Also in other projects</summary>
+          <summary>{t("Also in other projects")}</summary>
           {others.map(picker)}
         </details>
       )}
       <div className="flow">
         <button className="primary" disabled={busy || !chosen.length}>
-          {address.trim() ? "Send invitation" : "Create link"}
+          {address.trim() ? t("Send invitation") : t("Create link")}
         </button>
         <button type="button" onClick={cancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>

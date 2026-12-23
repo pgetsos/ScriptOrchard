@@ -12,8 +12,18 @@ import {
 } from "../shared/categories";
 import type { Studio } from "./store";
 import { ask, Reorder } from "./ui";
+import { categoryName } from "./categoryNames";
+import { plural, T, t } from "./i18n";
 
 const newOption = "\n";
+/**
+ * The category that somebody means who types a name. The first ones are saved in
+ * English and shown in the language of the interface, so both names find them.
+ */
+const meant = (titles: string[], typed: string) =>
+  titles.find((x) => x === typed) ??
+  titles.find((x) => categoryName(x) === typed) ??
+  typed;
 /** Pick a category, or name a new one without leaving the entry. */
 export function CategoryField({
   p,
@@ -33,15 +43,15 @@ export function CategoryField({
   if (!names.includes(value)) names.push(value);
   return (
     <label className={className}>
-      Category
+      {t("Category")}
       {adding ? (
         <input
           autoFocus
           maxLength={60}
-          placeholder="New category name"
+          placeholder={t("New category name")}
           onBlur={(e) => {
             const name = e.target.value.trim();
-            if (name) change(name);
+            if (name) change(meant(names, name));
             add(false);
           }}
           onKeyDown={(e) => {
@@ -56,7 +66,7 @@ export function CategoryField({
         />
       ) : (
         <select
-          aria-label="Category"
+          aria-label={t("Category")}
           value={value}
           disabled={disabled}
           onChange={(e) =>
@@ -65,10 +75,10 @@ export function CategoryField({
         >
           {names.map((c) => (
             <option key={c} value={c}>
-              {c.trim() || "No category"}
+              {c.trim() ? categoryName(c) : t("No category")}
             </option>
           ))}
-          <option value={newOption}>New category…</option>
+          <option value={newOption}>{t("New category…")}</option>
         </select>
       )}
     </label>
@@ -82,77 +92,90 @@ export function Categories({ s }: { s: Studio }) {
   const [removing, remove] = useState("");
   const [target, aim] = useState("");
   const [name, setName] = useState("");
-  const list = categoriesOf(p);
+  const list = categoriesOf(p),
+    titles = list.map((c) => c.title);
   const isCharacter = characterTest(p);
-  const taken = list.some((c) => c.title === name.trim());
+  const taken = titles.includes(meant(titles, name.trim()));
   const used = (c: string) => p.entries.filter((e) => e.category === c).length;
-  const entries = (n: number) => n + (n === 1 ? " entry" : " entries");
+
   async function rename(from: string, input: HTMLInputElement) {
-    const to = input.value.trim();
+    const to = meant(titles, input.value.trim()),
+      names = { from: categoryName(from), to: categoryName(to) };
     if (to === from) return;
     if (
       !to ||
-      (list.some((c) => c.title === to) &&
+      (titles.includes(to) &&
         !(await ask({
-          title: "Merge “" + from + "” into “" + to + "”?",
-          body:
-            "A category with that name exists. " +
-            entries(used(from)) +
-            " will move to it.",
-          confirm: "Merge",
+          title: t("Merge “{from}” into “{to}”?", names),
+          body: plural(used(from), {
+            one: "A category with that name exists. {n} entry will move to it.",
+            other:
+              "A category with that name exists. {n} entries will move to it.",
+          }),
+          confirm: t("Merge"),
         })))
     ) {
-      input.value = from;
+      input.value = names.from;
       return;
     }
-    s.undoable("Renamed “" + from + "” to “" + to + "”", (x) =>
+    s.undoable(t("Renamed “{from}” to “{to}”", names), (x) =>
       renameCategory(x, from, to),
     );
   }
   function drop(title: string, to?: string) {
     remove("");
-    s.undoable("Deleted “" + title + "”", (x) => removeCategory(x, title, to));
+    s.undoable(t("Deleted “{name}”", { name: categoryName(title) }), (x) =>
+      removeCategory(x, title, to),
+    );
   }
   return (
     <section className="stack categories">
-      <h2>Categories</h2>
+      <h2>{t("Categories")}</h2>
       <p className="hint-text">
-        Categories group the entries of this project. Renaming one updates every
-        entry in it. The person button marks categories that hold characters, so
-        the assistant and dialogue tools treat their entries as people.
+        {t(
+          "Categories group the entries of this project. Renaming one updates every entry in it. The person button marks categories that hold characters, so the assistant and dialogue tools treat their entries as people.",
+        )}
       </p>
-      <ol className="arrange" aria-label="Categories">
+      <ol className="arrange" aria-label={t("Categories")}>
         {list.map((c, i) => {
-          const n = used(c.title),
+          const name = categoryName(c.title),
+            n = used(c.title),
             cast = isCharacter({ category: c.title });
           return (
             <li key={c.title}>
               <div className="arrange-row">
                 <input
-                  aria-label={"Name of " + c.title}
-                  defaultValue={c.title}
+                  aria-label={t("Name of {name}", { name })}
+                  defaultValue={name}
                   maxLength={60}
                   disabled={viewer}
                   onBlur={(e) => void rename(c.title, e.target)}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
-                    if (e.key === "Escape") e.currentTarget.value = c.title;
+                    if (e.key === "Escape") e.currentTarget.value = name;
                     if (e.key === "Enter" || e.key === "Escape") {
                       e.preventDefault();
                       e.currentTarget.blur();
                     }
                   }}
                 />
-                <small className="arrange-count" title={entries(n)}>
-                  {n}
-                  <span className="sr-only">
-                    {n === 1 ? " entry" : " entries"}
-                  </span>
+                <small
+                  className="arrange-count"
+                  title={plural(n, { one: "{n} entry", other: "{n} entries" })}
+                >
+                  <T
+                    text={{
+                      one: "{n}<1> entry</1>",
+                      other: "{n}<1> entries</1>",
+                    }}
+                    n={n}
+                    parts={{ 1: <span className="sr-only" /> }}
+                  />
                 </small>
                 <button
                   className="icon"
-                  title={c.title + " holds characters"}
-                  aria-label={c.title + " holds characters"}
+                  title={t("{name} holds characters", { name })}
+                  aria-label={t("{name} holds characters", { name })}
                   aria-pressed={cast}
                   disabled={viewer}
                   onClick={() =>
@@ -162,7 +185,7 @@ export function Categories({ s }: { s: Studio }) {
                   <UserRound />
                 </button>
                 <Reorder
-                  name={c.title}
+                  name={name}
                   index={i}
                   count={list.length}
                   disabled={viewer}
@@ -170,8 +193,8 @@ export function Categories({ s }: { s: Studio }) {
                 />
                 <button
                   className="icon danger"
-                  title={"Delete " + c.title}
-                  aria-label={"Delete " + c.title}
+                  title={t("Delete {name}", { name })}
+                  aria-label={t("Delete {name}", { name })}
                   aria-expanded={n ? removing === c.title : undefined}
                   disabled={viewer || (n > 0 && list.length < 2)}
                   onClick={() => {
@@ -186,7 +209,10 @@ export function Categories({ s }: { s: Studio }) {
               {removing === c.title && n > 0 && (
                 <div className="arrange-form flow">
                   <label className="inline-label">
-                    Move {entries(n)} to
+                    {plural(n, {
+                      one: "Move {n} entry to",
+                      other: "Move {n} entries to",
+                    })}
                     <select
                       autoFocus
                       value={target}
@@ -195,17 +221,19 @@ export function Categories({ s }: { s: Studio }) {
                       {list
                         .filter((x) => x !== c)
                         .map((x) => (
-                          <option key={x.title}>{x.title}</option>
+                          <option key={x.title} value={x.title}>
+                            {categoryName(x.title)}
+                          </option>
                         ))}
                     </select>
                   </label>
                   <div className="grow" />
-                  <button onClick={() => remove("")}>Cancel</button>
+                  <button onClick={() => remove("")}>{t("Cancel")}</button>
                   <button
                     className="danger"
                     onClick={() => drop(c.title, target)}
                   >
-                    Move and delete
+                    {t("Move and delete")}
                   </button>
                 </div>
               )}
@@ -225,18 +253,20 @@ export function Categories({ s }: { s: Studio }) {
       >
         <input
           className="grow"
-          aria-label="New category"
-          placeholder="New category, for example Magic or Timeline"
+          aria-label={t("New category")}
+          placeholder={t("New category, for example Magic or Timeline")}
           maxLength={60}
           value={name}
           disabled={viewer}
           onChange={(e) => setName(e.target.value)}
         />
         <button disabled={viewer || !name.trim() || taken}>
-          <Plus /> Add category
+          <Plus /> {t("Add category")}
         </button>
       </form>
-      {taken && <small role="status">That category is already listed.</small>}
+      {taken && (
+        <small role="status">{t("That category is already listed.")}</small>
+      )}
     </section>
   );
 }

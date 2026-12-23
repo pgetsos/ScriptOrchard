@@ -55,14 +55,16 @@ export function sceneElements(scene: Body): Element[] {
 // One place decides what an act, chapter or scene without a title is called,
 // so a chapter has the same number in every format.
 
-const label = (title: string) => cleanText(title).replace(/\s+/g, " ").trim();
+/** A title in one line, or nothing. */
+export const titleOf = ({ title }: { title: string }) =>
+  cleanText(title).replace(/\s+/g, " ").trim();
 export const actName = (act: Pick<Act, "title">, index: number) =>
-  label(act.title) || "Act " + (index + 1);
+  titleOf(act) || "Act " + (index + 1);
 /** `n` counts chapters through the whole manuscript, as outline() does. */
 export const chapterName = (chapter: Pick<Chapter, "title">, n: number) =>
-  label(chapter.title) || "Chapter " + n;
+  titleOf(chapter) || "Chapter " + n;
 export const sceneName = (scene: Pick<Scene, "title">, index: number) =>
-  label(scene.title) || "Scene " + (index + 1);
+  titleOf(scene) || "Scene " + (index + 1);
 
 export type BookChapter = {
   chapter: Chapter;
@@ -92,18 +94,17 @@ export function structure(
   let n = 0;
   return p.acts.map((act, i) => ({
     act,
-    ...(p.acts.length > 1 || label(act.title)
+    ...(p.acts.length > 1 || titleOf(act)
       ? {
-          name: label(act.title) || numbered?.act(i + 1) || actName(act, i),
+          name: titleOf(act) || numbered?.act(i + 1) || actName(act, i),
         }
       : {}),
     chapters: act.chapters.map((chapter) => ({
       chapter,
       n: ++n,
-      name:
-        label(chapter.title) || numbered?.chapter(n) || chapterName(chapter, n),
+      name: titleOf(chapter) || numbered?.chapter(n) || chapterName(chapter, n),
     })),
   }));
 }
 export const bookTitle = (p: Pick<Project, "title">) =>
-  label(p.title) || "Untitled";
+  titleOf(p) || "Untitled";

@@ -354,7 +354,8 @@
 }
 .book-turn {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row wrap;
+  width: 100%;
   gap: 12px;
   padding-top: 48px;
   font-family: "Inter Variable", system-ui, sans-serif;

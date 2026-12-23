@@ -49,7 +49,7 @@ export function Insights({ s }: { s: Studio }) {
             className="secondary"
             onClick={() => s.open("Writing statistics")}
           >
-            Your writing days, streaks and sprints
+            {t("Your writing days, streaks and sprints")}
           </button>
           <details>
             <summary>{t("Daily totals")}</summary>

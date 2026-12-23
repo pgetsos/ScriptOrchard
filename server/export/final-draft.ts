@@ -6,6 +6,7 @@ import {
   type Element,
   type Kind,
 } from "../../shared/script.ts";
+import { notices } from "../../shared/exports.ts";
 import type { Scene } from "../../shared/model.ts";
 import { lines, notInScripts, type Edition } from "./edition.ts";
 import { capitals } from "./language.ts";
@@ -222,12 +223,6 @@ export function finalDraftFile(e: Edition) {
   );
   return {
     data,
-    notice: [
-      named &&
-        "Final Draft has scenes only, so the names of acts and chapters are not in this file.",
-      notInScripts(e),
-    ]
-      .filter(Boolean)
-      .join(" "),
+    notice: [named && notices.names, notInScripts(e)].filter(Boolean).join(" "),
   };
 }

@@ -9,6 +9,7 @@ import { request as tlsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { isPrivate } from "./network.ts";
+import { connection } from "../shared/connection.ts";
 import { problem } from "../shared/message.ts";
 
 /** A request that was not sent or got no answer, in words for the owner. */
@@ -138,25 +139,20 @@ const within = <T>(work: Promise<T>, ms: number, late: Error) => {
     }),
   ]).finally(() => clearTimeout(timer));
 };
-// i18n
 const reasons: Record<string, string> = {
-  ECONNREFUSED: "Nothing answers at {host}. Check the address and port.",
-  ENOTFOUND: "The name {host} is not known. Check the address.",
-  EAI_AGAIN: "The name {host} could not be looked up. Try again later.",
-  ECONNRESET: "{host} ended the connection too early.",
-  EPIPE: "{host} ended the connection too early.",
-  EHOSTUNREACH: "{host} can’t be reached from this server.",
-  ENETUNREACH: "{host} can’t be reached from this server.",
-  ETIMEDOUT: "{host} did not answer in time.",
-  CERT_HAS_EXPIRED: "The certificate of {host} has expired.",
-  DEPTH_ZERO_SELF_SIGNED_CERT:
-    "The certificate of {host} is not signed by a known authority.",
-  SELF_SIGNED_CERT_IN_CHAIN:
-    "The certificate of {host} is not signed by a known authority.",
-  UNABLE_TO_VERIFY_LEAF_SIGNATURE:
-    "The certificate of {host} is not signed by a known authority.",
-  ERR_TLS_CERT_ALTNAME_INVALID:
-    "The certificate belongs to another name than {host}.",
+  ECONNREFUSED: connection.refused,
+  ENOTFOUND: connection.unknown,
+  EAI_AGAIN: connection.lookup,
+  ECONNRESET: connection.ended,
+  EPIPE: connection.ended,
+  EHOSTUNREACH: connection.unreachable,
+  ENETUNREACH: connection.unreachable,
+  ETIMEDOUT: connection.late,
+  CERT_HAS_EXPIRED: connection.expired,
+  DEPTH_ZERO_SELF_SIGNED_CERT: connection.unsigned,
+  SELF_SIGNED_CERT_IN_CHAIN: connection.unsigned,
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: connection.unsigned,
+  ERR_TLS_CERT_ALTNAME_INVALID: connection.otherName,
 };
 function explain(error: unknown, host: string) {
   if (error instanceof OutboundError) return error;
@@ -165,12 +161,8 @@ function explain(error: unknown, host: string) {
   const why = reason
     ? problem(reason, { host }, OutboundError)
     : code
-      ? problem(
-          "The connection to {host} failed. ({code})",
-          { host, code },
-          OutboundError,
-        )
-      : problem("The connection to {host} failed.", { host }, OutboundError);
+      ? problem(connection.failedCode, { host, code }, OutboundError)
+      : problem(connection.failed, { host }, OutboundError);
   why.cause = error;
   return why;
 }
@@ -190,11 +182,7 @@ export function outbound(
       : await within(
           lookup(host, { all: true }),
           10000,
-          problem(
-            "The name {host} could not be looked up in time.",
-            { host },
-            OutboundError,
-          ),
+          problem(connection.slowLookup, { host }, OutboundError),
         ).catch((error) => {
           throw explain(error, host);
         });
@@ -202,17 +190,9 @@ export function outbound(
     // One harmless address among several must not vouch for the others.
     const kinds = found.map(({ address }) => reach(address));
     if (kinds.includes("never"))
-      throw problem(
-        "{host} leads to an address that is never used for such a service.",
-        { host },
-        OutboundError,
-      );
+      throw problem(connection.never, { host }, OutboundError);
     if (kinds.includes("private") && !allowPrivate)
-      throw problem(
-        "{host} is on a private network. Allow private addresses if this service is yours.",
-        { host },
-        OutboundError,
-      );
+      throw problem(connection.private, { host }, OutboundError);
     if (url.protocol === "http:" && kinds.includes("public"))
       throw new OutboundError(
         "Use an https address. Plain http is only possible on a private network.",
@@ -271,11 +251,7 @@ export function outbound(
               { headers } = res;
             // Whoever says yes before the end cannot have the whole file.
             if (stream && sent < size && status >= 200 && status < 300)
-              throw problem(
-                "{host} did not take the whole file.",
-                { host },
-                OutboundError,
-              );
+              throw problem(connection.partly, { host }, OutboundError);
             if (ask.receive && status >= 200 && status < 300) {
               await ask.receive(res);
               if (!res.complete)

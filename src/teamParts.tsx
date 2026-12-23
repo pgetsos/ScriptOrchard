@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import type { GivenRole } from "../server/access";
+import { t } from "./i18n";
 
 // What the parts of the Team page share.
 
 /** A project whose people this person looks after. */
 export type Managed = { id: string; title: string; role: string };
-export const roleNames: Record<GivenRole, string> = {
-  viewer: "Viewer",
-  commenter: "Commenter",
-  editor: "Editor",
-  "co-owner": "Co-owner",
-};
+export const roles: GivenRole[] = ["viewer", "commenter", "editor", "co-owner"];
+const roleNames = (): Record<string, string> => ({
+  viewer: t("Viewer"),
+  commenter: t("Commenter"),
+  editor: t("Editor", {}, "role"),
+  "co-owner": t("Co-owner"),
+});
+/** What a role is called, or that somebody has none. */
+export const roleName = (role: string) => roleNames()[role] ?? t("No access");
 export const titleOf = (project: { title: string }) =>
-  project.title.trim() || "Untitled project";
+  project.title.trim() || t("Untitled project");
 
 /** The button that opens a form. Focus returns to it once its work is done. */
 export function useOpener() {
@@ -56,11 +60,11 @@ export function RolePicker({
       onChange={(e) => change(e.target.value)}
     >
       {none && <option value="none">{none}</option>}
-      {Object.entries(roleNames)
-        .filter(([role]) => owner || role !== "co-owner")
-        .map(([role, name]) => (
+      {roles
+        .filter((role) => owner || role !== "co-owner")
+        .map((role) => (
           <option key={role} value={role}>
-            {name}
+            {roleName(role)}
           </option>
         ))}
     </select>
@@ -79,12 +83,12 @@ export function NewLink({
 }) {
   const [copied, tell] = useState("");
   return (
-    <div className="team-link" role="group" aria-label="New link">
+    <div className="team-link" role="group" aria-label={t("New link")}>
       <p role="status">{about}</p>
       <div className="flow">
         <input
           readOnly
-          aria-label="Link"
+          aria-label={t("Link")}
           value={url}
           autoFocus
           onFocus={(e) => e.target.select()}
@@ -95,32 +99,26 @@ export function NewLink({
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(url);
-              tell("Copied.");
+              tell(t("Copied."));
             } catch {
               // Not every address may use the clipboard.
-              tell("Select the link and copy it.");
+              tell(t("Select the link and copy it."));
             }
           }}
         >
-          Copy link
+          {t("Copy link")}
         </button>
         <button type="button" onClick={done}>
-          Done
+          {t("Done")}
         </button>
       </div>
       <small>
-        This link is shown only once. Send it to one person, and not in public.
+        {t(
+          "This link is shown only once. Send it to one person, and not in public.",
+        )}
       </small>
       {copied && <small role="status">{copied}</small>}
     </div>
   );
 }
-/** A day in words, such as 21 January. */
-export const day = (time: number) =>
-  new Date(time).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "long",
-    ...(new Date(time).getFullYear() === new Date().getFullYear()
-      ? {}
-      : { year: "numeric" }),
-  });
+export { longDay as day } from "./dates";

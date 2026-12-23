@@ -24,20 +24,19 @@ import {
 } from "./comments";
 import { composing } from "./keys";
 import { ask } from "./ui";
+import { ago, date, fully } from "./dates";
+import { number, t } from "./i18n";
 
 // Conversations about the text. The workspace and the reading page share these.
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-function ago(time: number, now: number) {
-  const minutes = Math.round((time - now) / 60000);
-  if (minutes > -1) return "just now";
-  if (minutes > -60) return relative.format(minutes, "minute");
-  if (minutes > -1440) return relative.format(Math.round(minutes / 60), "hour");
+function since(time: number, now: number) {
+  const minutes = Math.round((now - time) / 60000);
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return ago(minutes, "minute");
+  if (minutes < 1440) return ago(Math.round(minutes / 60), "hour");
   const days = Math.round(minutes / 1440);
-  if (days > -45) return relative.format(days, "day");
-  return days > -330
-    ? relative.format(Math.round(days / 30), "month")
-    : new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
+  if (days < 45) return ago(days, "day");
+  return days < 330 ? ago(Math.round(days / 30), "month") : date(time);
 }
 /** When something was written. The full date shows on hover. */
 export function When({ at }: { at?: string }) {
@@ -49,14 +48,8 @@ export function When({ at }: { at?: string }) {
   const time = Date.parse(at ?? "");
   if (!time) return null;
   return (
-    <time
-      dateTime={at}
-      title={new Date(time).toLocaleString(undefined, {
-        dateStyle: "full",
-        timeStyle: "short",
-      })}
-    >
-      {ago(time, now)}
+    <time dateTime={at} title={fully(time)}>
+      {since(time, now)}
     </time>
   );
 }
@@ -101,7 +94,7 @@ export function Write({
       await go(body);
       change("");
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
       box.current?.focus();
     }
     wait(false);
@@ -150,7 +143,7 @@ export function Write({
         </button>
         {cancel && (
           <button type="button" onClick={cancel}>
-            Cancel
+            {t("Cancel")}
           </button>
         )}
       </div>
@@ -196,13 +189,15 @@ export function Thread({
     if (current) box.current?.scrollIntoView({ block: "nearest" });
   }, [current]);
   // A name or a quote can be long, and says enough after a few words.
-  const name = "Comment by " + (note.author || "a reader");
+  const name = note.author
+    ? t("Comment by {name}", { name: note.author })
+    : t("Comment by a reader");
   async function act(action: CommentAction) {
     fail("");
     try {
       await talk.send(action);
     } catch (e: any) {
-      fail(e.message);
+      fail(t(e));
     }
   }
   const answered = note.replies?.some((r) => !mine(r));
@@ -210,27 +205,37 @@ export function Thread({
     <>
       {mine(x) && (
         <button
-          aria-label={answer ? "Edit your reply" : "Edit your comment"}
+          aria-label={answer ? t("Edit your reply") : t("Edit your comment")}
           onClick={() => edit(x.id)}
         >
-          Edit
+          {t("Edit")}
         </button>
       )}
       {(rights.lead || (mine(x) && (answer || !answered))) && (
         <button
           aria-label={
-            (answer ? "Delete the reply by " : "Delete the comment by ") +
-            (x.author || "a reader")
+            x.author
+              ? t(
+                  answer
+                    ? "Delete the reply by {name}"
+                    : "Delete the comment by {name}",
+                  { name: x.author },
+                )
+              : answer
+                ? t("Delete the reply by a reader")
+                : t("Delete the comment by a reader")
           }
           onClick={async () => {
             if (
               await ask({
-                title: answer ? "Delete this reply?" : "Delete this comment?",
+                title: answer
+                  ? t("Delete this reply?")
+                  : t("Delete this comment?"),
                 body:
                   !answer && note.replies?.length
-                    ? "Its replies are deleted too. This can’t be undone."
-                    : "This can’t be undone.",
-                confirm: "Delete",
+                    ? t("Its replies are deleted too. This can’t be undone.")
+                    : t("This can’t be undone."),
+                confirm: t("Delete"),
                 danger: true,
               })
             )
@@ -241,7 +246,7 @@ export function Thread({
               });
           }}
         >
-          Delete
+          {t("Delete")}
         </button>
       )}
     </>
@@ -249,17 +254,19 @@ export function Thread({
   const part = (x: Part, answer?: string): ReactNode => (
     <>
       <div className="comment-head">
-        <strong dir="auto">{x.author || "Reader"}</strong>
+        <strong dir="auto">{x.author || t("Reader")}</strong>
         <When at={x.at} />
-        {!answer && fresh && <b className="new-mark">New</b>}
+        {!answer && fresh && (
+          <b className="new-mark">{t("New", {}, "comment")}</b>
+        )}
         {answer && editing !== x.id && (
           <span className="talk-tools">{tools(x, answer)}</span>
         )}
       </div>
       {editing === x.id ? (
         <Write
-          label="Edit comment"
-          action="Save"
+          label={t("Edit comment")}
+          action={t("Save")}
           value={x.body}
           focus
           cancel={() => edit("")}
@@ -284,7 +291,7 @@ export function Thread({
     <article
       ref={box}
       className="talk"
-      aria-label={fresh ? "New: " + name : name}
+      aria-label={fresh ? t("New: {name}", { name }) : name}
       data-current={current || undefined}
       data-resolved={note.resolved || undefined}
     >
@@ -293,7 +300,7 @@ export function Thread({
         (show ? (
           <button
             className="talk-quote"
-            title="Show in the text"
+            title={t("Show in the text")}
             onClick={show}
           >
             <span dir="auto">{note.quote}</span>
@@ -305,7 +312,7 @@ export function Thread({
         ))}
       {part(note)}
       {!!note.replies?.length && (
-        <ul className="talk-replies" aria-label="Replies">
+        <ul className="talk-replies" aria-label={t("Replies")}>
           {note.replies.map((r) => (
             <li key={r.id}>{part(r, r.id)}</li>
           ))}
@@ -313,8 +320,8 @@ export function Thread({
       )}
       {replying ? (
         <Write
-          label="Write a reply"
-          action="Reply"
+          label={t("Write a reply")}
+          action={t("Reply")}
           focus
           value={talk.drafts.get(note.id)?.body}
           keep={(body) =>
@@ -336,7 +343,7 @@ export function Thread({
         editing !== note.id && (
           <div className="talk-tools">
             {!note.resolved && (
-              <button onClick={() => reply(true)}>Reply</button>
+              <button onClick={() => reply(true)}>{t("Reply")}</button>
             )}
             {(rights.write || mine(note)) && (
               <button
@@ -344,9 +351,11 @@ export function Thread({
                   if (
                     !rights.write &&
                     !(await ask({
-                      title: "Resolve this comment?",
-                      body: "It leaves your list. The writers still see it and can open it again.",
-                      confirm: "Resolve",
+                      title: t("Resolve this comment?"),
+                      body: t(
+                        "It leaves your list. The writers still see it and can open it again.",
+                      ),
+                      confirm: t("Resolve"),
                     }))
                   )
                     return;
@@ -357,7 +366,7 @@ export function Thread({
                   });
                 }}
               >
-                {note.resolved ? "Reopen" : "Resolve"}
+                {note.resolved ? t("Reopen") : t("Resolve")}
               </button>
             )}
             {tools(note)}
@@ -387,7 +396,7 @@ export function NewComment({
   from,
   asked = 0,
   sent,
-  whole = "About the whole scene. Select text to comment on a passage.",
+  whole = t("About the whole scene. Select text to comment on a passage."),
   drop,
 }: {
   talk: Talk;
@@ -429,8 +438,8 @@ export function NewComment({
           {(held?.body || drop) && (
             <button
               className="icon"
-              title="Comment on the whole scene instead"
-              aria-label="Comment on the whole scene instead"
+              title={t("Comment on the whole scene instead")}
+              aria-label={t("Comment on the whole scene instead")}
               onClick={() => {
                 drop?.();
                 if (!held?.body) return;
@@ -448,8 +457,8 @@ export function NewComment({
       )}
       <Write
         key={scene + asked}
-        label="Add a comment"
-        action="Post"
+        label={t("Add a comment")}
+        action={t("Post")}
         focus={asked > 0}
         value={held?.body}
         keep={(body) => {
@@ -472,6 +481,14 @@ export function NewComment({
 }
 
 export type Filter = "Open" | "Resolved" | "Mine" | "New";
+/** The words of a filter are about comments, which matters in other languages. */
+const filterName = (name: Filter) =>
+  ({
+    Open: t("Open", {}, "comments"),
+    Resolved: t("Resolved", {}, "comments"),
+    Mine: t("Mine", {}, "comments"),
+    New: t("New", {}, "comments"),
+  })[name];
 /** Which comments to show, with how many there are of each. */
 export function Filters({
   all,
@@ -485,14 +502,18 @@ export function Filters({
   counts: Record<Filter, number>;
 }) {
   return (
-    <div className="comment-filters" role="group" aria-label="Show comments">
+    <div
+      className="comment-filters"
+      role="group"
+      aria-label={t("Show comments")}
+    >
       {all.map((name) => (
         <button
           key={name}
           aria-pressed={value === name}
           onClick={() => change(name)}
         >
-          {name} <small>{counts[name]}</small>
+          {filterName(name)} <small>{number(counts[name])}</small>
         </button>
       ))}
     </div>
