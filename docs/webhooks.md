@@ -2,8 +2,8 @@
 
 Script Orchard can tell another program when something happens: a chat gets a
 line when a chapter is finished, or your phone hears about a failed backup.
-The owner adds webhooks under **Settings, Server, Webhooks**. There are none at
-first, and up to 10 are possible.
+The owner adds webhooks under **Settings → Server → Webhooks**. There are none
+at first, and up to 10 are possible.
 
 ## Messages
 
@@ -34,9 +34,10 @@ A message is a `POST` request with JSON:
 
 Messages have titles, account names and numbers, but never the text of a scene
 or a comment. Somebody with a reader link appears in `by` with the name of the
-link and “(guest)”. Replies send nothing. A list names 200 things at most. Restoring or importing a
-version sends nothing. Ignore types and fields you don’t know, because new ones
-can appear.
+link and “(guest)”. Replies send nothing. A list names 200 things at most.
+Restoring or importing a version sends nothing. A scene that is saved while a
+message is on its way is in the next message. Ignore types and fields you
+don’t know, because new ones can appear.
 
 Answer with a status from 200 to 299 within 15 seconds and do longer work
 afterwards. The rest of the answer is ignored. Otherwise the server tries again

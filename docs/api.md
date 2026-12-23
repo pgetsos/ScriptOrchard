@@ -3,14 +3,15 @@
 Programs can read and write one project of your Script Orchard server: count
 words for a widget, copy scenes to another tool and back, or make an EPUB every
 night. The API is off until the owner turns on access tokens under
-**Settings, Server, Ways into the workspace**.
+**Settings → Server → Ways into the workspace**.
 
 [openapi.json](openapi.json) lists every address with its parameters and
 answers for tools that read OpenAPI 3.1. A test compares it with the server.
 
 ## Access tokens
 
-The owner and editors create tokens under **Settings, Account, Access tokens**.
+The owner, co-owners and editors create tokens under **Settings → Account →
+Access tokens**.
 A token has
 
 - one project,
@@ -79,8 +80,12 @@ removes these from the scene. The server removes HTML that the editor doesn’t
 know. While changes are tracked in a scene, what a program sends is a suggestion
 like any other edit.
 
-Earlier text stays in the project’s history like any other save, under your name and
-the name of the token. Automatic versions are thinned out with age, so create a
+Long Markdown is converted one text at a time. After a 503, wait as long as
+`Retry-After` says and try again. After a 422 the text is too long: send HTML,
+or split the scene.
+
+Earlier text stays in the project’s history like any other save, under your name
+and the name of the token. Automatic versions are thinned out with age, so create a
 snapshot before a large change.
 
 ## Errors and limits
@@ -95,9 +100,9 @@ Errors are JSON with a sentence for people: `{"error": "…"}`.
 | 404    | No such scene, entry or address in this project                         |
 | 409    | The scene changed since the revision you sent, or a shared draft is open |
 | 413    | The text is larger than the server accepts                              |
-| 422    | The file can’t be made from this manuscript                             |
+| 422    | The file can’t be made from this manuscript, or Markdown text is too long |
 | 429    | More than 600 reads, 120 writes or 30 exports in a minute               |
-| 503    | Too many exports at once. Wait as long as `Retry-After` says            |
+| 503    | Too much to convert at once. Wait as long as `Retry-After` says          |
 
 ## What stays the same
 

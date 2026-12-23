@@ -42,13 +42,14 @@ Press **Ctrl+K** (**Cmd+K** on Mac) to find a scene, Codex entry, dialogue line 
 ## What you can do
 
 - **Plan a book.** Arrange scene cards into chapters and acts. Follow plot threads, track pacing and see where a setup still needs a payoff.
-- **Write and revise.** Keep two scenes open side by side, save alternate drafts and compare revisions. Review spelling, repeated phrases and continuity.
+- **Write and revise.** Keep two scenes open side by side, add pictures and footnotes, save alternate drafts and compare revisions. Review spelling, repeated phrases and continuity, or have a chapter read aloud.
 - **Build a story bible.** Keep character portraits, relationships, locations and lore in the Codex. Pin places on maps, trace timelines and share entries across books in a series.
-- **Work with other writers.** Edit together, comment on passages and accept or reject tracked changes. Give readers view-only access.
-- **Deliver game dialogue.** Review translated CSV files before importing them. Use **Game → Deliver → Export** for game JSON with separate voice recordings, dialogue CSV or a Godot 4 add-on.
+- **Work with other people.** Edit together, discuss passages in comments and accept or reject tracked changes. Invite [co-owners, editors, commenters and viewers](GUIDE.md#work-with-other-people), or send beta readers a link to a reading page.
+- **Deliver game dialogue.** Send lines to translators as XLIFF, PO, Excel or CSV and review them on the way back. Use **Game → Deliver → Export** for game JSON with voice recordings, a Godot 4 add-on or Ink, Yarn and Twine files. Files for Unity and Unreal are a preview.
 - **Plan cutscenes.** Turn scenes and branching conversations into [storyboard JSON](docs/storyboard-v1.md). Refresh dialogue in a staged copy while preserving camera work, timing and routes.
 - **Write on a phone.** Open the workspace over HTTPS and choose **More → Install Script Orchard**. [Capture ideas and keep an encrypted offline draft](GUIDE.md#on-a-phone).
-- **Bring your work with you.** Import NovelCrafter Markdown archives, Word documents and Fountain screenplays. Export your manuscript or save a project backup.
+- **Bring your work with you.** Import Word, Scrivener, Final Draft, Fountain, Markdown and NovelCrafter files. [Export](GUIDE.md#export-a-manuscript) an e-book, a paperback, a standard manuscript or a screenplay, or save a project backup.
+- **Run your own server.** Sign in with passkeys, send encrypted backups to S3 or WebDAV storage, and connect other programs with the [API](docs/api.md) and [webhooks](docs/webhooks.md).
 
 ## Upgrading from 0.9.1
 
@@ -149,7 +150,7 @@ Open [the local editor](http://127.0.0.1:3000). Leave **Username** blank and use
 
 Use [Ollama](OPERATIONS.md#local-models) for local models, an [OpenAI-compatible API](OPERATIONS.md#openai-compatible-endpoints) such as LM Studio, llama.cpp, vLLM or OpenRouter, or connect a ChatGPT or Claude subscription with [Desktop Bridge](packaging/BRIDGE.md). The bridge runs the signed-in Codex or Claude Code CLI on your computer. It can also sync a local Godot project.
 
-Open **Settings → AI → Connect AI** to configure a provider. The request meter estimates how many tokens the prompt and selected context will use before you send them.
+Open **Settings → AI** to configure a provider. The request meter estimates how many tokens the prompt and selected context will use before you send them.
 
 - **On the bridge computer**, choose **Open workspace** from the tray and sign in as owner.
 - **On a phone, another computer or the server website**, [pair the bridge over SSH](OPERATIONS.md#pair-a-computer-for-remote-ai) once. Keep the computer awake and the bridge running. Use the regular workspace address, sign in as owner and choose **Assistant → Refresh models**. Keep the bridge port private.
@@ -170,7 +171,7 @@ The Windows installers for Desktop 1.0 RC2 and Desktop Bridge v0.12.0 are unsign
 
 ## Documentation
 
-[Writing and game design](GUIDE.md) · [Game roadmap](docs/game-roadmap.md) · [Hosting and backups](OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Writing and game design](GUIDE.md) · [Game roadmap](docs/game-roadmap.md) · [Hosting and backups](OPERATIONS.md) · [API](docs/api.md) · [Webhooks](docs/webhooks.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License
 

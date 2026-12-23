@@ -75,7 +75,7 @@ Right-click the icon for the installed version, server connection, ChatGPT and C
 On Windows the tray uses .NET Framework 4.8. Use `ScriptOrchard-DesktopBridge.cmd` for command-line options. Linux desktops need Python 3, PyGObject, GTK 3 and a tray host. On Debian or Ubuntu install `python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1`. The bridge falls back to a status window if a tray is unavailable, or console mode without GTK or a graphical session.
 
 - The desktop and managed console check the packaged GitHub repository for its latest stable release at startup and every 24 hours. **Check for updates** also works on demand. Public releases need no GitHub account. For private repositories, sign into GitHub CLI and set `"githubCli": true` in your settings. This permits fallback to the CLI when anonymous access is refused. No workspace data is sent to GitHub.
-- **Update now** downloads the matching x64 archive. **Install updates automatically** is off by default. When enabled it installs only if the workspace reports that exact version. Unknown or different server versions produce a warning. Finish pending requests and save your work before updating. Manual updates can still be selected if the server is a different version.
+- **Update now** downloads the archive for your system. **Install updates automatically** is off by default. When enabled it installs only if the workspace reports that exact version. Unknown or different server versions produce a warning. Finish pending requests and save your work before updating. Manual updates can still be selected if the server is a different version.
 - Downloads are compared with the release `SHA256SUMS` and any GitHub asset digest. A build that contains `app/packaging/update-key.pub` also requires a valid signature from the holder of that key and refuses anything else, including an older version offered as new. Without this file the tray says **updates are not signed**, and the checks trust the GitHub publisher alone. The candidate runs in a separate folder. If it cannot start, connect or pass its initial health check, the manager restores the previous worker. A failed automatic installation needs a manual retry for that release.
 - After you install a newer package, that version runs, even if an older in-app update is still there. Left-overs of interrupted updates are removed at the next start.
 - Keep the original folder, including its hidden `.updates` directory. The top-level `bridge.json`, token file, CLI logins and server-specific job data stay in place. Reopen the editor after updating. Quit and reopen the same launcher to use updated tray controls.
@@ -83,7 +83,7 @@ On Windows the tray uses .NET Framework 4.8. Use `ScriptOrchard-DesktopBridge.cm
 
 ## Limit your subscription prompts
 
-The tray and **Settings → Connect AI** show how many prompts went to Codex and Claude today, from this computer and from a paired website together. Choose **Pause subscription prompts** to refuse new ones until you resume. A reply that is already running finishes. The pause also holds after a restart.
+The tray and **Settings → AI** show how many prompts went to Codex and Claude today, from this computer and from a paired website together. Choose **Pause subscription prompts** in the tray, or **Pause prompts** in Settings, to refuse new ones until you resume. A reply that is already running finishes. The pause also holds after a restart.
 
 To set a daily limit, add `"dailyPrompts": 50` to `bridge.json` and restart the bridge. The count starts again at midnight. `0` means no limit. Ollama is not counted.
 
@@ -110,9 +110,9 @@ Use `--check` to verify the server without starting a browser. Use `--help` for 
 For the local workspace alone, choose **Open workspace** and sign in as owner. To use the same subscription from the server website or an installed web app, pair the bridge once.
 
 1. Use version 0.8.1 or later on both ends. Ask the server administrator to enable `DESKTOP_COMPUTE=1`. Use a trusted SSH connection with `appUrl` empty. The browser port can be changed independently of the SSH tunnel on port 3018.
-2. With the latest matching server and bridge builds, choose **Open workspace** from the tray, sign in as owner and open **Settings → Connect AI → Pair subscriptions**. The bridge finds the Docker container by its published port over SSH, verifies its key and saves `subscriptions.key` in its own data folder. The SSH account needs existing Docker access. For other setups use the manual instructions in OPERATIONS.md.
+2. With the latest matching server and bridge builds, choose **Open workspace** from the tray, sign in as owner and open **Settings → AI → Pair subscriptions**. The bridge finds the Docker container by its published port over SSH, verifies its key and saves `subscriptions.key` in its own data folder. The SSH account needs existing Docker access. For other setups use the manual instructions in OPERATIONS.md.
 3. For unattended setup on a trusted host, set `"autoPairSubscriptions": true` in `bridge.json` alongside the saved SSH host and port. Restart the bridge. This option defaults to off and runs only when the subscriptions file is absent. Existing keys are never replaced. Ollama and backups stay separate.
-4. Start the bridge and keep the computer awake. On the website, sign in as owner. Open **Settings → Connect AI → Recheck** and look for **Paired computer via SSH**. In **Assistant**, refresh models and try a short prompt. Other writers cannot use your subscriptions.
+4. Start the bridge and keep the computer awake. On the website, sign in as owner. Open **Settings → AI → Recheck** and look for **Paired computer via SSH**. In **Assistant**, refresh models and try a short prompt. Other writers cannot use your subscriptions.
 
 The website can submit prompts using your subscription. Pair only a server you trust. Your provider credentials stay on this computer. Set a [daily limit](#limit-your-subscription-prompts) if you want one. Never expose the local bridge port. To stop sharing, turn off automatic pairing, quit the bridge, remove the local `subscriptions.key` and restart the bridge.
 
@@ -151,7 +151,7 @@ Replace the example address with your server. To test a command-line URL use `--
 
 By default, the server requires the workspace login, including any configured two-step verification. The Desktop Bridge listens on 127.0.0.1 and checks browser origin and host. Only owners can run local subscription tools. SSH additionally requires a trusted key.
 
-For a **dedicated server accessed only through bridges**, set `WRITER_BRIDGE_TOKEN` on the server to a unique random token. For example, generate 32 random bytes with `openssl rand -hex 32`. Restart the server. **This blocks direct browser API access**, including the regular sign-in form, and other API clients without the token. Leave it unset for mixed browser and bridge access.
+For a **dedicated server accessed only through bridges**, set `WRITER_BRIDGE_TOKEN` on the server to a unique random token. For example, generate 32 random bytes with `openssl rand -hex 32`. Restart the server. **This blocks direct browser API access**, including the regular sign-in form, and other API clients without the token. [Access tokens](https://github.com/pgetsos/ScriptOrchard/blob/master/docs/api.md) don’t work on such a server. Leave it unset for mixed browser and bridge access.
 
 Save the same value alone in a private file on the bridge computer. Set `"tokenFile": "C:/Users/author/bridge.key"` or `"tokenFile": "/home/author/.config/orchard/bridge.key"` in your settings. Restrict the file to your OS account. Relative paths resolve beside the launcher. Use a different token per server. Never include a password, provider credential or Docker token. The token is sent as an Authorization header only to the configured API. It does not replace the workspace login. To rotate it, replace it at both ends and restart both processes. Keep settings, private files and local data out of release archives.
 
@@ -161,9 +161,10 @@ From the installation folder, run `.\ScriptOrchard-DesktopBridge.cmd --check` on
 
 - **CLI not found** means the executable could not be located. Install the native CLI or set the executable path below.
 - **Sign in required** means you should check `codex login status` or `claude auth status` in your own terminal. Use `codex login` with ChatGPT or `claude auth login` with a Claude subscription.
+- **Update needed** means that the installed Codex would offer the model tools, such as commands on your computer. Script Orchard checks this before the first prompt and sends nothing until you update Codex.
 - **Connected** means the CLI reported the expected account type. Availability of specific models, credits and quotas is determined by the provider. A failed check can also mean that the CLI is out of date or timed out.
 
-After signing in at the Desktop Bridge address, open **Settings → Connect AI → Recheck**. Codex usage windows appear when available. Claude account limits may require checking the provider directly.
+After signing in at the Desktop Bridge address, open **Settings → AI → Recheck**. Codex usage windows appear when available. Claude account limits may require checking the provider directly.
 
 ## Optional integrations
 
