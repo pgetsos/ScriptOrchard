@@ -2,7 +2,7 @@
 
 ## Local development
 
-Use Node.js 24.13+ and npm. Run `npm ci`, `npm run setup`, `npm run build` and `npm start`. The app serves the built frontend. Rebuild after UI changes and restart Node after server changes. For an isolated workspace, set `DATA_DIR` to an empty directory outside your checkout and use a temporary password.
+Use Node.js 26.13+ and npm. Run `npm ci`, `npm run setup`, `npm run build` and `npm start`. The app serves the built frontend. Rebuild after UI changes and restart Node after server changes. For an isolated workspace, set `DATA_DIR` to an empty directory outside your checkout and use a temporary password.
 
 - `src/` contains the React editor, styles and Godot runtime. `src/game/` has one file per Game page, and `src/parts.ts` lists the pages and panels that load on demand.
 - `server/` contains the API, schema, SQLite migrations, imports, exports and AI context builder.
@@ -70,7 +70,7 @@ Use plain source files and keep personal configuration outside the tracked tree.
 
 ## Build standalone Desktop
 
-Use Node.js 24 and run `npm ci`, `npm run build` and `node --test tests/standalone.test.ts`. The integration test creates a temporary local workspace and checks that edits survive a restart and that requests from outside the window are denied.
+Use Node.js 26 and run `npm ci`, `npm run build` and `node --test tests/standalone.test.ts`. The integration test creates a temporary local workspace and checks that edits survive a restart and that requests from outside the window are denied.
 
 Dispatch [Build standalone Desktop candidate](.github/workflows/desktop.yml) on the intended commit. The standalone version comes from `desktopVersion` in `packaging/standalone/policy.json`. Keep the Flatpak release metadata in sync. The workflow takes Node.js from `packaging/runtime.mjs` and Electron from `packaging/standalone/electron.mjs`, both with pinned hashes, then runs `npm run stage:desktop` on Windows and Linux. Each job tests the packaged app in a temporary profile. Try the artifacts of a run before you tag its commit. They include the per-user Windows installer, DEB, RPM, Flatpak, AppImage and matching source ZIP.
 

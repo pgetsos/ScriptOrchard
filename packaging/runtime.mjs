@@ -19,7 +19,7 @@ import { pipeline } from "node:stream/promises";
 import { unzipSync } from "fflate";
 import * as tar from "tar";
 
-export const node = "24.24.0";
+export const node = "26.15.1";
 const entry = (target, sha256) => ({
   file: "node-v" + node + "-" + target,
   sha256,
@@ -27,23 +27,23 @@ const entry = (target, sha256) => ({
 export const runtimes = {
   "windows-x64": entry(
     "win-x64.zip",
-    "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
+    "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
   ),
   "linux-x64": entry(
     "linux-x64.tar.gz",
-    "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
+    "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd",
   ),
   "linux-arm64": entry(
     "linux-arm64.tar.gz",
-    "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
+    "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5",
   ),
   "macos-arm64": entry(
     "darwin-arm64.tar.gz",
-    "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+    "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515",
   ),
   "macos-x64": entry(
     "darwin-x64.tar.gz",
-    "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
+    "e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32",
   ),
 };
 /** Tested and published with every release. The others are experimental. */

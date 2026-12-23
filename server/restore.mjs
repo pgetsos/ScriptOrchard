@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks and opens the encrypted copies that Script Orchard sends to other
-// storage. It needs Node.js 24 and nothing else, so this one file and the
+// storage. It needs Node.js 24 or later and nothing else, so this one file and the
 // passphrase are enough when the server is gone.
 //
 //   node restore.mjs check FILE          reads all of it and writes nothing

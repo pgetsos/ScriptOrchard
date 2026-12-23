@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.13"
+    "node": ">=26.13"
   },
   "scripts": {
     "build": "tsc --noEmit && vite build && node ci/size.mjs && node server/offline.mjs && node server/fonts.mjs && node server/thesaurus.mjs && node server/source.mjs",
@@ -85,7 +85,7 @@
     "@tiptap/starter-kit": "^3.35.2",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "@types/nspell": "^2.1.6",
     "@types/pdfkit": "^0.17.7",

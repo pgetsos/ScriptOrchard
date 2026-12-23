@@ -118,7 +118,7 @@ docker compose run --rm writer node server/restore.mjs /import/FILE.sorchbk /dat
 docker compose up -d writer
 ```
 
-The database that was there is kept as `writer.sqlite.before-` and the time. The command ends all sign-ins and visits through reader links. People and their passwords, reader links, invitations and access tokens are as they were when the backup was made, so remove what has ended since. Spaces around the passphrase don’t matter. Start with the `WRITER_PASSWORD` from the time of the backup. On another server, off-site copies and webhooks stay paused until the owner saves them again. The README example has no `/import` folder. Add `- ./import:/import:ro` to its volumes first, with `:ro,z` where SELinux is on. `restore.mjs` also runs alone with Node.js 24: `node restore.mjs FILE DATA_FOLDER`.
+The database that was there is kept as `writer.sqlite.before-` and the time. The command ends all sign-ins and visits through reader links. People and their passwords, reader links, invitations and access tokens are as they were when the backup was made, so remove what has ended since. Spaces around the passphrase don’t matter. Start with the `WRITER_PASSWORD` from the time of the backup. On another server, off-site copies and webhooks stay paused until the owner saves them again. The README example has no `/import` folder. Add `- ./import:/import:ro` to its volumes first, with `:ro,z` where SELinux is on. `restore.mjs` also runs alone with Node.js 24 or later: `node restore.mjs FILE DATA_FOLDER`.
 
 ### Webhooks
 

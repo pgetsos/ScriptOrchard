@@ -12,7 +12,7 @@ function readName(bytes: Uint8Array) {
 /** The files an archive lists, in its order. Folders are left out. */
 function* listed(archive: Buffer, maxFiles: number) {
   // The end record is 22 bytes plus a comment of up to 64 KB.
-  const end = archive.lastIndexOf("PK\x05\x06", undefined, "latin1");
+  const end = archive.lastIndexOf("PK\x05\x06");
   if (end < 0 || archive.length - end < 22) throw Error("Not a ZIP archive");
   const count = archive.readUInt16LE(end + 10);
   if (count > maxFiles) throw Error("Too many files in the archive");

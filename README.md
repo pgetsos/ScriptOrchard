@@ -135,7 +135,7 @@ Your projects live in the `script-orchard-data` Docker volume. Keep it when upda
 
 ## Run from source
 
-Install Node.js 24.13 or later and npm. Clone this repository or extract the source ZIP from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). In the folder containing `package.json`, run the following commands.
+Install Node.js 26.13 or later and npm. Clone this repository or extract the source ZIP from [Releases](https://github.com/pgetsos/ScriptOrchard/releases/latest). In the folder containing `package.json`, run the following commands.
 
 ```sh
 npm ci
