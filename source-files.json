@@ -34,7 +34,6 @@
   "ci/deploy.sh",
   "ci/files.mjs",
   "ci/gate.sh",
-  "ci/i18n-left.json",
   "ci/i18n.mjs",
   "ci/listed.mjs",
   "ci/publish.sh",

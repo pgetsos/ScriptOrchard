@@ -3,18 +3,14 @@
 // code. Part of `npm run lint`.
 //
 //   node ci/i18n.mjs                 check
-//   node ci/i18n.mjs --left [files]  what is left to convert, line by line
 //   node ci/i18n.mjs --missing el    the texts a language lacks, as JSON
-//   node ci/i18n.mjs --write         sort the languages, drop texts that no
-//                                    code uses, shorten the list of what is left
-//   node ci/i18n.mjs --allow         let the list grow to what is left now. Only
-//                                    for work that began before there was t()
+//   node ci/i18n.mjs --write         sort the languages and drop texts that no
+//                                    code uses
 import { parseSync } from "vite";
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
-const localeFiles = "src/locales/*.json",
-  leftFile = "ci/i18n-left.json";
+const localeFiles = "src/locales/*.json";
 
 /** Texts that are the same in every language. */
 const names = new Set([
@@ -755,8 +751,9 @@ const json = (value) => JSON.stringify(value, null, 2) + "\n";
 
 function main(args) {
   const all = new Map(),
-    left = {},
     failures = [];
+  const withoutT = (file, { line, why, text }) =>
+    failures.push(`${file}:${line} ${why}: ${text}`);
   const files = [
     ...globSync("{src,shared,server}/**/*.{ts,tsx}"),
     ...beside,
@@ -774,7 +771,7 @@ function main(args) {
     const found = read(file, readFileSync(file, "utf8"));
     for (const [key, use] of found.keys)
       if (!all.has(key)) all.set(key, use.line ? use : { line: use, file });
-    if (found.left.length) left[file] = found.left;
+    for (const x of found.left) withoutT(file, x);
     for (const x of found.wrong)
       failures.push(
         `${file}:${x.line} ${x.why}${x.text ? ": " + JSON.stringify(x.text) : ""}`,
@@ -789,19 +786,11 @@ function main(args) {
   }
   for (const file of globSync("src/**/*.css")) {
     const found = readStyles(readFileSync(file, "utf8"));
-    if (found.length) left[file] = found;
+    for (const x of found) withoutT(file, x);
   }
 
   const option = (name) =>
     args.includes(name) ? (args[args.indexOf(name) + 1] ?? "") : undefined;
-  if (option("--left") !== undefined) {
-    const only = args.slice(args.indexOf("--left") + 1);
-    for (const [file, list] of Object.entries(left))
-      if (!only.length || only.some((x) => file.startsWith(x)))
-        for (const x of list)
-          console.log(`${file}:${x.line} ${x.why}: ${x.text}`);
-    return;
-  }
   const lacking = option("--missing");
   if (lacking !== undefined) {
     const { missing } = compare(all, lacking, texts[lacking] ?? {});
@@ -822,28 +811,7 @@ function main(args) {
     return;
   }
 
-  const allowed = JSON.parse(readFileSync(leftFile, "utf8"));
-  const allow = args.includes("--allow"),
-    write = allow || args.includes("--write");
-  const next = {};
-  for (const file of new Set([...Object.keys(allowed), ...Object.keys(left)])) {
-    const now = left[file]?.length ?? 0,
-      most = allow ? now : (allowed[file] ?? 0);
-    if (now > most) {
-      failures.push(
-        `${file} has ${now} texts without t(), at most ${most} are allowed. See node ci/i18n.mjs --left ${file}`,
-      );
-      if (!most)
-        for (const x of left[file])
-          failures.push(`  line ${x.line} ${x.why}: ${x.text}`);
-    } else if (now < most && !write)
-      failures.push(
-        `${file} has ${now} texts left instead of ${most}. Run node ci/i18n.mjs --write`,
-      );
-    if (Math.min(now, most)) next[file] = Math.min(now, most);
-  }
-  if (write) writeFileSync(leftFile, json(sorted(next)));
-
+  const write = args.includes("--write");
   for (const [code, language] of Object.entries(texts)) {
     const file = `src/locales/${code}.json`;
     const { problems, missing, unused } = compare(all, code, language);
@@ -868,16 +836,12 @@ function main(args) {
         );
     }
   }
-  const total = Object.values(next).reduce((n, x) => n + x, 0);
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exitCode = 1;
   } else
     console.log(
-      `${all.size} texts in ${Object.keys(texts).length + 1} languages.` +
-        (total
-          ? ` ${total} still to convert in ${Object.keys(next).length} files.`
-          : ""),
+      `${all.size} texts in ${Object.keys(texts).length + 1} languages.`,
     );
 }
 if (import.meta.main) main(process.argv.slice(2));
