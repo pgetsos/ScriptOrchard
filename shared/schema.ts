@@ -199,6 +199,19 @@ export const gameSchema = z
         }),
       ),
     ),
+    // The names of speakers in other languages. `text` is the name as the
+    // lines have it.
+    speakers: z
+      .array(
+        z.object({
+          id: text,
+          text,
+          translations: z.record(text, text),
+          approvals,
+          translatedFrom: z.record(text, text).optional(),
+        }),
+      )
+      .optional(),
   })
   .refine((g) => {
     const ids = [

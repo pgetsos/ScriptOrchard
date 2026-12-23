@@ -72,7 +72,7 @@ func render() -> void:
     var line: Dictionary = story.current(locale)
     note(story.consequence)
     note(story.reward)
-    note(line.get("speaker", ""))
+    note(line.get("speaker_name", ""))
     note(line.get("text", ""))
     speak(line)
     var focus: Button

@@ -5,7 +5,7 @@ import { freshGame, isAuto } from "../../shared/game";
 import {
   applyTranslations,
   languageTag,
-  planTranslations,
+  planImport,
   type TranslationPlan,
 } from "../../shared/localization";
 import { approve, review } from "../../shared/production";
@@ -13,105 +13,10 @@ import type { Studio } from "../store";
 import { notify } from "../ui";
 import { Virtual } from "../Virtual";
 import type { Edit } from "./edit";
-/** Preview a translated Dialogue CSV before changing any translation. */
-function TranslationImport({
-  name,
-  plan,
-  readOnly,
-  apply,
-  cancel,
-}: {
-  name: string;
-  plan: TranslationPlan;
-  readOnly: boolean;
-  apply: () => void;
-  cancel: () => void;
-}) {
-  const added = plan.changes.filter((c) => c.kind === "new").length;
-  const outdated = plan.changes.filter((c) => c.outdated).length;
-  const shown = plan.changes.slice(0, 200);
-  return (
-    <section className="translation-import" aria-label="Translation import">
-      <h3>Review {name}</h3>
-      <p role="status">
-        {added} new · {plan.changes.length - added} changed · {plan.unchanged}{" "}
-        unchanged · {plan.unknown.length} unknown{" "}
-        {plan.unknown.length === 1 ? "ID" : "IDs"}
-        {plan.skipped > 0 &&
-          " · " +
-            plan.skipped +
-            (plan.skipped === 1 ? " handoff" : " handoffs") +
-            " skipped"}
-      </p>
-      <small>Languages: {plan.languages.join(", ")}</small>
-      {outdated > 0 && (
-        <small>
-          {outdated} {outdated === 1 ? "translation was" : "translations were"}{" "}
-          made from older source wording. Localization marks them for review.
-        </small>
-      )}
-      {plan.ignored.length > 0 && (
-        <small>Ignored columns: {plan.ignored.join(", ")}</small>
-      )}
-      {plan.duplicates.length > 0 && (
-        <small>
-          Ignored repeated rows for {plan.duplicates.length}{" "}
-          {plan.duplicates.length === 1 ? "ID" : "IDs"}.
-        </small>
-      )}
-      {plan.unknown.length > 0 && (
-        <details>
-          <summary>Unknown IDs ({plan.unknown.length})</summary>
-          <small>
-            These rows match no line or player choice and will be skipped.
-          </small>
-          <ul>
-            {plan.unknown.slice(0, 50).map((x, i) => (
-              <li key={i}>
-                <code>{x}</code>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {plan.changes.length > 0 ? (
-        <details open>
-          <summary>Changes ({plan.changes.length})</summary>
-          <div className="import-changes">
-            {shown.map((c) => (
-              <div key={c.id + "/" + c.language}>
-                <small>
-                  {c.language} · {c.kind === "new" ? "New" : "Changed"}
-                  {c.outdated && " · older source"} · {c.label.slice(0, 80)}
-                </small>
-                {c.before && <del>{c.before}</del>}
-                <ins>{c.after}</ins>
-              </div>
-            ))}
-            {plan.changes.length > shown.length && (
-              <small>
-                {plan.changes.length - shown.length} more not shown.
-              </small>
-            )}
-          </div>
-        </details>
-      ) : (
-        <p>Nothing to import. Every translation in the file already matches.</p>
-      )}
-      <div className="flow">
-        <button
-          className="primary"
-          disabled={readOnly || !plan.changes.length}
-          onClick={apply}
-        >
-          Apply {plan.changes.length}{" "}
-          {plan.changes.length === 1 ? "translation" : "translations"}
-        </button>
-        <button onClick={cancel}>Cancel import</button>
-      </div>
-    </section>
-  );
-}
+import { SpeakerNames } from "./SpeakerNames";
+import { TranslationImport } from "./TranslationImport";
+import { useLanding } from "./useLanding";
+import "./formats.css";
 /** Kept by the Game page, so the filters survive a visit to another tab. */
 export function useTranslationView() {
   const [translationSearch, searchTranslations] = useState(""),
@@ -171,6 +76,7 @@ export function Localization({
     setImportError,
   } = view;
   const csvPicker = useRef<HTMLInputElement>(null);
+  const opener = useLanding<HTMLButtonElement>(incoming ? "preview" : "");
   const translations = g.lines.flatMap((parent) =>
     [parent, ...parent.choices.filter((c) => !isAuto(c, parent))].map(
       (item) => ({ item, parent }),
@@ -238,18 +144,19 @@ export function Localization({
           </select>
         </label>
         <button
+          ref={opener}
           disabled={viewer || !g.lines.length}
           onClick={() => csvPicker.current?.click()}
         >
           <Upload />
-          Import translations (CSV)
+          Import translations
         </button>
         <input
           ref={csvPicker}
           hidden
-          aria-label="Translated Dialogue CSV"
+          aria-label="Translated file"
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.tsv,.txt,.xlsx,.xlf,.xliff,.po,text/csv"
           onChange={async (e) => {
             const input = e.currentTarget,
               file = input.files?.[0];
@@ -258,11 +165,14 @@ export function Localization({
             setImportError("");
             setIncoming(undefined);
             try {
-              if (file.size > 16 * 1024 * 1024)
-                throw Error("Choose a CSV file under 16 MiB.");
-              const plan = planTranslations(
+              const { largestFile, readTranslations } =
+                await import("../../shared/translation/files");
+              if (file.size > largestFile)
+                throw Error("Choose a file under 32 MiB.");
+              const bytes = new Uint8Array(await file.arrayBuffer());
+              const plan = planImport(
                 s.latest.current.game || freshGame(),
-                await file.text(),
+                readTranslations(bytes, lang),
               );
               setIncoming({ name: file.name, plan });
             } catch (err) {
@@ -278,24 +188,26 @@ export function Localization({
       )}
       {incoming && (
         <TranslationImport
+          key={incoming.name}
           name={incoming.name}
           plan={incoming.plan}
           readOnly={viewer}
           cancel={() => setIncoming(undefined)}
-          apply={() => {
-            const plan = incoming.plan;
+          apply={(changes) => {
             let applied = 0;
             s.undoable(
               "Imported " +
-                plan.changes.length +
-                (plan.changes.length === 1 ? " translation" : " translations"),
+                changes.length +
+                (changes.length === 1 ? " translation" : " translations"),
               (p) => {
-                applied = applyTranslations((p.game ??= freshGame()), plan);
+                applied = applyTranslations((p.game ??= freshGame()), {
+                  changes,
+                });
               },
             );
-            if (applied < plan.changes.length)
+            if (applied < changes.length)
               notify(
-                plan.changes.length -
+                changes.length -
                   applied +
                   " translations changed after the preview and were kept as they are.",
               );
@@ -312,6 +224,7 @@ export function Localization({
             " translated"
           : "Use a language code such as el, en or pt-BR."}
       </small>
+      <SpeakerNames g={g} lang={lang} viewer={viewer} edit={edit} />
       {results.length === 0 &&
         (translations.length ? (
           <p>No lines match these filters.</p>

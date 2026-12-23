@@ -29,7 +29,7 @@ func _init() -> void:
             "audio": "vo/a.default.wav", "takes": {"": {"audio": "vo/a.default.wav", "script": "Hello", "speaker": "Nell"}}},
         {"id": "b", "speaker": "Ivo", "text": "Changed after recording", "translations": {}, "choices": [],
             "audio": "vo/a.default.wav", "takes": {"": {"audio": "vo/a.default.wav", "script": "Old words", "speaker": "Ivo"}}},
-    ]}
+    ], "speakers": [{"id": "speaker:Nell", "text": "Nell", "translations": {"el": "Νελ"}}, 7]}
     var file := FileAccess.open(dir + "/game.json", FileAccess.WRITE)
     file.store_string(JSON.stringify(game))
     file.close()
@@ -40,6 +40,8 @@ func _init() -> void:
     check(line.voice == dir + "/vo/a.default.wav", "voice resolves beside game.json")
     var stream: AudioStream = runtime.load_voice(line.audio)
     check(stream is AudioStreamWAV and absf(stream.get_length() - 0.5) < 0.01, "loads the recording")
+    check(line.speaker_name == "Nell" and runtime.current("el").speaker_name == "Νελ" and runtime.current("el").speaker == "Nell", "speaker names follow the language")
+    check(runtime.speaker_name("Ivo", "el") == "Ivo", "a name without a translation stays")
     check(runtime.current("el").voice == "", "a language without its own take stays silent")
     check(runtime.voice_path("../x.wav") == "" and runtime.voice_path("res://x.wav") == "", "rejects paths outside the story")
     check(runtime.load_voice("vo/none.wav") == null, "a missing file gives null")

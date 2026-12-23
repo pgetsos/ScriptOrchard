@@ -10,6 +10,7 @@ import {
 } from "./model.ts";
 import { toCsv } from "./csv.ts";
 import { toLatin } from "./letters.ts";
+import { speakerNames } from "./speakers.ts";
 export const freshGame = (): Game => ({ lines: [], variables: [], quests: [] });
 export const line = (scene: string): Line => ({
   id: id(),
@@ -315,8 +316,9 @@ export function wording(g: Game) {
 }
 export function dialogueCsv(g: Game) {
   const all = wording(g);
+  const names = speakerNames(g);
   const langs = [
-    ...new Set(all.flatMap((l) => Object.keys(l.translations))),
+    ...new Set([...all, ...names].flatMap((l) => Object.keys(l.translations))),
   ].sort();
   const rows = [
     [
@@ -374,6 +376,16 @@ export function dialogueCsv(g: Game) {
         ...langs.map((k) => c.translations[k] || ""),
       ]);
   }
+  for (const name of names)
+    rows.push([
+      name.id,
+      "",
+      "Speaker",
+      ...Array.from({ length: 2 }, () => ""),
+      name.text,
+      ...Array.from({ length: 8 }, () => ""),
+      ...langs.map((k) => name.translations[k] || ""),
+    ]);
   return toCsv(rows);
 }
 /**
@@ -466,10 +478,13 @@ export function suggestKey(
     if (!keyProblem(list, id, key)) return key;
   }
 }
-/** A short content hash so a game can tell which export a save came from. */
-export function revisionOf(g: Game) {
+/**
+ * A short content hash so a game can tell which export a save came from.
+ * `more` stands for what belongs to the game but isn't in it.
+ */
+export function revisionOf(g: Game, more = "") {
   let hash = 0x811c9dc5;
-  const text = JSON.stringify(g);
+  const text = JSON.stringify(g) + more;
   for (let i = 0; i < text.length; i++)
     hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return hash.toString(16).padStart(8, "0");

@@ -31,6 +31,12 @@ export type How = {
 const choose =
   "Choose a Word document (.docx), a Final Draft or Fountain screenplay, a text or Markdown file, a Scrivener project or NovelCrafter export (.zip) or a Script Orchard file.";
 
+// Files that belong into an open game. They have one way in, which is there.
+const gameFile =
+  "This is a game file. Open a project and choose it under Game → Export → Restore a game.";
+const twineStory =
+  "This is a Twine story. Open a project and choose it under Game → Export → Import from Twine.";
+
 /** The text of a file, and how sure that is. */
 function textOf(file: Buffer, wanted?: Encoding) {
   const text = decodeText(file, wanted);
@@ -111,6 +117,8 @@ function kindOf(file: Buffer, { type, encoding }: How): Kind {
     if (names.includes("novel.md")) return "novelcrafter";
     if (names.some((name) => /\.scrivx$/i.test(name) && !isSystemFile(name)))
       return "scrivener";
+    if (names.some((name) => /(?:^|\/)game\.json$/.test(name)))
+      throw new ImportError(gameFile);
     if (names.includes("content.xml"))
       throw new ImportError(
         "OpenDocument files can't be read yet. Save it as a Word document (.docx) and import that.",
@@ -146,6 +154,11 @@ function kindOf(file: Buffer, { type, encoding }: How): Kind {
     const { text } = textOf(file, encoding);
     return isScreenplay(text) ? "fountain" : "text";
   }
+  if (
+    /^tw(?:ee)?$/.test(type) ||
+    (/^html?$/.test(type) && file.includes("<tw-storydata"))
+  )
+    throw new ImportError(twineStory);
   return "json";
 }
 
@@ -158,6 +171,9 @@ function readJson(file: Buffer): Found {
     throw new ImportError("Invalid file. " + choose);
   }
   const checked = schema.safeParse(raw);
+  const { lines, variables } = Object(raw);
+  if (!checked.success && Array.isArray(lines) && Array.isArray(variables))
+    throw new ImportError(gameFile);
   if (!checked.success)
     throw new ImportError(isNewer(raw) ? newerFile : "Invalid file. " + choose);
   return found("json", { project: checked.data }, leftOut(raw, checked.data));

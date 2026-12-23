@@ -34,7 +34,7 @@ test("A language keeps one spelling however it is typed", async ({ page }) => {
   await button(page, "Dialogue CSV").click();
   const file = await (await download).path();
   await tab(page, "Deliver", "Localization");
-  await page.getByLabel("Translated Dialogue CSV").setInputFiles({
+  await page.getByLabel("Translated file").setInputFiles({
     name: "dialogue.csv",
     mimeType: "text/csv",
     buffer: (await import("node:fs")).readFileSync(file),

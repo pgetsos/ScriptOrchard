@@ -179,6 +179,15 @@ const game: Fields = {
         translatedFrom: drop,
       },
     }),
+    speakers: each({
+      fields: {
+        id: keep,
+        text: keep,
+        translations: keep,
+        approvals: drop,
+        translatedFrom: drop,
+      },
+    }),
   },
 };
 

@@ -36,7 +36,7 @@ const declared = (mime: string) =>
     .replace("wave", "wav") || "";
 
 /** Where a WAV file describes its samples. */
-function wavFormat(bytes: Uint8Array) {
+export function wavFormat(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let at = 12, n = 0; at + 24 <= bytes.length && n < 1000; n++) {
     const size = view.getUint32(at + 4, true);
@@ -86,7 +86,7 @@ export function godotPlays(bytes: Uint8Array) {
 export const recordingPath =
   /^vo\/[A-Za-z0-9_-]{1,120}\.[A-Za-z0-9_-]{1,120}\.(wav|ogg|mp3|opus|flac|mp4|webm)$/;
 
-function hash(text: string) {
+export function hash(text: string) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++)
     h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
@@ -97,11 +97,11 @@ function hash(text: string) {
 // so it never depends on which other lines exist.
 const readable = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
 const reserved = /^(con|prn|aux|nul|com\d|lpt\d)$/;
-const lineName = (id: string) =>
+export const lineName = (id: string) =>
   /^[a-z0-9_-]{1,80}$/.test(id) && !reserved.test(id)
     ? id
     : readable(id) + "-" + hash(id);
-const localeName = (code: string) =>
+export const localeName = (code: string) =>
   !code
     ? "default"
     : /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/.test(code)
@@ -142,6 +142,8 @@ export async function withVoiceFiles(
   const unread: VoiceProblem[] = [],
     unplayable: VoiceProblem[] = [];
   const missing: string[] = [];
+  // Every use of a file. Two lines can share one.
+  const places: (VoiceProblem & { path: string })[] = [];
   async function convert(value: string, line: Line, locale: string) {
     let known = done.get(value);
     if (!known) {
@@ -167,7 +169,10 @@ export async function withVoiceFiles(
     if (!known.path) {
       missing.push(line.id);
       unread.push(problem);
-    } else if (!known.plays) unplayable.push(problem);
+    } else {
+      places.push({ ...problem, path: known.path });
+      if (!known.plays) unplayable.push(problem);
+    }
     return known.path;
   }
   for (const line of copy.lines) {
@@ -184,6 +189,7 @@ export async function withVoiceFiles(
     game: copy,
     files,
     paths: [...done.values()].flatMap((x) => x.path ?? []),
+    places,
     missing,
     unread,
     unplayable,

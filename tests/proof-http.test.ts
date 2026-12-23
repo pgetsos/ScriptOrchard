@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -110,6 +110,19 @@ test("proofreading over HTTP never holds up other requests", async () => {
   for (const one of left) await assert.rejects(one, { name: "AbortError" });
   assert.equal((await post("/api/proof", { text: "ok" }, leo)).status, 200);
 
+  // This text is still on its way when the server stops.
+  const body = JSON.stringify({ text: "She saw teh boat." });
+  const late = request(base + "/api/proof", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Content-Length": body.length,
+      "X-Writer": "1",
+      cookie: leo,
+    },
+  });
+  late.write(body.slice(0, 10));
+
   // Stopping the server answers the checks that still wait.
   const last = [owner, leo, owner].map((who) =>
     post("/api/proof", { text: long, languages: every }, who),
@@ -123,4 +136,12 @@ test("proofreading over HTTP never holds up other requests", async () => {
   for (const res of answers)
     if (res.status === 503)
       assert.match((await res.json()).error, /restarting/);
+
+  late.end(body.slice(10));
+  const [answer] = await once(late, "response");
+  let text = "";
+  for await (const part of answer) text += part;
+  assert.equal(answer.statusCode, 503);
+  assert.equal(answer.headers.connection, "close");
+  assert.match(text, /restarting/);
 });

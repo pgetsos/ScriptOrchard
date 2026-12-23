@@ -145,6 +145,7 @@ function createServices(
   const relay = desktop(app, options.dir, options.desktopCompute === true);
   // Open AI requests, aborted when the client leaves or the server stops.
   const inflight = new Set<AbortController>();
+  let ending = false;
   const owner = ownerPassword(db, password);
   /** The part of a project that this person may see. Frozen. */
   const view = ({ role, guest }: User, project: Project) => {
@@ -244,10 +245,15 @@ function createServices(
     comments: comments(store, view),
     /** Asks for the owner password again. The Desktop window has none. */
     confirm: async (value: string) => !!local || owner.verify(value),
-    inflight,
+    /** Aborts what is running, and what a request still on its way starts. */
+    abortAll() {
+      ending = true;
+      for (const ctl of inflight) ctl.abort();
+    },
     /** Aborts when the client goes away or the server stops. */
     controller(res: Response) {
       const ctl = new AbortController();
+      if (ending) ctl.abort();
       inflight.add(ctl);
       res.on("close", () => {
         ctl.abort();
@@ -403,7 +409,7 @@ export function createApp(options: Options) {
       services.live.close();
       numbers?.stop();
       house.stop();
-      for (const ctl of services.inflight) ctl.abort();
+      services.abortAll();
       await Promise.all([
         services.background.stop(),
         services.proofs.close(),

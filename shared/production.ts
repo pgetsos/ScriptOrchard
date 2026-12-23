@@ -1,5 +1,6 @@
-import type { Choice, Line } from "./model.ts";
+import type { Line } from "./model.ts";
 import { toCsv } from "./csv.ts";
+import type { Item } from "./speakers.ts";
 
 export const statuses = [
   "Unrecorded",
@@ -8,7 +9,7 @@ export const statuses = [
   "Retake",
   "Approved",
 ];
-export function review(item: Line | Choice, code: string) {
+export function review(item: Item, code: string) {
   if (!code) return "Source";
   const text = item.translations[code],
     mark = item.approvals?.[code];
@@ -17,7 +18,7 @@ export function review(item: Line | Choice, code: string) {
     ? "Approved"
     : "Review";
 }
-export function approve(item: Line | Choice, code: string) {
+export function approve(item: Item, code: string) {
   const text = item.translations[code];
   if (!code || !text?.trim() || !item.text.trim())
     throw Error("Both versions need text.");

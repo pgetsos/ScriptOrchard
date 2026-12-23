@@ -68,11 +68,15 @@ export function parseCsv(source: string): string[][] {
   const text = source.startsWith(BOM) ? source.slice(1) : source;
   const sep = separator(text);
   const rows: string[][] = [];
-  let row: string[] = [],
+  let cells = 0,
+    row: string[] = [],
     cell = "",
     quoted = false,
     touched = false;
   const endCell = () => {
+    // A file of nothing but separators would fill the memory.
+    if (++cells > 5_000_000)
+      throw Error("The CSV file has more than 5 million cells. Split it.");
     row.push(cell);
     cell = "";
     touched = false;

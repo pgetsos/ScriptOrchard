@@ -1,5 +1,5 @@
 import { ArrowRight, Clapperboard, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { zipSync, strToU8 } from "fflate";
 import godotLicense from "../../LICENSE?raw";
 import adapter from "../adapter.gd?raw";
@@ -9,19 +9,31 @@ import plugin from "../plugin.gd?raw";
 import runtime from "../script_orchard.gd?raw";
 import storyboard from "../storyboard.gd?raw";
 import type { Game, Line } from "../../shared/model";
-import {
-  continuity,
-  dialogueCsv,
-  entryIssues,
-  revisionOf,
-} from "../../shared/game";
+import { continuity, dialogueCsv, entryIssues } from "../../shared/game";
 import { analyze } from "../../shared/graph";
 import { startLines } from "../../shared/story";
-import { listProblems, withVoiceFiles } from "../../shared/voice";
+import { listProblems } from "../../shared/voice";
 import { SyncGame } from "../Director";
 import { exportAudio } from "../media";
 import type { Studio } from "../store";
 import { notify } from "../ui";
+import "./formats.css";
+
+const TranslatorFiles = lazy(() =>
+  import("./TranslatorFiles").then((m) => ({ default: m.TranslatorFiles })),
+);
+const Engines = lazy(() =>
+  import("./Engines").then((m) => ({ default: m.Engines })),
+);
+const GameEngines = lazy(() =>
+  import("./GameEngines").then((m) => ({ default: m.GameEngines })),
+);
+const TwineImport = lazy(() =>
+  import("./TwineImport").then((m) => ({ default: m.TwineImport })),
+);
+const RestoreGame = lazy(() =>
+  import("./RestoreGame").then((m) => ({ default: m.RestoreGame })),
+);
 export function Export({
   s,
   g,
@@ -50,19 +62,11 @@ export function Export({
   async function save(csv = false) {
     // Recordings travel as files in vo/ beside game.json, so a game with
     // recordings downloads as a ZIP.
-    const voice = csv ? null : await withVoiceFiles(g, exportAudio);
-    const json = voice
-      ? JSON.stringify(
-          {
-            version: 1,
-            project: s.p.title,
-            revision: revisionOf(g),
-            ...voice.game,
-          },
-          null,
-          2,
-        )
-      : "";
+    const voice = csv
+      ? null
+      : await (
+          await import("../../shared/gameFile")
+        ).packGame(s.p.title, g, exportAudio);
     const zip = voice && Object.keys(voice.files).length > 0;
     if (voice?.unread.length)
       notify(
@@ -85,9 +89,13 @@ export function Export({
             ? dialogueCsv(g)
             : zip
               ? new Uint8Array(
-                  zipSync({ "game.json": strToU8(json), ...voice.files }),
+                  // The same game gives the same file, whatever the time.
+                  zipSync(
+                    { "game.json": strToU8(voice.json), ...voice.files },
+                    { mtime: new Date(1980, 0, 1) },
+                  ),
                 )
-              : json,
+              : voice!.json,
         ],
         {
           type: csv
@@ -186,6 +194,13 @@ export function Export({
           </div>
         </div>
       </section>
+      <Suspense>
+        <Engines s={s} g={g} />
+        <GameEngines s={s} g={g} blocked={blocking.length > 0} />
+        <TranslatorFiles s={s} g={g} />
+        <RestoreGame s={s} g={g} />
+        <TwineImport s={s} />
+      </Suspense>
       <section>
         <h2>Cutscenes</h2>
         <p>

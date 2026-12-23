@@ -31,6 +31,7 @@ var entry_points := {}
 var variable_info := {}
 var variable_keys := {}
 var quest_keys := {}
+var speaker_names := {}
 var first := ""
 var consequence := ""
 var reward := ""
@@ -92,6 +93,7 @@ func load_game(path: String) -> bool:
     initial = new_values
     entry_points = new_entries
     variable_info = new_info
+    speaker_names = _names(data.get("speakers", []))
     variable_keys = new_variable_keys
     quest_keys = new_quest_keys
     revision = str(data.get("revision", ""))
@@ -100,6 +102,15 @@ func load_game(path: String) -> bool:
     _begin("")
     last_error = ""
     return true
+
+# Translated names by the name that lines use.
+func _names(list) -> Dictionary:
+    var names := {}
+    if list is Array:
+        for item in list:
+            if item is Dictionary and item.get("text") is String and item.get("translations") is Dictionary and not names.has(item.text):
+                names[item.text] = item
+    return names
 
 func _index_key(index: Dictionary, item: Dictionary, kind: String) -> void:
     var key = item.get("key", "")
@@ -231,8 +242,13 @@ func _localized(item: Dictionary, locale: String) -> String:
     var code := _language(item, locale)
     return item.text if code.is_empty() else item.translations[code]
 
-## The current line. "auto" is true when advance() continues to the next line
-## without a player choice; show your own Next control then.
+## A speaker's name in a language, or the name as it is without a translation.
+func speaker_name(speaker: String, locale := "") -> String:
+    return _localized(speaker_names[speaker], locale) if speaker_names.has(speaker) else speaker
+
+## The current line. "speaker" is the same in every language, so it can pick a
+## portrait; show "speaker_name" to the player. "auto" is true when advance()
+## continues to the next line without a player choice; show your own Next then.
 func current(locale := "") -> Dictionary:
     if not lines.has(at):
         return {}
@@ -248,7 +264,7 @@ func current(locale := "") -> Dictionary:
     var take: Dictionary = line.get("takes", {}).get(code, {})
     var audio: String = line.get("audio", "") if code == "" else take.get("audio", "")
     var stale: bool = not audio.is_empty() and (take.get("script") != wording or take.get("speaker") != line.speaker)
-    return {"id": at, "speaker": line.speaker, "text": wording,
+    return {"id": at, "speaker": line.speaker, "speaker_name": speaker_name(line.speaker, locale), "text": wording,
         "character": line.get("character", ""), "scene": line.get("scene", ""), "locale": code,
         "seconds": take.get("seconds", 0), "audio_stale": stale,
         "choices": options, "ending": line.choices.is_empty(), "auto": not handoff.is_empty() and _eligible(handoff),

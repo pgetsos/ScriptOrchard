@@ -190,6 +190,8 @@ export const leftAlone: Record<string, string[]> = {
     "game.lines.approvals.*.source",
     "game.lines.choices.approvals.*.text",
     "game.lines.choices.approvals.*.source",
+    "game.speakers.approvals.*.text",
+    "game.speakers.approvals.*.source",
   ],
   "the project dictionary": ["dictionary"],
   "conflicts that wait for a decision": [
@@ -207,6 +209,9 @@ export const leftAlone: Record<string, string[]> = {
     "acts.chapters.scenes.comments.quote",
     "game.lines.translatedFrom.*",
     "game.lines.choices.translatedFrom.*",
+    "game.speakers.id",
+    "game.speakers.text",
+    "game.speakers.translatedFrom.*",
   ],
 };
 
@@ -321,7 +326,7 @@ export function fields(p: Project): Field[] {
     ])
       add(x, prop, k + prop, "Planning", name + " · " + title, where);
     // A location may hold an entry ID instead of a name.
-    if (x.location && !entryIds.has(x.location) && !uuid.test(x.location))
+    if (!entryIds.has(x.location ?? "") && !uuid.test(x.location ?? ""))
       add(
         x,
         "location",
@@ -532,6 +537,20 @@ export function fields(p: Project): Field[] {
   });
 
   const g = p.game;
+  const spoken = new Map<string, string>();
+  for (const l of g?.lines || [])
+    if (!spoken.has(l.speaker)) spoken.set(l.speaker, l.id);
+  for (const x of g?.speakers || []) {
+    for (const lang of Object.keys(x.translations))
+      add(
+        x.translations,
+        lang,
+        x.id + ":tr:" + lang,
+        "Dialogue",
+        x.text + " · Speaker name · " + lang,
+        { type: "line", id: spoken.get(x.text) ?? "" },
+      );
+  }
   for (const l of g?.lines || []) {
     const where: Target = { type: "line", id: l.id },
       k = "line:" + l.id + ":",

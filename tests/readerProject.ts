@@ -305,6 +305,15 @@ export function fullProject(): Project {
           choices: [],
         },
       ],
+      speakers: [
+        {
+          id: "n1-name",
+          text: shown("name"),
+          translations: { el: shown("translated name") },
+          approvals: { el: { text: hidden("approved"), source: "x" } },
+          translatedFrom: { el: hidden("source") },
+        },
+      ],
     },
     promises: [
       { id: "b1", title: hidden("promise"), setup: "s1", payoff: "", due: "" },

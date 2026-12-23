@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Condition, Game } from "../shared/model.ts";
+import type { Game } from "../shared/model.ts";
 import {
   advance,
   available,
@@ -15,93 +15,7 @@ import { narrativeReport } from "../shared/narrative.ts";
 import { prove } from "../shared/reach.ts";
 import { simulate } from "../shared/simulate.ts";
 import { compile } from "../shared/story.ts";
-import { random } from "./random.ts";
-
-/** Too many decimals to count in whole steps. */
-const uneven = 1.23456789;
-function randomGame(seed: number, size = 0): Game {
-  const { below: r, pick } = random(seed);
-  const any = pick([1, 1, 1, 0.1, 0.25, uneven]);
-  const unit = size || any;
-  const g = freshGame();
-  g.variables = Array.from({ length: 1 + r(3) }, (_, i) => ({
-    id: "v" + i,
-    title: "V" + i,
-    kind: "Number",
-    character: "",
-    initial: pick([0, 0, 0, 1, 2]) * unit,
-  }));
-  const comparison = () => ({
-    variable: r(40) ? pick(g.variables).id : "gone",
-    op: pick(["=", "!=", ">", "<", ">=", "<="] as const),
-    value: (r(6) - 1) * unit,
-  });
-  const rules = (chance: number): Condition[] =>
-    r(chance)
-      ? []
-      : Array.from({ length: 1 + r(2) }, () =>
-          r(4) ? comparison() : { any: [comparison(), comparison()] },
-        );
-  const effects = (chance: number) =>
-    r(chance)
-      ? []
-      : Array.from({ length: 1 + r(2) }, () => ({
-          variable: r(60) ? pick(g.variables).id : "gone",
-          op: pick(["add", "add", "add", "set"] as const),
-          value: (r(5) - (r(3) ? 0 : 2)) * unit,
-        }));
-  g.quests = Array.from({ length: r(4) }, (_, i) => ({
-    id: "q" + i,
-    title: "Q" + i,
-    objectives: "",
-    requirements: "",
-    rewards: "",
-    dependencies: i && r(3) ? ["q" + (i - 1)] : [],
-    conditions: rules(4),
-    effects: effects(2),
-    failure: rules(2),
-    steps: r(3)
-      ? []
-      : [
-          {
-            id: "s" + i,
-            title: "Step",
-            optional: !r(3),
-            conditions: rules(2),
-          },
-        ],
-  }));
-  g.lines = Array.from({ length: 2 + r(5) }, (_, i) => ({
-    ...line(""),
-    id: "l" + i,
-    text: "Line " + i,
-    entry: r(3) ? undefined : "start " + i,
-    trigger: r(8) ? undefined : "event " + i,
-    requirements: rules(3),
-  }));
-  for (const l of g.lines)
-    l.choices = Array.from({ length: r(4) }, (_, i) => ({
-      ...choice(),
-      id: l.id + "c" + i,
-      text: "Choice " + i,
-      target: r(4) ? pick(g.lines).id : r(20) ? "" : "gone",
-      quest: g.quests.length && !r(3) ? pick(g.quests).id : "",
-      conditions: rules(3),
-      effects: effects(2),
-    }));
-  if (!r(8))
-    g.schedule = [
-      {
-        id: "x",
-        npc: "",
-        place: "",
-        from: 0,
-        until: 1,
-        line: pick(g.lines).id,
-      },
-    ];
-  return g;
-}
+import { randomGame, uneven } from "./randomGame.ts";
 
 /**
  * Plays every route with the rules of the game itself, up to a limit. "Once"

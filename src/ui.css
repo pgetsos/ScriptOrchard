@@ -111,6 +111,8 @@ dialog.ask .buttons {
 }
 
 .file-picker {
+  /* Keeps the hidden input here. Focus would scroll the whole page to it. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

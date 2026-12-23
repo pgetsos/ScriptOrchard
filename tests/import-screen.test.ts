@@ -219,6 +219,20 @@ test("a file that can't be read says why", async () => {
     /OpenDocument/,
   );
   await refused(zip({ "a.png": png }), "zip", /Nothing in this ZIP/);
+  // Files for an open game have their own place.
+  const game = '{"version":1,"lines":[],"variables":[],"quests":[]}';
+  await refused(Buffer.from(game), "json", /Restore a game/);
+  await refused(
+    zip({ "game.json": Buffer.from(game), "vo/a.default.wav": png }),
+    "zip",
+    /Restore a game/,
+  );
+  await refused(Buffer.from(":: Start\nHello"), "twee", /Import from Twine/);
+  await refused(
+    Buffer.from('<html><tw-storydata name="T"></tw-storydata></html>'),
+    "html",
+    /Import from Twine/,
+  );
   await refused(
     zip({ "word/document.xml": new Uint8Array(41_000_000) }),
     "docx",
