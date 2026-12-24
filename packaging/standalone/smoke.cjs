@@ -111,7 +111,13 @@ module.exports = (app) => {
       if(!options.lock&&!(await native.protect()).lock)throw Error("Startup lock failed");
       const files=await fetch("/api/copies",{method:"POST",headers:{"X-Writer":"1","Content-Type":"application/json"},body:JSON.stringify({rev:data.rev})}).then(r=>r.json());
       if(!files.some(s=>s.includes("manual-")))throw Error("Backup failed");
+      // The server starts another program from the installed files for these.
+      const read=await fetch("/api/preview?type=md",{method:"POST",headers:{"X-Writer":"1","Content-Type":"application/octet-stream"},body:"# One\\n\\nImported words"});
+      if(!read.ok||!(await read.text()).includes("Imported words"))throw Error("Import failed");
+      const word=await fetch("/api/word");
+      if(!word.ok||(await word.blob()).size<1000)throw Error("Word export failed");
     })()`);
+      console.log("Desktop smoke imported and exported a file");
       if (!(await unlockAgain())) throw Error("Unlock failed");
       web.send("orchard-command", "settings");
       await waitFor(
