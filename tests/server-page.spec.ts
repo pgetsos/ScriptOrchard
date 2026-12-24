@@ -4,6 +4,20 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "@playwright/test";
 import { hosted, inspect } from "./hosted";
 
+/** Files that nothing uses, as left behind by deleted scenes. */
+function leaveFiles(dir: string) {
+  const db = new DatabaseSync(join(dir, "writer.sqlite"), { timeout: 5000 });
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const add = db.prepare("INSERT INTO media VALUES('main',?,?,?,?)");
+  add.run("one", "Old map", "image/png", pixel);
+  add.run("two", "Rain on a roof", "audio/wav", randomBytes(300000));
+  add.run("three", "Second map", "image/png", pixel);
+  db.close();
+}
+
 test("the owner looks after storage, media and devices on the Server page", async ({
   page,
   browser,
@@ -14,19 +28,7 @@ test("the owner looks after storage, media and devices on the Server page", asyn
   const second = await browser.newContext();
   try {
     await s.signIn(page);
-    // Files that nothing uses, as left behind by deleted scenes.
-    const db = new DatabaseSync(join(s.dir, "writer.sqlite"), {
-      timeout: 5000,
-    });
-    const pixel = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-      "base64",
-    );
-    const add = db.prepare("INSERT INTO media VALUES('main',?,?,?,?)");
-    add.run("one", "Old map", "image/png", pixel);
-    add.run("two", "Rain on a roof", "audio/wav", randomBytes(300000));
-    add.run("three", "Second map", "image/png", pixel);
-    db.close();
+    leaveFiles(s.dir);
     const other = await second.newPage();
     await other.goto(s.url);
     await other.getByLabel("Workspace password").fill(s.password);
@@ -84,6 +86,47 @@ test("the owner looks after storage, media and devices on the Server page", asyn
     ).not.toBeChecked();
   } finally {
     await second.close();
+    await s.stop();
+  }
+});
+
+test("a quick answer doesn't take the focus away from the keyboard", async ({
+  page,
+}) => {
+  const s = await hosted();
+  try {
+    await s.signIn(page);
+    leaveFiles(s.dir);
+    // The answers arrive before the browser can draw the page again.
+    await page.evaluate(() => {
+      const usual = window.fetch;
+      window.fetch = async (input, init) => {
+        if (!/\/api\/media(-usage)?$/.test(String(input)))
+          return usual(input, init);
+        const now = new XMLHttpRequest();
+        now.open(init?.method ?? "GET", String(input), false);
+        new Headers(init?.headers).forEach((value, name) =>
+          now.setRequestHeader(name, value),
+        );
+        now.send(init?.body as string | undefined);
+        return new Response(now.responseText, { status: now.status });
+      };
+    });
+    await page.goto(s.url + "#/settings/server");
+    const media = page.getByRole("region", { name: "Media library" });
+    await media.getByRole("checkbox", { name: "Rain on a roof" }).focus();
+    await page.keyboard.press("Space");
+    await media.getByRole("button", { name: /^Remove selected \(/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Remove Rain on a roof?" }),
+    ).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    const done = media.getByRole("status");
+    await expect(done).toHaveText("Removed 1 file.");
+    await expect(done).toBeFocused();
+  } finally {
     await s.stop();
   }
 });

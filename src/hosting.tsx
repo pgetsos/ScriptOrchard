@@ -62,7 +62,9 @@ export function Outcome({ task }: { task: Task }) {
     if (busy || !from.current) return;
     for (const target of [from.current, message.current]) {
       const at = document.activeElement;
-      if (at && at !== document.body) break;
+      // Safari takes the focus from a disabled control only when it draws
+      // again, and a quick answer comes before that.
+      if (at && at !== document.body && !at.matches(":disabled")) break;
       if (target instanceof HTMLElement && target.isConnected)
         target.focus({ preventScroll: true });
     }
