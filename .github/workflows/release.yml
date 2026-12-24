@@ -194,20 +194,10 @@ jobs:
           retention-days: 3
   experimental:
     needs: package
-    # Nobody has used these on a real computer yet. They never hold up a release.
+    # Nobody has used this one on a real computer yet. It never stops a release.
     continue-on-error: true
     if: ${{ !github.event.repository.private }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-arm64
-            os: ubuntu-24.04-arm
-          - target: macos-arm64
-            os: macos-latest
-          - target: macos-x64
-            os: macos-15-intel
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,20 +207,18 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - name: Build and test the Bridge on its own system
-        env:
-          TARGET: ${{ matrix.target }}
+      - name: Build and test the Bridge for Linux on ARM
         run: |
           set -euo pipefail
           npm ci
           npm run build
-          node packaging/build.mjs "$TARGET"
+          node packaging/build.mjs linux-arm64
           node packaging/smoke.mjs
           mkdir extra
-          cp release/packages/ScriptOrchard-DesktopBridge-*-"$TARGET".tar.gz extra/
+          cp release/packages/ScriptOrchard-DesktopBridge-*-linux-arm64.tar.gz extra/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: extra-${{ matrix.target }}
+          name: extra-linux-arm64
           path: extra/
           if-no-files-found: error
           compression-level: 0

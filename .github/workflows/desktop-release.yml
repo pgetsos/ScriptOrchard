@@ -57,16 +57,15 @@ jobs:
             "Linux/script-orchard-desktop_${version/-/.}_amd64.deb" Linux/io.github.pgetsos.ScriptOrchard.flatpak \
             "Linux/$base-source.zip" files/
           unzip -tq "files/$base-source.zip"
-          # These builds may be missing. They never hold up a release.
-          for target in linux-arm64 macos-arm64 macos-x64; do
-            row=$(jq -r --arg name "experimental-$target" '.artifacts[] | select(.name == $name and (.expired | not)) | [.id,.digest] | @tsv' artifacts.json)
-            [[ -n "$row" ]] || continue
+          # This build may be missing. It never holds up a release.
+          row=$(jq -r '.artifacts[] | select(.name == "experimental-linux-arm64" and (.expired | not)) | [.id,.digest] | @tsv' artifacts.json)
+          if [[ -n "$row" ]]; then
             read -r id digest <<< "$row"
             [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > extra.zip
             echo "${digest#sha256:}  extra.zip" | sha256sum --strict -c -
-            unzip -q -o extra.zip "$base-$target.*" -d files
-          done
+            unzip -q -o extra.zip "$base-linux-arm64.*" -d files
+          fi
           cp "Linux/$base-linux-x64.rpm" rpm/
           cd rpm
           sha256sum "$base-linux-x64.rpm" > "$base-linux-x64.rpm.sha256"
@@ -236,10 +235,10 @@ jobs:
           sha256sum --strict -c SHA256SUMS
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)"
           shopt -s nullglob
-          extra=(*-linux-arm64.tar.gz *-macos-*.zip)
+          extra=(*-linux-arm64.tar.gz)
           notes="Tested build $RUN"
           if ((${#extra[@]})); then
-            notes+=$'\n\n**Experimental and unsigned:** Desktop for macOS and for Linux on ARM. They pass an automatic start test only.'
+            notes+=$'\n\n**Experimental and unsigned:** Desktop for Linux on ARM. It passes an automatic start test only.'
           fi
           kind=()
           if [[ "$TAG" == *-rc.* ]]; then kind=(--prerelease); fi

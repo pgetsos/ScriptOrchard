@@ -28,9 +28,9 @@ if [[ "$draft" != true ]]; then
     sed -E "s|\\]\\(([[:alnum:]_./-]+\\.md)|](https://github.com/$GH_REPO/blob/$tag/\\1|g" > "$notes"
   grep -q '[^[:space:]]' "$notes" || { echo "::error::Missing changelog entry for $tag" >&2; exit 1; }
   shopt -s nullglob
-  experimental=(*-linux-arm64.tar.gz *-macos-*.tar.gz)
+  experimental=(*-DesktopBridge-*-linux-arm64.tar.gz)
   if ((${#experimental[@]})); then
-    printf '\n**Experimental and unsigned:** the Bridge for macOS and for Linux on ARM. They pass an automatic start test only.\n' >> "$notes"
+    printf '\n**Experimental and unsigned:** the Bridge for Linux on ARM. It passes an automatic start test only.\n' >> "$notes"
   fi
   printf '\n[Code signing policy](https://github.com/%s/blob/%s/CODE_SIGNING.md) · [Privacy policy](https://github.com/%s/blob/%s/PRIVACY.md)\n' \
     "$GH_REPO" "$tag" "$GH_REPO" "$tag" >> "$notes"

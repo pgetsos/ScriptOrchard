@@ -131,20 +131,11 @@ jobs:
           retention-days: 7
           compression-level: 0
   experimental:
-    # Nobody has used these on a real computer yet. A failure changes nothing
+    # Nobody has used this one on a real computer yet. A failure changes nothing
     # for Windows and Linux on x64.
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-arm64, os: ubuntu-24.04-arm }
-          - { target: macos-arm64, os: macos-latest }
-          - { target: macos-x64, os: macos-15-intel }
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    env:
-      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,9 +152,8 @@ jobs:
           node packaging/standalone/electron.mjs
           npm run stage:desktop
           version=$(node -p "require('./packaging/standalone/policy.json').desktopVersion")
-          echo "NAME=ScriptOrchard-Desktop-$version-$TARGET" >> "$GITHUB_ENV"
-      - name: Start it twice on Linux
-        if: runner.os == 'Linux'
+          echo "NAME=ScriptOrchard-Desktop-$version-linux-arm64" >> "$GITHUB_ENV"
+      - name: Start it twice
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -177,20 +167,9 @@ jobs:
           mkdir release/downloads
           mv release/desktop "release/$NAME"
           tar -czf "release/downloads/$NAME.tar.gz" -C release "$NAME"
-      - name: Start it twice on macOS
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          app="release/desktop/Script Orchard.app"
-          ORCHARD_SMOKE_ID=$(uuidgen | tr '[:upper:]' '[:lower:]')
-          export ORCHARD_SMOKE_ID
-          "$app/Contents/MacOS/Electron" --desktop-smoke
-          "$app/Contents/MacOS/Electron" --desktop-smoke-recover
-          mkdir release/downloads
-          ditto -c -k --keepParent "$app" "release/downloads/$NAME.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: experimental-${{ matrix.target }}
+          name: experimental-linux-arm64
           path: release/downloads/*
           if-no-files-found: error
           retention-days: 7

@@ -203,8 +203,8 @@ esac`,
     join(files, root + "-source.zip"),
     zipSync({ [root + "/CHANGELOG.md"]: strToU8(log) }),
   );
-  const extra = `ScriptOrchard-DesktopBridge-${version}-macos-arm64.tar.gz`;
-  writeFileSync(join(files, extra), "mac");
+  const extra = `ScriptOrchard-DesktopBridge-${version}-linux-arm64.tar.gz`;
+  writeFileSync(join(files, extra), "arm");
   const list = () =>
     readdirSync(files)
       .filter((name) => name !== "SHA256SUMS")

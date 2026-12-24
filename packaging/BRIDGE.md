@@ -66,7 +66,7 @@ Choose **Edit bridge settings** to create or edit `bridge.json`. The RPM keeps s
 
 Extract the complete archive to a private, writable folder. On Windows x64 double-click **ScriptOrchard.exe**. On Linux x64 with glibc 2.28 or newer, run `./script-orchard-desktop-bridge.sh`. The default server is local Docker on port 3017. Configure a different server before launching if needed. Portable packages do not register startup or shortcuts.
 
-**Experimental:** archives ending in `linux-arm64`, `macos-arm64` and `macos-x64` pass an automatic start test only, and Apple has not checked them. On macOS, extract the archive, run `xattr -dr com.apple.quarantine` on the folder and start `./script-orchard-desktop-bridge.sh` in Terminal. There is no menu bar icon. Please report what works.
+**Experimental:** the archive ending in `linux-arm64` passes an automatic start test only. Please report what works.
 
 Choose **Open workspace** from the tray and sign in. The default address is [the local bridge](http://127.0.0.1:3019). Choose **Quit** before switching between installations.
 
