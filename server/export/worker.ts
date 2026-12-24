@@ -1,17 +1,18 @@
 import {
-  Worker,
+  type Worker,
   isMainThread,
   parentPort,
   workerData,
 } from "node:worker_threads";
 import type { ExportOptions } from "../../shared/exports.ts";
+import { Helper } from "../helper.ts";
 import { log } from "../log.ts";
 import type { Made } from "../publish.ts";
 import type { Extra, Manuscript } from "./edition.ts";
 
-// Making a file from a whole book takes seconds and a lot of memory. A worker
-// keeps both away from everyone else's requests. It starts with the first
-// export and ends when nobody has asked for one for some time.
+// Making a file from a whole book takes seconds and a lot of memory. A worker in
+// a process of its own keeps both away from everyone else's requests. It starts
+// with the first export and ends when nobody has asked for one for some time.
 
 type Task = {
   manuscript: Manuscript;
@@ -44,20 +45,6 @@ export class ExportError extends Error {
 const stopped = () =>
   new ExportError("The export stopped before it was ready. Try again.", true);
 
-/** Pictures that can move to the worker instead of being copied. */
-const movable = ({ cover, pictures }: Extra) => {
-  const list = new Set<ArrayBuffer>();
-  for (const data of [cover?.data, ...(pictures?.values() ?? [])])
-    // Small files can share their memory with others.
-    if (
-      data instanceof Uint8Array &&
-      data.buffer instanceof ArrayBuffer &&
-      data.byteLength === data.buffer.byteLength
-    )
-      list.add(data.buffer);
-  return [...list];
-};
-
 const role = "exports",
   mib = 1024 * 1024;
 
@@ -76,7 +63,7 @@ export function exporter({
   const waiting: Job[] = [],
     /** Finished files. The one used last is at the end. */
     kept = new Map<string, Made>();
-  let worker: Worker | undefined,
+  let worker: Helper | undefined,
     running: Job | undefined,
     timer: NodeJS.Timeout | undefined,
     closed = false,
@@ -99,11 +86,9 @@ export function exporter({
     return old?.terminate();
   }
   function start() {
-    const mine = new Worker(new URL(import.meta.url), {
+    const mine = new Helper(new URL(import.meta.url), {
       workerData: role,
       resourceLimits,
-      // An inherited --env-file or --input-type does not apply to a worker.
-      execArgv: [],
     });
     mine.on("message", (answer: Answer) => {
       if (mine !== worker) return;
@@ -183,7 +168,7 @@ export function exporter({
     );
     try {
       const task = job.task();
-      worker.postMessage(task, movable(task.extra));
+      worker.postMessage(task);
     } catch (error) {
       log("error", "Export failed", { error });
       finish((job) => job.reject(new ExportError("Could not make this file.")));

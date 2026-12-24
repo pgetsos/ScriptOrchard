@@ -196,8 +196,7 @@ test("crafted files don't exhaust the server", async () => {
   await assert.rejects(fromWord(bomb), { code: "ERR_BUFFER_TOO_LARGE" });
   await assert.rejects(importWord(bomb));
 
-  // A file that needs too much memory only ends its own worker. It fills up in
-  // small steps, so Node can stop it in time.
+  // A file that needs too much memory only ends its own worker.
   const tight = importer({ resourceLimits: { maxOldGenerationSizeMb: 32 } });
   await assert.rejects(
     tight.read(Buffer.from("# a\n".repeat(400_000)), { type: "md" }),

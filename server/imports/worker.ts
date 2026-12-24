@@ -1,18 +1,19 @@
 import {
-  Worker,
+  type Worker,
   isMainThread,
   parentPort,
   workerData,
 } from "node:worker_threads";
+import { Helper } from "../helper.ts";
 import { log } from "../log.ts";
 import type { Conversion } from "../sceneText.ts";
 import { ImportError } from "./problem.ts";
 import type { How } from "./read.ts";
 
 // Reading a file turns it into many small objects, so even one within the size
-// limit can need far more memory than its text. A worker keeps that, and the
-// time it takes, away from everyone else's requests. Each file gets a worker
-// of its own, one at a time.
+// limit can need far more memory than its text. A worker in a process of its own
+// keeps that, and the time it takes, away from everyone else's requests. Each
+// file gets a new one, one at a time.
 
 type Work = { file: Uint8Array; how: How } | Conversion;
 type Job = {
@@ -36,18 +37,16 @@ export function importer({
   resourceLimits = { maxOldGenerationSizeMb: 1024 } as Worker["resourceLimits"],
 } = {}) {
   const waiting: Job[] = [];
-  let running: { job: Job; worker: Worker } | undefined,
+  let running: { job: Job; worker: Helper } | undefined,
     closed = false;
 
   function next() {
     if (running || closed) return;
     const job = waiting.shift();
     if (!job) return;
-    const worker = new Worker(new URL(import.meta.url), {
+    const worker = new Helper(new URL(import.meta.url), {
       workerData: { role, work: job.work },
       resourceLimits,
-      // An inherited --env-file or --input-type does not apply to a worker.
-      execArgv: [],
     });
     const mine = (running = { job, worker });
     const finish = (answer: () => void) => {
