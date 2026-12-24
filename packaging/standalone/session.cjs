@@ -1,8 +1,20 @@
-const { spawn, execFile } = require("node:child_process");
+const { spawn, spawnSync, execFile } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { join } = require("node:path");
 const fs = require("node:fs");
 const { write } = require("./profile.cjs");
+
+/** Node.js for Linux needs one library that small systems leave out. */
+function checkRuntime(node) {
+  if (process.platform !== "linux") return;
+  const { status, stderr } = spawnSync(node, ["--version"], {
+    encoding: "utf8",
+  });
+  if (status && stderr.includes("libatomic"))
+    throw Error(
+      "Script Orchard needs the system library libatomic. Install the package libatomic1 on Debian, Ubuntu and openSUSE, or libatomic on Fedora. Then open Script Orchard again.",
+    );
+}
 
 /** Reads the whole database, so there is no time limit. */
 const checkWorkspaceKey = (node, root) => (db, password) =>
@@ -172,4 +184,4 @@ async function start({
     throw error;
   }
 }
-module.exports = { start, checkWorkspaceKey };
+module.exports = { start, checkWorkspaceKey, checkRuntime };

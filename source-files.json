@@ -31,6 +31,7 @@
   "Update-Bridge.ps1",
   "bridge.mjs",
   "ci/assemble.sh",
+  "ci/bridge-linux.sh",
   "ci/deploy.sh",
   "ci/files.mjs",
   "ci/gate.sh",

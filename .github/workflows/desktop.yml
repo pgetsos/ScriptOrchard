@@ -72,6 +72,18 @@ jobs:
           timeout 120 xvfb-run -a rpm-test/opt/script-orchard-desktop/script-orchard --desktop-smoke-recover
           sudo apparmor_parser -R rpm.profile
           cp ../source.zip "../downloads/ScriptOrchard-Desktop-$VERSION-source.zip"
+      - name: Start the packaged Node.js with only what the DEB and RPM ask for
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          node=/opt/script-orchard-desktop/resources/runtime/node
+          docker run --rm -v "$PWD/release/downloads:/packages:ro" debian:bookworm-slim bash -euc "
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /packages/*.deb
+            $node --version"
+          docker run --rm -v "$PWD/release/downloads:/packages:ro" opensuse/leap:16.0 bash -euc "
+            zypper --non-interactive --no-gpg-checks install --no-recommends --allow-unsigned-rpm /packages/*.rpm
+            $node --version"
       - name: Build unpublished Flatpak with the Electron BaseApp
         if: runner.os == 'Linux'
         run: |

@@ -158,6 +158,14 @@ jobs:
         env:
           WRITER_TRAY_TEST: "1"
         run: node packaging/smoke.mjs
+      - name: Package it as DEB and AppImage and start both
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          mkdir payload
+          tar -xzf "release/packages/ScriptOrchard-DesktopBridge-$version-linux-x64.tar.gz" --strip-components=1 -C payload
+          bash ci/bridge-linux.sh "$version" payload
 
   image:
     name: Docker image

@@ -9,7 +9,7 @@ const {
 } = require("electron");
 const { join } = require("node:path");
 const { existsSync, rmSync } = require("node:fs");
-const { start } = require("./session.cjs");
+const { start, checkRuntime } = require("./session.cjs");
 const { prompt, waiting, createProfile, connect } = require("./native.cjs");
 const { localFile } = require("./requests.cjs");
 
@@ -134,6 +134,7 @@ async function launch() {
     "runtime",
     process.platform === "win32" ? "node.exe" : "node",
   );
+  checkRuntime(node);
   const version = app.getVersion();
   workspace.archive = (options) =>
     require("./library.cjs").runArchive(node, root, {

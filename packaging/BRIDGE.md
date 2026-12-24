@@ -36,6 +36,8 @@ file=ScriptOrchard-DesktopBridge-1.0.1-linux-x64.AppImage
 sha256sum -c "$file.sha256" && chmod +x "$file" && "./$file"
 ```
 
+The AppImage and the portable archive need the system library `libatomic`, which most desktops have. If the bridge ends with an error about `libatomic.so.1`, install `libatomic1` on Debian, Ubuntu or openSUSE, or `libatomic` on Fedora and RHEL. The DEB and RPM install it by themselves.
+
 If FUSE is unavailable, use `"./$file" --appimage-extract-and-run` after verification. The graphical launcher needs Python 3 with PyGObject and GTK 3. Without them, launch from a terminal for console mode. Quit before switching formats. The AppImage, DEB and RPM share per-user settings under `$XDG_DATA_HOME/script-orchard-desktop-bridge` (normally `~/.local/share/script-orchard-desktop-bridge`).
 
 ### openSUSE and RHEL x86-64

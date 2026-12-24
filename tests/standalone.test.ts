@@ -15,9 +15,9 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const { start, checkWorkspaceKey } = createRequire(import.meta.url)(
-  "../packaging/standalone/session.cjs",
-);
+const { start, checkWorkspaceKey, checkRuntime } = createRequire(
+  import.meta.url,
+)("../packaging/standalone/session.cjs");
 
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -177,6 +177,23 @@ test("standalone requires its window token, persists edits and reuses the local 
   assert.equal(await app.stop(), true);
   assert.equal(failure, undefined);
 });
+
+test(
+  "Desktop names the system library that its Node.js needs",
+  { skip: process.platform !== "linux" },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "orchard-runtime-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const node = join(dir, "node");
+    writeFileSync(
+      node,
+      "#!/bin/sh\necho 'error while loading shared libraries: libatomic.so.1' >&2\nexit 127\n",
+      { mode: 0o700 },
+    );
+    assert.throws(() => checkRuntime(node), /Install the package libatomic1/);
+    checkRuntime(process.execPath);
+  },
+);
 
 test("Preview 1 credentials survive migration, keyring failures and recovery", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "orchard-profile-"));

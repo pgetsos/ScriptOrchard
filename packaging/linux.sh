@@ -11,14 +11,14 @@ case "$kind" in
     title="Script Orchard Desktop Bridge"
     product=ScriptOrchard-DesktopBridge
     command=script-orchard-desktop-bridge
-    dependencies="libc6 (>= 2.28), libstdc++6, python3-gi, gir1.2-gtk-3.0, xdg-utils"
+    dependencies="libc6 (>= 2.28), libstdc++6, libatomic1, python3-gi, gir1.2-gtk-3.0, xdg-utils"
     ;;
   desktop)
     name=script-orchard-desktop
     title="Script Orchard Desktop"
     product=ScriptOrchard-Desktop
     command=script-orchard
-    dependencies="libc6 (>= 2.28), libstdc++6, libgtk-3-0, libnss3, libasound2, libxss1, libxtst6, libgbm1, libxkbcommon0, libdrm2, libx11-xcb1, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libatk-bridge2.0-0, libatspi2.0-0, libcups2, xdg-utils"
+    dependencies="libc6 (>= 2.28), libstdc++6, libatomic1, libgtk-3-0, libnss3, libasound2, libxss1, libxtst6, libgbm1, libxkbcommon0, libdrm2, libx11-xcb1, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libatk-bridge2.0-0, libatspi2.0-0, libcups2, xdg-utils"
     ;;
   *) exit 2 ;;
 esac

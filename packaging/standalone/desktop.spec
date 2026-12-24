@@ -14,7 +14,7 @@ Requires: libgtk-3.so.0()(64bit), libnspr4.so()(64bit), libnss3.so()(64bit), lib
 Requires: libX11.so.6()(64bit), libXcomposite.so.1()(64bit), libXdamage.so.1()(64bit), libXfixes.so.3()(64bit)
 Requires: libXrandr.so.2()(64bit), libgbm.so.1()(64bit), libdrm.so.2()(64bit), libXext.so.6()(64bit)
 Requires: libatk-1.0.so.0()(64bit), libatk-bridge-2.0.so.0()(64bit), libatspi.so.0()(64bit), libcups.so.2()(64bit)
-Requires: libxkbcommon.so.0()(64bit), libstdc++.so.6()(64bit), libc.so.6(GLIBC_2.28)(64bit), xdg-utils
+Requires: libxkbcommon.so.0()(64bit), libstdc++.so.6()(64bit), libatomic.so.1()(64bit), libc.so.6(GLIBC_2.28)(64bit), xdg-utils
 
 %description
 Script Orchard Desktop includes its own editor, database and runtime.
