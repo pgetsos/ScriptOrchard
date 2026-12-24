@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Imports and exports run in a process of their own. A file that needs too much memory is refused with a clear message, and everyone else goes on working.
+- In Safari, the keyboard focus stays on the button you used when the server answers at once.
+- The Docker image, Desktop and Desktop Bridge run on Node.js 26. To run Script Orchard from its source, install Node.js 26.13 or later.
+
+**Upgrading** — Coming from 1.0.0, the database stays as it is. From an older version, back up your workspace first and read the [upgrade notes for 1.0.0](CHANGELOG.md#100). For the standalone Windows and Linux app, see [Desktop 1.0.1](https://github.com/pgetsos/ScriptOrchard/releases/tag/desktop-v1.0.1).
+
 ## 1.0.0
 
 - Use Script Orchard in Greek. Choose the language under **Settings → Appearance**. It applies to your account and leaves projects as they are.
