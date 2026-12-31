@@ -598,6 +598,7 @@
   "src/live.ts",
   "src/local.ts",
   "src/locales/el.json",
+  "src/locales/pl.json",
   "src/login.css",
   "src/main.tsx",
   "src/manuscript.ts",
